@@ -38,7 +38,10 @@
                   </div>
                 </div>
                 <form method="post">
-                <button type="submit" title="Validasi Booking" name="valid" class="btn btn-danger" data-confirm="Yakin akan menvalidasi pasien ke register?" disabled><i class="fa fa-check"></i> Validasi (<span>0</span>)</button>
+                <div style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                  <button type="submit" title="Validasi Booking" name="valid" class="btn btn-danger" data-confirm="Yakin akan menvalidasi pasien ke register?" disabled><i class="fa fa-check"></i> Validasi (<span>0</span>)</button>
+                  <a href="{?=url([ADMIN,'rawat_jalan','monitorkuota'])?}" class="btn btn-warning btn-sm" title="Monitoring Over-Kuota Dokter &amp; Audit Override Cito"><i class="fa fa-shield"></i> Monitor Kuota &amp; Audit Cito</a>
+                </div>
       					<div class="table-responsive no-margin">
       						<table class="table table-striped no-margin">
       							<thead>
@@ -64,7 +67,7 @@
                         <td><input type="checkbox" name="no_rkm_medis[]" class="list-item" value="{?=isset_or($value.no_rkm_medis)?}" /></td>
       									<td>{?=isset_or($value.nm_pasien)?}</td>
                         <td>{?=isset_or($value.no_rkm_medis)?}</td>
-                        <td>{?=isset_or($value.no_reg)?}</td>
+                        <td>{if: !empty($value.no_reg_display)}{$value.no_reg_display}{else}{?=isset_or($value.no_reg)?}{/if}</td>
                         <td>{?=isset_or($value.nm_poli)?}</td>
       									<td>{?=isset_or($value.nm_dokter)?}</td>
                         <td>{?=isset_or($value.png_jawab)?}</td>
@@ -72,7 +75,7 @@
                         <td>{?=isset_or($value.jam_booking)?}</td>
                         <td>{?=isset_or($value.tanggal_periksa)?}</td>
                         <td>{?=isset_or($value.status)?}</td>
-                        <td><button type="button" class="btn btn-xs btn-success" data-toggle="modal" href="#waModal" data-no_tlp="{?=isset_or($value.no_tlp)?}" data-nm_pasien="Yang terhormat {?=isset_or($value.nm_pasien)?} dengan nomor rekam medik {?=isset_or($value.no_rkm_medis)?}.&#013;&#010;&#013;&#010;Sekedar mengingatkan jadwal kontrol anda: &#013;&#010;Tanggal: {?=isset_or($value.tanggal_periksa)?} &#013;&#010;Nomor Antrian: {?=isset_or($value.no_reg)?} &#013;&#010;Poliklinik: {?=isset_or($value.nm_poli)?}&#013;&#010;&#013;&#010;Bawalah kartu berobat anda. &#013;&#010;Datanglah 30 menit sebelumnya.&#013;&#010;&#013;&#010;-------------------&#013;&#010;Pesan WhatsApp ini dikirim otomatis oleh {?=isset_or($nama_instansi)?} &#013;&#010;Terima Kasih"><i class="fa fa-whatsapp"></i></button></td>
+                        <td><button type="button" class="btn btn-xs btn-success" data-toggle="modal" href="#waModal" data-no_tlp="{?=isset_or($value.no_tlp)?}" data-nm_pasien="Yang terhormat {?=isset_or($value.nm_pasien)?} dengan nomor rekam medik {?=isset_or($value.no_rkm_medis)?}.&#013;&#010;&#013;&#010;Sekedar mengingatkan jadwal kontrol anda: &#013;&#010;Tanggal: {?=isset_or($value.tanggal_periksa)?} &#013;&#010;Nomor Antrian: {if: !empty($value.no_reg_display)}{$value.no_reg_display}{else}{?=isset_or($value.no_reg)?}{/if} &#013;&#010;Poliklinik: {?=isset_or($value.nm_poli)?}&#013;&#010;&#013;&#010;Bawalah kartu berobat anda. &#013;&#010;Datanglah 30 menit sebelumnya.&#013;&#010;&#013;&#010;-------------------&#013;&#010;Pesan WhatsApp ini dikirim otomatis oleh {?=isset_or($nama_instansi)?} &#013;&#010;Terima Kasih"><i class="fa fa-whatsapp"></i></button></td>
       								</tr>
       								{/loop}
       								{else}

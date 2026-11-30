@@ -221,13 +221,14 @@
       </div>
       <div class="modal-body" style="padding: 20px;">
         <div class="alert alert-warning" style="font-size:12px; margin-bottom:15px;">
-          <i class="fa fa-exclamation-triangle"></i> Pembatalan ini akan membatalkan status antrean pasien di <b>SIMRS</b> dan mengirimkan pembatalan resmi ke <b>Server BPJS Antrean Mobile JKN</b>. Slot kuota dokter akan otomatis terbuka kembali.
+          <i class="fa fa-exclamation-triangle"></i> Pembatalan ini akan membatalkan status antrean pasien di <b>SIMRS</b>, mengirim pembatalan ke <b>Server BPJS Antrean Mobile JKN</b>, serta menghapus <b>Surat Kontrol BPJS / SKDP</b> terkait (jika ada) agar slot kuota dokter otomatis terbuka kembali.
         </div>
         <div class="form-group">
           <label style="font-weight:600; color:#334155;">Data Pasien:</label>
           <input type="text" id="batal_hfis_pasien_info" class="form-control" readonly style="background:#f1f5f9; font-weight:600;">
           <input type="hidden" id="batal_hfis_kodebooking">
           <input type="hidden" id="batal_hfis_norm">
+          <input type="hidden" id="batal_hfis_nosurat">
           <input type="hidden" id="batal_hfis_index">
         </div>
         <div class="form-group">
@@ -593,11 +594,19 @@ function bukaModalPasien(index) {
       var nokaPasien = p.no_peserta || p.nokapst || '-';
       if (!nokaPasien || nokaPasien === '0') nokaPasien = '-';
 
+      var escAttr = function(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      };
+      var antreExport = p.no_reg_display || p.no_reg || '-';
+      var bookingExport = p.kodebooking || '-';
+      var rmExport = p.no_rkm_medis || '-';
+      var tipeExport = p.is_pasien_baru ? 'BARU' : 'LAMA';
+
       html += '<tr>' +
         '<td style="text-align:center;">' + (idx + 1) + '</td>' +
-        '<td style="text-align:center;"><b>' + (p.no_reg || '-') + '</b>' + bookingInfo + '</td>' +
+        '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escAttr(antreExport) + '" data-export-p2="' + escAttr(bookingExport) + '"><b style="user-select:all;">' + antreExport + '</b>' + bookingInfo + '</td>' +
         '<td><div style="font-weight:600; color:#1e293b;">' + docName + '</div></td>' +
-        '<td><code>' + (p.no_rkm_medis || '-') + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div>' + linkPasienBaru + '</td>' +
+        '<td data-export-split="1" data-export-p1="' + escAttr(rmExport) + '" data-export-p2="' + escAttr(tipeExport) + '"><code style="user-select:all;">' + rmExport + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div>' + linkPasienBaru + '</td>' +
         '<td><b>' + (p.nm_pasien || '-') + '</b></td>' +
         '<td><span style="font-family:monospace; font-size:11.5px; color:#0369a1; font-weight:600;">' + nokaPasien + '</span></td>' +
         '<td>' + (p.png_jawab || '-') + '</td>' +
@@ -647,23 +656,50 @@ function bukaModalPasien(index) {
         ? '<span class="label label-danger" style="font-size:9px; padding:1px 5px; font-weight:bold;"><i class="fa fa-star"></i> BARU</span>'
         : '<span class="label label-primary" style="font-size:9px; padding:1px 5px;">LAMA</span>';
       var badgeTipe = '<span class="label label-info" style="font-size:10px;"><i class="fa fa-calendar-check-o"></i> SIMRS Online</span>';
-      var badgeKehadiran = p.is_hadir
-        ? '<span class="label label-success" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check-circle"></i> Hadir</span>'
-        : '<span class="label label-warning" style="font-size:11px; padding:3px 6px; background:#f59e0b;"><i class="fa fa-clock-o"></i> Belum Datang</span>';
+      if (p.tipe === 'Surat Kontrol (Mandiri M-JKN)') {
+        badgeTipe = '<span class="label label-primary" style="font-size:10px;"><i class="fa fa-file-text-o"></i> Surat Kontrol</span>';
+      }
+      var badgeKehadiran = '';
+      if (p.status === 'Batal') {
+        badgeKehadiran = '<span class="label label-danger" style="font-size:11px; padding:3px 6px;"><i class="fa fa-ban"></i> Batal</span>';
+      } else if (p.is_hadir) {
+        badgeKehadiran = '<span class="label label-success" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check-circle"></i> Hadir</span>';
+      } else if (p.status === 'Belum Daftar M-JKN') {
+        badgeKehadiran = '<span class="label label-warning" style="font-size:11px; padding:3px 6px; background:#d97706;"><i class="fa fa-hourglass-half"></i> Belum Daftar M-JKN</span>';
+      } else {
+        badgeKehadiran = '<span class="label label-warning" style="font-size:11px; padding:3px 6px; background:#f59e0b;"><i class="fa fa-clock-o"></i> Belum Datang</span>';
+      }
       var safeNm = (p.nm_pasien || '').replace(/'/g, "\\'");
-      var btnAksi = '<div class="btn-group" role="group" style="white-space:nowrap;">' +
-        '<button type="button" class="btn btn-xs btn-success" onclick="tandaiPasienHadir(\'\', \'' + (p.no_rkm_medis || '') + '\', \'' + (p.no_reg || '1') + '\', \'' + (item.kd_dokter_rs || '') + '\', \'' + (item.kd_poli_rs || currentPoliCode) + '\', ' + index + ', this)" title="Tandai pasien ini hadir / daftarkan ke poli"><i class="fa fa-check"></i> Hadir</button>' +
-        '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'\', \'' + (p.no_rkm_medis || '') + '\', \'' + safeNm + '\', ' + index + ')" title="Batalkan booking SIMRS Online ini"><i class="fa fa-times"></i> Batal</button>' +
-      '</div>';
+      var safeNoSurat = (p.no_surat || '').replace(/'/g, "\\'");
+      var btnAksi = '';
+      if (p.status === 'Batal') {
+        btnAksi = '<span class="text-danger" style="font-size:11px; font-weight:600;"><i class="fa fa-ban"></i> Batal</span>';
+      } else if (p.tipe === 'Surat Kontrol (Mandiri M-JKN)') {
+        btnAksi = '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'\', \'' + (p.no_rkm_medis || '') + '\', \'' + safeNm + '\', ' + index + ', \'' + safeNoSurat + '\')" title="Batalkan / Hapus Surat Kontrol BPJS pasien ini"><i class="fa fa-times"></i> Batal</button>';
+      } else {
+        btnAksi = '<div class="btn-group" role="group" style="white-space:nowrap;">' +
+          '<button type="button" class="btn btn-xs btn-success" onclick="tandaiPasienHadir(\'\', \'' + (p.no_rkm_medis || '') + '\', \'' + (p.no_reg || '1') + '\', \'' + (item.kd_dokter_rs || '') + '\', \'' + (item.kd_poli_rs || currentPoliCode) + '\', ' + index + ', this)" title="Tandai pasien ini hadir / daftarkan ke poli"><i class="fa fa-check"></i> Hadir</button>' +
+          '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'\', \'' + (p.no_rkm_medis || '') + '\', \'' + safeNm + '\', ' + index + ')" title="Batalkan booking SIMRS Online ini"><i class="fa fa-times"></i> Batal</button>' +
+        '</div>';
+      }
       var docName = p.nm_dokter || namaDokter || '-';
       var nokaPasien = p.no_peserta || '-';
       if (!nokaPasien || nokaPasien === '0') nokaPasien = '-';
+      var surkonLine = p.no_surat ? '<div style="font-size:10px; color:#0284c7; font-family:monospace; margin-top:2px;" title="No. Surat Kontrol">' + p.no_surat + '</div>' : '';
+
+      var escAttrSo = function(v) {
+        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+      };
+      var antreSo = p.no_reg_display || p.no_reg || '-';
+      var refSo = p.no_surat || p.kodebooking || '-';
+      var rmSo = p.no_rkm_medis || '-';
+      var tipeSo = p.is_pasien_baru ? 'BARU' : 'LAMA';
 
       html += '<tr>' +
         '<td style="text-align:center;">' + (idx + 1) + '</td>' +
-        '<td style="text-align:center;"><b>' + (p.no_reg || '-') + '</b></td>' +
+        '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escAttrSo(antreSo) + '" data-export-p2="' + escAttrSo(refSo) + '"><b style="user-select:all;">' + antreSo + '</b>' + surkonLine + '</td>' +
         '<td><div style="font-weight:600; color:#1e293b;">' + docName + '</div></td>' +
-        '<td><code>' + (p.no_rkm_medis || '-') + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div></td>' +
+        '<td data-export-split="1" data-export-p1="' + escAttrSo(rmSo) + '" data-export-p2="' + escAttrSo(tipeSo) + '"><code style="user-select:all;">' + rmSo + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div></td>' +
         '<td><b>' + (p.nm_pasien || '-') + '</b></td>' +
         '<td><span style="font-family:monospace; font-size:11.5px; color:#0369a1; font-weight:600;">' + nokaPasien + '</span></td>' +
         '<td>' + (p.png_jawab || '-') + '</td>' +
@@ -682,34 +718,70 @@ function bukaModalPasien(index) {
 }
 
 function getTableDataAsTsv() {
-  var table = document.getElementById('tabelPasienSimrsModal');
-  if (!table) return null;
+  var tableMain = document.getElementById('tabelPasienSimrsModal');
+  var tableOnline = document.getElementById('tabelPasienSimrsOnlineModal');
+  if (!tableMain && !tableOnline) return null;
+
+  var cleanCell = function(str) {
+    return String(str == null ? '' : str)
+      .replace(/(\r\n|\n|\r)/gm, ' ')
+      .replace(/\t/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+  };
+
+  var extractTableRows = function(tbl, includeHeader) {
+    var out = [];
+    if (!tbl) return out;
+    var rows = tbl.querySelectorAll('tr');
+    for (var i = 0; i < rows.length; i++) {
+      if (i === 0 && !includeHeader) continue;
+      var row = [];
+      var cols = rows[i].querySelectorAll('th, td');
+      var maxCol = cols.length;
+      for (var j = 0; j < maxCol; j++) {
+        // Lewati kolom Aksi paling kanan saat export ke spreadsheet
+        if (j === maxCol - 1 && i === 0 && cols[j].innerText.trim().toLowerCase() === 'aksi') continue;
+        if (j === maxCol - 1 && i > 0) continue;
+
+        if (i === 0) {
+          var hdr = cleanCell(cols[j].innerText || cols[j].textContent || '');
+          if (hdr === 'No. Antre / Booking' || hdr === 'No. Reg Booking') {
+            row.push('No. Antre');
+            row.push('Kode Booking');
+            continue;
+          }
+          if (hdr === 'No. RM / Tipe') {
+            row.push('No. RM');
+            row.push('Tipe Pasien');
+            continue;
+          }
+          row.push(hdr);
+        } else if (cols[j].getAttribute('data-export-split') === '1') {
+          row.push(cleanCell(cols[j].getAttribute('data-export-p1') || '-'));
+          row.push(cleanCell(cols[j].getAttribute('data-export-p2') || '-'));
+        } else {
+          row.push(cleanCell(cols[j].innerText || cols[j].textContent || ''));
+        }
+      }
+      if (row.length > 0) {
+        out.push(row.join('\t'));
+      }
+    }
+    return out;
+  };
 
   var tsv = [];
-  var rows = table.querySelectorAll('tr');
-
-  for (var i = 0; i < rows.length; i++) {
-    var row = [];
-    var cols = rows[i].querySelectorAll('th, td');
-    var maxCol = cols.length;
-    for (var j = 0; j < maxCol; j++) {
-      // Lewati kolom Aksi paling kanan saat export ke spreadsheet
-      if (j === maxCol - 1 && i === 0 && cols[j].innerText.trim().toLowerCase() === 'aksi') continue;
-      if (j === maxCol - 1 && i > 0) continue;
-
-      var text = (cols[j].innerText || cols[j].textContent || '')
-        .replace(/(\r\n|\n|\r)/gm, ' ')
-        .replace(/\t/g, ' ')
-        .replace(/\s+/g, ' ')
-        .trim();
-      row.push(text);
+  if (tableMain) {
+    tsv = tsv.concat(extractTableRows(tableMain, true));
+    if (tableOnline) {
+      tsv = tsv.concat(extractTableRows(tableOnline, false));
     }
-    if (row.length > 0) {
-      tsv.push(row.join('\t'));
-    }
+  } else if (tableOnline) {
+    tsv = tsv.concat(extractTableRows(tableOnline, true));
   }
 
-  return tsv.join('\r\n');
+  return tsv.length ? tsv.join('\r\n') : null;
 }
 
 function salinTabelKeSpreadsheet() {
@@ -955,13 +1027,15 @@ function syncJadwalSimrs(kdDokter, kdPoli, hari, jam, kuota, btnEl) {
   });
 }
 
-function konfirmasiBatalModalPasien(kodebooking, norm, nmPasien, index) {
+function konfirmasiBatalModalPasien(kodebooking, norm, nmPasien, index, noSurat) {
   $('#batal_hfis_kodebooking').val(kodebooking || '');
   $('#batal_hfis_norm').val(norm || '');
+  $('#batal_hfis_nosurat').val(noSurat || '');
   $('#batal_hfis_index').val(index);
   var info = nmPasien;
   if (norm && norm !== '-') info += ' (RM: ' + norm + ')';
   if (kodebooking) info += ' [' + kodebooking + ']';
+  if (noSurat) info += ' [SK: ' + noSurat + ']';
   $('#batal_hfis_pasien_info').val(info);
   $('#batal_hfis_keterangan').val('Dibatalkan atas permintaan pasien / kuota penuh');
   $('#batalHfisAlertArea').html('');
@@ -972,6 +1046,7 @@ function konfirmasiBatalModalPasien(kodebooking, norm, nmPasien, index) {
 function submitBatalPasienHfis() {
   var kb = $('#batal_hfis_kodebooking').val();
   var norm = $('#batal_hfis_norm').val();
+  var noSurat = $('#batal_hfis_nosurat').val();
   var idx = parseInt($('#batal_hfis_index').val());
   var ket = $('#batal_hfis_keterangan').val().trim();
   var btn = $('#btnSubmitBatalHfis');
@@ -993,6 +1068,7 @@ function submitBatalPasienHfis() {
     data: {
       kodebooking: kb,
       no_rkm_medis: norm,
+      no_surat: noSurat,
       tanggal: currentTanggal,
       keterangan: ket
     },
@@ -1004,14 +1080,24 @@ function submitBatalPasienHfis() {
       if (res.status === 'success') {
         alertArea.html('<div class="alert alert-success" style="margin-top:10px;"><i class="fa fa-check-circle"></i> ' + res.message + '</div>');
         
-        // Update data lokal pasien_list di memori
-        if (currentHfisData[idx] && currentHfisData[idx].pasien_list) {
-          currentHfisData[idx].pasien_list.forEach(function(p) {
-            if ((kb && p.kodebooking === kb) || (norm && norm !== '-' && p.no_rkm_medis === norm)) {
-              p.status = 'Batal';
-              p.is_hadir = false;
-            }
-          });
+        // Update data lokal pasien_list & pasien_simrs_online di memori
+        if (currentHfisData[idx]) {
+          if (currentHfisData[idx].pasien_list) {
+            currentHfisData[idx].pasien_list.forEach(function(p) {
+              if ((kb && p.kodebooking === kb) || (norm && norm !== '-' && p.no_rkm_medis === norm)) {
+                p.status = 'Batal';
+                p.is_hadir = false;
+              }
+            });
+          }
+          if (currentHfisData[idx].pasien_simrs_online) {
+            currentHfisData[idx].pasien_simrs_online.forEach(function(p) {
+              if ((noSurat && p.no_surat === noSurat) || (norm && norm !== '-' && p.no_rkm_medis === norm)) {
+                p.status = 'Batal';
+                p.is_hadir = false;
+              }
+            });
+          }
           // Kurangi counter terdaftar dokter jika belum batal sebelumnya
           if (currentHfisData[idx].terdaftar > 0) {
             currentHfisData[idx].terdaftar = Math.max(0, currentHfisData[idx].terdaftar - 1);

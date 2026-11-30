@@ -3,6 +3,7 @@
 namespace Plugins\Api;
 
 use Systems\SiteModule;
+use Systems\Lib\KuotaDokterService;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception;
@@ -505,52 +506,71 @@ class Site extends SiteModule
 
               $jadwal = $this->db('jadwal')->where('kd_poli', $kd_poli)->where('hari_kerja', $hari)->oneArray();
 
-              $check_kuota = $this->db('booking_registrasi')->select(['count' => 'COUNT(DISTINCT no_reg)'])->where('kd_poli', $kd_poli)->where('tanggal_periksa', $tanggal)->oneArray();
-
-              if($this->settings->get('settings.dokter_ralan_per_dokter') == 'true') {
-                $check_kuota = $this->db('booking_registrasi')->select(['count' => 'COUNT(DISTINCT no_reg)'])->where('kd_poli', $kd_poli)->where('kd_dokter', $kd_dokter)->where('tanggal_periksa', $tanggal)->oneArray();
-              }
-
-              $curr_count = $check_kuota['count'];
-              $curr_kuota = $jadwal['kuota'];
-              $online = $curr_kuota / $this->settings->get('api.apam_limit');
-
-              $check = $this->db('booking_registrasi')->where('no_rkm_medis', $no_rkm_medis)->where('tanggal_periksa', $tanggal)->oneArray();
-
-              if($curr_count > $online) {
+              $lockKeyApi = KuotaDokterService::acquireLock(
+                $this->db()->pdo(),
+                KuotaDokterService::buildLockKey($this->db()->pdo(), [
+                  'kd_dokter' => $kd_dokter,
+                  'kd_poli'   => $kd_poli,
+                  'tanggal'   => $tanggal,
+                ])
+              );
+              if ($lockKeyApi === null && KuotaDokterService::wasLockTimedOut()) {
                 $send_data['state'] = 'limit';
-                echo json_encode(htmlspecialchars_array($send_data));
+                echo json_encode($send_data);
+                exit();
               }
-              else if(!$check) {
-                  $mysql_date = date( 'Y-m-d' );
-                  $mysql_time = date( 'H:i:s' );
-                  $waktu_kunjungan = $tanggal . ' ' . $mysql_time;
+              try {
+                $cekKuotaApi = KuotaDokterService::cek($this->db()->pdo(), [
+                  'kd_dokter'    => $kd_dokter,
+                  'kd_poli'      => $kd_poli,
+                  'tanggal'      => $tanggal,
+                  'no_rkm_medis' => $no_rkm_medis,
+                  'kd_pj'        => (string)$kd_pj,
+                ]);
+                $check = $this->db('booking_registrasi')->where('no_rkm_medis', $no_rkm_medis)->where('tanggal_periksa', $tanggal)->oneArray();
 
-                  $q = $this->db('booking_registrasi')
-                      ->where('kd_poli', $kd_poli)
-                      ->where('tanggal_periksa', $tanggal);
+                $limitApam = floatval($this->settings->get('api.apam_limit') ?: 1);
+                if ($limitApam <= 0) { $limitApam = 1; }
+                $kuotaHitungan = !empty($cekKuotaApi['dibatasi'])
+                  ? floor(((int)$cekKuotaApi['kuota']) / $limitApam)
+                  : floor(intval($jadwal['kuota'] ?? 0) / $limitApam);
+                $overTotal = (!empty($cekKuotaApi['dibatasi']) && empty($cekKuotaApi['boleh']));
+                $overOnline = ($limitApam > 1 && !empty($cekKuotaApi['dibatasi']) && empty($cekKuotaApi['pasien_punya_slot']) && (int)$cekKuotaApi['terpakai'] >= $kuotaHitungan);
 
-                  if ($this->settings->get('settings.dokter_ralan_per_dokter') === 'true') {
-                      $q->where('kd_dokter', $kd_dokter);
-                  }
+                if($overTotal || $overOnline) {
+                  $send_data['state'] = 'limit';
+                  echo json_encode(htmlspecialchars_array($send_data));
+                }
+                else if(!$check) {
+                    $mysql_date = date( 'Y-m-d' );
+                    $mysql_time = date( 'H:i:s' );
+                    $waktu_kunjungan = $tanggal . ' ' . $mysql_time;
 
-                  $urut = $q->nextRightNumber('no_reg', 3);
-                  $no_reg = sprintf('%03d', $urut);
+                    $perDok = ($this->settings->get('settings.dokter_ralan_per_dokter') === 'true');
+                    $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kd_dokter, $kd_poli, $tanggal, $perDok);
 
-                  unset($_POST);
-                  $_POST['no_rkm_medis'] = $no_rkm_medis;
-                  $_POST['tanggal_periksa'] = $tanggal;
-                  $_POST['kd_poli'] = $kd_poli;
-                  $_POST['kd_dokter'] = $kd_dokter;
-                  $_POST['kd_pj'] = $kd_pj;
-                  $_POST['no_reg'] = $no_reg;
-                  $_POST['tanggal_booking'] = $mysql_date;
-                  $_POST['jam_booking'] = $mysql_time;
-                  $_POST['waktu_kunjungan'] = $waktu_kunjungan;
-                  $_POST['limit_reg'] = '1';
-                  $_POST['status'] = 'Belum';
+                    unset($_POST);
+                    $_POST['no_rkm_medis'] = $no_rkm_medis;
+                    $_POST['tanggal_periksa'] = $tanggal;
+                    $_POST['kd_poli'] = $kd_poli;
+                    $_POST['kd_dokter'] = $kd_dokter;
+                    $_POST['kd_pj'] = $kd_pj;
+                    $_POST['no_reg'] = $no_reg;
+                    $_POST['tanggal_booking'] = $mysql_date;
+                    $_POST['jam_booking'] = $mysql_time;
+                    $_POST['waktu_kunjungan'] = $waktu_kunjungan;
+                    $_POST['limit_reg'] = '1';
+                    $_POST['status'] = 'Belum';
 
-                  $this->db('booking_registrasi')->save($_POST);
+                    $this->db('booking_registrasi')->save($_POST);
+                } else {
+                    $send_data['state'] = 'duplication';
+                    echo json_encode(htmlspecialchars_array($send_data));
+                }
+              } finally {
+                KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyApi);
+              }
+              if(empty($send_data['state'])) {
 
                   $send_data['state'] = 'success';
                   echo json_encode(htmlspecialchars_array($send_data));
@@ -571,10 +591,6 @@ class Site extends SiteModule
                     $response = curl_exec($ch);
                     curl_close($ch);
                   }
-              }
-              else{
-                  $send_data['state'] = 'duplication';
-                  echo json_encode(htmlspecialchars_array($send_data));
               }
             break;
             case "sukses":
@@ -892,51 +908,71 @@ class Site extends SiteModule
 
               $jadwal = $this->db('jadwal')->where('kd_poli', $kd_poli)->where('hari_kerja', $hari)->oneArray();
 
-              $check_kuota = $this->db('booking_registrasi')->select(['count' => 'COUNT(DISTINCT no_reg)'])->where('kd_poli', $kd_poli)->where('tanggal_periksa', $tanggal)->oneArray();
-
-              if($this->settings->get('settings.dokter_ralan_per_dokter') == 'true') {
-                $check_kuota = $this->db('booking_registrasi')->select(['count' => 'COUNT(DISTINCT no_reg)'])->where('kd_poli', $kd_poli)->where('kd_dokter', $kd_dokter)->where('tanggal_periksa', $tanggal)->oneArray();
-              }
-
-              $curr_count = $check_kuota['count'];
-              $curr_kuota = $jadwal['kuota'];
-              $online = $curr_kuota / $this->settings->get('api.apam_limit');
-
-              $check = $this->db('booking_registrasi')->where('no_rkm_medis', $no_rkm_medis)->where('tanggal_periksa', $tanggal)->oneArray();
-
-              if($curr_count > $online) {
+              $lockKeyTele = KuotaDokterService::acquireLock(
+                $this->db()->pdo(),
+                KuotaDokterService::buildLockKey($this->db()->pdo(), [
+                  'kd_dokter' => $kd_dokter,
+                  'kd_poli'   => $kd_poli,
+                  'tanggal'   => $tanggal,
+                ])
+              );
+              if ($lockKeyTele === null && KuotaDokterService::wasLockTimedOut()) {
                 $send_data['state'] = 'limit';
-                echo json_encode(htmlspecialchars_array($send_data));
+                echo json_encode($send_data);
+                exit();
               }
-              else if(!$check) {
-                  $mysql_date = date( 'Y-m-d' );
-                  $mysql_time = date( 'H:i:s' );
-                  $waktu_kunjungan = $tanggal . ' ' . $mysql_time;
+              try {
+                $cekKuotaTele = KuotaDokterService::cek($this->db()->pdo(), [
+                  'kd_dokter'    => $kd_dokter,
+                  'kd_poli'      => $kd_poli,
+                  'tanggal'      => $tanggal,
+                  'no_rkm_medis' => $no_rkm_medis,
+                  'kd_pj'        => (string)$kd_pj,
+                ]);
+                $check = $this->db('booking_registrasi')->where('no_rkm_medis', $no_rkm_medis)->where('tanggal_periksa', $tanggal)->oneArray();
 
-                  $q = $this->db('booking_registrasi')
-                      ->where('kd_poli', $kd_poli)
-                      ->where('tanggal_periksa', $tanggal);
+                $limitApam = floatval($this->settings->get('api.apam_limit') ?: 1);
+                if ($limitApam <= 0) { $limitApam = 1; }
+                $kuotaHitungan = !empty($cekKuotaTele['dibatasi'])
+                  ? floor(((int)$cekKuotaTele['kuota']) / $limitApam)
+                  : floor(intval($jadwal['kuota'] ?? 0) / $limitApam);
+                $overTotal = (!empty($cekKuotaTele['dibatasi']) && empty($cekKuotaTele['boleh']));
+                $overOnline = ($limitApam > 1 && !empty($cekKuotaTele['dibatasi']) && empty($cekKuotaTele['pasien_punya_slot']) && (int)$cekKuotaTele['terpakai'] >= $kuotaHitungan);
 
-                  if ($this->settings->get('settings.dokter_ralan_per_dokter') === 'true') {
-                      $q->where('kd_dokter', $kd_dokter);
-                  }
-                  $urut = $q->nextRightNumber('no_reg', 3);
-                  $no_reg = sprintf('%03d', $urut);
+                if($overTotal || $overOnline) {
+                  $send_data['state'] = 'limit';
+                  echo json_encode(htmlspecialchars_array($send_data));
+                }
+                else if(!$check) {
+                    $mysql_date = date( 'Y-m-d' );
+                    $mysql_time = date( 'H:i:s' );
+                    $waktu_kunjungan = $tanggal . ' ' . $mysql_time;
 
-                  unset($_POST);
-                  $_POST['no_rkm_medis'] = $no_rkm_medis;
-                  $_POST['tanggal_periksa'] = $tanggal;
-                  $_POST['kd_poli'] = $kd_poli;
-                  $_POST['kd_dokter'] = $kd_dokter;
-                  $_POST['kd_pj'] = $kd_pj;
-                  $_POST['no_reg'] = $no_reg;
-                  $_POST['tanggal_booking'] = $mysql_date;
-                  $_POST['jam_booking'] = $mysql_time;
-                  $_POST['waktu_kunjungan'] = $waktu_kunjungan;
-                  $_POST['limit_reg'] = '1';
-                  $_POST['status'] = 'Belum';
+                    $perDok = ($this->settings->get('settings.dokter_ralan_per_dokter') === 'true');
+                    $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kd_dokter, $kd_poli, $tanggal, $perDok);
 
-                  $this->db('booking_registrasi')->save($_POST);
+                    unset($_POST);
+                    $_POST['no_rkm_medis'] = $no_rkm_medis;
+                    $_POST['tanggal_periksa'] = $tanggal;
+                    $_POST['kd_poli'] = $kd_poli;
+                    $_POST['kd_dokter'] = $kd_dokter;
+                    $_POST['kd_pj'] = $kd_pj;
+                    $_POST['no_reg'] = $no_reg;
+                    $_POST['tanggal_booking'] = $mysql_date;
+                    $_POST['jam_booking'] = $mysql_time;
+                    $_POST['waktu_kunjungan'] = $waktu_kunjungan;
+                    $_POST['limit_reg'] = '1';
+                    $_POST['status'] = 'Belum';
+
+                    $this->db('booking_registrasi')->save($_POST);
+                } else {
+                    $send_data['state'] = 'duplication';
+                    echo json_encode(htmlspecialchars_array($send_data));
+                }
+              } finally {
+                KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyTele);
+              }
+              if(empty($send_data['state'])) {
 
                   $send_data['state'] = 'success';
                   echo json_encode(htmlspecialchars_array($send_data));
@@ -1037,10 +1073,6 @@ class Site extends SiteModule
                     curl_close($ch);
                   }
 
-              }
-              else{
-                  $send_data['state'] = 'duplication';
-                  echo json_encode(htmlspecialchars_array($send_data));
               }
             break;
             case "telemedicinesukses":

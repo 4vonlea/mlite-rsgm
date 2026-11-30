@@ -43,28 +43,39 @@
       </div>
       <div class="rsgm-reg-body">
         <div class="row clearfix">
+          <div class="col-md-12" style="margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+            <small id="autofill_kontrol_status" class="text-muted"><i class="fa fa-magic"></i> Isian dapat terisi otomatis dari Diagnosa / SOAP kunjungan (tetap bisa diedit).</small>
+            <button type="button" class="btn btn-xs btn-default" id="btn_reload_autofill_kontrol"><i class="fa fa-refresh"></i> Isi Ulang dari SOAP/Diagnosa</button>
+          </div>
           <div class="col-md-6">
             <div class="form-group">
               <label>Diagnosa</label>
-              <input type="text" name="diagnosa" class="form-control" placeholder="Diagnosa pasien..." />
+              <input type="text" name="diagnosa" maxlength="50" class="form-control" placeholder="Diagnosa pasien (maks. 50 karakter)..." />
             </div>
           </div>
           <div class="col-md-6">
             <div class="form-group">
               <label>Tindakan / Terapi</label>
-              <input type="text" name="terapi" class="form-control" placeholder="Tindakan atau terapi yang diberikan..." />
+              <input type="text" name="terapi" maxlength="50" class="form-control" placeholder="Tindakan atau terapi yang diberikan (maks. 50 karakter)..." />
             </div>
           </div>
           <div class="col-md-6">
             <div class="form-group">
               <label>Alasan Kontrol</label>
-              <textarea name="alasan1" class="form-control" rows="3" placeholder="Alasan perlu kontrol kembali..."></textarea>
+              <textarea name="alasan1" maxlength="50" class="form-control" rows="3" placeholder="Pilih cepat di bawah atau ketik alasan kontrol..."></textarea>
+              <div style="margin-top:5px; display:flex; flex-wrap:wrap; gap:4px;">
+                <button type="button" class="btn btn-xs btn-default btn-alasan-chip" data-text="Kontrol pasca tindakan">Pasca tindakan</button>
+                <button type="button" class="btn btn-xs btn-default btn-alasan-chip" data-text="Evaluasi keluhan &amp; terapi">Evaluasi terapi</button>
+                <button type="button" class="btn btn-xs btn-default btn-alasan-chip" data-text="Lanjut perawatan">Lanjut perawatan</button>
+                <button type="button" class="btn btn-xs btn-default btn-alasan-chip" data-text="Kontrol jahitan / penyembuhan">Kontrol jahitan</button>
+                <button type="button" class="btn btn-xs btn-default btn-alasan-chip" data-text="Pengambilan / pemasangan protesa">Pasang protesa</button>
+              </div>
             </div>
           </div>
           <div class="col-md-6">
             <div class="form-group">
               <label>Rencana Tindak Lanjut</label>
-              <textarea name="rtl1" class="form-control" rows="3" placeholder="Rencana tindak lanjut pada kunjungan berikutnya..."></textarea>
+              <textarea name="rtl1" maxlength="50" class="form-control" rows="3" placeholder="Rencana tindak lanjut pada kunjungan berikutnya (maks. 50 karakter)..."></textarea>
             </div>
           </div>
           <div class="col-md-6">
@@ -83,6 +94,22 @@
                 <i class="fa fa-calendar-plus-o rsgm-field-icon"></i>
                 <input type="text" name="tanggal_datang" class="form-control tanggal" placeholder="YYYY-MM-DD" />
               </div>
+            </div>
+          </div>
+          <div class="col-md-12" style="margin-top:12px;">
+            <div id="info_kuota_form_kontrol" style="display:none; margin-bottom:10px;"></div>
+          </div>
+          <div class="col-md-12">
+            <div class="well well-sm" style="background:#f8fafc; border:1px solid #cbd5e1; margin-bottom:0; padding:10px 12px;">
+              <label style="font-weight:700; display:block; margin-bottom:6px; font-size:12.5px;">
+                <i class="fa fa-check-square-o text-primary"></i> Opsi Pendaftaran Antrean BPJS (Khusus tombol Kontrol BPJS):
+              </label>
+              <label class="radio-inline" style="margin-right:16px;">
+                <input type="radio" name="mode_antrean_kontrol" value="otomatis" checked> Otomatis Daftarkan Antrean (Langsung Muncul di M-JKN)
+              </label>
+              <label class="radio-inline">
+                <input type="radio" name="mode_antrean_kontrol" value="mandiri"> Terbitkan Surat Kontrol Saja (Pasien Daftar Mandiri di M-JKN)
+              </label>
             </div>
           </div>
         </div>

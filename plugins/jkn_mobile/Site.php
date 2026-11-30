@@ -4,6 +4,7 @@ namespace Plugins\JKN_Mobile;
 
 use Systems\SiteModule;
 use Systems\Lib\BpjsService;
+use Systems\Lib\KuotaDokterService;
 use LZCompressor\LZString;
 
 class Site extends SiteModule
@@ -299,33 +300,40 @@ class Site extends SiteModule
                         $kdPoliRs = $rowJadwal['kd_poli'];
                         $totalKuota = (int)$rowJadwal['kuota'];
 
-                        // Hitung jumlah riil seluruh pasien terdaftar secara komprehensif
-                        // (booking_registrasi + referensi bpjs/pasien baru + reg_periksa + staging)
-                        $totalTerdaftar = $this->_getTotalTerdaftarDokter($tanggal, $kdPoliRs, $kdDokterRs, $kodepoli);
+                        // Hitung jumlah riil seluruh pasien terdaftar secara komprehensif via KuotaDokterService
+                        // (booking_registrasi + reg_periksa + bridging_surat_kontrol_bpjs + skdp_bpjs + staging + referensi)
+                        $hasilCekKuota = KuotaDokterService::cek($this->db()->pdo(), [
+                            'kd_dokter'    => $kdDokterRs,
+                            'kd_poli'      => $kdPoliRs,
+                            'kd_dokter_bpjs' => $kodedokter,
+                            'kd_poli_bpjs' => $kodepoli,
+                            'tanggal'      => $tanggal,
+                            'no_rkm_medis' => $data_pasien['no_rkm_medis'] ?? '',
+                            'per_dokter'   => true,
+                        ]);
+                        $totalTerdaftar = (int)($hasilCekKuota['terpakai'] ?? 0);
                         $sisaKuota = max(0, $totalKuota - $totalTerdaftar);
 
                         // HARD LOCK: Jika total pendaftar sudah mencapai atau melebihi kuota, kunci seketika!
-                        // Kecuali pasien ini SENDIRI sudah memiliki booking manual (mis. Surat Kontrol SIMRS) yang belum terhubung ke MJKN
+                        // Kecuali pasien ini SENDIRI sudah memiliki slot (booking manual / Surat Kontrol / SKDP) yang belum terhubung ke MJKN
                         $hasOwnUnlinkedBooking = false;
                         if ($totalKuota > 0 && $sisaKuota <= 0 && !empty($data_pasien['no_rkm_medis'])) {
-                            $ownBk = $this->db('booking_registrasi')
-                                ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
-                                ->where('tanggal_periksa', $tanggal)
-                                ->where('kd_poli', $kdPoliRs)
-                                ->where('kd_dokter', $kdDokterRs)
-                                ->where('status', 'Belum')
-                                ->oneArray();
-                            if (!empty($ownBk)) {
-                                $ownRef = $this->db()->pdo()->prepare(
-                                    "SELECT kodebooking FROM mlite_antrian_referensi
-                                     WHERE no_rkm_medis = ? AND tanggal_periksa = ?
-                                       AND (status_kirim IS NULL OR status_kirim != 'Batal')
-                                     LIMIT 1"
-                                );
-                                $ownRef->execute([$data_pasien['no_rkm_medis'], $tanggal]);
-                                if (!$ownRef->fetchColumn()) {
-                                    $hasOwnUnlinkedBooking = true;
+                            $ownRef = $this->db()->pdo()->prepare(
+                                "SELECT kodebooking FROM mlite_antrian_referensi
+                                 WHERE no_rkm_medis = ? AND tanggal_periksa = ?
+                                   AND (status_kirim IS NULL OR status_kirim != 'Batal')
+                                 LIMIT 1"
+                            );
+                            $ownRef->execute([$data_pasien['no_rkm_medis'], $tanggal]);
+                            $linkedKbOwn = $ownRef->fetchColumn();
+                            if ($linkedKbOwn) {
+                                $isLinkedBtl = $this->db('mlite_antrian_referensi_batal')->where('kodebooking', $linkedKbOwn)->oneArray();
+                                if ($isLinkedBtl) {
+                                    $linkedKbOwn = false;
                                 }
+                            }
+                            if (!$linkedKbOwn && !empty($hasilCekKuota['pasien_punya_slot'])) {
+                                $hasOwnUnlinkedBooking = true;
                             }
                         }
 
@@ -448,7 +456,50 @@ class Site extends SiteModule
                     );
                     $httpCode = 201;
                 } else {
-                    if (!empty($cek_kuota) && ((int)$cek_kuota['sisa_kuota'] > 0 || !empty($cek_kuota['own_reserved']))) {
+                    $lockKeyMjkn = null;
+                    $lockTimedOutMjkn = false;
+                    if (!empty($cek_kuota)) {
+                        $kdDokLock = $cek_kuota['kd_dokter'] ?? ($jadwal['kd_dokter'] ?? ($dokter['kd_dokter'] ?? ''));
+                        $kdPolLock = $cek_kuota['kd_poli'] ?? ($jadwal['kd_poli'] ?? ($poli['kd_poli_rs'] ?? ''));
+                        $lockKeyMjkn = KuotaDokterService::acquireLock(
+                            $this->db()->pdo(),
+                            KuotaDokterService::buildLockKey($this->db()->pdo(), [
+                                'kd_dokter' => $kdDokLock,
+                                'kd_poli'   => $kdPolLock,
+                                'tanggal'   => $tanggal,
+                                'per_dokter'=> true,
+                            ])
+                        );
+                        $lockTimedOutMjkn = ($lockKeyMjkn === null && KuotaDokterService::wasLockTimedOut());
+                        if (!$lockTimedOutMjkn) {
+                            // Re-check atomik setelah memegang lock agar dua request paralel tidak menembus slot terakhir
+                            $recheckMjkn = KuotaDokterService::cek($this->db()->pdo(), [
+                                'kd_dokter'      => $kdDokLock,
+                                'kd_poli'        => $kdPolLock,
+                                'kd_dokter_bpjs' => $kodedokter,
+                                'kd_poli_bpjs'   => $kodepoli,
+                                'tanggal'        => $tanggal,
+                                'no_rkm_medis'   => $data_pasien['no_rkm_medis'] ?? '',
+                                'per_dokter'     => true,
+                            ]);
+                            $cek_kuota['sisa_kuota'] = (int)($recheckMjkn['sisa'] ?? 0);
+                            $cek_kuota['total_terdaftar'] = (int)($recheckMjkn['terpakai'] ?? 0);
+                            $cek_kuota['own_reserved'] = !empty($recheckMjkn['pasien_punya_slot']);
+                            if (!empty($recheckMjkn['dibatasi']) && empty($recheckMjkn['boleh'])) {
+                                $cek_kuota = false;
+                            }
+                        }
+                    }
+                    try {
+                    if ($lockTimedOutMjkn) {
+                        $response = array(
+                            'metadata' => array(
+                                'message' => 'Antrean dokter sedang sibuk memproses peserta lain, silakan coba beberapa detik lagi.',
+                                'code' => 201
+                            )
+                        );
+                        $httpCode = 201;
+                    } elseif (!empty($cek_kuota) && ((int)$cek_kuota['sisa_kuota'] > 0 || !empty($cek_kuota['own_reserved']))) {
                         if (empty($data_pasien)) {
                             $autoPasienBaru = strtolower(trim((string)($this->settings->get('jkn_mobile.auto_pasien_baru') ?? 'ya')));
                             if ($autoPasienBaru === 'tidak') {
@@ -494,14 +545,7 @@ class Site extends SiteModule
                                         $kdDokterRs = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
                                         $kdPoliRs = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
 
-                                        $no_reg = $this->core->setNoBooking($kdDokterRs, $tanggal, $kdPoliRs);
-                                        if (strtotime($tanggal) == strtotime(date('Y-m-d'))) {
-                                            $no_reg_today = $this->core->setNoReg($kdDokterRs, $kdPoliRs);
-                                            if ((int)$no_reg_today > (int)$no_reg) {
-                                                $no_reg = $no_reg_today;
-                                            }
-                                        }
-                                        $no_reg = $this->_bumpNoRegWithStaging($no_reg, $tanggal, $kdPoliRs, $kdDokterRs);
+                                        $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
 
                                         $no_urut_reg = (int)substr((string)$no_reg, 0, 3);
                                         $minutes = $no_urut_reg * 10;
@@ -537,7 +581,7 @@ class Site extends SiteModule
 
                                             $response = array(
                                                 'response' => array(
-                                                    'nomorantrean' => $kodepoli . '-' . $no_reg,
+                                                    'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRs ?? '', $no_reg, $kodepoli),
                                                     'angkaantrean' => (int)$no_reg,
                                                     'kodebooking' => $kodebooking,
                                                     'pasienbaru' => 1,
@@ -661,7 +705,7 @@ class Site extends SiteModule
 
                                     $response = array(
                                         'response' => array(
-                                            'nomorantrean' => $kodepoli . '-' . $no_reg,
+                                            'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRsMatch, $no_reg, $kodepoli),
                                             'angkaantrean' => (int)$no_reg,
                                             'kodebooking' => $kodebooking,
                                             'pasienbaru' => (int)$pasienbaru,
@@ -707,14 +751,7 @@ class Site extends SiteModule
                                 $kdDokterRs = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
                                 $kdPoliRs = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
 
-                                $no_reg = $this->core->setNoBooking($kdDokterRs, $tanggal, $kdPoliRs);
-                                if (strtotime($tanggal) == strtotime(date('Y-m-d'))) {
-                                    $no_reg_today = $this->core->setNoReg($kdDokterRs, $kdPoliRs);
-                                    if ((int)$no_reg_today > (int)$no_reg) {
-                                        $no_reg = $no_reg_today;
-                                    }
-                                }
-                                $no_reg = $this->_bumpNoRegWithStaging($no_reg, $tanggal, $kdPoliRs, $kdDokterRs);
+                                $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
 
                                 $no_urut_reg = (int)substr((string)$no_reg, 0, 3);
                                 $minutes = $no_urut_reg * 10;
@@ -744,13 +781,15 @@ class Site extends SiteModule
 
                                 if ($query) {
                                     $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
-                                    $sisaKuota = max(0, (int)$cek_kuota['sisa_kuota'] - 1);
+                                    $sisaKuota = !empty($cek_kuota['own_reserved'])
+                                        ? max(0, (int)$cek_kuota['sisa_kuota'])
+                                        : max(0, (int)$cek_kuota['sisa_kuota'] - 1);
                                     $totalKuota = (int)$cek_kuota['kuota'];
                                     $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
 
                                     $response = array(
                                         'response' => array(
-                                            'nomorantrean' => $kodepoli . '-' . $no_reg,
+                                            'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRs, $no_reg, $kodepoli),
                                             'angkaantrean' => (int)$no_reg,
                                             'kodebooking' => $kodebooking,
                                             'pasienbaru' => (int)$pasienbaru,
@@ -802,6 +841,9 @@ class Site extends SiteModule
                             )
                         );
                         $httpCode = 201;
+                    }
+                    } finally {
+                        KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyMjkn);
                     }
                 }
             } else {
@@ -1450,13 +1492,16 @@ class Site extends SiteModule
 
                             if (!empty($data['nm_poli'])) {
                                 $sisaAntrean = max(0, (int)($data['sisa_antrean'] ?? 0));
+                                $noRegSisa = (string)($noreg['no_reg'] ?? $booking_registrasi['no_reg']);
+                                $noRegPanggil = !empty($max_antrian['no_reg']) ? (string)$max_antrian['no_reg'] : '000';
+                                $kdPoliSisa = (string)($booking_registrasi['kd_poli'] ?? '');
                                 $response = array(
                                     'response' => array(
-                                        'nomorantrean' => 'A-' . ($noreg['no_reg'] ?? $booking_registrasi['no_reg']),
+                                        'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliSisa, $noRegSisa),
                                         'namapoli' => (string)$data['nm_poli'],
                                         'namadokter' => (string)$data['nm_dokter'],
                                         'sisaantrean' => $sisaAntrean,
-                                        'antreanpanggil' => 'A-' . (!empty($max_antrian['no_reg']) ? $max_antrian['no_reg'] : '000'),
+                                        'antreanpanggil' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliSisa, $noRegPanggil),
                                         'waktutunggu' => (int)($sisaAntrean * 10 * 60),
                                         'keterangan' => "Datanglah Minimal 30 Menit, jika no antrian anda terlewat, silakan konfirmasi ke layanan pelanggan, Terima Kasih .."
                                     ),
@@ -2107,32 +2152,47 @@ class Site extends SiteModule
                                     }
                                 }
 
-                                $this->db('booking_registrasi')
-                                    ->where('no_rkm_medis', $pasien['no_rkm_medis'])
-                                    ->where('tanggal_periksa', $referensi['tanggal_periksa'])
-                                    ->update(['status' => 'Terdaftar']);
+                                $pdoChk = $this->db()->pdo();
+                                $pdoChk->beginTransaction();
+                                $insert = false;
+                                try {
+                                    $insert = $this->db('reg_periksa')->save([
+                                        'no_reg' => $booking_registrasi['no_reg'],
+                                        'no_rawat' => $this->core->setNoRawat($booking_registrasi['tanggal_periksa']),
+                                        'tgl_registrasi' => $booking_registrasi['tanggal_periksa'],
+                                        'jam_reg' => date('H:i:s'),
+                                        'kd_dokter' => $booking_registrasi['kd_dokter'],
+                                        'no_rkm_medis' => $booking_registrasi['no_rkm_medis'],
+                                        'kd_poli' => $booking_registrasi['kd_poli'],
+                                        'p_jawab' => $this->core->getPasienInfo('namakeluarga', $booking_registrasi['no_rkm_medis']),
+                                        'almt_pj' => $this->core->getPasienInfo('alamatpj', $booking_registrasi['no_rkm_medis']),
+                                        'hubunganpj' => $this->core->getPasienInfo('keluarga', $booking_registrasi['no_rkm_medis']),
+                                        'biaya_reg' => $biaya_reg,
+                                        'stts' => 'Belum',
+                                        'stts_daftar' => $stts_daftar,
+                                        'status_lanjut' => 'Ralan',
+                                        'kd_pj' => $booking_registrasi['kd_pj'],
+                                        'umurdaftar' => $umur,
+                                        'sttsumur' => $sttsumur,
+                                        'status_bayar' => 'Belum Bayar',
+                                        'status_poli' => $status_poli
+                                    ]);
 
-                                $insert = $this->db('reg_periksa')->save([
-                                    'no_reg' => $booking_registrasi['no_reg'],
-                                    'no_rawat' => $this->core->setNoRawat($booking_registrasi['tanggal_periksa']),
-                                    'tgl_registrasi' => $booking_registrasi['tanggal_periksa'],
-                                    'jam_reg' => date('H:i:s'),
-                                    'kd_dokter' => $booking_registrasi['kd_dokter'],
-                                    'no_rkm_medis' => $booking_registrasi['no_rkm_medis'],
-                                    'kd_poli' => $booking_registrasi['kd_poli'],
-                                    'p_jawab' => $this->core->getPasienInfo('namakeluarga', $booking_registrasi['no_rkm_medis']),
-                                    'almt_pj' => $this->core->getPasienInfo('alamatpj', $booking_registrasi['no_rkm_medis']),
-                                    'hubunganpj' => $this->core->getPasienInfo('keluarga', $booking_registrasi['no_rkm_medis']),
-                                    'biaya_reg' => $biaya_reg,
-                                    'stts' => 'Belum',
-                                    'stts_daftar' => $stts_daftar,
-                                    'status_lanjut' => 'Ralan',
-                                    'kd_pj' => $booking_registrasi['kd_pj'],
-                                    'umurdaftar' => $umur,
-                                    'sttsumur' => $sttsumur,
-                                    'status_bayar' => 'Belum Bayar',
-                                    'status_poli' => $status_poli
-                                ]);
+                                    if ($insert) {
+                                        $this->db('booking_registrasi')
+                                            ->where('no_rkm_medis', $pasien['no_rkm_medis'])
+                                            ->where('tanggal_periksa', $referensi['tanggal_periksa'])
+                                            ->update(['status' => 'Terdaftar']);
+                                        $pdoChk->commit();
+                                    } else {
+                                        $pdoChk->rollBack();
+                                    }
+                                } catch (\Throwable $eChk) {
+                                    if ($pdoChk->inTransaction()) {
+                                        $pdoChk->rollBack();
+                                    }
+                                    $insert = false;
+                                }
 
                                 if ($insert) {
                                     if ($interval && (int)$interval[0] <= 0) {
@@ -2643,6 +2703,18 @@ class Site extends SiteModule
             $kodebooking = $kode_ppk.convertNorawat($q['no_rawat']).''.$reg_periksa['no_reg'];
             $nomorreferensi = '';
 
+            $cekKuotaCron = KuotaDokterService::cek($this->db()->pdo(), [
+              'kd_dokter'      => $reg_periksa['kd_dokter'],
+              'kd_poli'        => $reg_periksa['kd_poli'],
+              'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
+              'kd_poli_bpjs'   => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
+              'tanggal'        => $reg_periksa['tgl_registrasi'],
+              'per_dokter'     => true,
+            ]);
+            $sisaKuotaCron = !empty($cekKuotaCron['dibatasi'])
+              ? (int)$cekKuotaCron['sisa']
+              : max(0, intval($jadwaldokter['kuota']) - intval(ltrim($reg_periksa['no_reg'], '0')));
+
             $data = [
               'kodebooking' => $q['kodebooking'],
               'jenispasien' => $jenispasien,
@@ -2659,12 +2731,12 @@ class Site extends SiteModule
               'jampraktek' => substr($jadwaldokter['jam_mulai'],0,5).'-'.substr($jadwaldokter['jam_selesai'],0,5),
               'jeniskunjungan' => $q['jenis_kunjungan'],
               'nomorreferensi' => $q['nomor_referensi'],
-              'nomorantrean' => $maping_poli_bpjs['kd_poli_bpjs'].'-'.$reg_periksa['no_reg'],
-              'angkaantrean' => $reg_periksa['no_reg'],
+              'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$reg_periksa['kd_poli'], (string)$reg_periksa['no_reg'], $maping_poli_bpjs['kd_poli_bpjs']),
+              'angkaantrean' => intval(preg_replace('/\D/', '', (string)$reg_periksa['no_reg'])),
               'estimasidilayani' => strtotime($reg_periksa['tgl_registrasi'].' '.$cek_kouta['jam_mulai']) * 1000,
-              'sisakuotajkn' => $jadwaldokter['kuota']-ltrim($reg_periksa['no_reg'],'0'),
+              'sisakuotajkn' => $sisaKuotaCron,
               'kuotajkn' => intval($jadwaldokter['kuota']),
-              'sisakuotanonjkn' => $jadwaldokter['kuota']-ltrim($reg_periksa['no_reg'],'0'),
+              'sisakuotanonjkn' => $sisaKuotaCron,
               'kuotanonjkn' => intval($jadwaldokter['kuota']),
               'keterangan' => 'Peserta harap 30 menit lebih awal guna pencatatan administrasi.'
             ];
@@ -2953,8 +3025,8 @@ class Site extends SiteModule
                     'jampraktek' => substr($jadwaldokter['jam_mulai'],0,5).'-'.substr($jadwaldokter['jam_selesai'],0,5),
                     'jeniskunjungan' => $q['jenis_kunjungan'],
                     'nomorreferensi' => $q['nomor_referensi'],
-                    'nomorantrean' => $maping_poli_bpjs['kd_poli_bpjs'].'-'.$reg_periksa['no_reg'],
-                    'angkaantrean' => $reg_periksa['no_reg'],
+                    'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$reg_periksa['kd_poli'], (string)$reg_periksa['no_reg'], $maping_poli_bpjs['kd_poli_bpjs']),
+                    'angkaantrean' => intval(preg_replace('/\D/', '', (string)$reg_periksa['no_reg'])),
                     'estimasidilayani' => strtotime($reg_periksa['tgl_registrasi'].' '.$cek_kouta['jam_mulai']) * 1000,
                     'sisakuotajkn' => $jadwaldokter['kuota']-ltrim($reg_periksa['no_reg'],'0'),
                     'kuotajkn' => intval($jadwaldokter['kuota']),
@@ -4247,124 +4319,13 @@ class Site extends SiteModule
 
     private function _getTotalTerdaftarDokter($tanggal, $kdPoliRs, $kdDokterRs, $kodepoliBpjs = '')
     {
-        $total = 0;
-        $tracked_rms = [];
-        $tracked_kbs = [];
-
-        // 1. Dari booking_registrasi
-        $stmt1 = $this->db()->pdo()->prepare(
-            "SELECT no_rkm_medis FROM booking_registrasi 
-             WHERE tanggal_periksa = :tgl AND kd_poli = :kdpoli AND kd_dokter = :kddokter AND status != 'Batal'"
-        );
-        $stmt1->execute([':tgl' => $tanggal, ':kdpoli' => $kdPoliRs, ':kddokter' => $kdDokterRs]);
-        $rows1 = $stmt1->fetchAll(\PDO::FETCH_ASSOC);
-        foreach ($rows1 as $r) {
-            $rm = trim($r['no_rkm_medis'] ?? '');
-            if ($rm !== '' && $rm !== '-') {
-                $tracked_rms[$rm] = true;
-            }
-            $total++;
-        }
-
-        // 2. Dari reg_periksa (pasien yang langsung mendaftar di loket / sudah hadir)
-        $stmt2 = $this->db()->pdo()->prepare(
-            "SELECT no_rkm_medis FROM reg_periksa
-             WHERE tgl_registrasi = :tgl AND kd_poli = :kdpoli AND kd_dokter = :kddokter AND stts != 'Batal'"
-        );
-        $stmt2->execute([':tgl' => $tanggal, ':kdpoli' => $kdPoliRs, ':kddokter' => $kdDokterRs]);
-        $rows2 = $stmt2->fetchAll(\PDO::FETCH_ASSOC);
-        foreach ($rows2 as $r) {
-            $rm = trim($r['no_rkm_medis'] ?? '');
-            if ($rm !== '' && $rm !== '-' && isset($tracked_rms[$rm])) {
-                continue; // Sudah terhitung di booking_registrasi
-            }
-            if ($rm !== '' && $rm !== '-') {
-                $tracked_rms[$rm] = true;
-            }
-            $total++;
-        }
-
-        // 3. Dari mlite_jkn_booking_baru (staging pasien baru yang belum verifikasi)
         $this->_ensureStagingTables();
-        $stmt3 = $this->db()->pdo()->prepare(
-            "SELECT kodebooking, temp_norm FROM mlite_jkn_booking_baru
-             WHERE tanggal_periksa = :tgl AND kd_poli = :kdpoli AND kd_dokter = :kddokter AND status = 'Belum'"
-        );
-        $stmt3->execute([':tgl' => $tanggal, ':kdpoli' => $kdPoliRs, ':kddokter' => $kdDokterRs]);
-        $rows3 = $stmt3->fetchAll(\PDO::FETCH_ASSOC);
-        foreach ($rows3 as $r) {
-            $kb = trim($r['kodebooking'] ?? '');
-            $tmpRm = trim($r['temp_norm'] ?? '');
-            if ($kb !== '') {
-                $tracked_kbs[$kb] = true;
-            }
-            if ($tmpRm !== '') {
-                $tracked_rms[$tmpRm] = true;
-            }
-            $total++;
-        }
-
-        // 4. Dari mlite_antrian_referensi (fallback referensi belum masuk tabel di atas, cegah salah hitung lintas dokter)
-        $batalList = [];
-        $stmtBatal = $this->db()->pdo()->query("SELECT kodebooking FROM mlite_antrian_referensi_batal");
-        if ($stmtBatal) {
-            $batalList = array_flip($stmtBatal->fetchAll(\PDO::FETCH_COLUMN));
-        }
-
-        // Kumpulkan RM & kodebooking milik dokter lain di tanggal yang sama agar tidak ikut terhitung ke kuota dokter ini
-        $otherDoctorRms = [];
-        $otherDoctorKbs = [];
-        $stmtOtherBk = $this->db()->pdo()->prepare(
-            "SELECT no_rkm_medis FROM booking_registrasi
-             WHERE tanggal_periksa = :tgl AND (kd_dokter != :kddokter OR kd_poli != :kdpoli) AND status != 'Batal'"
-        );
-        $stmtOtherBk->execute([':tgl' => $tanggal, ':kddokter' => $kdDokterRs, ':kdpoli' => $kdPoliRs]);
-        foreach ($stmtOtherBk->fetchAll(\PDO::FETCH_COLUMN) as $orm) {
-            $orm = trim((string)$orm);
-            if ($orm !== '' && $orm !== '-') $otherDoctorRms[$orm] = true;
-        }
-        $stmtOtherStg = $this->db()->pdo()->prepare(
-            "SELECT kodebooking, temp_norm FROM mlite_jkn_booking_baru
-             WHERE tanggal_periksa = :tgl AND (kd_dokter != :kddokter OR kd_poli != :kdpoli) AND status != 'Batal'"
-        );
-        $stmtOtherStg->execute([':tgl' => $tanggal, ':kddokter' => $kdDokterRs, ':kdpoli' => $kdPoliRs]);
-        foreach ($stmtOtherStg->fetchAll(\PDO::FETCH_ASSOC) as $os) {
-            $okb = trim((string)($os['kodebooking'] ?? ''));
-            $otmp = trim((string)($os['temp_norm'] ?? ''));
-            if ($okb !== '') $otherDoctorKbs[$okb] = true;
-            if ($otmp !== '') $otherDoctorRms[$otmp] = true;
-        }
-
-        $sqlRef = "SELECT kodebooking, no_rkm_medis FROM mlite_antrian_referensi
-                   WHERE tanggal_periksa = :tgl AND (status_kirim IS NULL OR status_kirim != 'Batal')";
-        $stmt4 = $this->db()->pdo()->prepare($sqlRef);
-        $stmt4->execute([':tgl' => $tanggal]);
-        $rows4 = $stmt4->fetchAll(\PDO::FETCH_ASSOC);
-        foreach ($rows4 as $r) {
-            $kb = trim($r['kodebooking'] ?? '');
-            $rm = trim($r['no_rkm_medis'] ?? '');
-
-            if ($kb !== '' && (isset($batalList[$kb]) || isset($tracked_kbs[$kb]) || isset($otherDoctorKbs[$kb]))) {
-                continue;
-            }
-            if ($rm !== '' && $rm !== '-' && (isset($tracked_rms[$rm]) || isset($otherDoctorRms[$rm]))) {
-                continue;
-            }
-
-            // Jika ada filter kode poli BPJS, pastikan cocok dengan kodebooking
-            if (!empty($kodepoliBpjs) && strpos($kb, $kodepoliBpjs) === false) {
-                continue;
-            }
-
-            if ($rm !== '' && $rm !== '-') {
-                $tracked_rms[$rm] = true;
-            }
-            if ($kb !== '') {
-                $tracked_kbs[$kb] = true;
-            }
-            $total++;
-        }
-
-        return $total;
+        $ctx = KuotaDokterService::resolveMapping($this->db()->pdo(), [
+            'kd_dokter'    => $kdDokterRs,
+            'kd_poli'      => $kdPoliRs,
+            'kd_poli_bpjs' => $kodepoliBpjs,
+        ]);
+        $collected = KuotaDokterService::collectTerpakai($this->db()->pdo(), $ctx, (string)$tanggal, true);
+        return (int)($collected['total'] ?? 0);
     }
 }

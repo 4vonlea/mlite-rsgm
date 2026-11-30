@@ -121,7 +121,7 @@
               {if: $this->core->getUserInfo('role') == 'medis' || $this->core->getUserInfo('role') == 'paramedis'}
               disabled
               {/if}
-            ><span class="fa fa-print"></span> {$value.no_reg}</button>
+            ><span class="fa fa-print"></span> {if: !empty($value.no_reg_display)}{$value.no_reg_display}{else}{$value.no_reg}{/if}</button>
             {if: empty($value.checkin_time)}
             <button type="button" class="btn btn-xs btn-default btn-checkin" data-no_rawat="{$value.no_rawat}" data-no_rkm_medis="{$value.no_rkm_medis}" data-tgl_registrasi="{$value.tgl_registrasi}" data-nm_pasien="{$value.nm_pasien}" title="Klik saat pasien tiba di loket pendaftaran"><i class="fa fa-check text-success"></i> <span class="hidden-xs">Hadir</span></button>
             {/if}

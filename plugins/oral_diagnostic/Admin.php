@@ -3,6 +3,7 @@ namespace Plugins\Oral_Diagnostic;
 
 use Systems\AdminModule;
 use Systems\Lib\BpjsService;
+use Systems\Lib\KuotaDokterService;
 use LZCompressor\LZString;
 
 class Admin extends AdminModule
@@ -206,6 +207,9 @@ class Admin extends AdminModule
       if ($antrian_loket) {
         $row['checkin_time'] = !empty($antrian_loket['end_time']) ? $antrian_loket['end_time'] : $antrian_loket['start_time'];
       }
+
+      $targetDisplayPoli = !empty($row['kd_poli_rujukan']) ? (string)$row['kd_poli_rujukan'] : (string)$row['kd_poli'];
+      $row['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $targetDisplayPoli, (string)$row['no_reg'], (string)$row['kd_poli_bpjs']);
 
       $this->assign['list'][] = $row;
     }
@@ -566,27 +570,139 @@ class Admin extends AdminModule
       exit();
     }
 
+    $regPreview = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
+    if (!$regPreview) {
+      echo json_encode(['status' => 'error', 'message' => 'Data kunjungan tidak ditemukan.']);
+      exit();
+    }
+
+    $pdo = $this->db()->pdo();
+    if (($_POST['override_kuota'] ?? '') === '1') {
+      KuotaDokterService::ensureLogTable($pdo);
+    }
+
+    $lockKey = KuotaDokterService::acquireLock(
+      $pdo,
+      KuotaDokterService::buildLockKey($pdo, [
+        'kd_dokter' => $kd_dokter,
+        'kd_poli'   => $regPreview['kd_poli'] ?? '',
+        'tanggal'   => $regPreview['tgl_registrasi'] ?? date('Y-m-d'),
+      ])
+    );
+    if ($lockKey === null && KuotaDokterService::wasLockTimedOut()) {
+      header('Content-Type: application/json');
+      echo json_encode(['status' => 'error', 'code' => 'LOCK_BUSY', 'message' => 'Sedang memproses pendaftaran lain pada jadwal dokter ini. Silakan coba beberapa detik lagi.']);
+      exit();
+    }
+
+    $pdo->beginTransaction();
     try {
+      $reg = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
+      $pendingOverride = null;
+      $perDokter = ($this->settings->get('settings.dokter_ralan_per_dokter') == 'true');
+      $newNoReg = $reg ? (string)($reg['no_reg'] ?? '') : '';
+      if ($reg && ($reg['kd_dokter'] ?? '') !== $kd_dokter) {
+        $cekKuota = KuotaDokterService::cek($pdo, [
+          'kd_dokter'        => $kd_dokter,
+          'kd_poli'          => $reg['kd_poli'] ?? '',
+          'tanggal'          => $reg['tgl_registrasi'] ?? date('Y-m-d'),
+          'no_rkm_medis'     => $reg['no_rkm_medis'] ?? '',
+          'exclude_no_rawat' => $no_rawat,
+          'kd_pj'            => (string)($reg['kd_pj'] ?? ''),
+          'per_dokter'       => true,
+        ]);
+        if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
+          $isOverride = (($_POST['override_kuota'] ?? '') === '1');
+          $alasanOverride = trim((string)($_POST['override_alasan'] ?? ''));
+          $canOverrideRole = KuotaDokterService::canOverrideRole($role);
+          if ($isOverride && $alasanOverride !== '') {
+            if (!$canOverrideRole) {
+              $pdo->rollBack();
+              KuotaDokterService::releaseLock($pdo, $lockKey);
+              echo json_encode([
+                'status'       => 'error',
+                'code'         => 'OVERRIDE_FORBIDDEN',
+                'can_override' => false,
+                'message'      => 'Hanya akun Role Admin atau Medis/Dokter yang berhak melakukan Override Kuota Cito.',
+              ]);
+              exit();
+            }
+            $pendingOverride = [
+              'modul'               => 'oral_diagnostic',
+              'aksi'                => 'ubah_dokter',
+              'tanggal_periksa'     => $reg['tgl_registrasi'] ?? date('Y-m-d'),
+              'kd_poli'             => $reg['kd_poli'] ?? '',
+              'kd_dokter'           => $kd_dokter,
+              'no_rawat'            => $no_rawat,
+              'no_rkm_medis'        => $reg['no_rkm_medis'] ?? '',
+              'kuota_jadwal'        => (int)($cekKuota['kuota'] ?? 0),
+              'terpakai_sebelumnya' => (int)($cekKuota['terpakai'] ?? 0),
+              'alasan'              => $alasanOverride,
+              'username'            => (string)$this->core->getUserInfo('username', null, true),
+            ];
+          } else {
+            $pdo->rollBack();
+            KuotaDokterService::releaseLock($pdo, $lockKey);
+            echo json_encode([
+              'status'       => 'error',
+              'code'         => 'QUOTA_FULL',
+              'can_override' => $canOverrideRole,
+              'message'      => $cekKuota['pesan'],
+              'kuota_info'   => $cekKuota,
+            ]);
+            exit();
+          }
+        }
+      }
+
       $od = $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $no_rawat)->oneArray();
       if ($od) {
         $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $no_rawat)->save(['kd_dokter' => $kd_dokter]);
       }
 
-      $reg = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
       if ($reg) {
-        $this->db('reg_periksa')->where('no_rawat', $no_rawat)->save(['kd_dokter' => $kd_dokter]);
+        if (($reg['kd_dokter'] ?? '') !== $kd_dokter) {
+          $newNoReg = KuotaDokterService::resolveNoRegOnUpdate(
+            $pdo,
+            (string)($reg['kd_dokter'] ?? ''),
+            (string)($reg['kd_poli'] ?? ''),
+            $kd_dokter,
+            (string)($reg['kd_poli'] ?? ''),
+            (string)($reg['tgl_registrasi'] ?? date('Y-m-d')),
+            (string)($reg['no_reg'] ?? ''),
+            $perDokter,
+            $no_rawat,
+            (string)($reg['no_rkm_medis'] ?? '')
+          );
+        }
+        $regSave = ['kd_dokter' => $kd_dokter];
+        $bkSave  = ['kd_dokter' => $kd_dokter];
+        if ($newNoReg !== '' && $newNoReg !== (string)($reg['no_reg'] ?? '')) {
+          $regSave['no_reg'] = $newNoReg;
+          $bkSave['no_reg']  = $newNoReg;
+        }
+        $this->db('reg_periksa')->where('no_rawat', $no_rawat)->save($regSave);
 
-        if (isset($reg['no_reg']) && isset($reg['tgl_registrasi'])) {
+        if (isset($reg['no_rkm_medis']) && isset($reg['tgl_registrasi'])) {
           $this->db('booking_registrasi')
-            ->where('no_reg', $reg['no_reg'])
+            ->where('no_rkm_medis', $reg['no_rkm_medis'])
             ->where('tanggal_periksa', $reg['tgl_registrasi'])
-            ->save(['kd_dokter' => $kd_dokter]);
+            ->save($bkSave);
         }
       }
 
+      if ($pendingOverride !== null) {
+        KuotaDokterService::logOverride($pdo, $pendingOverride);
+      }
+      $pdo->commit();
       echo json_encode(['status' => 'success', 'message' => 'Dokter berhasil diubah']);
-    } catch (\PDOException $e) {
+    } catch (\Throwable $e) {
+      if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+      }
       echo json_encode(['status' => 'error', 'message' => 'Gagal mengubah dokter: ' . $e->getMessage()]);
+    } finally {
+      KuotaDokterService::releaseLock($pdo, $lockKey);
     }
     exit();
   }
@@ -843,50 +959,167 @@ class Admin extends AdminModule
     $kd_dokter = $_POST['kd_dokter'] ?? '';
 
     if (!empty($no_rawat) && !empty($kd_poli)) {
-      $update = ['kd_poli' => $kd_poli];
-      if (!empty($kd_dokter)) {
-        $update['kd_dokter'] = $kd_dokter;
-      }
-      $this->db('reg_periksa')->where('no_rawat', $no_rawat)->save($update);
-
-      // Sync booking_registrasi jika pasien ini sebelumnya terdaftar dari booking hari ini
-      $curr_reg = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
-      if ($curr_reg && isset($curr_reg['no_reg']) && isset($curr_reg['tgl_registrasi'])) {
-        $bkUpdate = ['kd_poli' => $kd_poli];
-        if (!empty($kd_dokter)) {
-          $bkUpdate['kd_dokter'] = $kd_dokter;
-        }
-        $this->db('booking_registrasi')
-          ->where('no_reg', $curr_reg['no_reg'])
-          ->where('tanggal_periksa', $curr_reg['tgl_registrasi'])
-          ->save($bkUpdate);
+      $pdo = $this->db()->pdo();
+      $curr_preview = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
+      $targetDokterPreview = !empty($kd_dokter) ? $kd_dokter : ($curr_preview['kd_dokter'] ?? '');
+      if (($_POST['override_kuota'] ?? '') === '1') {
+        KuotaDokterService::ensureLogTable($pdo);
       }
 
-      // Simpan juga ke mlite_rujukan_internal_poli (jika tabel tersedia di server)
+      $lockKey = KuotaDokterService::acquireLock(
+        $pdo,
+        KuotaDokterService::buildLockKey($pdo, [
+          'kd_dokter' => $targetDokterPreview,
+          'kd_poli'   => $kd_poli,
+          'tanggal'   => $curr_preview['tgl_registrasi'] ?? date('Y-m-d'),
+        ])
+      );
+      if ($lockKey === null && KuotaDokterService::wasLockTimedOut()) {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'code' => 'LOCK_BUSY', 'message' => 'Sedang memproses pendaftaran lain pada jadwal dokter ini. Silakan coba beberapa detik lagi.']);
+        exit();
+      }
+
+      $pdo->beginTransaction();
       try {
         $curr_reg = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
-        $dok = !empty($kd_dokter) ? $kd_dokter : ($curr_reg['kd_dokter'] ?? '');
-        if (!empty($dok)) {
-          $cek_rujukan = $this->db('mlite_rujukan_internal_poli')->where('no_rawat', $no_rawat)->oneArray();
-          $rujukan_data = [
-            'no_rawat' => $no_rawat,
-            'kd_poli' => $kd_poli,
-            'kd_dokter' => $dok,
-            'isi_rujukan' => 'Rujukan dari Oral Diagnostic'
-          ];
-          if (!$cek_rujukan) {
-            $this->db('mlite_rujukan_internal_poli')->save($rujukan_data);
-          } else {
-            $this->db('mlite_rujukan_internal_poli')->where('no_rawat', $no_rawat)->save($rujukan_data);
+        $targetDokter = !empty($kd_dokter) ? $kd_dokter : ($curr_reg['kd_dokter'] ?? '');
+        $isChangedTarget = !$curr_reg
+          || (($curr_reg['kd_poli'] ?? '') !== $kd_poli)
+          || (($curr_reg['kd_dokter'] ?? '') !== $targetDokter);
+
+        $pendingOverride = null;
+        if ($curr_reg && $isChangedTarget && !empty($targetDokter)) {
+          $cekKuota = KuotaDokterService::cek($pdo, [
+            'kd_dokter'        => $targetDokter,
+            'kd_poli'          => $kd_poli,
+            'tanggal'          => $curr_reg['tgl_registrasi'] ?? date('Y-m-d'),
+            'no_rkm_medis'     => $curr_reg['no_rkm_medis'] ?? '',
+            'exclude_no_rawat' => $no_rawat,
+            'kd_pj'            => (string)($curr_reg['kd_pj'] ?? ''),
+            'per_dokter'       => true,
+          ]);
+          if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
+            $isOverride = (($_POST['override_kuota'] ?? '') === '1');
+            $alasanOverride = trim((string)($_POST['override_alasan'] ?? ''));
+            $canOverrideRole = KuotaDokterService::canOverrideRole($this->core->getUserInfo('role', null, true));
+            if ($isOverride && $alasanOverride !== '') {
+              if (!$canOverrideRole) {
+                $pdo->rollBack();
+                KuotaDokterService::releaseLock($pdo, $lockKey);
+                header('Content-Type: application/json');
+                echo json_encode([
+                  'status'       => 'error',
+                  'code'         => 'OVERRIDE_FORBIDDEN',
+                  'can_override' => false,
+                  'message'      => 'Hanya akun Role Admin atau Medis/Dokter yang berhak melakukan Override Kuota Cito.',
+                ]);
+                exit();
+              }
+              $pendingOverride = [
+                'modul'               => 'oral_diagnostic',
+                'aksi'                => 'set_poli_tujuan',
+                'tanggal_periksa'     => $curr_reg['tgl_registrasi'] ?? date('Y-m-d'),
+                'kd_poli'             => $kd_poli,
+                'kd_dokter'           => $targetDokter,
+                'no_rawat'            => $no_rawat,
+                'no_rkm_medis'        => $curr_reg['no_rkm_medis'] ?? '',
+                'kuota_jadwal'        => (int)($cekKuota['kuota'] ?? 0),
+                'terpakai_sebelumnya' => (int)($cekKuota['terpakai'] ?? 0),
+                'alasan'              => $alasanOverride,
+                'username'            => (string)$this->core->getUserInfo('username', null, true),
+              ];
+            } else {
+              $pdo->rollBack();
+              KuotaDokterService::releaseLock($pdo, $lockKey);
+              header('Content-Type: application/json');
+              echo json_encode([
+                'status'       => 'error',
+                'code'         => 'QUOTA_FULL',
+                'can_override' => $canOverrideRole,
+                'message'      => $cekKuota['pesan'],
+                'kuota_info'   => $cekKuota,
+              ]);
+              exit();
+            }
           }
         }
-      } catch (\Throwable $e) {
-        // Abaikan jika tabel belum ada di server
-      }
 
-      $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $no_rawat)->save(['stts' => 'Sudah']);
-      header('Content-Type: application/json');
-      echo json_encode(['status' => 'success', 'message' => 'Poli tujuan pelayanan berhasil disimpan.']);
+        $perDokter = ($this->settings->get('settings.dokter_ralan_per_dokter') == 'true');
+        $update = ['kd_poli' => $kd_poli];
+        if (!empty($kd_dokter)) {
+          $update['kd_dokter'] = $kd_dokter;
+        }
+        $newNoRegPoli = '';
+        if ($curr_reg && $isChangedTarget) {
+          $newNoRegPoli = KuotaDokterService::resolveNoRegOnUpdate(
+            $pdo,
+            (string)($curr_reg['kd_dokter'] ?? ''),
+            (string)($curr_reg['kd_poli'] ?? ''),
+            $targetDokter,
+            $kd_poli,
+            (string)($curr_reg['tgl_registrasi'] ?? date('Y-m-d')),
+            (string)($curr_reg['no_reg'] ?? ''),
+            $perDokter,
+            $no_rawat,
+            (string)($curr_reg['no_rkm_medis'] ?? '')
+          );
+          if ($newNoRegPoli !== '' && $newNoRegPoli !== (string)($curr_reg['no_reg'] ?? '')) {
+            $update['no_reg'] = $newNoRegPoli;
+          }
+        }
+        $this->db('reg_periksa')->where('no_rawat', $no_rawat)->save($update);
+
+        $curr_reg = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
+        if ($curr_reg && isset($curr_reg['no_rkm_medis']) && isset($curr_reg['tgl_registrasi'])) {
+          $bkUpdate = ['kd_poli' => $kd_poli];
+          if (!empty($kd_dokter)) {
+            $bkUpdate['kd_dokter'] = $kd_dokter;
+          }
+          if (isset($update['no_reg'])) {
+            $bkUpdate['no_reg'] = $update['no_reg'];
+          }
+          $this->db('booking_registrasi')
+            ->where('no_rkm_medis', $curr_reg['no_rkm_medis'])
+            ->where('tanggal_periksa', $curr_reg['tgl_registrasi'])
+            ->save($bkUpdate);
+        }
+
+        try {
+          $dok = !empty($kd_dokter) ? $kd_dokter : ($curr_reg['kd_dokter'] ?? '');
+          if (!empty($dok)) {
+            $cek_rujukan = $this->db('mlite_rujukan_internal_poli')->where('no_rawat', $no_rawat)->oneArray();
+            $rujukan_data = [
+              'no_rawat' => $no_rawat,
+              'kd_poli' => $kd_poli,
+              'kd_dokter' => $dok,
+              'isi_rujukan' => 'Rujukan dari Oral Diagnostic'
+            ];
+            if (!$cek_rujukan) {
+              $this->db('mlite_rujukan_internal_poli')->save($rujukan_data);
+            } else {
+              $this->db('mlite_rujukan_internal_poli')->where('no_rawat', $no_rawat)->save($rujukan_data);
+            }
+          }
+        } catch (\Throwable $e) {
+        }
+
+        $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $no_rawat)->save(['stts' => 'Sudah']);
+        if ($pendingOverride !== null) {
+          KuotaDokterService::logOverride($pdo, $pendingOverride);
+        }
+        $pdo->commit();
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'success', 'message' => 'Poli tujuan pelayanan berhasil disimpan.']);
+      } catch (\Throwable $e) {
+        if ($pdo->inTransaction()) {
+          $pdo->rollBack();
+        }
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan Poli Tujuan Pelayanan: ' . $e->getMessage()]);
+      } finally {
+        KuotaDokterService::releaseLock($pdo, $lockKey);
+      }
     } else {
       header('Content-Type: application/json');
       echo json_encode(['status' => 'error', 'message' => 'Poliklinik tujuan tidak boleh kosong.']);
@@ -922,6 +1155,9 @@ class Admin extends AdminModule
       ->join('penjab', 'penjab.kd_pj=reg_periksa.kd_pj')
       ->where('no_rawat', htmlspecialchars($_GET['no_rawat'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'))
       ->oneArray();
+    if ($rawat_jalan) {
+      $rawat_jalan['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$rawat_jalan['kd_poli'], (string)$rawat_jalan['no_reg']);
+    }
     echo $this->draw('antrian.html', ['rawat_jalan' => htmlspecialchars_array($rawat_jalan)]);
     exit();
   }
@@ -2799,43 +3035,68 @@ class Admin extends AdminModule
 
   public function postSaveKontrol()
   {
-    $query = $this->db('skdp_bpjs')->save([
-      'tahun' => date('Y'),
-      'no_rkm_medis' => $_POST['no_rkm_medis'],
-      'diagnosa' => $_POST['diagnosa'],
-      'terapi' => $_POST['terapi'],
-      'alasan1' => $_POST['alasan1'],
-      'alasan2' => '',
-      'rtl1' => $_POST['rtl1'],
-      'rtl2' => '',
-      'tanggal_datang' => $_POST['tanggal_datang'],
-      'tanggal_rujukan' => $_POST['tanggal_rujukan'],
-      'no_antrian' => $this->core->setNoSKDP(),
-      'kd_dokter' => $this->core->getRegPeriksaInfo('kd_dokter', $_POST['no_rawat']),
-      'status' => 'Menunggu'
-    ]);
+    $no_rawat = $_POST['no_rawat'] ?? '';
+    $kd_dokter = $this->core->getRegPeriksaInfo('kd_dokter', $no_rawat);
+    $kd_poli = $this->core->getRegPeriksaInfo('kd_poli', $no_rawat);
+    $tanggal_datang = trim((string)($_POST['tanggal_datang'] ?? ''));
+    $no_rkm_medis = trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat)));
+    $pdo = $this->db()->pdo();
+    $lockKeySkdp = null;
+    if ($tanggal_datang !== '') {
+      $lockKeySkdp = KuotaDokterService::acquireLock(
+        $pdo,
+        KuotaDokterService::buildLockKey($pdo, [
+          'kd_dokter'  => $kd_dokter,
+          'kd_poli'    => $kd_poli,
+          'tanggal'    => $tanggal_datang,
+          'per_dokter' => true,
+        ])
+      );
+      if ($lockKeySkdp === null && KuotaDokterService::wasLockTimedOut()) {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'code' => 'LOCK_BUSY', 'message' => 'Sedang memproses pendaftaran lain pada jadwal dokter ini. Silakan coba lagi sesaat lagi.']);
+        exit();
+      }
+    }
 
-    // Pasien mendaftar mandiri via aplikasi Mobile JKN BPJS (tidak didaftarkan otomatis ke booking_registrasi)
-    // Bersihkan data booking internal sisa jika ada yang berstatus Belum tanpa kodebooking Mobile JKN
-    if ($query && !empty($_POST['no_rkm_medis']) && !empty($_POST['tanggal_datang'])) {
-      $existingBooking = $this->db('booking_registrasi')
-        ->where('no_rkm_medis', $_POST['no_rkm_medis'])
-        ->where('tanggal_periksa', $_POST['tanggal_datang'])
-        ->where('status', 'Belum')
-        ->oneArray();
-      if ($existingBooking) {
-        $ref = $this->db('mlite_antrian_referensi')
-          ->where('no_rkm_medis', $_POST['no_rkm_medis'])
-          ->where('tanggal_periksa', $_POST['tanggal_datang'])
-          ->oneArray();
-        if (!$ref || empty($ref['kodebooking'])) {
-          $this->db('booking_registrasi')
-            ->where('no_rkm_medis', $_POST['no_rkm_medis'])
-            ->where('tanggal_periksa', $_POST['tanggal_datang'])
-            ->where('status', 'Belum')
-            ->delete();
+    try {
+      if ($tanggal_datang !== '') {
+        $cekKuota = KuotaDokterService::cek($pdo, [
+          'kd_dokter'    => $kd_dokter,
+          'kd_poli'      => $kd_poli,
+          'tanggal'      => $tanggal_datang,
+          'no_rkm_medis' => $no_rkm_medis,
+          'per_dokter'   => true,
+        ]);
+        if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
+          header('Content-Type: application/json');
+          echo json_encode(['status' => 'error', 'code' => 'QUOTA_FULL', 'message' => $cekKuota['pesan'], 'kuota_info' => $cekKuota]);
+          exit();
         }
       }
+
+      $query = $this->db('skdp_bpjs')->save([
+        'tahun' => date('Y'),
+        'no_rkm_medis' => $_POST['no_rkm_medis'],
+        'diagnosa' => mb_substr(trim((string)($_POST['diagnosa'] ?? '')), 0, 50, 'UTF-8'),
+        'terapi' => mb_substr(trim((string)($_POST['terapi'] ?? '')), 0, 50, 'UTF-8'),
+        'alasan1' => mb_substr(trim((string)($_POST['alasan1'] ?? '')), 0, 50, 'UTF-8'),
+        'alasan2' => '',
+        'rtl1' => mb_substr(trim((string)($_POST['rtl1'] ?? '')), 0, 50, 'UTF-8'),
+        'rtl2' => '',
+        'tanggal_datang' => $_POST['tanggal_datang'],
+        'tanggal_rujukan' => $_POST['tanggal_rujukan'],
+        'no_antrian' => $this->core->setNoSKDP(),
+        'kd_dokter' => $kd_dokter,
+        'status' => 'Menunggu'
+      ]);
+
+      // Pasien mendaftar mandiri via aplikasi Mobile JKN BPJS (tidak didaftarkan otomatis ke booking_registrasi)
+      if ($query && !empty($_POST['no_rkm_medis']) && !empty($_POST['tanggal_datang'])) {
+        KuotaDokterService::bersihkanBookingMandiri($pdo, (string)$_POST['no_rkm_medis'], (string)$_POST['tanggal_datang']);
+      }
+    } finally {
+      KuotaDokterService::releaseLock($pdo, $lockKeySkdp);
     }
 
     exit();
@@ -2843,13 +3104,16 @@ class Admin extends AdminModule
 
   public function postSaveKontrolBPJS()
   {
+    $origTzOd = date_default_timezone_get();
     date_default_timezone_set('UTC');
     $tStamp = strval(time() - strtotime("1970-01-01 00:00:00"));
     $key = $this->consid . $this->secretkey . $tStamp;
     $_POST['sep_user']  = $this->core->getUserInfo('fullname', null, true);
 
-    $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $this->core->getRegPeriksaInfo('kd_dokter', $_POST['no_rawat']))->oneArray();
-    $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $this->core->getRegPeriksaInfo('kd_poli', $_POST['no_rawat']))->oneArray();
+    $kd_dokter_reg = $this->core->getRegPeriksaInfo('kd_dokter', $_POST['no_rawat']);
+    $kd_poli_reg = $this->core->getRegPeriksaInfo('kd_poli', $_POST['no_rawat']);
+    $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $kd_dokter_reg)->oneArray();
+    $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $kd_poli_reg)->oneArray();
     $get_sep = $this->db('bridging_sep')->where('no_rawat', $_POST['no_rawat'])->oneArray();
     $_POST['no_sep'] = $get_sep['no_sep'];
     $get_sep_internal = $this->db('bridging_sep_internal')->where('no_rawat', $_POST['no_rawat'])->oneArray();
@@ -2858,43 +3122,138 @@ class Admin extends AdminModule
       $_POST['no_sep'] = $get_sep_internal['no_sep'];
     }
 
-    $data = [
-      'request' => [
-        'noSEP' => $_POST['no_sep'],
-        'kodeDokter' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
-        'poliKontrol' => $maping_poli_bpjs['kd_poli_bpjs'],
-        'tglRencanaKontrol' => $_POST['tanggal_datang'],
-        'user' => $_POST['sep_user']
-      ]
-    ];
-    $statusUrl = 'insert';
-    $method = 'post';
-
-    $data = json_encode($data);
-
-    $url = $this->api_url . 'RencanaKontrol/' . $statusUrl;
-    $output = BpjsService::$method($url, $data, $this->consid, $this->secretkey, $this->user_key, $tStamp);
-    $data = json_decode($output, true);
-    if ($data == NULL) {
-      echo 'Koneksi ke server BPJS terputus. Silahkan ulangi beberapa saat lagi!';
-    } else if ($data['metaData']['code'] == 200) {
-      $stringDecrypt = stringDecrypt($key, $data['response']);
-      $decompress = '""';
-      $decompress = \LZCompressor\LZString::decompressFromEncodedURIComponent(($stringDecrypt));
-      $spri = json_decode($decompress, true);
-
-      $this->db('bridging_surat_kontrol_bpjs')->save([
-        'no_sep' => $_POST['no_sep'],
-        'tgl_surat' => $_POST['tanggal_rujukan'],
-        'no_surat' => $spri['noSuratKontrol'],
-        'tgl_rencana' => $_POST['tanggal_datang'],
-        'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
-        'nm_dokter_bpjs' => $maping_dokter_dpjpvclaim['nm_dokter_bpjs'],
-        'kd_poli_bpjs' => $maping_poli_bpjs['kd_poli_bpjs'],
-        'nm_poli_bpjs' => $maping_poli_bpjs['nm_poli_bpjs']
+    $tanggal_datang = trim((string)($_POST['tanggal_datang'] ?? ''));
+    $lockKeyOd = KuotaDokterService::acquireLock(
+      $this->db()->pdo(),
+      KuotaDokterService::buildLockKey($this->db()->pdo(), [
+        'kd_dokter'      => $kd_dokter_reg,
+        'kd_poli'        => $kd_poli_reg,
+        'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
+        'kd_poli_bpjs'   => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
+        'tanggal'        => $tanggal_datang,
+        'per_dokter'     => true,
+      ])
+    );
+    if ($lockKeyOd === null && KuotaDokterService::wasLockTimedOut()) {
+      date_default_timezone_set($origTzOd);
+      header('Content-Type: application/json');
+      echo json_encode(['status' => 'error', 'code' => 'LOCK_BUSY', 'message' => 'Sedang memproses surat kontrol lain untuk dokter & tanggal ini. Silakan coba beberapa detik lagi.']);
+      exit();
+    }
+    try {
+      $cekKuota = KuotaDokterService::cek($this->db()->pdo(), [
+        'kd_dokter'      => $kd_dokter_reg,
+        'kd_poli'        => $kd_poli_reg,
+        'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
+        'kd_poli_bpjs'   => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
+        'tanggal'        => $tanggal_datang,
+        'no_sep'         => (string)($_POST['no_sep'] ?? ''),
+        'no_rkm_medis'   => trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat']))),
+        'per_dokter'     => true,
       ]);
+      if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
+        date_default_timezone_set($origTzOd);
+        KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyOd);
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'code' => 'QUOTA_FULL', 'message' => $cekKuota['pesan'], 'kuota_info' => $cekKuota]);
+        exit();
+      }
+
+      $data = [
+        'request' => [
+          'noSEP' => $_POST['no_sep'],
+          'kodeDokter' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
+          'poliKontrol' => $maping_poli_bpjs['kd_poli_bpjs'],
+          'tglRencanaKontrol' => $_POST['tanggal_datang'],
+          'user' => $_POST['sep_user']
+        ]
+      ];
+      $statusUrl = 'insert';
+      $method = 'post';
+
+      $data = json_encode($data);
+
+      $url = $this->api_url . 'RencanaKontrol/' . $statusUrl;
+      $output = BpjsService::$method($url, $data, $this->consid, $this->secretkey, $this->user_key, $tStamp);
+      date_default_timezone_set($origTzOd);
+      $data = json_decode($output, true);
+      header('Content-Type: application/json');
+      if ($data == NULL) {
+        echo json_encode(['status' => 'error', 'message' => 'Koneksi ke server BPJS terputus. Silahkan ulangi beberapa saat lagi!']);
+      } else if (isset($data['metaData']['code']) && $data['metaData']['code'] == 200) {
+        $stringDecrypt = stringDecrypt($key, $data['response']);
+        $decompress = \LZCompressor\LZString::decompressFromEncodedURIComponent(($stringDecrypt));
+        $spri = json_decode($decompress, true);
+
+        $this->db('bridging_surat_kontrol_bpjs')->save([
+          'no_sep' => $_POST['no_sep'],
+          'tgl_surat' => $_POST['tanggal_rujukan'],
+          'no_surat' => $spri['noSuratKontrol'],
+          'tgl_rencana' => $_POST['tanggal_datang'],
+          'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
+          'nm_dokter_bpjs' => $maping_dokter_dpjpvclaim['nm_dokter_bpjs'],
+          'kd_poli_bpjs' => $maping_poli_bpjs['kd_poli_bpjs'],
+          'nm_poli_bpjs' => $maping_poli_bpjs['nm_poli_bpjs']
+        ]);
+
+        $modeAntreanOd = strtolower(trim((string)($_POST['mode_antrean'] ?? 'otomatis')));
+        $msgOd = 'Data surat kontrol BPJS telah disimpan: ' . $spri['noSuratKontrol'];
+        $antreanResOd = null;
+        if ($modeAntreanOd === 'otomatis') {
+          $antreanResOd = KuotaDokterService::daftarkanAntreanKontrolBPJS($this->db()->pdo(), $this->settings, [
+            'no_surat'       => $spri['noSuratKontrol'],
+            'no_sep'         => $_POST['no_sep'],
+            'no_rkm_medis'   => trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat']))),
+            'kd_dokter'      => $kd_dokter_reg,
+            'kd_poli'        => $kd_poli_reg,
+            'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
+            'kd_poli_bpjs'   => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
+            'tanggal'        => $tanggal_datang,
+          ]);
+          if (!empty($antreanResOd['ok'])) {
+            $msgOd .= '. Tiket antrean Mobile JKN otomatis terdaftar (Nomor Antrean: ' . $antreanResOd['nomorantrean'] . ').';
+          } elseif (!empty($antreanResOd['nomorantrean'])) {
+            $msgOd .= '. Nomor antrean SIMRS: ' . $antreanResOd['nomorantrean'] . ' (Sinkronisasi BPJS tertunda).';
+          }
+        } else {
+          $noRmMandiriOd = trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat'])));
+          KuotaDokterService::bersihkanBookingMandiri($this->db()->pdo(), $noRmMandiriOd, $tanggal_datang);
+          $msgOd .= '. Kuota terkunci; pasien dapat mengambil antrean secara mandiri via Mobile JKN.';
+        }
+
+        echo json_encode([
+          'status'       => 'success',
+          'no_surat'     => $spri['noSuratKontrol'],
+          'nomorantrean' => $antreanResOd['nomorantrean'] ?? '',
+          'message'      => $msgOd,
+        ]);
+      } else {
+        echo json_encode(['status' => 'error', 'message' => $data['metaData']['message'] ?? 'Gagal menerbitkan Surat Kontrol BPJS']);
+      }
+    } finally {
+      date_default_timezone_set($origTzOd);
+      KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyOd);
     }
 
+    exit();
+  }
+
+  public function postCekKuota()
+  {
+    header('Content-Type: application/json');
+    $no_rawat = trim((string)($_POST['no_rawat'] ?? $_GET['no_rawat'] ?? ''));
+    $tanggal = trim((string)($_POST['tanggal'] ?? $_GET['tanggal'] ?? ''));
+    $no_rkm_medis = trim((string)($_POST['no_rkm_medis'] ?? $_GET['no_rkm_medis'] ?? ''));
+    $cek = KuotaDokterService::cekByNoRawat($this->db()->pdo(), $no_rawat, $tanggal, $no_rkm_medis);
+    echo json_encode($cek);
+    exit();
+  }
+
+  public function postAutofillKontrol()
+  {
+    header('Content-Type: application/json');
+    $no_rawat = trim((string)($_POST['no_rawat'] ?? $_GET['no_rawat'] ?? ''));
+    echo json_encode(KuotaDokterService::getAutofillKontrol($this->db()->pdo(), $no_rawat));
     exit();
   }
 

@@ -54,10 +54,10 @@
 					</td>
 				</tr>
 				<tr>
-					<td align="center" style="font-size:54px;padding-top:15px;">
-						<div class="panel panel-default" style="width:130px;">
+					<td align="center" style="font-size:36px;padding-top:15px;">
+						<div class="panel panel-default" style="min-width:130px; display:inline-block; padding:5px 15px;">
 							<div class="pane-body">
-								{?=isset_or($rawat_jalan.no_reg)?}
+								{if: !empty($rawat_jalan.no_reg_display)}{$rawat_jalan.no_reg_display}{else}{?=isset_or($rawat_jalan.no_reg)?}{/if}
 							</div>
 						</div>
 					</td>

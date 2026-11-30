@@ -1,0 +1,113 @@
+<div class="row">
+  <div class="col-md-12">
+    <div class="panel panel-default">
+      <div class="panel-heading" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <h3 class="panel-title"><i class="fa fa-shield text-primary"></i> Monitoring Kuota Dokter &amp; Audit Override Cito</h3>
+        <form method="get" class="form-inline" style="margin:0;">
+          <input type="hidden" name="t" value="{?=$_SESSION['token']?}">
+          <label style="font-size:12px; margin-right:6px;">Rentang Tanggal:</label>
+          <input type="date" name="start" class="form-control input-sm" value="{$start}">
+          <span style="margin:0 4px;">s/d</span>
+          <input type="date" name="end" class="form-control input-sm" value="{$end}">
+          <button type="submit" class="btn btn-primary btn-sm"><i class="fa fa-search"></i> Tampilkan</button>
+        </form>
+      </div>
+      <div class="panel-body">
+        <div class="alert alert-info" style="font-size:12.5px;">
+          <i class="fa fa-info-circle"></i> Halaman ini bersifat <strong>hanya-baca (Read-Only)</strong>. Data lama atau kelebihan kuota yang sudah terlanjur terdaftar <strong>tidak dihapus</strong>. Petugas dapat melihat daftar pasien pada jadwal yang melebihi kuota untuk konfirmasi penjadwalan ulang manual bila diperlukan.
+        </div>
+
+        <ul class="nav nav-tabs" role="tablist" style="margin-bottom:15px;">
+          <li role="presentation" class="active"><a href="#tab-overkuota" aria-controls="tab-overkuota" role="tab" data-toggle="tab"><i class="fa fa-exclamation-triangle text-warning"></i> Jadwal Melebihi Kuota ({?=count($over_kuota)?})</a></li>
+          <li role="presentation"><a href="#tab-override" aria-controls="tab-override" role="tab" data-toggle="tab"><i class="fa fa-history text-danger"></i> Riwayat Audit Override Cito ({?=count($override_logs)?})</a></li>
+        </ul>
+
+        <div class="tab-content">
+          <div role="tabpanel" class="tab-pane active" id="tab-overkuota">
+            {if: empty($over_kuota)}
+              <div class="alert alert-success"><i class="fa fa-check-circle"></i> Tidak ada jadwal dokter yang melebihi kuota pada rentang {$start} s/d {$end}.</div>
+            {else}
+              {loop: $over_kuota}
+                <div class="panel panel-warning" style="margin-bottom:14px;">
+                  <div class="panel-heading" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap;">
+                    <div>
+                      <strong>{$value.nm_dokter}</strong> &bull; {$value.nm_poli} &mdash;
+                      <span class="label label-default">{$value.hari}, {$value.tanggal}</span>
+                    </div>
+                    <div>
+                      <span class="label label-info">Kuota: {$value.kuota}</span>
+                      <span class="label label-danger">Terpakai: {$value.terpakai} (+{$value.selisih} berlebih)</span>
+                    </div>
+                  </div>
+                  <div class="table-responsive">
+                    <table class="table table-condensed table-striped no-margin" style="font-size:12px;">
+                      <thead>
+                        <tr>
+                          <th width="40">No</th>
+                          <th width="110">No. RM</th>
+                          <th>Nama Pasien</th>
+                          <th width="130">No. Telepon</th>
+                          <th width="160">Sumber Slot</th>
+                          <th>Referensi / No. Rawat / No. Surat</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {loop: $value.pasien as $idx => $p}
+                        <tr>
+                          <td>{?=$idx + 1?}</td>
+                          <td><code>{$p.no_rkm_medis}</code></td>
+                          <td>{$p.nm_pasien}</td>
+                          <td>{$p.no_tlp}</td>
+                          <td><span class="label label-default">{$p.sumber}</span></td>
+                          <td>{$p.ref}</td>
+                        </tr>
+                        {/loop}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              {/loop}
+            {/if}
+          </div>
+
+          <div role="tabpanel" class="tab-pane" id="tab-override">
+            <div class="table-responsive">
+              <table class="table table-bordered table-striped table-condensed" style="font-size:12px;">
+                <thead>
+                  <tr>
+                    <th>Waktu</th>
+                    <th>Petugas</th>
+                    <th>Modul / Aksi</th>
+                    <th>Tanggal Periksa</th>
+                    <th>Dokter / Poli</th>
+                    <th>Pasien (No. RM)</th>
+                    <th>Kuota / Terpakai</th>
+                    <th>Alasan Darurat / Cito</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {if: empty($override_logs)}
+                    <tr><td colspan="8" class="text-center text-muted">Belum ada catatan override kuota darurat/cito.</td></tr>
+                  {else}
+                    {loop: $override_logs}
+                    <tr>
+                      <td>{$value.created_at}</td>
+                      <td><strong>{$value.username}</strong></td>
+                      <td>{$value.modul} / {$value.aksi}</td>
+                      <td>{$value.tanggal_periksa}</td>
+                      <td>{$value.nm_dokter}<br><small class="text-muted">{$value.nm_poli}</small></td>
+                      <td>{$value.nm_pasien} (<code>{$value.no_rkm_medis}</code>)</td>
+                      <td>{$value.terpakai_sebelumnya} / {$value.kuota_jadwal}</td>
+                      <td>{$value.alasan}</td>
+                    </tr>
+                    {/loop}
+                  {/if}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>

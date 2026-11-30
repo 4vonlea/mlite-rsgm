@@ -4,6 +4,7 @@ namespace Plugins\JKN_Mobile;
 
 use Systems\AdminModule;
 use Systems\Lib\BpjsService;
+use Systems\Lib\KuotaDokterService;
 use LZCompressor\LZString;
 
 class Admin extends AdminModule
@@ -876,16 +877,110 @@ class Admin extends AdminModule
                             }
                         }
 
+                        // 5. Ambil juga pasien Surat Kontrol BPJS (mode mandiri) yang belum mendaftar di Mobile JKN / booking_registrasi
+                        $kodeDokterBpjsItem = (string)($item['kodedokter'] ?? '');
+                        if ($kodeDokterBpjsItem !== '' && $kodepoli !== '') {
+                            try {
+                                $stSkMandiri = $this->db()->pdo()->prepare(
+                                    "SELECT k.no_surat, k.no_sep, k.tgl_surat, k.nm_dokter_bpjs,
+                                            COALESCE(NULLIF(NULLIF(s.nomr,''),'-'), NULLIF(NULLIF(si.nomr,''),'-'), NULLIF(r.no_rkm_medis,''), NULLIF(ri.no_rkm_medis,''), p.no_rkm_medis, pi.no_rkm_medis, '') AS resolved_rm,
+                                            COALESCE(NULLIF(s.no_kartu,''), NULLIF(si.no_kartu,''), p.no_peserta, pi.no_peserta, '') AS resolved_noka,
+                                            COALESCE(p.nm_pasien, pi.nm_pasien, s.nama_pasien, si.nama_pasien, '') AS resolved_nama
+                                     FROM bridging_surat_kontrol_bpjs k
+                                     LEFT JOIN bridging_sep s ON s.no_sep = k.no_sep
+                                     LEFT JOIN reg_periksa r ON r.no_rawat = s.no_rawat
+                                     LEFT JOIN pasien p ON p.no_rkm_medis = COALESCE(NULLIF(NULLIF(s.nomr,''),'-'), NULLIF(r.no_rkm_medis,'')) OR (s.no_kartu != '' AND s.no_kartu != '-' AND p.no_peserta = s.no_kartu)
+                                     LEFT JOIN bridging_sep_internal si ON si.no_sep = k.no_sep
+                                     LEFT JOIN reg_periksa ri ON ri.no_rawat = si.no_rawat
+                                     LEFT JOIN pasien pi ON pi.no_rkm_medis = COALESCE(NULLIF(NULLIF(si.nomr,''),'-'), NULLIF(ri.no_rkm_medis,'')) OR (si.no_kartu != '' AND si.no_kartu != '-' AND pi.no_peserta = si.no_kartu)
+                                     WHERE k.tgl_rencana = ? AND k.kd_dokter_bpjs = ? AND k.kd_poli_bpjs = ?"
+                                );
+                                $stSkMandiri->execute([$tanggal, $kodeDokterBpjsItem, $kodepoli]);
+                                foreach ($stSkMandiri->fetchAll(\PDO::FETCH_ASSOC) as $skRow) {
+                                    $skRm = trim((string)($skRow['resolved_rm'] ?? ''));
+                                    $skNoSurat = trim((string)($skRow['no_surat'] ?? ''));
+                                    if ($skRm !== '' && isset($tracked_rms[$skRm])) {
+                                        continue;
+                                    }
+                                    $pasien_simrs_online[] = [
+                                        'no_reg'         => 'SK',
+                                        'no_reg_display' => 'SK-' . substr($skNoSurat, -6),
+                                        'no_surat'       => $skNoSurat,
+                                        'no_rawat'       => '-',
+                                        'no_rkm_medis'   => $skRm ?: '-',
+                                        'nm_pasien'      => $skRow['resolved_nama'] ?: ('Pasien Kontrol (' . $skNoSurat . ')'),
+                                        'no_peserta'     => $skRow['resolved_noka'] ?: '-',
+                                        'png_jawab'      => 'BPJS Kesehatan',
+                                        'jam'            => substr((string)($skRow['tgl_surat'] ?? '-'), 0, 10),
+                                        'raw_jam'        => '-',
+                                        'tipe'           => 'Surat Kontrol (Mandiri M-JKN)',
+                                        'sumber'         => 'Surat Kontrol BPJS',
+                                        'kodebooking'    => '',
+                                        'nm_dokter'      => $item['namadokter'] ?? ($skRow['nm_dokter_bpjs'] ?? ''),
+                                        'is_hadir'       => false,
+                                        'jam_hadir'      => '-',
+                                        'status'         => 'Belum Daftar M-JKN',
+                                        'is_pasien_baru' => false,
+                                        'kd_dokter'      => $kd_dokter_rs ?: '',
+                                        'kd_poli'        => !empty($list_kd_poli_rs) ? $list_kd_poli_rs[0] : '',
+                                    ];
+                                    if ($skRm !== '') {
+                                        $tracked_rms[$skRm] = true;
+                                    }
+                                }
+                            } catch (\Throwable $eSk) {
+                                error_log('postHfis surkon mandiri error: ' . $eSk->getMessage());
+                            }
+                        }
+
                         // Filter pasien_simrs_online agar pasien yang sudah hadir di reg_periksa tidak tampil ganda
                         if (!empty($pasien_simrs_online)) {
                             $pasien_simrs_online = array_values(array_filter($pasien_simrs_online, function ($so) use ($tracked_rms) {
+                                // Pertahankan entri Surat Kontrol Mandiri yang baru saja ditambahkan (kode tipe Surat Kontrol)
+                                if (($so['tipe'] ?? '') === 'Surat Kontrol (Mandiri M-JKN)') {
+                                    return true;
+                                }
                                 $srm = $so['no_rkm_medis'] ?? '';
                                 return ($srm === '' || !isset($tracked_rms[$srm]));
                             }));
                         }
 
+                        // Seragamkan tampilan nomor antrean (KODEPOLI-001) di modal Daftar Pasien SIMRS
+                        $pdoFmtHfis = $this->db()->pdo();
+                        $defaultPoliHfis = !empty($list_kd_poli_rs) ? (string)$list_kd_poli_rs[0] : '';
+                        foreach ($pasien_final as &$pfItem) {
+                            $rawNr = trim((string)($pfItem['no_reg'] ?? ''));
+                            $kdPoliItem = trim((string)($pfItem['kd_poli'] ?? $defaultPoliHfis));
+                            if ($rawNr !== '' && preg_match('/^\d+$/', $rawNr)) {
+                                $pfItem['no_reg_display'] = KuotaDokterService::formatNomorAntrean($pdoFmtHfis, $kdPoliItem, $rawNr, $kodepoli);
+                            } elseif ($rawNr !== '' && preg_match('/^[A-Za-z0-9]+-\d+$/', $rawNr)) {
+                                $pfItem['no_reg_display'] = KuotaDokterService::formatNomorAntrean($pdoFmtHfis, $kdPoliItem, $rawNr, $kodepoli);
+                            } else {
+                                $pfItem['no_reg_display'] = $rawNr;
+                            }
+                        }
+                        unset($pfItem);
+                        foreach ($pasien_simrs_online as &$soItem) {
+                            if (empty($soItem['no_reg_display'])) {
+                                $rawNr = trim((string)($soItem['no_reg'] ?? ''));
+                                $kdPoliItem = trim((string)($soItem['kd_poli'] ?? $defaultPoliHfis));
+                                $soItem['no_reg_display'] = ($rawNr !== '' && preg_match('/^\d+$/', $rawNr))
+                                    ? KuotaDokterService::formatNomorAntrean($pdoFmtHfis, $kdPoliItem, $rawNr, $kodepoli)
+                                    : $rawNr;
+                            }
+                        }
+                        unset($soItem);
+
                         $kapasitas = intval($item['kapasitaspasien'] ?? 0);
-                        $terdaftar = count($pasien_final);
+                        $cekKuotaHfis = KuotaDokterService::cek($pdoFmtHfis, [
+                            'kd_dokter'      => $kd_dokter_rs ?: '',
+                            'kd_poli'        => $defaultPoliHfis,
+                            'kd_dokter_bpjs' => $kodeDokterBpjsItem,
+                            'kd_poli_bpjs'   => $kodepoli,
+                            'tanggal'        => $tanggal,
+                            'per_dokter'     => true,
+                        ]);
+                        $terdaftar = max(count($pasien_final), (int)($cekKuotaHfis['terpakai'] ?? 0));
                         $sisa = max(0, $kapasitas - $terdaftar);
 
                         $item['terdaftar'] = $terdaftar;
@@ -936,6 +1031,8 @@ class Admin extends AdminModule
         $kd_dokter = trim($_POST['kd_dokter'] ?? '');
         $kd_poli = trim($_POST['kd_poli'] ?? '');
         $no_reg = trim($_POST['no_reg'] ?? '1');
+        $digitsNoReg = preg_replace('/\D/', '', $no_reg);
+        $no_reg = $digitsNoReg !== '' ? sprintf('%03d', max(1, intval($digitsNoReg))) : '001';
 
         if (empty($norm) || $norm === '-') {
             if (!empty($kodebooking)) {
@@ -1110,9 +1207,10 @@ class Admin extends AdminModule
         $kodebooking = trim($_POST['kodebooking'] ?? '');
         $norm = trim($_POST['no_rkm_medis'] ?? '');
         $tanggal = trim($_POST['tanggal'] ?? date('Y-m-d'));
+        $no_surat = trim($_POST['no_surat'] ?? '');
         $keterangan = trim($_POST['keterangan'] ?? 'Dibatalkan oleh Pasien / RS');
 
-        if (empty($kodebooking) && empty($norm)) {
+        if (empty($kodebooking) && empty($norm) && empty($no_surat)) {
             echo json_encode(['status' => 'error', 'message' => 'Parameter pembatalan tidak lengkap.']);
             exit();
         }
@@ -1193,11 +1291,31 @@ class Admin extends AdminModule
                 ->update(['stts' => 'Batal']);
         }
 
-        $finalMsg = 'Antrean berhasil dibatalkan di SIMRS.';
+        // e) Batalkan & hapus juga Surat Kontrol BPJS / SKDP terkait agar slot kuota langsung terbuka
+        $userNamaHapus = $this->core->getUserInfo('fullname', null, true) ?: 'Admin';
+        $kontrolCancelRes = KuotaDokterService::batalkanKontrolTerkaitPasien(
+            $this->db()->pdo(),
+            $this->settings,
+            $norm,
+            $tanggal,
+            $kodebooking,
+            $no_surat,
+            (string)$userNamaHapus
+        );
+
+        $finalMsg = 'Antrean berhasil dibatalkan di SIMRS';
         if ($bpjs_success) {
-            $finalMsg .= ' dan Server BPJS Mobile JKN.';
+            $finalMsg .= ' dan Server BPJS Mobile JKN';
         } elseif (!empty($bpjs_notif)) {
             $finalMsg .= ' (' . $bpjs_notif . ')';
+        }
+        if (!empty($kontrolCancelRes['deleted_surkon'])) {
+            $finalMsg .= '. Surat Kontrol BPJS (' . implode(', ', $kontrolCancelRes['deleted_surkon']) . ') ikut dihapus sehingga kuota kembali terbuka.';
+        } elseif (!empty($kontrolCancelRes['cancelled_skdp'])) {
+            $finalMsg .= '. SKDP kontrol internal ikut dibatalkan sehingga kuota kembali terbuka.';
+        }
+        if (!empty($kontrolCancelRes['warnings'])) {
+            $finalMsg .= ' Catatan: ' . implode('; ', $kontrolCancelRes['warnings']);
         }
 
         echo json_encode([
@@ -1900,6 +2018,16 @@ class Admin extends AdminModule
 
         $kodebooking = $this->settings->get('settings.ppk_bpjs') . '' . convertNorawat($reg_periksa['no_rawat']) . '' . $kd_poli_bpjs . '' . $reg_periksa['no_reg'];
 
+        $cekKuotaJknAdm = KuotaDokterService::cek($this->db()->pdo(), [
+            'kd_dokter'      => $reg_periksa['kd_dokter'],
+            'kd_poli'        => $reg_periksa['kd_poli'],
+            'kd_dokter_bpjs' => $kd_dokter_bpjs,
+            'kd_poli_bpjs'   => $kd_poli_bpjs,
+            'tanggal'        => $reg_periksa['tgl_registrasi'],
+            'per_dokter'     => true,
+        ]);
+        $sisaKuotaJknAdm = !empty($cekKuotaJknAdm['dibatasi']) ? (int)$cekKuotaJknAdm['sisa'] : max(0, $kuota - intval(ltrim($reg_periksa['no_reg'], '0')));
+
         $data = [
             'kodebooking' => $kodebooking,
             'jenispasien' => $jenispasien,
@@ -1919,9 +2047,9 @@ class Admin extends AdminModule
             'nomorantrean' => $kd_poli_bpjs . '-' . $reg_periksa['no_reg'],
             'angkaantrean' => intval(ltrim($reg_periksa['no_reg'], '0')),
             'estimasidilayani' => strtotime($reg_periksa['tgl_registrasi'] . ' ' . $cek_kuota['jam_mulai']) * 1000,
-            'sisakuotajkn' => max(0, $kuota - intval(ltrim($reg_periksa['no_reg'], '0'))),
+            'sisakuotajkn' => $sisaKuotaJknAdm,
             'kuotajkn' => $kuota,
-            'sisakuotanonjkn' => max(0, $kuota - intval(ltrim($reg_periksa['no_reg'], '0'))),
+            'sisakuotanonjkn' => $sisaKuotaJknAdm,
             'kuotanonjkn' => $kuota,
             'keterangan' => 'Peserta harap 30 menit lebih awal guna pencatatan administrasi.'
         ];

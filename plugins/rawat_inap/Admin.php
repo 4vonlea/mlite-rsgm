@@ -3,6 +3,7 @@ namespace Plugins\Rawat_Inap;
 
 use Systems\AdminModule;
 use Systems\Lib\BpjsService;
+use Systems\Lib\KuotaDokterService;
 
 class Admin extends AdminModule
 {
@@ -1509,44 +1510,67 @@ class Admin extends AdminModule
 
     public function postSaveKontrol()
     {
-
-      $query = $this->db('skdp_bpjs')->save([
-        'tahun' => date('Y'),
-        'no_rkm_medis' => $_POST['no_rkm_medis'],
-        'diagnosa' => $_POST['diagnosa'],
-        'terapi' => $_POST['terapi'],
-        'alasan1' => $_POST['alasan1'],
-        'alasan2' => '',
-        'rtl1' => $_POST['rtl1'],
-        'rtl2' => '',
-        'tanggal_datang' => $_POST['tanggal_datang'],
-        'tanggal_rujukan' => $_POST['tanggal_rujukan'],
-        'no_antrian' => $this->core->setNoSKDP(),
-        'kd_dokter' => $this->core->getRegPeriksaInfo('kd_dokter', $_POST['no_rawat']),
-        'status' => 'Menunggu'
-      ]);
-
-      // Pasien mendaftar mandiri via aplikasi Mobile JKN BPJS (tidak didaftarkan otomatis ke booking_registrasi)
-      // Bersihkan data booking internal sisa jika ada yang berstatus Belum tanpa kodebooking Mobile JKN
-      if ($query && !empty($_POST['no_rkm_medis']) && !empty($_POST['tanggal_datang'])) {
-        $existingBooking = $this->db('booking_registrasi')
-          ->where('no_rkm_medis', $_POST['no_rkm_medis'])
-          ->where('tanggal_periksa', $_POST['tanggal_datang'])
-          ->where('status', 'Belum')
-          ->oneArray();
-        if ($existingBooking) {
-          $ref = $this->db('mlite_antrian_referensi')
-            ->where('no_rkm_medis', $_POST['no_rkm_medis'])
-            ->where('tanggal_periksa', $_POST['tanggal_datang'])
-            ->oneArray();
-          if (!$ref || empty($ref['kodebooking'])) {
-            $this->db('booking_registrasi')
-              ->where('no_rkm_medis', $_POST['no_rkm_medis'])
-              ->where('tanggal_periksa', $_POST['tanggal_datang'])
-              ->where('status', 'Belum')
-              ->delete();
+      $no_rawat = $_POST['no_rawat'] ?? '';
+      $kd_dokter = $this->core->getRegPeriksaInfo('kd_dokter', $no_rawat);
+      $kd_poli = $this->core->getRegPeriksaInfo('kd_poli', $no_rawat);
+      $tanggal_datang = trim((string)($_POST['tanggal_datang'] ?? ''));
+      $no_rkm_medis = trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat)));
+      $pdo = $this->db()->pdo();
+      $lockKeyRi = null;
+      if ($tanggal_datang !== '') {
+        $lockKeyRi = KuotaDokterService::acquireLock(
+          $pdo,
+          KuotaDokterService::buildLockKey($pdo, [
+            'kd_dokter'  => $kd_dokter,
+            'kd_poli'    => $kd_poli,
+            'tanggal'    => $tanggal_datang,
+            'per_dokter' => true,
+          ])
+        );
+        if ($lockKeyRi === null && KuotaDokterService::wasLockTimedOut()) {
+          header('Content-Type: application/json');
+          echo json_encode(['status' => 'error', 'code' => 'LOCK_BUSY', 'message' => 'Sedang memproses pendaftaran lain pada jadwal dokter ini. Silakan coba lagi sesaat lagi.']);
+          exit();
+        }
+      }
+      try {
+        if ($tanggal_datang !== '') {
+          $cekKuota = KuotaDokterService::cek($pdo, [
+            'kd_dokter'    => $kd_dokter,
+            'kd_poli'      => $kd_poli,
+            'tanggal'      => $tanggal_datang,
+            'no_rkm_medis' => $no_rkm_medis,
+            'per_dokter'   => true,
+          ]);
+          if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'error', 'code' => 'QUOTA_FULL', 'message' => $cekKuota['pesan'], 'kuota_info' => $cekKuota]);
+            exit();
           }
         }
+
+        $query = $this->db('skdp_bpjs')->save([
+          'tahun' => date('Y'),
+          'no_rkm_medis' => $_POST['no_rkm_medis'],
+          'diagnosa' => mb_substr(trim((string)($_POST['diagnosa'] ?? '')), 0, 50, 'UTF-8'),
+          'terapi' => mb_substr(trim((string)($_POST['terapi'] ?? '')), 0, 50, 'UTF-8'),
+          'alasan1' => mb_substr(trim((string)($_POST['alasan1'] ?? '')), 0, 50, 'UTF-8'),
+          'alasan2' => '',
+          'rtl1' => mb_substr(trim((string)($_POST['rtl1'] ?? '')), 0, 50, 'UTF-8'),
+          'rtl2' => '',
+          'tanggal_datang' => $_POST['tanggal_datang'],
+          'tanggal_rujukan' => $_POST['tanggal_rujukan'],
+          'no_antrian' => $this->core->setNoSKDP(),
+          'kd_dokter' => $kd_dokter,
+          'status' => 'Menunggu'
+        ]);
+
+        // Pasien mendaftar mandiri via aplikasi Mobile JKN BPJS (tidak didaftarkan otomatis ke booking_registrasi)
+        if ($query && !empty($_POST['no_rkm_medis']) && !empty($_POST['tanggal_datang'])) {
+          KuotaDokterService::bersihkanBookingMandiri($pdo, (string)$_POST['no_rkm_medis'], (string)$_POST['tanggal_datang']);
+        }
+      } finally {
+        KuotaDokterService::releaseLock($pdo, $lockKeyRi);
       }
 
       exit();
@@ -1560,8 +1584,10 @@ class Admin extends AdminModule
       $key = $this->consid . $this->secretkey . $tStamp;
       $_POST['sep_user']  = $this->core->getUserInfo('fullname', null, true);
 
-      $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $this->core->getRegPeriksaInfo('kd_dokter', $_POST['no_rawat']))->oneArray();
-      $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $this->core->getRegPeriksaInfo('kd_poli', $_POST['no_rawat']))->oneArray();
+      $kd_dokter_reg = $this->core->getRegPeriksaInfo('kd_dokter', $_POST['no_rawat']);
+      $kd_poli_reg = $this->core->getRegPeriksaInfo('kd_poli', $_POST['no_rawat']);
+      $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $kd_dokter_reg)->oneArray();
+      $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $kd_poli_reg)->oneArray();
       $get_sep = $this->db('bridging_sep')->where('no_rawat', $_POST['no_rawat'])->oneArray();
       $_POST['no_sep'] = $get_sep['no_sep'];
       $get_sep_internal = $this->db('bridging_sep_internal')->where('no_rawat', $_POST['no_rawat'])->oneArray();
@@ -1570,44 +1596,82 @@ class Admin extends AdminModule
         $_POST['no_sep'] = $get_sep_internal['no_sep'];
       }
 
-      $data = [
-        'request' => [
-          'noSEP' => $_POST['no_sep'],
-          'kodeDokter' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
-          'poliKontrol' => $maping_poli_bpjs['kd_poli_bpjs'],
-          'tglRencanaKontrol' => $_POST['tanggal_datang'],
-          'user' => $_POST['sep_user']
-        ]
-      ];
-      $statusUrl = 'insert';
-      $method = 'post';
-
-      $data = json_encode($data);
-
-      $url = $this->api_url . 'RencanaKontrol/insert';
-      $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, $tStamp);
-      $data = json_decode($output, true);
-      //echo $data['metaData']['message'];
-      if ($data == NULL) {
-        echo 'Koneksi ke server BPJS terputus. Silahkan ulangi beberapa saat lagi!';
-      } else if ($data['metaData']['code'] == 200) {
-        $stringDecrypt = stringDecrypt($key, $data['response']);
-        $decompress = '""';
-        $decompress = \LZCompressor\LZString::decompressFromEncodedURIComponent(($stringDecrypt));
-        $spri = json_decode($decompress, true);
-        //echo $spri['noSuratKontrol'];
-
-        $bridging_surat_pri_bpjs = $this->db('bridging_surat_kontrol_bpjs')->save([
-          'no_sep' => $_POST['no_sep'],
-          'tgl_surat' => $_POST['tanggal_rujukan'],
-          'no_surat' => $spri['noSuratKontrol'],
-          'tgl_rencana' => $_POST['tanggal_datang'],
-          'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
-          'nm_dokter_bpjs' => $maping_dokter_dpjpvclaim['nm_dokter_bpjs'],
-          'kd_poli_bpjs' => $maping_poli_bpjs['kd_poli_bpjs'],
-          'nm_poli_bpjs' => $maping_poli_bpjs['nm_poli_bpjs']
+      $tanggal_datang = trim((string)($_POST['tanggal_datang'] ?? ''));
+      $pdo = $this->db()->pdo();
+      $lockKeyRiBpjs = KuotaDokterService::acquireLock(
+        $pdo,
+        KuotaDokterService::buildLockKey($pdo, [
+          'kd_dokter'      => $kd_dokter_reg,
+          'kd_poli'        => $kd_poli_reg,
+          'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
+          'kd_poli_bpjs'   => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
+          'tanggal'        => $tanggal_datang,
+          'per_dokter'     => true,
+        ])
+      );
+      if ($lockKeyRiBpjs === null && KuotaDokterService::wasLockTimedOut()) {
+        header('Content-Type: application/json');
+        echo json_encode(['status' => 'error', 'code' => 'LOCK_BUSY', 'message' => 'Sedang memproses pendaftaran lain pada jadwal dokter ini. Silakan coba lagi sesaat lagi.']);
+        exit();
+      }
+      try {
+        $cekKuota = KuotaDokterService::cek($pdo, [
+          'kd_dokter'      => $kd_dokter_reg,
+          'kd_poli'        => $kd_poli_reg,
+          'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
+          'kd_poli_bpjs'   => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
+          'tanggal'        => $tanggal_datang,
+          'no_sep'         => (string)($_POST['no_sep'] ?? ''),
+          'no_rkm_medis'   => trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat']))),
+          'per_dokter'     => true,
         ]);
+        if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
+          header('Content-Type: application/json');
+          echo json_encode(['status' => 'error', 'code' => 'QUOTA_FULL', 'message' => $cekKuota['pesan'], 'kuota_info' => $cekKuota]);
+          exit();
+        }
 
+        $data = [
+          'request' => [
+            'noSEP' => $_POST['no_sep'],
+            'kodeDokter' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
+            'poliKontrol' => $maping_poli_bpjs['kd_poli_bpjs'],
+            'tglRencanaKontrol' => $_POST['tanggal_datang'],
+            'user' => $_POST['sep_user']
+          ]
+        ];
+        $statusUrl = 'insert';
+        $method = 'post';
+
+        $data = json_encode($data);
+
+        $url = $this->api_url . 'RencanaKontrol/insert';
+        $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, $tStamp);
+        $data = json_decode($output, true);
+        //echo $data['metaData']['message'];
+        if ($data == NULL) {
+          echo 'Koneksi ke server BPJS terputus. Silahkan ulangi beberapa saat lagi!';
+        } else if ($data['metaData']['code'] == 200) {
+          $stringDecrypt = stringDecrypt($key, $data['response']);
+          $decompress = '""';
+          $decompress = \LZCompressor\LZString::decompressFromEncodedURIComponent(($stringDecrypt));
+          $spri = json_decode($decompress, true);
+          //echo $spri['noSuratKontrol'];
+
+          $bridging_surat_pri_bpjs = $this->db('bridging_surat_kontrol_bpjs')->save([
+            'no_sep' => $_POST['no_sep'],
+            'tgl_surat' => $_POST['tanggal_rujukan'],
+            'no_surat' => $spri['noSuratKontrol'],
+            'tgl_rencana' => $_POST['tanggal_datang'],
+            'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
+            'nm_dokter_bpjs' => $maping_dokter_dpjpvclaim['nm_dokter_bpjs'],
+            'kd_poli_bpjs' => $maping_poli_bpjs['kd_poli_bpjs'],
+            'nm_poli_bpjs' => $maping_poli_bpjs['nm_poli_bpjs']
+          ]);
+
+        }
+      } finally {
+        KuotaDokterService::releaseLock($pdo, $lockKeyRiBpjs);
       }
 
       exit();

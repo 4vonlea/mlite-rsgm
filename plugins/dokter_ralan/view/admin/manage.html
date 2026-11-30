@@ -15,6 +15,9 @@
             <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Belum Diperiksa</button>
             <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Selesai Diperiksa</button>
             <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Sudah Bayar</button>
+            {if: $this->core->getUserInfo('access') == 'all' || in_array('rawat_jalan', explode(',', (string)$this->core->getUserInfo('access')))}
+            <a href="{?=url([ADMIN,'rawat_jalan','monitorkuota'])?}" class="btn btn-sm rsgm-fpill" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;" title="Monitoring Over-Kuota Dokter &amp; Audit Override Cito"><i class="fa fa-shield"></i> Monitor Kuota</a>
+            {/if}
           </div>
         </div>
       </div>

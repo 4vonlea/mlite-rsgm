@@ -932,6 +932,96 @@ $("#surat_kontrol").on("click",".hapus_kontrol", function(event){
 });
 
 // ketika tombol simpan kontrol diklik
+function cekKuotaFormKontrolOd() {
+  var box = $('#info_kuota_form_kontrol');
+  if (!box.length) return;
+  var no_rawat = $('#form_kontrol input[name=no_rawat]').val() || '';
+  var no_rkm_medis = $('#form_kontrol input[name=no_rkm_medis]').val() || '';
+  var tanggal = $.trim($('#form_kontrol input[name=tanggal_datang]').val() || '');
+  if (!no_rawat) {
+    box.hide().html('');
+    return;
+  }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(tanggal)) {
+    box.html('<div class="alert alert-info" style="margin-bottom:0; padding:8px 12px; font-size:12px;"><i class="fa fa-info-circle"></i> Pilih <strong>Tanggal Datang</strong> untuk menampilkan sisa kuota dokter pada hari kontrol.</div>').show();
+    return;
+  }
+  var baseURL = mlite.url + '/' + mlite.admin;
+  $.post(baseURL + '/oral_diagnostic/cekkuota?t=' + mlite.token, {
+    no_rawat: no_rawat,
+    no_rkm_medis: no_rkm_medis,
+    tanggal: tanggal
+  }, function(res) {
+    var data = {};
+    try { data = typeof res === 'object' ? res : JSON.parse(res); } catch(e) { return; }
+    var esc = function(s) { return $('<div>').text(s == null ? '' : String(s)).html(); };
+    var infoDokter = data.nm_dokter ? (' (' + esc(data.nm_dokter) + (data.nm_poli ? ' &bull; ' + esc(data.nm_poli) : '') + ')') : '';
+    if (!data || !data.dibatasi) {
+      box.html('<div class="alert alert-info" style="margin-bottom:0; padding:8px 12px; font-size:12px;"><i class="fa fa-info-circle"></i> Jadwal kuota dokter' + infoDokter + ' pada tanggal <strong>' + esc(tanggal) + ' (' + esc(data.hari || '') + ')</strong> belum dibatasi di tabel jadwal SIMRS.</div>').show();
+      return;
+    }
+    if (data.boleh) {
+      var extra = data.pasien_punya_slot ? ' &mdash; <em>Pasien ini sudah tercatat dalam kuota</em>' : '';
+      var cls = (data.sisa <= 2) ? 'alert-warning' : 'alert-success';
+      box.html('<div class="alert ' + cls + '" style="margin-bottom:0; padding:8px 12px; font-size:12px;"><i class="fa fa-check-circle"></i> <strong>Kuota Tersedia' + infoDokter + ':</strong> Sisa <strong>' + esc(data.sisa) + '</strong> dari <strong>' + esc(data.kuota) + '</strong> pasien (Terpakai: ' + esc(data.terpakai) + ') pada ' + esc(data.tanggal) + ' (' + esc(data.hari) + ')' + extra + '.</div>').show();
+    } else {
+      box.html('<div class="alert alert-danger" style="margin-bottom:0; padding:8px 12px; font-size:12px;"><i class="fa fa-ban"></i> <strong>KUOTA PENUH' + infoDokter + ':</strong> ' + esc(data.pesan) + '</div>').show();
+    }
+  });
+}
+
+function autofillFormKontrolOd(forceOverwrite) {
+  var no_rawat = $('#form_kontrol input[name=no_rawat]').val() || '';
+  if (!no_rawat) return;
+  if (forceOverwrite) {
+    $('#form_kontrol input[name=diagnosa]').val('');
+    $('#form_kontrol input[name=terapi]').val('');
+    $('#form_kontrol textarea[name=alasan1]').val('');
+    $('#form_kontrol textarea[name=rtl1]').val('');
+    $('#form_kontrol input[name=tanggal_datang]').val('');
+  }
+  var baseURL = mlite.url + '/' + mlite.admin;
+  $.post(baseURL + '/oral_diagnostic/autofillkontrol?t=' + mlite.token, { no_rawat: no_rawat }, function(res) {
+    var data = {};
+    try { data = typeof res === 'object' ? res : JSON.parse(res); } catch(e) { return; }
+    if (data.diagnosa && (forceOverwrite || !$('#form_kontrol input[name=diagnosa]').val())) {
+      $('#form_kontrol input[name=diagnosa]').val(data.diagnosa);
+    }
+    if (data.terapi && (forceOverwrite || !$('#form_kontrol input[name=terapi]').val())) {
+      $('#form_kontrol input[name=terapi]').val(data.terapi);
+    }
+    if (data.rtl1 && (forceOverwrite || !$('#form_kontrol textarea[name=rtl1]').val())) {
+      $('#form_kontrol textarea[name=rtl1]').val(data.rtl1);
+    }
+    var st = $('#autofill_kontrol_status');
+    if (st.length) {
+      if (data.sources && data.sources.length) {
+        st.html('<i class="fa fa-check-circle text-success"></i> Terisi otomatis dari: <strong>' + $('<div>').text(data.sources.join(', ')).html() + '</strong> (tetap bisa diedit).');
+      } else {
+        st.html('<i class="fa fa-info-circle text-muted"></i> Belum ada data Diagnosa/Tindakan/SOAP pada kunjungan ini — silakan isi manual bila perlu.');
+      }
+    }
+  });
+}
+
+$('#form_kontrol').on('click', '.btn-alasan-chip', function() {
+  var txt = $(this).attr('data-text') || '';
+  $('#form_kontrol textarea[name=alasan1]').val(txt).focus();
+});
+$('#form_kontrol').on('click', '#btn_reload_autofill_kontrol', function() {
+  autofillFormKontrolOd(true);
+  setTimeout(cekKuotaFormKontrolOd, 50);
+});
+
+$('#form_kontrol').on('change dp.change blur', 'input[name=tanggal_datang]', cekKuotaFormKontrolOd);
+$(document).on('click', 'a[href="#surat_kontrol"]', function() {
+  $('#form_kontrol input[name=mode_antrean_kontrol][value="otomatis"]').prop('checked', true);
+  setTimeout(function() {
+    autofillFormKontrolOd(true);
+    cekKuotaFormKontrolOd();
+  }, 120);
+});
+
 $("#form_kontrol").on("click", "#simpan_kontrol", function(event){
   var baseURL = mlite.url + '/' + mlite.admin;
   event.preventDefault();
@@ -960,6 +1050,16 @@ $("#form_kontrol").on("click", "#simpan_kontrol", function(event){
     dokter: dokter,
     poli: poli
   }, function(data) {
+    var res = {};
+    try { res = typeof data === 'object' ? data : JSON.parse(data); } catch(e) { res = {}; }
+    if (res && res.status === 'error') {
+      bootbox.alert(res.message || 'Gagal menyimpan surat kontrol!');
+      $('#notif').html("<div class=\"alert alert-danger alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+      (res.message || 'Gagal menyimpan surat kontrol!')+
+      "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+      "</div>").show();
+      return;
+    }
     $("#display").hide();
     var url = baseURL + '/oral_diagnostic/kontrol?t=' + mlite.token;
     $.post(url, {no_rkm_medis: no_rkm_medis}, function(data) {
@@ -990,6 +1090,7 @@ $("#form_kontrol").on("click", "#simpan_kontrol_bpjs", function(event){
   var rtl1            = $('textarea[name=rtl1]').val();
   var poli            = $('select[name=poli]').val();
   var dokter          = $('select[name=dokter]').val();
+  var mode_antrean    = $('#form_kontrol input[name=mode_antrean_kontrol]:checked').val() || 'otomatis';
 
   var url = baseURL + '/oral_diagnostic/savekontrolbpjs?t=' + mlite.token;
   $.post(url, {
@@ -1002,8 +1103,19 @@ $("#form_kontrol").on("click", "#simpan_kontrol_bpjs", function(event){
     alasan1: alasan1,
     rtl1: rtl1,
     dokter: dokter,
-    poli: poli
+    poli: poli,
+    mode_antrean: mode_antrean
   }, function(data) {
+    var res = {};
+    try { res = typeof data === 'object' ? data : JSON.parse(data); } catch(e) { res = {}; }
+    if (res && res.status === 'error') {
+      bootbox.alert(res.message || 'Gagal menyimpan surat kontrol!');
+      $('#notif').html("<div class=\"alert alert-danger alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+      (res.message || 'Gagal menyimpan surat kontrol!')+
+      "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+      "</div>").show();
+      return;
+    }
     $("#display").hide();
     var url = baseURL + '/oral_diagnostic/kontrol?t=' + mlite.token;
     $.post(url, {no_rkm_medis: no_rkm_medis}, function(data) {
@@ -1013,9 +1125,12 @@ $("#form_kontrol").on("click", "#simpan_kontrol_bpjs", function(event){
     $('input:text[name=biaya]').val("");
     $('input:text[name=diagnosa_klinis]').val("");
     $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
-    "Data surat kontrol BPJS telah disimpan!"+
+    ((res && res.message) ? res.message : "Data surat kontrol BPJS telah disimpan!")+
     "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
     "</div>").show();
+    if (res && res.message) {
+      bootbox.alert(res.message);
+    }
   });
 });
 
@@ -1467,26 +1582,55 @@ $(document).off('click', 'a[href="#ubah_dokter"]').on('click', 'a[href="#ubah_do
         className: 'btn-primary',
         callback: function() {
           var new_kd_dokter = $('.bootbox #pilih_ubah_dokter').val();
-          $.post(url, {
-            no_rawat: no_rawat,
-            kd_dokter: new_kd_dokter
-          }, function(data) {
-            var res = {};
-            try { res = typeof data === 'object' ? data : JSON.parse(data); } catch(e) { res = {}; }
-            if (res.status == 'success') {
-              $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
-              res.message+
-              "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
-              "</div>").show();
-              if ($('#submit_periode_rawat_jalan').length) {
-                $('#submit_periode_rawat_jalan').trigger('click');
+          function kirimUbahDokterOd(overrideKuota, overrideAlasan) {
+            $.post(url, {
+              no_rawat: no_rawat,
+              kd_dokter: new_kd_dokter,
+              override_kuota: overrideKuota || '',
+              override_alasan: overrideAlasan || ''
+            }, function(data) {
+              var res = {};
+              try { res = typeof data === 'object' ? data : JSON.parse(data); } catch(e) { res = {}; }
+              if (res.status == 'success') {
+                $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+                res.message+
+                "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+                "</div>").show();
+                if ($('#submit_periode_rawat_jalan').length) {
+                  $('#submit_periode_rawat_jalan').trigger('click');
+                } else {
+                  $("#display").load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
+                }
+              } else if (res.code == 'QUOTA_FULL' && res.can_override) {
+                bootbox.dialog({
+                  title: '<i class="fa fa-ban text-danger"></i> Kuota Dokter Tujuan Penuh',
+                  message: '<div class="alert alert-danger" style="margin-bottom:12px;">' + res.message + '</div>'
+                    + '<div class="form-group" style="margin-bottom:0;">'
+                    + '<label>Alasan Override Darurat / Cito (Opsional):</label>'
+                    + '<input type="text" id="od_ubah_override_alasan" class="form-control" placeholder="Contoh: Pasien Cito atas izin DPJP">'
+                    + '</div>',
+                  buttons: {
+                    cancel: { label: 'Batal', className: 'btn-default' },
+                    override: {
+                      label: 'Ubah Dokter (Override Cito)',
+                      className: 'btn-danger',
+                      callback: function() {
+                        var alasan = ($('#od_ubah_override_alasan').val() || '').trim();
+                        if (!alasan) {
+                          alert('Alasan override wajib diisi!');
+                          return false;
+                        }
+                        kirimUbahDokterOd('1', alasan);
+                      }
+                    }
+                  }
+                });
               } else {
-                $("#display").load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
+                bootbox.alert(res.message || 'Gagal mengubah dokter.');
               }
-            } else {
-              bootbox.alert(res.message || 'Gagal mengubah dokter.');
-            }
-          });
+            });
+          }
+          kirimUbahDokterOd('', '');
         }
       }
     }

@@ -4,6 +4,7 @@ namespace Plugins\Anjungan;
 
 use Systems\SiteModule;
 use Systems\Lib\BpjsService;
+use Systems\Lib\KuotaDokterService;
 use Systems\Lib\QRCode;
 use LZCompressor\LZString;
 
@@ -3243,83 +3244,90 @@ class Site extends SiteModule
               $day = array('Sun' => 'AKHAD', 'Mon' => 'SENIN', 'Tue' => 'SELASA', 'Wed' => 'RABU', 'Thu' => 'KAMIS', 'Fri' => 'JUMAT', 'Sat' => 'SABTU');
               $hari = $day[$tentukan_hari] ?? 'SENIN';
 
-              $cekJadwalDokter = $this->db('jadwal')
-                ->where('kd_dokter', $_POST['kd_dokter'])
-                ->where('kd_poli', $_POST['kd_poli'])
-                ->like('hari_kerja', $hari)
-                ->oneArray();
-
-              if (!empty($cekJadwalDokter) && intval($cekJadwalDokter['kuota']) > 0) {
-                  $kuotaMaks = intval($cekJadwalDokter['kuota']);
-                  $cnt1 = $this->db('reg_periksa')->where('kd_dokter', $_POST['kd_dokter'])->where('kd_poli', $_POST['kd_poli'])->where('tgl_registrasi', $tgl_periksa)->where('stts', '!=', 'Batal')->count();
-                  $cnt2 = $this->db('booking_registrasi')->where('kd_dokter', $_POST['kd_dokter'])->where('kd_poli', $_POST['kd_poli'])->where('tanggal_periksa', $tgl_periksa)->where('status', 'Belum')->count();
-                  $cnt3 = 0;
-                  try {
-                      $stmtStg = $this->db()->pdo()->prepare("SELECT COUNT(*) FROM mlite_jkn_booking_baru WHERE kd_dokter = :kd_dok AND kd_poli = :kp AND tanggal_periksa = :tgl AND status = 'Belum'");
-                      $stmtStg->execute(['kd_dok' => $_POST['kd_dokter'], 'kp' => $_POST['kd_poli'], 'tgl' => $tgl_periksa]);
-                      $cnt3 = intval($stmtStg->fetchColumn());
-                  } catch (\Throwable $e) {
-                      $cnt3 = 0;
-                  }
-                  if (($cnt1 + $cnt2 + $cnt3) >= $kuotaMaks) {
-                      echo json_encode(['status' => 'err', 'message' => 'Mohon maaf, kuota dokter ini sudah penuh untuk tanggal ' . $tgl_periksa . '. Silakan pilih dokter atau tanggal lain.']);
-                      exit();
-                  }
+              $lockKeyApm = KuotaDokterService::acquireLock(
+                $this->db()->pdo(),
+                KuotaDokterService::buildLockKey($this->db()->pdo(), [
+                  'kd_dokter' => $_POST['kd_dokter'],
+                  'kd_poli'   => $_POST['kd_poli'],
+                  'tanggal'   => $tgl_periksa,
+                ])
+              );
+              if ($lockKeyApm === null && KuotaDokterService::wasLockTimedOut()) {
+                echo json_encode(['status' => 'err', 'message' => 'Sedang memproses antrean lain pada jadwal dokter ini. Silakan ulangi beberapa detik lagi.']);
+                exit();
               }
+              try {
+                $cekKuotaApm = KuotaDokterService::cek($this->db()->pdo(), [
+                  'kd_dokter'    => $_POST['kd_dokter'],
+                  'kd_poli'      => $_POST['kd_poli'],
+                  'tanggal'      => $tgl_periksa,
+                  'no_rkm_medis' => $_POST['no_rkm_medis'],
+                  'kd_pj'        => trim((string)($_POST['kd_pj'] ?? '')),
+                  'per_dokter'   => true,
+                ]);
+                if (!empty($cekKuotaApm['dibatasi']) && empty($cekKuotaApm['boleh'])) {
+                  KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyApm);
+                  echo json_encode(['status' => 'err', 'message' => $cekKuotaApm['pesan']]);
+                  exit();
+                }
 
-              $_POST['no_reg']     = $this->core->setNoReg($_POST['kd_dokter'], $_POST['kd_poli']);
-              $_POST['hubunganpj'] = $this->core->getPasienInfo('keluarga', $_POST['no_rkm_medis']);
-              $_POST['almt_pj']    = $this->core->getPasienInfo('alamat', $_POST['no_rkm_medis']);
-              $_POST['p_jawab']    = $this->core->getPasienInfo('namakeluarga', $_POST['no_rkm_medis']);
-              $_POST['stts']       = 'Belum';
+                $perDokApm = ($this->settings->get('settings.dokter_ralan_per_dokter') == 'true');
+                $_POST['no_reg']     = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $_POST['kd_dokter'], $_POST['kd_poli'], $tgl_periksa, $perDokApm);
+                $_POST['hubunganpj'] = $this->core->getPasienInfo('keluarga', $_POST['no_rkm_medis']);
+                $_POST['almt_pj']    = $this->core->getPasienInfo('alamat', $_POST['no_rkm_medis']);
+                $_POST['p_jawab']    = $this->core->getPasienInfo('namakeluarga', $_POST['no_rkm_medis']);
+                $_POST['stts']       = 'Belum';
 
-              $cek_stts_daftar = $this->db('reg_periksa')->where('no_rkm_medis', $_POST['no_rkm_medis'])->count();
-              $_POST['stts_daftar'] = 'Baru';
-              if($cek_stts_daftar > 0) {
-                $_POST['stts_daftar'] = 'Lama';
+                $cek_stts_daftar = $this->db('reg_periksa')->where('no_rkm_medis', $_POST['no_rkm_medis'])->count();
+                $_POST['stts_daftar'] = 'Baru';
+                if($cek_stts_daftar > 0) {
+                  $_POST['stts_daftar'] = 'Lama';
+                }
+
+                $biaya_reg = $this->db('poliklinik')->where('kd_poli', $_POST['kd_poli'])->oneArray();
+                $_POST['biaya_reg'] = $biaya_reg['registrasi'];
+                if($_POST['stts_daftar'] == 'Lama') {
+                  $_POST['biaya_reg'] = $biaya_reg['registrasilama'];
+                }
+
+                $cek_status_poli = $this->db('reg_periksa')->where('no_rkm_medis', $_POST['no_rkm_medis'])->where('kd_poli', $_POST['kd_poli'])->count();
+                $_POST['status_poli'] = 'Baru';
+                if($cek_status_poli > 0) {
+                  $_POST['status_poli'] = 'Lama';
+                }
+
+                $tanggal = new \DateTime($this->core->getPasienInfo('tgl_lahir', $_POST['no_rkm_medis']));
+                $today = new \DateTime($date);
+                $y = $today->diff($tanggal)->y;
+                $m = $today->diff($tanggal)->m;
+                $d = $today->diff($tanggal)->d;
+
+                $umur="0";
+                $sttsumur="Th";
+                if($y>0){
+                    $umur=$y;
+                    $sttsumur="Th";
+                }else if($y==0){
+                    if($m>0){
+                        $umur=$m;
+                        $sttsumur="Bl";
+                    }else if($m==0){
+                        $umur=$d;
+                        $sttsumur="Hr";
+                    }
+                }
+                $_POST['umurdaftar'] = $umur;
+                $_POST['sttsumur'] = $sttsumur;
+                $_POST['status_lanjut']   = 'Ralan';
+                // $_POST['kd_pj']           = $this->settings->get('anjungan.carabayar_umum');
+                $_POST['status_bayar']    = 'Belum Bayar';
+                $_POST['no_rawat'] = $this->core->setNoRawat($date);
+                $_POST['jam_reg'] = date('H:i:s');
+
+                $query = $this->db('reg_periksa')->save($_POST);
+              } finally {
+                KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyApm);
               }
-
-              $biaya_reg = $this->db('poliklinik')->where('kd_poli', $_POST['kd_poli'])->oneArray();
-              $_POST['biaya_reg'] = $biaya_reg['registrasi'];
-              if($_POST['stts_daftar'] == 'Lama') {
-                $_POST['biaya_reg'] = $biaya_reg['registrasilama'];
-              }
-
-              $cek_status_poli = $this->db('reg_periksa')->where('no_rkm_medis', $_POST['no_rkm_medis'])->where('kd_poli', $_POST['kd_poli'])->count();
-              $_POST['status_poli'] = 'Baru';
-              if($cek_status_poli > 0) {
-                $_POST['status_poli'] = 'Lama';
-              }
-
-              $tanggal = new \DateTime($this->core->getPasienInfo('tgl_lahir', $_POST['no_rkm_medis']));
-              $today = new \DateTime($date);
-              $y = $today->diff($tanggal)->y;
-              $m = $today->diff($tanggal)->m;
-              $d = $today->diff($tanggal)->d;
-
-              $umur="0";
-              $sttsumur="Th";
-              if($y>0){
-                  $umur=$y;
-                  $sttsumur="Th";
-              }else if($y==0){
-                  if($m>0){
-                      $umur=$m;
-                      $sttsumur="Bl";
-                  }else if($m==0){
-                      $umur=$d;
-                      $sttsumur="Hr";
-                  }
-              }
-              $_POST['umurdaftar'] = $umur;
-              $_POST['sttsumur'] = $sttsumur;
-              $_POST['status_lanjut']   = 'Ralan';
-              // $_POST['kd_pj']           = $this->settings->get('anjungan.carabayar_umum');
-              $_POST['status_bayar']    = 'Belum Bayar';
-              $_POST['no_rawat'] = $this->core->setNoRawat($date);
-              $_POST['jam_reg'] = date('H:i:s');
-
-              $query = $this->db('reg_periksa')->save($_POST);
 
               $result = $this->db('reg_periksa')
                 ->select('reg_periksa.no_rkm_medis')
@@ -4811,6 +4819,20 @@ class Site extends SiteModule
       $dpjp = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $dokter)->oneArray();
       $nmPoli = $this->db('maping_poli_bpjs')->where('kd_poli_bpjs', $poli)->oneArray();
 
+      $cekKuota = KuotaDokterService::cek($this->db()->pdo(), [
+        'kd_dokter'      => $dpjp['kd_dokter'] ?? '',
+        'kd_poli'        => $nmPoli['kd_poli_rs'] ?? '',
+        'kd_dokter_bpjs' => $dokter,
+        'kd_poli_bpjs'   => $poli,
+        'tanggal'        => $date,
+        'no_sep'         => $cari_rujukan['no_sep'] ?? '',
+        'per_dokter'     => true,
+      ]);
+      if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
+        return '';
+      }
+
+      $origTz = date_default_timezone_get();
       date_default_timezone_set('UTC');
       $tStamp = strval(time() - strtotime('1970-01-01 00:00:00'));
       $key = $this->consid.$this->secretkey.$tStamp;
@@ -4832,6 +4854,7 @@ class Site extends SiteModule
       // echo $data;
       $url = $this->api_url . 'RencanaKontrol/insert';
       $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, $tStamp);
+      date_default_timezone_set($origTz);
       $data = json_decode($output, true);
 
       //$noKontrol = $data['metaData']['message'];

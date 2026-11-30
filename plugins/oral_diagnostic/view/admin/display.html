@@ -88,7 +88,7 @@
               {if: $this->core->getUserInfo('role') == 'medis' || $this->core->getUserInfo('role') == 'paramedis'}
               disabled
               {/if}
-            ><span class="fa fa-print"></span> {?=isset_or($value.no_reg)?}</button>
+            ><span class="fa fa-print"></span> {if: !empty($value.no_reg_display)}{$value.no_reg_display}{else}{?=isset_or($value.no_reg)?}{/if}</button>
             {if: empty($value.checkin_time)}
             <button type="button" class="btn btn-xs btn-default btn-checkin" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" title="Klik saat pasien tiba di loket pendaftaran"><i class="fa fa-check text-success"></i> <span class="hidden-xs">Hadir</span></button>
             {/if}
@@ -821,17 +821,56 @@
               return false;
             }
 
-            $.post(url, {
-              no_rawat: no_rawat,
-              kd_poli: kd_poli,
-              kd_dokter: kd_dokter
-            }, function(data) {
-              $("#display").load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
-              $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
-              "Set Poli Tujuan Pelayanan telah disimpan!"+
-              "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
-              "</div>").show();
-            });
+            function kirimSetPoliTujuan(overrideKuota, overrideAlasan) {
+              $.post(url, {
+                no_rawat: no_rawat,
+                kd_poli: kd_poli,
+                kd_dokter: kd_dokter,
+                override_kuota: overrideKuota || '',
+                override_alasan: overrideAlasan || ''
+              }, function(data) {
+                var res = {};
+                try { res = typeof data === 'object' ? data : JSON.parse(data); } catch(e) { res = { status: 'success' }; }
+                if (res.status === 'error') {
+                  if (res.code === 'QUOTA_FULL' && res.can_override) {
+                    bootbox.dialog({
+                      title: '<i class="fa fa-ban text-danger"></i> Kuota Dokter Spesialis Penuh',
+                      message: '<div class="alert alert-danger" style="margin-bottom:12px;">' + res.message + '</div>'
+                        + '<div class="form-group" style="margin-bottom:0;">'
+                        + '<label>Alasan Override Darurat / Cito (Opsional, atas persetujuan dokter):</label>'
+                        + '<input type="text" id="od_poli_override_alasan" class="form-control" placeholder="Contoh: Rujukan cito/nyeri akut atas izin DPJP">'
+                        + '</div>',
+                      buttons: {
+                        cancel: { label: 'Batal / Pilih Poli/Dokter Lain', className: 'btn-default' },
+                        override: {
+                          label: 'Alihkan (Override Cito)',
+                          className: 'btn-danger',
+                          callback: function() {
+                            var alasan = ($('#od_poli_override_alasan').val() || '').trim();
+                            if (!alasan) {
+                              alert('Alasan override darurat/cito wajib diisi!');
+                              return false;
+                            }
+                            kirimSetPoliTujuan('1', alasan);
+                          }
+                        }
+                      }
+                    });
+                  } else if (res.code === 'QUOTA_FULL' || res.code === 'OVERRIDE_FORBIDDEN') {
+                    bootbox.alert('<div class="alert alert-danger" style="margin-bottom:0;">' + (res.message || 'Kuota dokter spesialis penuh.') + '<br><small class="text-muted">Untuk kasus Cito/Darurat, hanya Admin atau Dokter/Medis yang berwenang melakukan Override.</small></div>');
+                  } else {
+                    bootbox.alert(res.message || 'Gagal menyimpan Poli Tujuan Pelayanan!');
+                  }
+                  return;
+                }
+                $("#display").load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
+                $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+                (res.message || "Set Poli Tujuan Pelayanan telah disimpan!")+
+                "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+                "</div>").show();
+              });
+            }
+            kirimSetPoliTujuan('', '');
           }
         }
       }
