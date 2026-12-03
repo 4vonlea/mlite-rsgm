@@ -1894,8 +1894,20 @@ class Admin extends AdminModule
           } else {
             $noRmMandiriDr = trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat'])));
             KuotaDokterService::bersihkanBookingMandiri($this->db()->pdo(), $noRmMandiriDr, $tanggal_datang);
-            $msgDr .= '. Kuota terkunci; pasien dapat mengambil antrean secara mandiri via Mobile JKN.';
+            $msgDr .= '. Pasien dapat mengambil antrean secara mandiri via Mobile JKN sebelum kuota dokter penuh.';
           }
+
+          KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+            'tanggal_periksa' => $tanggal_datang,
+            'no_rawat'        => '',
+            'no_rkm_medis'    => trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat']))),
+            'kodebooking'     => (string)($antreanResDr['kodebooking'] ?? $spri['noSuratKontrol']),
+            'kd_poli'         => (string)$kd_poli_reg,
+            'kd_dokter'       => (string)$kd_dokter_reg,
+            'sumber'          => $modeAntreanDr === 'otomatis' ? 'Surat Kontrol BPJS (Dokter Ralan / Otomatis)' : 'Surat Kontrol BPJS (Dokter Ralan / Mandiri)',
+            'username'        => (string)$this->core->getUserInfo('username', null, true),
+            'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+          ]);
 
           echo json_encode([
             'status'       => 'success',

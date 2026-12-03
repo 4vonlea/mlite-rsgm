@@ -1395,9 +1395,19 @@ class Admin extends AdminModule
       $jam_selesai = ($jadwaldokter && !empty($jadwaldokter['jam_selesai'])) ? $jadwaldokter['jam_selesai'] : '14:00:00';
       $kuota = ($jadwaldokter && !empty($jadwaldokter['kuota'])) ? intval($jadwaldokter['kuota']) : 30;
 
-      $no_urut_reg = substr($reg_periksa['no_reg'], 0, 3);
-      $minutes = intval($no_urut_reg) * 10;
-      $jam_est = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime($jam_mulai)));
+      $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string)$reg_periksa['no_reg'], 0, 3))));
+      $estAuto = KuotaDokterService::hitungEstimasiDokter(
+        $this->db()->pdo(),
+        (string)($reg_periksa['kd_dokter'] ?? ''),
+        (string)($reg_periksa['kd_poli'] ?? ''),
+        (string)($reg_periksa['tgl_registrasi'] ?? date('Y-m-d')),
+        (string)$jam_mulai,
+        (string)$jam_selesai,
+        (int)$kuota,
+        $no_urut_reg,
+        false
+      );
+      $jam_est = $estAuto['jam_est'];
 
       $ppk = $this->settings->get('settings.ppk_bpjs');
       $kodebooking = $ppk . convertNorawat($reg_periksa['no_rawat']) . $kd_poli_bpjs . $reg_periksa['no_reg'];
@@ -1426,12 +1436,41 @@ class Admin extends AdminModule
         $nohp = '0000000000';
       }
 
+      // Cegah duplikasi antrean di server BPJS: cek dulu apakah pasien sudah punya antrean Mobile JKN / lokal hari ini
+      $existingAntrean = KuotaDokterService::findExistingActiveBookingForAntreanAdd(
+        $this->db()->pdo(),
+        (string)($reg_periksa['tgl_registrasi'] ?? date('Y-m-d')),
+        (string)$no_rkm_medis,
+        (string)$nomorkartu,
+        (string)$kd_poli_bpjs
+      );
+      if ($existingAntrean !== null) {
+        if (($existingAntrean['source'] ?? '') === 'bpjs' && !empty($existingAntrean['kodebooking'])) {
+          try {
+            $this->db('mlite_antrian_referensi')->save([
+              'tanggal_periksa' => $reg_periksa['tgl_registrasi'],
+              'no_rkm_medis' => $no_rkm_medis,
+              'nomor_kartu' => $nomorkartu,
+              'nomor_referensi' => !empty($existingAntrean['nomor_referensi']) ? $existingAntrean['nomor_referensi'] : $nomorreferensi,
+              'kodebooking' => $existingAntrean['kodebooking'],
+              'jenis_kunjungan' => !empty($existingAntrean['jenis_kunjungan']) ? $existingAntrean['jenis_kunjungan'] : $jenis_kunjungan,
+              'status_kirim' => 'Sudah',
+              'keterangan' => 'Sinkron antrean aktif BPJS (' . ($existingAntrean['sumberdata'] ?? 'Mobile JKN') . ')'
+            ]);
+          } catch (\Throwable $eSync) {
+          }
+        }
+        error_log("_autoKirimAntreanBpjs skipped duplicate add for rawat {$no_rawat}, existing kodebooking: " . ($existingAntrean['kodebooking'] ?? ''));
+        return true;
+      }
+
       $cekKuotaAdd = KuotaDokterService::cek($this->db()->pdo(), [
-        'kd_dokter'      => $target_kd_dokter,
-        'kd_poli'        => $target_kd_poli,
-        'kd_dokter_bpjs' => $kd_dokter_bpjs,
-        'kd_poli_bpjs'   => $kd_poli_bpjs,
-        'tanggal'        => $reg_periksa['tgl_registrasi'] ?? date('Y-m-d'),
+        'kd_dokter'            => $target_kd_dokter,
+        'kd_poli'              => $target_kd_poli,
+        'kd_dokter_bpjs'       => $kd_dokter_bpjs,
+        'kd_poli_bpjs'         => $kd_poli_bpjs,
+        'tanggal'              => $reg_periksa['tgl_registrasi'] ?? date('Y-m-d'),
+        'include_bpjs_antrean' => true,
       ]);
       $sisaKuotaRiil = !empty($cekKuotaAdd['dibatasi']) ? (int)$cekKuotaAdd['sisa'] : max(0, $kuota - intval(ltrim($reg_periksa['no_reg'], '0')));
 
@@ -1503,6 +1542,17 @@ class Admin extends AdminModule
             'jenis_kunjungan' => $jenis_kunjungan,
             'status_kirim' => 'Sudah',
             'keterangan' => $code . ': ' . $msg
+          ]);
+          KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+            'tanggal_periksa' => $reg_periksa['tgl_registrasi'],
+            'no_rawat'        => $no_rawat,
+            'no_rkm_medis'    => $no_rkm_medis,
+            'kodebooking'     => $kodebooking,
+            'kd_poli'         => $target_kd_poli,
+            'kd_dokter'       => $target_kd_dokter,
+            'sumber'          => 'SEP VClaim (Auto Antrean)',
+            'username'        => (string)$this->core->getUserInfo('username', null, true),
+            'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
           ]);
         } else {
           // Jika bukan 200/208 (misal code 201), cek apakah antrean pasien sudah terdaftar di server BPJS
@@ -3518,8 +3568,18 @@ class Admin extends AdminModule
 
         $no_reg_int = intval(ltrim($reg_periksa['no_reg'], '0'));
         if ($no_reg_int <= 0) $no_reg_int = 1;
-        $minutes = ($no_reg_int - 1) * 10;
-        $jam_est = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime($jam_mulai)));
+        $estManual = KuotaDokterService::hitungEstimasiDokter(
+            $this->db()->pdo(),
+            (string)($reg_periksa['kd_dokter'] ?? ''),
+            (string)($reg_periksa['kd_poli'] ?? ''),
+            (string)$date,
+            (string)$jam_mulai,
+            (string)$jam_selesai,
+            (int)$kuota,
+            $no_reg_int,
+            false
+        );
+        $jam_est = $estManual['jam_est'];
 
         $ppk_bpjs = $this->settings->get('settings.ppk_bpjs');
         $kodebooking = $ppk_bpjs . convertNorawat($reg_periksa['no_rawat']) . $kd_poli_bpjs . $reg_periksa['no_reg'];
@@ -3531,12 +3591,47 @@ class Admin extends AdminModule
             $nohp = '0000000000';
         }
 
+        // Cegah pengiriman kodebooking ganda ke BPJS jika pasien sudah terdaftar antrean (mis. Mobile JKN)
+        $existingAntreanManual = KuotaDokterService::findExistingActiveBookingForAntreanAdd(
+            $this->db()->pdo(),
+            (string)$date,
+            (string)$no_rkm_medis,
+            (string)$nomorkartu,
+            (string)$kd_poli_bpjs
+        );
+        if ($existingAntreanManual !== null) {
+            if (($existingAntreanManual['source'] ?? '') === 'bpjs' && !empty($existingAntreanManual['kodebooking'])) {
+                try {
+                    $this->db('mlite_antrian_referensi')->save([
+                        'tanggal_periksa' => $date,
+                        'no_rkm_medis' => $no_rkm_medis,
+                        'nomor_kartu' => $nomorkartu,
+                        'nomor_referensi' => !empty($existingAntreanManual['nomor_referensi']) ? $existingAntreanManual['nomor_referensi'] : $nomor_rujukan,
+                        'kodebooking' => $existingAntreanManual['kodebooking'],
+                        'jenis_kunjungan' => !empty($existingAntreanManual['jenis_kunjungan']) ? $existingAntreanManual['jenis_kunjungan'] : $jenis_kunjungan,
+                        'status_kirim' => 'Sudah',
+                        'keterangan' => 'Sinkron antrean aktif BPJS (' . ($existingAntreanManual['sumberdata'] ?? 'Mobile JKN') . ')'
+                    ]);
+                } catch (\Throwable $eSyncM) {
+                }
+            }
+            $request = json_encode(['info' => 'Pasien sudah memiliki antrean aktif, pengiriman ganda dibatalkan otomatis', 'existing' => $existingAntreanManual], JSON_PRETTY_PRINT);
+            $response = json_encode(['metadata' => ['code' => 200, 'message' => 'Sudah terdaftar sebelumnya']], JSON_PRETTY_PRINT);
+            $status = 'Antrean pasien SUDAH TERDAFTAR (Kode Booking: ' . ($existingAntreanManual['kodebooking'] ?? '-') . '). Pengiriman ulang dibatalkan agar tidak ganda di BPJS.';
+            $this->tpl->set('request', $request);
+            $this->tpl->set('response', $response);
+            $this->tpl->set('status', $status);
+            echo $this->tpl->draw(MODULES.'/vclaim/view/admin/kirim.antrean.html');
+            exit();
+        }
+
         $cekKuotaRiil = KuotaDokterService::cek($this->db()->pdo(), [
-            'kd_dokter'      => $target_kd_dokter,
-            'kd_poli'        => $target_kd_poli,
-            'kd_dokter_bpjs' => $kd_dokter_bpjs,
-            'kd_poli_bpjs'   => $kd_poli_bpjs,
-            'tanggal'        => $date,
+            'kd_dokter'            => $target_kd_dokter,
+            'kd_poli'              => $target_kd_poli,
+            'kd_dokter_bpjs'       => $kd_dokter_bpjs,
+            'kd_poli_bpjs'         => $kd_poli_bpjs,
+            'tanggal'              => $date,
+            'include_bpjs_antrean' => true,
         ]);
         $sisa_kuota = !empty($cekKuotaRiil['dibatasi']) ? (int)$cekKuotaRiil['sisa'] : max(0, $kuota - $no_reg_int);
 
@@ -3610,6 +3705,17 @@ class Admin extends AdminModule
               'jenis_kunjungan' => $jenis_kunjungan,
               'status_kirim' => 'Sudah',
               'keterangan' => $code . ': ' . $message
+          ]);
+          KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+              'tanggal_periksa' => $date,
+              'no_rawat'        => $no_rawat_db,
+              'no_rkm_medis'    => $no_rkm_medis,
+              'kodebooking'     => $kodebooking,
+              'kd_poli'         => $target_kd_poli,
+              'kd_dokter'       => $target_kd_dokter,
+              'sumber'          => 'VClaim Kirim Antrean',
+              'username'        => (string)$this->core->getUserInfo('username', null, true),
+              'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
           ]);
           $status = ($code == 200) ? 'Antrean telah berhasil dikirim ke server BPJS Antrean Online.' : 'Antrean sudah terdaftar sebelumnya di BPJS (' . $code . ': ' . $message . ').';
         } else {
@@ -4261,13 +4367,14 @@ class Admin extends AdminModule
     }
     try {
       $cekKuota = KuotaDokterService::cek($this->db()->pdo(), [
-        'kd_dokter_bpjs'   => $dokter,
-        'kd_poli_bpjs'     => $poli,
-        'tanggal'          => $tgl_rencana,
-        'no_sep'           => $no_sep,
-        'no_rkm_medis'     => trim((string)($_POST['no_rkm_medis'] ?? '')),
-        'exclude_no_surat' => $no_surkon,
-        'per_dokter'       => true,
+        'kd_dokter_bpjs'       => $dokter,
+        'kd_poli_bpjs'         => $poli,
+        'tanggal'              => $tgl_rencana,
+        'no_sep'               => $no_sep,
+        'no_rkm_medis'         => trim((string)($_POST['no_rkm_medis'] ?? '')),
+        'exclude_no_surat'     => $no_surkon,
+        'per_dokter'           => true,
+        'include_bpjs_antrean' => true,
       ]);
       if (!empty($cekKuota['dibatasi']) && empty($cekKuota['boleh'])) {
         KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyVc);
@@ -4453,8 +4560,20 @@ class Admin extends AdminModule
             KuotaDokterService::bersihkanBookingMandiri($this->db()->pdo(), (string)$normKontrol, (string)$tglClean);
           }
         }
-        $msg .= '. Kuota terkunci untuk pasien ini; pasien dapat mengambil antrean secara mandiri melalui Mobile JKN.';
+        $msg .= '. Pasien dapat mengambil antrean secara mandiri melalui Mobile JKN sebelum kuota dokter penuh.';
       }
+
+      KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+        'tanggal_periksa' => $tgl_rencana,
+        'no_rawat'        => '',
+        'no_rkm_medis'    => (string)$normKontrol,
+        'kodebooking'     => (string)($antreanResult['kodebooking'] ?? $no_surat),
+        'kd_poli'         => (string)$poli,
+        'kd_dokter'       => (string)$dokter,
+        'sumber'          => $modeAntrean === 'otomatis' ? 'Surat Kontrol VClaim (Otomatis)' : 'Surat Kontrol VClaim (Mandiri)',
+        'username'        => (string)$this->core->getUserInfo('username', null, true),
+        'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+      ]);
 
       echo json_encode([
         'status'       => 'success',

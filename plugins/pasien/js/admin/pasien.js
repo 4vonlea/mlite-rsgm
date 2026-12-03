@@ -445,7 +445,7 @@ $(document).on("click", "#simpan", function (event) {
             alertDiv.setAttribute('role', 'alert');
             alertDiv.style.borderRadius = '0px';
             alertDiv.style.marginTop = '-15px';
-            alertDiv.textContent = 'Data pendaftaran pasien telah disimpan!';
+            alertDiv.textContent = (data && (data.message || data.msg)) ? (data.message || data.msg) : 'Data pendaftaran pasien telah disimpan!';
             var closeX = document.createElement('button');
             closeX.type = 'button';
             closeX.className = 'close';

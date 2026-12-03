@@ -310,6 +310,7 @@ class Site extends SiteModule
                             'tanggal'      => $tanggal,
                             'no_rkm_medis' => $data_pasien['no_rkm_medis'] ?? '',
                             'per_dokter'   => true,
+                            'include_bpjs_antrean' => true,
                         ]);
                         $totalTerdaftar = (int)($hasilCekKuota['terpakai'] ?? 0);
                         $sisaKuota = max(0, $totalKuota - $totalTerdaftar);
@@ -481,6 +482,7 @@ class Site extends SiteModule
                                 'tanggal'        => $tanggal,
                                 'no_rkm_medis'   => $data_pasien['no_rkm_medis'] ?? '',
                                 'per_dokter'     => true,
+                                'include_bpjs_antrean' => true,
                             ]);
                             $cek_kuota['sisa_kuota'] = (int)($recheckMjkn['sisa'] ?? 0);
                             $cek_kuota['total_terdaftar'] = (int)($recheckMjkn['terpakai'] ?? 0);
@@ -547,15 +549,21 @@ class Site extends SiteModule
 
                                         $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
 
-                                        $no_urut_reg = (int)substr((string)$no_reg, 0, 3);
-                                        $minutes = $no_urut_reg * 10;
-                                        $jamMulaiEst = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime($cek_kuota['jam_mulai'])));
+                                        $no_urut_reg = max(1, intval(preg_replace('/\D/', '', (string)$no_reg)));
+                                        $estInfo = KuotaDokterService::hitungEstimasiDokter(
+                                            $this->db()->pdo(),
+                                            (string)$kdDokterRs,
+                                            (string)$kdPoliRs,
+                                            $tanggal,
+                                            (string)($cek_kuota['jam_mulai'] ?? '08:00:00'),
+                                            (string)($cek_kuota['jam_selesai'] ?? ''),
+                                            (int)($cek_kuota['kuota'] ?? 0),
+                                            $no_urut_reg,
+                                            true
+                                        );
+                                        $jamMulaiEst = $estInfo['jam_est'];
+                                        $estimasi = $estInfo['timestamp_ms'];
                                         $keterangan = 'Pasien baru harap datang 30 menit lebih awal ke loket admisi membawa KTP & Kartu BPJS untuk pembuatan No. RM resmi.';
-                                        $estimasi = strtotime($tanggal . ' ' . $jamMulaiEst) * 1000;
-                                        if (strtotime($tanggal) == strtotime(date('Y-m-d'))) {
-                                            $jamNowEst = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime(date('H:i:s'))));
-                                            $estimasi = strtotime($tanggal . ' ' . $jamNowEst) * 1000;
-                                        }
 
                                         $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
                                         $savedStaging = $this->db('mlite_jkn_booking_baru')->save([
@@ -575,6 +583,16 @@ class Site extends SiteModule
                                         ]);
 
                                         if ($savedStaging) {
+                                            KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                                                'tanggal_periksa' => $tanggal,
+                                                'no_rkm_medis'    => (string)$stagingPasien['temp_norm'],
+                                                'kodebooking'     => $kodebooking,
+                                                'kd_poli'         => (string)$kdPoliRs,
+                                                'kd_dokter'       => (string)$kdDokterRs,
+                                                'sumber'          => 'Mobile JKN (Pasien Baru)',
+                                                'username'        => 'mobile_jkn',
+                                                'nama_user'       => 'Pasien (Mobile JKN)',
+                                            ]);
                                             $sisaKuota = max(0, (int)$cek_kuota['sisa_kuota'] - 1);
                                             $totalKuota = (int)$cek_kuota['kuota'];
                                             $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
@@ -679,25 +697,42 @@ class Site extends SiteModule
 
                                 if ($canAutoLinkSuratKontrol) {
                                     $no_reg = (string)$existingBooking['no_reg'];
-                                    $no_urut_reg = (int)substr($no_reg, 0, 3);
-                                    $minutes = $no_urut_reg * 10;
-                                    $jamMulaiEst = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime($cek_kuota['jam_mulai'])));
+                                    $no_urut_reg = max(1, intval(preg_replace('/\D/', '', $no_reg)));
+                                    $estInfo = KuotaDokterService::hitungEstimasiDokter(
+                                        $this->db()->pdo(),
+                                        (string)$kdDokterRsMatch,
+                                        (string)$kdPoliRsMatch,
+                                        $tanggal,
+                                        (string)($cek_kuota['jam_mulai'] ?? '08:00:00'),
+                                        (string)($cek_kuota['jam_selesai'] ?? ''),
+                                        (int)($cek_kuota['kuota'] ?? 0),
+                                        $no_urut_reg,
+                                        true
+                                    );
+                                    $jamMulaiEst = $estInfo['jam_est'];
+                                    $estimasi = $estInfo['timestamp_ms'];
                                     $keterangan = 'Peserta harap datang 30 menit lebih awal.';
-                                    $estimasi = strtotime($tanggal . ' ' . $jamMulaiEst) * 1000;
-                                    if (strtotime($tanggal) == strtotime(date('Y-m-d'))) {
-                                        $jamNowEst = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime(date('H:i:s'))));
-                                        $estimasi = strtotime($tanggal . ' ' . $jamNowEst) * 1000;
-                                    }
 
                                     $this->db('booking_registrasi')
                                         ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
                                         ->where('tanggal_periksa', $tanggal)
                                         ->save([
                                             'kd_pj' => $this->settings->get('jkn_mobile.kd_pj_bpjs') ?: ($existingBooking['kd_pj'] ?? 'BPJ'),
+                                            'waktu_kunjungan' => $tanggal . ' ' . $jamMulaiEst,
                                             'limit_reg' => 1
                                         ]);
 
                                     $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
+                                    KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                                        'tanggal_periksa' => $tanggal,
+                                        'no_rkm_medis'    => (string)$data_pasien['no_rkm_medis'],
+                                        'kodebooking'     => $kodebooking,
+                                        'kd_poli'         => (string)$kdPoliRsMatch,
+                                        'kd_dokter'       => (string)$kdDokterRsMatch,
+                                        'sumber'          => 'Mobile JKN',
+                                        'username'        => 'mobile_jkn',
+                                        'nama_user'       => 'Pasien (Mobile JKN)',
+                                    ]);
                                     $sisaKuota = max(0, (int)$cek_kuota['sisa_kuota']); // Slot sudah terhitung sebelumnya
                                     $totalKuota = (int)$cek_kuota['kuota'];
                                     $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
@@ -753,15 +788,21 @@ class Site extends SiteModule
 
                                 $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
 
-                                $no_urut_reg = (int)substr((string)$no_reg, 0, 3);
-                                $minutes = $no_urut_reg * 10;
-                                $jamMulaiEst = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime($cek_kuota['jam_mulai'])));
+                                $no_urut_reg = max(1, intval(preg_replace('/\D/', '', (string)$no_reg)));
+                                $estInfo = KuotaDokterService::hitungEstimasiDokter(
+                                    $this->db()->pdo(),
+                                    (string)$kdDokterRs,
+                                    (string)$kdPoliRs,
+                                    $tanggal,
+                                    (string)($cek_kuota['jam_mulai'] ?? '08:00:00'),
+                                    (string)($cek_kuota['jam_selesai'] ?? ''),
+                                    (int)($cek_kuota['kuota'] ?? 0),
+                                    $no_urut_reg,
+                                    true
+                                );
+                                $jamMulaiEst = $estInfo['jam_est'];
+                                $estimasi = $estInfo['timestamp_ms'];
                                 $keterangan = 'Peserta harap datang 30 menit lebih awal.';
-                                $estimasi = strtotime($tanggal . ' ' . $jamMulaiEst) * 1000;
-                                if (strtotime($tanggal) == strtotime(date('Y-m-d'))) {
-                                    $jamNowEst = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime(date('H:i:s'))));
-                                    $estimasi = strtotime($tanggal . ' ' . $jamNowEst) * 1000;
-                                }
 
                                 $pasienbaru = ($data_pasien['tgl_daftar'] == $tanggal) ? 1 : 0;
 
@@ -781,6 +822,16 @@ class Site extends SiteModule
 
                                 if ($query) {
                                     $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
+                                    KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                                        'tanggal_periksa' => $tanggal,
+                                        'no_rkm_medis'    => (string)$data_pasien['no_rkm_medis'],
+                                        'kodebooking'     => $kodebooking,
+                                        'kd_poli'         => (string)$kdPoliRs,
+                                        'kd_dokter'       => (string)$kdDokterRs,
+                                        'sumber'          => 'Mobile JKN',
+                                        'username'        => 'mobile_jkn',
+                                        'nama_user'       => 'Pasien (Mobile JKN)',
+                                    ]);
                                     $sisaKuota = !empty($cek_kuota['own_reserved'])
                                         ? max(0, (int)$cek_kuota['sisa_kuota'])
                                         : max(0, (int)$cek_kuota['sisa_kuota'] - 1);
@@ -1495,6 +1546,12 @@ class Site extends SiteModule
                                 $noRegSisa = (string)($noreg['no_reg'] ?? $booking_registrasi['no_reg']);
                                 $noRegPanggil = !empty($max_antrian['no_reg']) ? (string)$max_antrian['no_reg'] : '000';
                                 $kdPoliSisa = (string)($booking_registrasi['kd_poli'] ?? '');
+                                $slotMenitSisa = KuotaDokterService::hitungSlotMenitJadwal(
+                                    $this->db()->pdo(),
+                                    (string)($booking_registrasi['kd_dokter'] ?? ''),
+                                    $kdPoliSisa,
+                                    (string)($booking_registrasi['tanggal_periksa'] ?? date('Y-m-d'))
+                                );
                                 $response = array(
                                     'response' => array(
                                         'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliSisa, $noRegSisa),
@@ -1502,7 +1559,7 @@ class Site extends SiteModule
                                         'namadokter' => (string)$data['nm_dokter'],
                                         'sisaantrean' => $sisaAntrean,
                                         'antreanpanggil' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliSisa, $noRegPanggil),
-                                        'waktutunggu' => (int)($sisaAntrean * 10 * 60),
+                                        'waktutunggu' => (int)($sisaAntrean * $slotMenitSisa * 60),
                                         'keterangan' => "Datanglah Minimal 30 Menit, jika no antrian anda terlewat, silakan konfirmasi ke layanan pelanggan, Terima Kasih .."
                                     ),
                                     'metadata' => array(
@@ -2664,9 +2721,19 @@ class Site extends SiteModule
             $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $reg_periksa['kd_dokter'])->oneArray();
             $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $reg_periksa['kd_poli'])->oneArray();
             $jadwaldokter = $this->db('jadwal')->where('kd_dokter', $reg_periksa['kd_dokter'])->where('kd_poli', $reg_periksa['kd_poli'])->where('hari_kerja', $hari)->oneArray();
-            $no_urut_reg = substr($reg_periksa['no_reg'], 0, 3);
-            $minutes = $no_urut_reg * 10;
-            $cek_kouta['jam_mulai'] = date('H:i:s',strtotime('+'.$minutes.' minutes',strtotime($jadwaldokter['jam_mulai'])));
+            $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string)$reg_periksa['no_reg'], 0, 3))));
+            $estCron1 = KuotaDokterService::hitungEstimasiDokter(
+                $this->db()->pdo(),
+                (string)($reg_periksa['kd_dokter'] ?? ''),
+                (string)($reg_periksa['kd_poli'] ?? ''),
+                (string)($reg_periksa['tgl_registrasi'] ?? $date),
+                (string)($jadwaldokter['jam_mulai'] ?? '08:00:00'),
+                (string)($jadwaldokter['jam_selesai'] ?? ''),
+                (int)($jadwaldokter['kuota'] ?? 0),
+                $no_urut_reg,
+                false
+            );
+            $cek_kouta['jam_mulai'] = $estCron1['jam_est'];
             $jenispasien = 'NON JKN';
             if($reg_periksa['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
               $jenispasien = 'JKN';
@@ -2973,9 +3040,19 @@ class Site extends SiteModule
               $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $reg_periksa['kd_dokter'])->oneArray();
               $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $reg_periksa['kd_poli'])->oneArray();
               $jadwaldokter = $this->db('jadwal')->where('kd_dokter', $reg_periksa['kd_dokter'])->where('kd_poli', $reg_periksa['kd_poli'])->where('hari_kerja', $hari)->oneArray();
-              $no_urut_reg = substr($reg_periksa['no_reg'], 0, 3);
-              $minutes = $no_urut_reg * 10;
-              $cek_kouta['jam_mulai'] = date('H:i:s',strtotime('+'.$minutes.' minutes',strtotime($jadwaldokter['jam_mulai'])));
+              $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string)$reg_periksa['no_reg'], 0, 3))));
+              $estCron2 = KuotaDokterService::hitungEstimasiDokter(
+                  $this->db()->pdo(),
+                  (string)($reg_periksa['kd_dokter'] ?? ''),
+                  (string)($reg_periksa['kd_poli'] ?? ''),
+                  (string)($reg_periksa['tgl_registrasi'] ?? $date),
+                  (string)($jadwaldokter['jam_mulai'] ?? '08:00:00'),
+                  (string)($jadwaldokter['jam_selesai'] ?? ''),
+                  (int)($jadwaldokter['kuota'] ?? 0),
+                  $no_urut_reg,
+                  false
+              );
+              $cek_kouta['jam_mulai'] = $estCron2['jam_est'];
               $jenispasien = 'NON JKN';
               if($reg_periksa['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
                 $jenispasien = 'JKN';

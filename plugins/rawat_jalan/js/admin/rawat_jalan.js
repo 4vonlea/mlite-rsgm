@@ -1302,7 +1302,6 @@ $('#form_kontrol').on('click', '#btn_reload_autofill_kontrol', function() {
 
 $('#form_kontrol').on('change dp.change blur', 'input[name=tanggal_datang]', cekKuotaFormKontrolRj);
 $(document).on('click', 'a[href="#surat_kontrol"]', function() {
-  $('#form_kontrol input[name=mode_antrean_kontrol][value="otomatis"]').prop('checked', true);
   setTimeout(function() {
     autofillFormKontrolRj(true);
     cekKuotaFormKontrolRj();
@@ -1389,7 +1388,7 @@ $("#form_kontrol").on("click", "#simpan_kontrol_bpjs", function(event){
   var rtl1            = $('textarea[name=rtl1]').val();
   var poli            = $('select[name=poli]').val();
   var dokter          = $('select[name=dokter]').val();
-  var mode_antrean    = $('#form_kontrol input[name=mode_antrean_kontrol]:checked').val() || 'otomatis';
+  var mode_antrean    = 'mandiri';
 
   var url = baseURL + '/rawat_jalan/savekontrolbpjs?t=' + mlite.token;
   $.post(url, {no_rawat : no_rawat,

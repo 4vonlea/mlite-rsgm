@@ -251,7 +251,181 @@
 var currentHfisData = [];
 var currentPoliCode = '';
 var currentTanggal = '';
+var serverBaseDate = '';
+var serverBaseTime = '';
+var serverFetchedClientMs = 0;
 var URL_PASIEN_BARU_STAGING = "{?=url([ADMIN, 'pasien', 'pasienbarujkn'])?}";
+
+function escHtml(v) {
+  return String(v == null ? '' : v)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function getServerNowInfo() {
+  if (!serverBaseDate || !serverBaseTime) return null;
+  var dParts = serverBaseDate.split('-');
+  var tParts = serverBaseTime.split(':');
+  if (dParts.length !== 3 || tParts.length < 2) return null;
+  var elapsedMin = Math.max(0, Math.floor((Date.now() - serverFetchedClientMs) / 60000));
+  var baseUtc = Date.UTC(parseInt(dParts[0], 10), parseInt(dParts[1], 10) - 1, parseInt(dParts[2], 10), parseInt(tParts[0], 10), parseInt(tParts[1], 10), 0);
+  var curUtc = new Date(baseUtc + (elapsedMin * 60000));
+  var yyyy = curUtc.getUTCFullYear();
+  var mm = ('0' + (curUtc.getUTCMonth() + 1)).slice(-2);
+  var dd = ('0' + curUtc.getUTCDate()).slice(-2);
+  var hh = ('0' + curUtc.getUTCHours()).slice(-2);
+  var mi = ('0' + curUtc.getUTCMinutes()).slice(-2);
+  return { date: yyyy + '-' + mm + '-' + dd, time: hh + ':' + mi };
+}
+
+function parseJadwalSelesai(item) {
+  if (item && item.jadwal_selesai) return String(item.jadwal_selesai);
+  var j = String((item && item.jadwal) || '');
+  if (j.indexOf('-') !== -1) {
+    var parts = j.split('-');
+    var endPart = String(parts[parts.length - 1] || '').trim();
+    var m = endPart.match(/^(\d{1,2})[:.](\d{2})/);
+    if (m) {
+      return ('0' + m[1]).slice(-2) + ':' + m[2];
+    }
+  }
+  return '';
+}
+
+function isDokterLewatJam(item) {
+  if (!currentTanggal) return !!(item && item.is_jadwal_lewat);
+  var srv = serverBaseDate ? getServerNowInfo() : null;
+  var todayStr = (srv && srv.date) || serverBaseDate || '';
+  var nowHi = (srv && srv.time) || serverBaseTime || '';
+  if (!todayStr) return !!(item && item.is_jadwal_lewat);
+  if (currentTanggal < todayStr) return true;
+  if (currentTanggal > todayStr) return false;
+  var jamSelesai = parseJadwalSelesai(item);
+  if (jamSelesai && nowHi) {
+    return nowHi > jamSelesai;
+  }
+  return !!(item && item.is_jadwal_lewat);
+}
+
+function isPasienLewatJam(p, dokterLewat) {
+  if (!p) return false;
+  if (p.status === 'Batal') return true;
+  if (p.is_hadir || p.status === 'Sudah' || p.status === 'Selesai Dilayani') return false;
+  return !!dokterLewat;
+}
+
+function renderTable(dataList, tglLabel) {
+  var list = Array.isArray(dataList) ? dataList : [];
+  var tgl = tglLabel || currentTanggal || '-';
+  var totalDokter = list.length;
+  var totalKapasitas = 0;
+  var totalTerdaftar = 0;
+  var totalSisa = 0;
+
+  list.forEach(function(d) {
+    var cap = parseInt(d.kapasitaspasien || 0, 10) || 0;
+    var ter = parseInt(d.terdaftar || 0, 10) || 0;
+    var sis = d.sisa_kuota !== undefined ? (parseInt(d.sisa_kuota, 10) || 0) : Math.max(0, cap - ter);
+    totalKapasitas += cap;
+    totalTerdaftar += ter;
+    totalSisa += sis;
+  });
+
+  $('#kpiTotalDokter').text(totalDokter);
+  $('#kpiTotalKapasitas').text(totalKapasitas);
+  $('#kpiTotalTerdaftar').text(totalTerdaftar);
+  $('#kpiTotalSisa').text(totalSisa);
+  $('#kpiSummaryRow').slideDown();
+
+  var html = '<div class="alert alert-success" style="margin-bottom:15px; border-radius:4px; font-size:12px;">' +
+    '<i class="fa fa-check-circle"></i> <b>Koneksi Sukses (Code 200 - OK):</b> Berhasil memuat data jadwal dokter dari server BPJS Kesehatan untuk tanggal <b>' + escHtml(tgl) + '</b>.' +
+  '</div>';
+
+  if (list.length > 0) {
+    html += '<div class="table-responsive">' +
+      '<table class="table table-bordered table-striped table-hover table-jadwal" style="margin-bottom:0;">' +
+        '<thead>' +
+          '<tr>' +
+            '<th style="width:4%; text-align:center;">No</th>' +
+            '<th style="width:28%;">Dokter DPJP</th>' +
+            '<th style="text-align:center; width:10%;">Hari</th>' +
+            '<th style="text-align:center; width:15%;">Jam Praktek</th>' +
+            '<th style="text-align:center; width:11%;">Kuota BPJS</th>' +
+            '<th style="text-align:center; width:14%;">Terdaftar</th>' +
+            '<th style="text-align:center; width:10%;">Sisa Kuota</th>' +
+            '<th style="text-align:center; width:8%;">Aksi</th>' +
+          '</tr>' +
+        '</thead>' +
+        '<tbody>';
+
+    list.forEach(function(item, idx) {
+      var sisa = item.sisa_kuota !== undefined ? item.sisa_kuota : (parseInt(item.kapasitaspasien || 0) - parseInt(item.terdaftar || 0));
+      var sisaBadge = '';
+
+      if (item.libur == 1) {
+        sisaBadge = '<span class="label label-warning" style="font-size:11px; padding:3px 6px;">Libur</span>';
+      } else if (sisa <= 0) {
+        sisaBadge = '<span class="label label-danger" style="font-size:11px; padding:3px 6px;"><i class="fa fa-ban"></i> Penuh</span>';
+      } else {
+        sisaBadge = '<span class="label label-success" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check"></i> Sisa ' + sisa + '</span>';
+      }
+
+      var pasienCount = item.terdaftar || 0;
+      var totalModalRows = pasienCount + ((item.pasien_simrs_online && item.pasien_simrs_online.length) || 0);
+      var pasienBtn = '';
+      if (pasienCount > 0 || totalModalRows > 0) {
+        pasienBtn = '<button type="button" class="btn btn-xs btn-info" onclick="bukaModalPasien(' + idx + ')" title="Klik untuk melihat daftar pasien">' +
+          '<i class="fa fa-users"></i> ' + pasienCount + ' Pasien' +
+        '</button>';
+      } else {
+        pasienBtn = '<span class="text-muted" style="font-size:11px;">0 Pasien</span>';
+      }
+
+      var dokterInfo = '<b>' + escHtml(item.namadokter || '-') + '</b>' +
+        '<div style="font-size:11px; color:#64748b; margin-top:2px;">Kode BPJS: <code>' + escHtml(item.kodedokter || '-') + '</code></div>';
+
+      if (item.is_mapped) {
+        dokterInfo += '<div style="font-size:11px; color:#0284c7; margin-top:2px;"><i class="fa fa-check text-success"></i> SIMRS: ' + escHtml(item.nm_dokter_rs) + '</div>';
+      } else {
+        dokterInfo += '<div style="font-size:10px; color:#dc2626; margin-top:2px;"><i class="fa fa-exclamation-triangle"></i> Belum dimapping di SIMRS</div>';
+      }
+
+      var aksiBtn = '';
+      if (item.is_mapped && !item.is_sync_simrs) {
+        aksiBtn = '<button type="button" class="btn btn-xs btn-default" style="color:#0284c7; border-color:#bae6fd;" ' +
+          'onclick="syncJadwalSimrs(\'' + item.kd_dokter_rs + '\', \'' + item.kd_poli_rs + '\', \'' + item.namahari + '\', \'' + item.jadwal + '\', ' + (item.kapasitaspasien || 0) + ', this)" ' +
+          'title="Salin jadwal BPJS ini ke tabel jadwal SIMRS">' +
+          '<i class="fa fa-download"></i> Salin' +
+        '</button>';
+      } else if (item.is_sync_simrs) {
+        aksiBtn = '<span class="text-success" title="Jadwal sudah tersinkron di SIMRS" style="font-size:11px;"><i class="fa fa-check-circle"></i> Sinkron</span>';
+      } else {
+        aksiBtn = '-';
+      }
+
+      html += '<tr>' +
+        '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+        '<td>' + dokterInfo + '</td>' +
+        '<td style="text-align:center;"><span class="label label-default" style="font-size:10px;">' + escHtml(item.namahari || '-') + '</span></td>' +
+        '<td style="text-align:center;"><code>' + escHtml(item.jadwal || '-') + '</code></td>' +
+        '<td style="text-align:center; font-weight:600;">' + (item.kapasitaspasien || 0) + '</td>' +
+        '<td style="text-align:center;">' + pasienBtn + '</td>' +
+        '<td style="text-align:center;">' + sisaBadge + '</td>' +
+        '<td style="text-align:center;">' + aksiBtn + '</td>' +
+      '</tr>';
+    });
+
+    html += '</tbody></table></div>';
+  } else {
+    html += '<div class="alert alert-warning" style="margin-bottom:0;">' +
+      '<i class="fa fa-info-circle"></i> Tidak ada dokter yang terjadwal pada poliklinik dan tanggal ini.' +
+    '</div>';
+  }
+
+  $('#tampil').html(html);
+}
 
 function setTanggalQuick(offsetDays) {
   var d = new Date();
@@ -315,103 +489,11 @@ function cekHfis() {
 
       if (res.status === 'success' && res.code == 200) {
         currentHfisData = res.data || [];
+        serverBaseDate = res.server_date || '';
+        serverBaseTime = res.server_time || '';
+        serverFetchedClientMs = Date.now();
 
-        // Update KPI Summary
-        if (res.summary) {
-          $('#kpiTotalDokter').text(res.summary.total_dokter || 0);
-          $('#kpiTotalKapasitas').text(res.summary.total_kapasitas || 0);
-          $('#kpiTotalTerdaftar').text(res.summary.total_terdaftar || 0);
-          $('#kpiTotalSisa').text(res.summary.total_sisa || 0);
-          $('#kpiSummaryRow').slideDown();
-        }
-
-        var html = '<div class="alert alert-success" style="margin-bottom:15px; border-radius:4px; font-size:12px;">' +
-          '<i class="fa fa-check-circle"></i> <b>Koneksi Sukses (Code 200 - OK):</b> Berhasil memuat data jadwal dokter dari server BPJS Kesehatan untuk tanggal <b>' + tgl + '</b>.' +
-        '</div>';
-
-        if (Array.isArray(res.data) && res.data.length > 0) {
-          html += '<div class="table-responsive">' +
-            '<table class="table table-bordered table-striped table-hover table-jadwal" style="margin-bottom:0;">' +
-              '<thead>' +
-                '<tr>' +
-                  '<th style="width:4%; text-align:center;">No</th>' +
-                  '<th style="width:28%;">Dokter DPJP</th>' +
-                  '<th style="text-align:center; width:10%;">Hari</th>' +
-                  '<th style="text-align:center; width:15%;">Jam Praktek</th>' +
-                  '<th style="text-align:center; width:11%;">Kuota BPJS</th>' +
-                  '<th style="text-align:center; width:14%;">Terdaftar</th>' +
-                  '<th style="text-align:center; width:10%;">Sisa Kuota</th>' +
-                  '<th style="text-align:center; width:8%;">Aksi</th>' +
-                '</tr>' +
-              '</thead>' +
-              '<tbody>';
-
-          res.data.forEach(function(item, idx) {
-            var sisa = item.sisa_kuota !== undefined ? item.sisa_kuota : (parseInt(item.kapasitaspasien || 0) - parseInt(item.terdaftar || 0));
-            var sisaBadge = '';
-
-            if (item.libur == 1) {
-              sisaBadge = '<span class="label label-warning" style="font-size:11px; padding:3px 6px;">Libur</span>';
-            } else if (sisa <= 0) {
-              sisaBadge = '<span class="label label-danger" style="font-size:11px; padding:3px 6px;"><i class="fa fa-ban"></i> Penuh</span>';
-            } else {
-              sisaBadge = '<span class="label label-success" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check"></i> Sisa ' + sisa + '</span>';
-            }
-
-            var pasienCount = item.terdaftar || 0;
-            var pasienBtn = '';
-            if (pasienCount > 0) {
-              pasienBtn = '<button type="button" class="btn btn-xs btn-info" onclick="bukaModalPasien(' + idx + ')" title="Klik untuk melihat daftar pasien">' +
-                '<i class="fa fa-users"></i> ' + pasienCount + ' Pasien' +
-              '</button>';
-            } else {
-              pasienBtn = '<span class="text-muted" style="font-size:11px;">0 Pasien</span>';
-            }
-
-            // Info Mapping & Sync SIMRS
-            var dokterInfo = '<b>' + (item.namadokter || '-') + '</b>' +
-              '<div style="font-size:11px; color:#64748b; margin-top:2px;">Kode BPJS: <code>' + (item.kodedokter || '-') + '</code></div>';
-            
-            if (item.is_mapped) {
-              dokterInfo += '<div style="font-size:11px; color:#0284c7; margin-top:2px;"><i class="fa fa-check text-success"></i> SIMRS: ' + item.nm_dokter_rs + '</div>';
-            } else {
-              dokterInfo += '<div style="font-size:10px; color:#dc2626; margin-top:2px;"><i class="fa fa-exclamation-triangle"></i> Belum dimapping di SIMRS</div>';
-            }
-
-            // Action / Sync Button
-            var aksiBtn = '';
-            if (item.is_mapped && !item.is_sync_simrs) {
-              aksiBtn = '<button type="button" class="btn btn-xs btn-default" style="color:#0284c7; border-color:#bae6fd;" ' +
-                'onclick="syncJadwalSimrs(\'' + item.kd_dokter_rs + '\', \'' + item.kd_poli_rs + '\', \'' + item.namahari + '\', \'' + item.jadwal + '\', ' + (item.kapasitaspasien || 0) + ', this)" ' +
-                'title="Salin jadwal BPJS ini ke tabel jadwal SIMRS">' +
-                '<i class="fa fa-download"></i> Salin' +
-              '</button>';
-            } else if (item.is_sync_simrs) {
-              aksiBtn = '<span class="text-success" title="Jadwal sudah tersinkron di SIMRS" style="font-size:11px;"><i class="fa fa-check-circle"></i> Sinkron</span>';
-            } else {
-              aksiBtn = '-';
-            }
-
-            html += '<tr>' +
-              '<td style="text-align:center;">' + (idx + 1) + '</td>' +
-              '<td>' + dokterInfo + '</td>' +
-              '<td style="text-align:center;"><span class="label label-default" style="font-size:10px;">' + (item.namahari || '-') + '</span></td>' +
-              '<td style="text-align:center;"><code>' + (item.jadwal || '-') + '</code></td>' +
-              '<td style="text-align:center; font-weight:600;">' + (item.kapasitaspasien || 0) + '</td>' +
-              '<td style="text-align:center;">' + pasienBtn + '</td>' +
-              '<td style="text-align:center;">' + sisaBadge + '</td>' +
-              '<td style="text-align:center;">' + aksiBtn + '</td>' +
-            '</tr>';
-          });
-
-          html += '</tbody></table></div>';
-        } else {
-          html += '<div class="alert alert-warning" style="margin-bottom:0;">' +
-            '<i class="fa fa-info-circle"></i> Tidak ada dokter yang terjadwal pada poliklinik dan tanggal ini.' +
-          '</div>';
-        }
-
-        tampil.html(html);
+        renderTable(currentHfisData, tgl);
       } else {
         $('#kpiSummaryRow').slideUp();
         var alertClass = (res.code == 201) ? 'alert-warning' : 'alert-danger';
@@ -443,6 +525,142 @@ function cekHfis() {
   });
 }
 
+function buildMainPatientRowHtml(p, idx, item, index, namaDokter, isLewatSection) {
+  // Format Jam Estimasi jika milidetik
+  var displayJam = p.jam || '-';
+  if (/^\d{12,13}$/.test(String(displayJam))) {
+    var d = new Date(parseInt(displayJam));
+    var hh = ('0' + d.getHours()).slice(-2);
+    var mm = ('0' + d.getMinutes()).slice(-2);
+    displayJam = hh + ':' + mm;
+  }
+
+  // Badge Pasien Baru vs Lama
+  var badgePasienBaru = p.is_pasien_baru
+    ? '<span class="label label-danger" style="font-size:9px; padding:1px 5px; font-weight:bold;"><i class="fa fa-star"></i> BARU</span>'
+    : '<span class="label label-primary" style="font-size:9px; padding:1px 5px;">LAMA</span>';
+
+  var linkPasienBaru = '';
+  if (!p.no_rkm_medis || p.no_rkm_medis === '-') {
+    linkPasienBaru = '<div style="margin-top:3px;"><a href="' + URL_PASIEN_BARU_STAGING + '" target="_blank" class="btn btn-xs btn-warning" style="font-size:9.5px; padding:1px 5px; font-weight:700; white-space:nowrap;" title="Buka menu Calon Pasien Baru Mobile JKN (Staging) untuk menerbitkan No. RM"><i class="fa fa-id-card"></i> Buat No. RM (Staging)</a></div>';
+  }
+
+  // Badge Jalur
+  var badgeTipe = '<span class="label label-default" style="font-size:10px;"><i class="fa fa-hospital-o"></i> Loket</span>';
+  if (p.tipe === 'Mobile JKN (BPJS)' || (p.sumber && p.sumber.indexOf('Mobile JKN') !== -1)) {
+    badgeTipe = '<span class="label label-success" style="font-size:10px;"><i class="fa fa-mobile"></i> Mobile JKN</span>';
+  } else if (p.tipe === 'Booking Online') {
+    badgeTipe = '<span class="label label-info" style="font-size:10px;"><i class="fa fa-calendar-check-o"></i> SIMRS Online</span>';
+  } else if (p.tipe === 'Registrasi Hari H (Hadir)') {
+    badgeTipe = '<span class="label label-primary" style="font-size:10px;"><i class="fa fa-check-circle"></i> Loket Hari H</span>';
+  }
+
+  // Badge Kehadiran
+  var badgeKehadiran = '';
+  if (p.status === 'Sudah' || p.status === 'Selesai Dilayani') {
+    badgeKehadiran = '<span class="label label-info" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check-square"></i> Selesai</span>';
+  } else if (p.status === 'Batal') {
+    badgeKehadiran = '<span class="label label-danger" style="font-size:11px; padding:3px 6px;"><i class="fa fa-ban"></i> Batal</span>';
+  } else if (p.is_hadir) {
+    var jamHdr = (p.jam_hadir && p.jam_hadir !== '-') ? ' (' + escHtml(p.jam_hadir) + ')' : '';
+    badgeKehadiran = '<span class="label label-success" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check-circle"></i> Hadir' + jamHdr + '</span>';
+  } else if (isLewatSection) {
+    badgeKehadiran = '<span class="label label-danger" style="font-size:11px; padding:3px 6px;"><i class="fa fa-clock-o"></i> Tidak Hadir (Lewat Jam)</span>';
+  } else {
+    badgeKehadiran = '<span class="label label-warning" style="font-size:11px; padding:3px 6px; background:#f59e0b;"><i class="fa fa-clock-o"></i> Belum Datang</span>';
+  }
+
+  // Tombol Aksi
+  var btnAksi = '';
+  var safeKb = escHtml(String(p.kodebooking || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  var safeRm = escHtml(String(p.no_rkm_medis || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  var safeNm = escHtml(String(p.nm_pasien || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  var safeNr = escHtml(String(p.no_reg || '1').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  var safeDokRs = escHtml(String(item.kd_dokter_rs || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  var safePoliRs = escHtml(String(item.kd_poli_rs || currentPoliCode || '').replace(/\\/g, '\\\\').replace(/'/g, "\\'"));
+  if (p.status === 'Batal') {
+    btnAksi = '<span class="text-danger" style="font-size:11px; font-weight:600;"><i class="fa fa-ban"></i> Batal</span>';
+  } else if (!p.is_hadir) {
+    btnAksi = '<div class="btn-group" role="group" style="white-space:nowrap;">' +
+      '<button type="button" class="btn btn-xs btn-success" onclick="tandaiPasienHadir(\'' + safeKb + '\', \'' + safeRm + '\', \'' + safeNr + '\', \'' + safeDokRs + '\', \'' + safePoliRs + '\', ' + index + ', this)" title="Tandai pasien ini sudah hadir / check-in di RS"><i class="fa fa-check"></i> Hadir</button>' +
+      '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'' + safeKb + '\', \'' + safeRm + '\', \'' + safeNm + '\', ' + index + ')" title="Batalkan antrean pasien ini di SIMRS & BPJS"><i class="fa fa-times"></i> Batal</button>' +
+    '</div>';
+  } else {
+    btnAksi = '<div class="btn-group" role="group" style="white-space:nowrap;">' +
+      '<span class="text-success" style="font-size:11px; font-weight:600; margin-right:5px;"><i class="fa fa-check-circle"></i> OK</span>' +
+      '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'' + safeKb + '\', \'' + safeRm + '\', \'' + safeNm + '\', ' + index + ')" title="Batalkan antrean pasien ini di SIMRS & BPJS"><i class="fa fa-times"></i> Batal</button>' +
+    '</div>';
+  }
+
+  var bookingInfo = '';
+  if (p.kodebooking) {
+    bookingInfo = '<div style="font-size:10px; color:#0284c7; font-family:monospace; margin-top:2px;" title="Kode Booking"><i class="fa fa-ticket"></i> ' + escHtml(p.kodebooking) + '</div>';
+  }
+
+  var docName = p.nm_dokter || namaDokter || '-';
+  var nokaPasien = p.no_peserta || p.nokapst || '-';
+  if (!nokaPasien || nokaPasien === '0') nokaPasien = '-';
+
+  var antreExport = p.no_reg_display || p.no_reg || '-';
+  var bookingExport = p.kodebooking || '-';
+  var rmExport = p.no_rkm_medis || '-';
+  var tipeExport = p.is_pasien_baru ? 'BARU' : 'LAMA';
+
+  var petugasLabel = p.petugas_daftar || '-';
+  var petugasSub = p.petugas_sumber ? '<div style="font-size:10px; color:#64748b; margin-top:2px;">' + escHtml(p.petugas_sumber) + '</div>' : '';
+
+  var jalurExport = (p.tipe === 'Mobile JKN (BPJS)' || (p.sumber && p.sumber.indexOf('Mobile JKN') !== -1))
+    ? 'Mobile JKN'
+    : (p.tipe === 'Booking Online' ? 'SIMRS Online' : (p.tipe === 'Registrasi Hari H (Hadir)' ? 'Loket Hari H' : 'Loket'));
+  var waktuDaftar = (p.waktu_daftar && p.waktu_daftar !== '-') ? String(p.waktu_daftar) : '';
+  var waktuDaftarHtml = waktuDaftar
+    ? '<div style="font-size:10px; color:#475569; margin-top:3px; white-space:nowrap;" title="Tanggal &amp; Jam Pasien Mendaftar"><i class="fa fa-calendar"></i> ' + escHtml(waktuDaftar) + '</div>'
+    : '';
+
+  var jamSubHtml = '';
+  if (p.jam_lewat_hfis) {
+    jamSubHtml += '<div style="font-size:9.5px; color:#dc2626; font-weight:600; margin-top:2px;">Melewati jam dokter</div>';
+  }
+  if (p.slot_estimasi_jam && p.slot_estimasi_jam !== displayJam && !/^\d{2}:\d{2}-\d{2}:\d{2}/.test(String(displayJam))) {
+    var mLabel = p.slot_menit ? (' (' + p.slot_menit + 'm)') : '';
+    jamSubHtml += '<div style="font-size:9.5px; color:#0284c7; margin-top:2px;" title="Estimasi ideal sesuai durasi pelayanan jadwal HFIS dokter">Jadwal' + mLabel + ': ' + escHtml(p.slot_estimasi_jam) + '</div>';
+  }
+
+  return '<tr>' +
+    '<td style="text-align:center;">' + (idx + 1) + '</td>' +
+    '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escHtml(antreExport) + '" data-export-p2="' + escHtml(bookingExport) + '"><b style="user-select:all;">' + escHtml(antreExport) + '</b>' + bookingInfo + '</td>' +
+    '<td><div style="font-weight:600; color:#1e293b;">' + escHtml(docName) + '</div></td>' +
+    '<td data-export-split="1" data-export-p1="' + escHtml(rmExport) + '" data-export-p2="' + escHtml(tipeExport) + '"><code style="user-select:all;">' + escHtml(rmExport) + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div>' + linkPasienBaru + '</td>' +
+    '<td><b>' + escHtml(p.nm_pasien || '-') + '</b></td>' +
+    '<td><span style="font-family:monospace; font-size:11.5px; color:#0369a1; font-weight:600;">' + escHtml(nokaPasien) + '</span></td>' +
+    '<td>' + escHtml(p.png_jawab || '-') + '</td>' +
+    '<td style="text-align:center;" data-export-val="' + escHtml(displayJam) + '">' + escHtml(displayJam) + jamSubHtml + '</td>' +
+    '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escHtml(jalurExport) + '" data-export-p2="' + escHtml(waktuDaftar || '-') + '">' + badgeTipe + waktuDaftarHtml + '</td>' +
+    '<td><div style="font-weight:600; color:#334155; font-size:11px;">' + escHtml(petugasLabel) + '</div>' + petugasSub + '</td>' +
+    '<td style="text-align:center;">' + badgeKehadiran + '</td>' +
+    '<td style="text-align:center;">' + btnAksi + '</td>' +
+  '</tr>';
+}
+
+function buildModalTableHeaderHtml(jamColTitle, noRegColTitle) {
+  return '<thead>' +
+    '<tr style="background:#f8fafc;">' +
+      '<th style="width:3%; text-align:center;">No</th>' +
+      '<th style="width:10%; text-align:center;">' + noRegColTitle + '</th>' +
+      '<th style="width:14%;">Nama Dokter</th>' +
+      '<th style="width:9%;">No. RM / Tipe</th>' +
+      '<th style="width:14%;">Nama Pasien</th>' +
+      '<th style="width:11%;">No. Kartu BPJS</th>' +
+      '<th style="width:10%;">Penjamin / Bayar</th>' +
+      '<th style="width:8%; text-align:center;">' + jamColTitle + '</th>' +
+      '<th style="width:9%; text-align:center;">Jalur / Tgl Daftar</th>' +
+      '<th style="width:10%;">Petugas / Pendaftar</th>' +
+      '<th style="width:8%; text-align:center;">Kehadiran</th>' +
+      '<th style="width:5%; text-align:center;">Aksi</th>' +
+    '</tr>' +
+  '</thead>';
+}
+
 function bukaModalPasien(index) {
   var item = currentHfisData[index];
   if (!item) return;
@@ -450,6 +668,11 @@ function bukaModalPasien(index) {
   var namaDokter = item.namadokter || '-';
   var list = item.pasien_list || [];
   var simrsOnlineList = item.pasien_simrs_online || [];
+  var dokterLewat = isDokterLewatJam(item);
+  var jamSelesaiDokter = parseJadwalSelesai(item);
+
+  var activeList = [];
+  var lewatJamList = [];
 
   var countJkn = 0;
   var countOnline = simrsOnlineList.length;
@@ -468,9 +691,9 @@ function bukaModalPasien(index) {
       countLoket++;
     }
 
-    if (p.is_hadir) {
+    if (p.is_hadir || p.status === 'Sudah' || p.status === 'Selesai Dilayani') {
       countHadir++;
-    } else {
+    } else if (p.status !== 'Batal') {
       countBelum++;
     }
 
@@ -479,8 +702,17 @@ function bukaModalPasien(index) {
     } else {
       countLama++;
     }
+
+    if (isPasienLewatJam(p, dokterLewat)) {
+      lewatJamList.push(p);
+    } else {
+      activeList.push(p);
+    }
   });
 
+  var lewatBadgeHtml = lewatJamList.length > 0
+    ? '<span class="label label-danger" style="font-size:11px; padding:4px 8px;"><i class="fa fa-calendar-times-o"></i> Lewat Jam / Batal: ' + lewatJamList.length + '</span> '
+    : '';
   var simrsBadgeHtml = simrsOnlineList.length > 0
     ? '<span class="label label-info" style="font-size:11px; padding:4px 8px;"><i class="fa fa-calendar-check-o"></i> SIMRS Online / Kontrol: ' + simrsOnlineList.length + '</span> '
     : '';
@@ -488,12 +720,13 @@ function bukaModalPasien(index) {
   $('#modalSummaryStrip').html(
     '<div style="background:#f8fafc; padding:12px 14px; border-radius:6px; border:1px solid #e2e8f0; border-left:4px solid #0284c7; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">' +
       '<div>' +
-        '<div style="font-weight:700; color:#0f172a; font-size:14px;"><i class="fa fa-user-md text-primary"></i> ' + namaDokter + '</div>' +
-        '<div style="font-size:12px; color:#64748b; margin-top:2px;">Poli: <b>' + (item.namapoli || item.kodepoli) + '</b> | Tanggal: <b>' + currentTanggal + '</b></div>' +
+        '<div style="font-weight:700; color:#0f172a; font-size:14px;"><i class="fa fa-user-md text-primary"></i> ' + escHtml(namaDokter) + '</div>' +
+        '<div style="font-size:12px; color:#64748b; margin-top:2px;">Poli: <b>' + escHtml(item.namapoli || item.kodepoli) + '</b> | Tanggal: <b>' + escHtml(currentTanggal) + '</b>' + (item.jadwal ? ' | Jam: <b>' + escHtml(item.jadwal) + '</b>' : '') + '</div>' +
       '</div>' +
       '<div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">' +
         '<span class="label label-success" style="font-size:11px; padding:4px 8px;"><i class="fa fa-check-circle"></i> Sudah Hadir: ' + countHadir + '</span> ' +
         '<span class="label label-warning" style="font-size:11px; padding:4px 8px; background:#f59e0b;"><i class="fa fa-clock-o"></i> Belum Datang: ' + countBelum + '</span> ' +
+        lewatBadgeHtml +
         simrsBadgeHtml +
         '<a href="' + URL_PASIEN_BARU_STAGING + '" target="_blank" class="label label-danger" style="font-size:11px; padding:4px 8px; text-decoration:none;" title="Buka menu Calon Pasien Baru Mobile JKN (Staging)"><i class="fa fa-user-plus"></i> Pasien Baru: ' + countBaru + '</a> ' +
         '<span class="label label-primary" style="font-size:11px; padding:4px 8px;"><i class="fa fa-user"></i> Pasien Lama: ' + countLama + '</span> ' +
@@ -506,120 +739,41 @@ function bukaModalPasien(index) {
   );
 
   var html = '';
-  if (list.length > 0) {
+  if (activeList.length > 0) {
     html = '<div class="table-responsive">' +
       '<table id="tabelPasienSimrsModal" class="table table-bordered table-striped table-hover" style="font-size:12px; margin-bottom:0;">' +
-        '<thead>' +
-          '<tr style="background:#f8fafc;">' +
-            '<th style="width:3%; text-align:center;">No</th>' +
-            '<th style="width:10%; text-align:center;">No. Antre / Booking</th>' +
-            '<th style="width:14%;">Nama Dokter</th>' +
-            '<th style="width:9%;">No. RM / Tipe</th>' +
-            '<th style="width:14%;">Nama Pasien</th>' +
-            '<th style="width:11%;">No. Kartu BPJS</th>' +
-            '<th style="width:10%;">Penjamin / Bayar</th>' +
-            '<th style="width:8%; text-align:center;">Jam / Estimasi</th>' +
-            '<th style="width:8%; text-align:center;">Jalur Daftar</th>' +
-            '<th style="width:8%; text-align:center;">Kehadiran</th>' +
-            '<th style="width:5%; text-align:center;">Aksi</th>' +
-          '</tr>' +
-        '</thead>' +
+        buildModalTableHeaderHtml('Jam / Estimasi', 'No. Antre / Booking') +
         '<tbody>';
 
-    list.forEach(function(p, idx) {
-      // Format Jam Estimasi jika milidetik
-      var displayJam = p.jam || '-';
-      if (/^\d{12,13}$/.test(String(displayJam))) {
-        var d = new Date(parseInt(displayJam));
-        var hh = ('0' + d.getHours()).slice(-2);
-        var mm = ('0' + d.getMinutes()).slice(-2);
-        displayJam = hh + ':' + mm;
-      }
-
-      // Badge Pasien Baru vs Lama
-      var badgePasienBaru = p.is_pasien_baru
-        ? '<span class="label label-danger" style="font-size:9px; padding:1px 5px; font-weight:bold;"><i class="fa fa-star"></i> BARU</span>'
-        : '<span class="label label-primary" style="font-size:9px; padding:1px 5px;">LAMA</span>';
-
-      var linkPasienBaru = '';
-      if (!p.no_rkm_medis || p.no_rkm_medis === '-') {
-        linkPasienBaru = '<div style="margin-top:3px;"><a href="' + URL_PASIEN_BARU_STAGING + '" target="_blank" class="btn btn-xs btn-warning" style="font-size:9.5px; padding:1px 5px; font-weight:700; white-space:nowrap;" title="Buka menu Calon Pasien Baru Mobile JKN (Staging) untuk menerbitkan No. RM"><i class="fa fa-id-card"></i> Buat No. RM (Staging)</a></div>';
-      }
-
-      // Badge Jalur
-      var badgeTipe = '<span class="label label-default" style="font-size:10px;"><i class="fa fa-hospital-o"></i> Loket</span>';
-      if (p.tipe === 'Mobile JKN (BPJS)' || (p.sumber && p.sumber.indexOf('Mobile JKN') !== -1)) {
-        badgeTipe = '<span class="label label-success" style="font-size:10px;"><i class="fa fa-mobile"></i> Mobile JKN</span>';
-      } else if (p.tipe === 'Booking Online') {
-        badgeTipe = '<span class="label label-info" style="font-size:10px;"><i class="fa fa-calendar-check-o"></i> SIMRS Online</span>';
-      } else if (p.tipe === 'Registrasi Hari H (Hadir)') {
-        badgeTipe = '<span class="label label-primary" style="font-size:10px;"><i class="fa fa-check-circle"></i> Loket Hari H</span>';
-      }
-
-      // Badge Kehadiran
-      var badgeKehadiran = '';
-      if (p.status === 'Sudah' || p.status === 'Selesai Dilayani') {
-        badgeKehadiran = '<span class="label label-info" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check-square"></i> Selesai</span>';
-      } else if (p.status === 'Batal') {
-        badgeKehadiran = '<span class="label label-danger" style="font-size:11px; padding:3px 6px;"><i class="fa fa-ban"></i> Batal</span>';
-      } else if (p.is_hadir) {
-        var jamHdr = (p.jam_hadir && p.jam_hadir !== '-') ? ' (' + p.jam_hadir + ')' : '';
-        badgeKehadiran = '<span class="label label-success" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check-circle"></i> Hadir' + jamHdr + '</span>';
-      } else {
-        badgeKehadiran = '<span class="label label-warning" style="font-size:11px; padding:3px 6px; background:#f59e0b;"><i class="fa fa-clock-o"></i> Belum Datang</span>';
-      }
-
-      // Tombol Aksi
-      var btnAksi = '';
-      if (p.status === 'Batal') {
-        btnAksi = '<span class="text-danger" style="font-size:11px; font-weight:600;"><i class="fa fa-ban"></i> Batal</span>';
-      } else if (!p.is_hadir) {
-        btnAksi = '<div class="btn-group" role="group" style="white-space:nowrap;">' +
-          '<button type="button" class="btn btn-xs btn-success" onclick="tandaiPasienHadir(\'' + (p.kodebooking || '') + '\', \'' + (p.no_rkm_medis || '') + '\', \'' + (p.no_reg || '1') + '\', \'' + (item.kd_dokter_rs || '') + '\', \'' + (item.kd_poli_rs || currentPoliCode) + '\', ' + index + ', this)" title="Tandai pasien ini sudah hadir / check-in di RS"><i class="fa fa-check"></i> Hadir</button>' +
-          '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'' + (p.kodebooking || '') + '\', \'' + (p.no_rkm_medis || '') + '\', \'' + (p.nm_pasien || '').replace(/'/g, "\\'") + '\', ' + index + ')" title="Batalkan antrean pasien ini di SIMRS & BPJS"><i class="fa fa-times"></i> Batal</button>' +
-        '</div>';
-      } else {
-        btnAksi = '<div class="btn-group" role="group" style="white-space:nowrap;">' +
-          '<span class="text-success" style="font-size:11px; font-weight:600; margin-right:5px;"><i class="fa fa-check-circle"></i> OK</span>' +
-          '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'' + (p.kodebooking || '') + '\', \'' + (p.no_rkm_medis || '') + '\', \'' + (p.nm_pasien || '').replace(/'/g, "\\'") + '\', ' + index + ')" title="Batalkan antrean pasien ini di SIMRS & BPJS"><i class="fa fa-times"></i> Batal</button>' +
-        '</div>';
-      }
-
-      var bookingInfo = '';
-      if (p.kodebooking) {
-        bookingInfo = '<div style="font-size:10px; color:#0284c7; font-family:monospace; margin-top:2px;" title="Kode Booking"><i class="fa fa-ticket"></i> ' + p.kodebooking + '</div>';
-      }
-
-      var docName = p.nm_dokter || namaDokter || '-';
-      var nokaPasien = p.no_peserta || p.nokapst || '-';
-      if (!nokaPasien || nokaPasien === '0') nokaPasien = '-';
-
-      var escAttr = function(v) {
-        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      };
-      var antreExport = p.no_reg_display || p.no_reg || '-';
-      var bookingExport = p.kodebooking || '-';
-      var rmExport = p.no_rkm_medis || '-';
-      var tipeExport = p.is_pasien_baru ? 'BARU' : 'LAMA';
-
-      html += '<tr>' +
-        '<td style="text-align:center;">' + (idx + 1) + '</td>' +
-        '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escAttr(antreExport) + '" data-export-p2="' + escAttr(bookingExport) + '"><b style="user-select:all;">' + antreExport + '</b>' + bookingInfo + '</td>' +
-        '<td><div style="font-weight:600; color:#1e293b;">' + docName + '</div></td>' +
-        '<td data-export-split="1" data-export-p1="' + escAttr(rmExport) + '" data-export-p2="' + escAttr(tipeExport) + '"><code style="user-select:all;">' + rmExport + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div>' + linkPasienBaru + '</td>' +
-        '<td><b>' + (p.nm_pasien || '-') + '</b></td>' +
-        '<td><span style="font-family:monospace; font-size:11.5px; color:#0369a1; font-weight:600;">' + nokaPasien + '</span></td>' +
-        '<td>' + (p.png_jawab || '-') + '</td>' +
-        '<td style="text-align:center;">' + displayJam + '</td>' +
-        '<td style="text-align:center;">' + badgeTipe + '</td>' +
-        '<td style="text-align:center;">' + badgeKehadiran + '</td>' +
-        '<td style="text-align:center;">' + btnAksi + '</td>' +
-      '</tr>';
+    activeList.forEach(function(p, idx) {
+      html += buildMainPatientRowHtml(p, idx, item, index, namaDokter, false);
     });
 
     html += '</tbody></table></div>';
   } else {
-    html = '<div class="alert alert-info text-center" style="margin-bottom:0;"><i class="fa fa-info-circle"></i> Belum ada pasien Mobile JKN atau registrasi hari H untuk dokter ini pada tanggal ' + currentTanggal + '.</div>';
+    html = '<div class="alert alert-info text-center" style="margin-bottom:0;"><i class="fa fa-info-circle"></i> Tidak ada pasien aktif / hadir dalam jam praktek dokter untuk tanggal ' + escHtml(currentTanggal) + '.</div>';
+  }
+
+  // Tabel Bawah 1: Pasien Tidak Hadir Melewati Jam Praktek Dokter / Batal
+  if (lewatJamList.length > 0) {
+    var jamInfoTxt = jamSelesaiDokter ? (' (lewat pukul ' + escHtml(jamSelesaiDokter) + ')') : '';
+    html += '<div style="margin-top:18px; border:1px solid #fecaca; border-radius:6px; overflow:hidden;">' +
+      '<div style="background:#fef2f2; padding:10px 14px; border-bottom:1px solid #fecaca; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">' +
+        '<div style="font-weight:700; color:#b91c1c; font-size:13px;">' +
+          '<i class="fa fa-calendar-times-o"></i> Daftar Pasien Tidak Datang / Melewati Jam Dokter &amp; Batal (' + lewatJamList.length + ' Pasien)' +
+        '</div>' +
+        '<small class="text-danger">Pasien belum hadir berobat melewati jam praktek' + jamInfoTxt + ' atau berstatus Batal — klik <b>Batal</b> untuk membatalkan di SIMRS &amp; BPJS</small>' +
+      '</div>' +
+      '<div class="table-responsive">' +
+        '<table id="tabelPasienLewatJamModal" class="table table-bordered table-striped table-hover" style="font-size:12px; margin-bottom:0;">' +
+          buildModalTableHeaderHtml('Jam / Estimasi', 'No. Antre / Booking') +
+          '<tbody>';
+
+    lewatJamList.forEach(function(p, idx) {
+      html += buildMainPatientRowHtml(p, idx, item, index, namaDokter, true);
+    });
+
+    html += '</tbody></table></div></div>';
   }
 
   // Tabel Terpisah: Booking SIMRS Online / Surat Kontrol (tanpa kode booking Mobile JKN)
@@ -633,21 +787,7 @@ function bukaModalPasien(index) {
       '</div>' +
       '<div class="table-responsive">' +
         '<table id="tabelPasienSimrsOnlineModal" class="table table-bordered table-striped table-hover" style="font-size:12px; margin-bottom:0;">' +
-          '<thead>' +
-            '<tr style="background:#f8fafc;">' +
-              '<th style="width:3%; text-align:center;">No</th>' +
-              '<th style="width:10%; text-align:center;">No. Reg Booking</th>' +
-              '<th style="width:14%;">Nama Dokter</th>' +
-              '<th style="width:9%;">No. RM / Tipe</th>' +
-              '<th style="width:14%;">Nama Pasien</th>' +
-              '<th style="width:11%;">No. Kartu BPJS</th>' +
-              '<th style="width:10%;">Penjamin / Bayar</th>' +
-              '<th style="width:8%; text-align:center;">Jam Input</th>' +
-              '<th style="width:8%; text-align:center;">Jalur Daftar</th>' +
-              '<th style="width:8%; text-align:center;">Kehadiran</th>' +
-              '<th style="width:5%; text-align:center;">Aksi</th>' +
-            '</tr>' +
-          '</thead>' +
+          buildModalTableHeaderHtml('Jam Input', 'No. Reg Booking') +
           '<tbody>';
 
     simrsOnlineList.forEach(function(p, idx) {
@@ -666,6 +806,8 @@ function bukaModalPasien(index) {
         badgeKehadiran = '<span class="label label-success" style="font-size:11px; padding:3px 6px;"><i class="fa fa-check-circle"></i> Hadir</span>';
       } else if (p.status === 'Belum Daftar M-JKN') {
         badgeKehadiran = '<span class="label label-warning" style="font-size:11px; padding:3px 6px; background:#d97706;"><i class="fa fa-hourglass-half"></i> Belum Daftar M-JKN</span>';
+      } else if (dokterLewat) {
+        badgeKehadiran = '<span class="label label-danger" style="font-size:11px; padding:3px 6px;"><i class="fa fa-clock-o"></i> Tidak Hadir (Lewat Jam)</span>';
       } else {
         badgeKehadiran = '<span class="label label-warning" style="font-size:11px; padding:3px 6px; background:#f59e0b;"><i class="fa fa-clock-o"></i> Belum Datang</span>';
       }
@@ -685,26 +827,33 @@ function bukaModalPasien(index) {
       var docName = p.nm_dokter || namaDokter || '-';
       var nokaPasien = p.no_peserta || '-';
       if (!nokaPasien || nokaPasien === '0') nokaPasien = '-';
-      var surkonLine = p.no_surat ? '<div style="font-size:10px; color:#0284c7; font-family:monospace; margin-top:2px;" title="No. Surat Kontrol">' + p.no_surat + '</div>' : '';
+      var surkonLine = p.no_surat ? '<div style="font-size:10px; color:#0284c7; font-family:monospace; margin-top:2px;" title="No. Surat Kontrol">' + escHtml(p.no_surat) + '</div>' : '';
 
-      var escAttrSo = function(v) {
-        return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-      };
       var antreSo = p.no_reg_display || p.no_reg || '-';
       var refSo = p.no_surat || p.kodebooking || '-';
       var rmSo = p.no_rkm_medis || '-';
       var tipeSo = p.is_pasien_baru ? 'BARU' : 'LAMA';
 
+      var petugasSoLabel = p.petugas_daftar || '-';
+      var petugasSoSub = p.petugas_sumber ? '<div style="font-size:10px; color:#64748b; margin-top:2px;">' + escHtml(p.petugas_sumber) + '</div>' : '';
+
+      var jalurSoExport = (p.tipe === 'Surat Kontrol (Mandiri M-JKN)') ? 'Surat Kontrol' : 'SIMRS Online';
+      var waktuDaftarSo = (p.waktu_daftar && p.waktu_daftar !== '-') ? String(p.waktu_daftar) : '';
+      var waktuDaftarSoHtml = waktuDaftarSo
+        ? '<div style="font-size:10px; color:#475569; margin-top:3px; white-space:nowrap;" title="Tanggal &amp; Jam Pendaftaran"><i class="fa fa-calendar"></i> ' + escHtml(waktuDaftarSo) + '</div>'
+        : '';
+
       html += '<tr>' +
         '<td style="text-align:center;">' + (idx + 1) + '</td>' +
-        '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escAttrSo(antreSo) + '" data-export-p2="' + escAttrSo(refSo) + '"><b style="user-select:all;">' + antreSo + '</b>' + surkonLine + '</td>' +
-        '<td><div style="font-weight:600; color:#1e293b;">' + docName + '</div></td>' +
-        '<td data-export-split="1" data-export-p1="' + escAttrSo(rmSo) + '" data-export-p2="' + escAttrSo(tipeSo) + '"><code style="user-select:all;">' + rmSo + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div></td>' +
-        '<td><b>' + (p.nm_pasien || '-') + '</b></td>' +
-        '<td><span style="font-family:monospace; font-size:11.5px; color:#0369a1; font-weight:600;">' + nokaPasien + '</span></td>' +
-        '<td>' + (p.png_jawab || '-') + '</td>' +
-        '<td style="text-align:center;">' + displayJam + '</td>' +
-        '<td style="text-align:center;">' + badgeTipe + '</td>' +
+        '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escHtml(antreSo) + '" data-export-p2="' + escHtml(refSo) + '"><b style="user-select:all;">' + escHtml(antreSo) + '</b>' + surkonLine + '</td>' +
+        '<td><div style="font-weight:600; color:#1e293b;">' + escHtml(docName) + '</div></td>' +
+        '<td data-export-split="1" data-export-p1="' + escHtml(rmSo) + '" data-export-p2="' + escHtml(tipeSo) + '"><code style="user-select:all;">' + escHtml(rmSo) + '</code><div style="margin-top:2px;">' + badgePasienBaru + '</div></td>' +
+        '<td><b>' + escHtml(p.nm_pasien || '-') + '</b></td>' +
+        '<td><span style="font-family:monospace; font-size:11.5px; color:#0369a1; font-weight:600;">' + escHtml(nokaPasien) + '</span></td>' +
+        '<td>' + escHtml(p.png_jawab || '-') + '</td>' +
+        '<td style="text-align:center;">' + escHtml(displayJam) + '</td>' +
+        '<td style="text-align:center;" data-export-split="1" data-export-p1="' + escHtml(jalurSoExport) + '" data-export-p2="' + escHtml(waktuDaftarSo || '-') + '">' + badgeTipe + waktuDaftarSoHtml + '</td>' +
+        '<td><div style="font-weight:600; color:#334155; font-size:11px;">' + escHtml(petugasSoLabel) + '</div>' + petugasSoSub + '</td>' +
         '<td style="text-align:center;">' + badgeKehadiran + '</td>' +
         '<td style="text-align:center;">' + btnAksi + '</td>' +
       '</tr>';
@@ -718,9 +867,12 @@ function bukaModalPasien(index) {
 }
 
 function getTableDataAsTsv() {
-  var tableMain = document.getElementById('tabelPasienSimrsModal');
-  var tableOnline = document.getElementById('tabelPasienSimrsOnlineModal');
-  if (!tableMain && !tableOnline) return null;
+  var tables = [
+    document.getElementById('tabelPasienSimrsModal'),
+    document.getElementById('tabelPasienLewatJamModal'),
+    document.getElementById('tabelPasienSimrsOnlineModal')
+  ].filter(Boolean);
+  if (!tables.length) return null;
 
   var cleanCell = function(str) {
     return String(str == null ? '' : str)
@@ -756,10 +908,17 @@ function getTableDataAsTsv() {
             row.push('Tipe Pasien');
             continue;
           }
+          if (hdr === 'Jalur / Tgl Daftar' || hdr === 'Jalur Daftar') {
+            row.push('Jalur Daftar');
+            row.push('Tgl & Jam Daftar');
+            continue;
+          }
           row.push(hdr);
         } else if (cols[j].getAttribute('data-export-split') === '1') {
           row.push(cleanCell(cols[j].getAttribute('data-export-p1') || '-'));
           row.push(cleanCell(cols[j].getAttribute('data-export-p2') || '-'));
+        } else if (cols[j].hasAttribute('data-export-val')) {
+          row.push(cleanCell(cols[j].getAttribute('data-export-val') || '-'));
         } else {
           row.push(cleanCell(cols[j].innerText || cols[j].textContent || ''));
         }
@@ -772,14 +931,9 @@ function getTableDataAsTsv() {
   };
 
   var tsv = [];
-  if (tableMain) {
-    tsv = tsv.concat(extractTableRows(tableMain, true));
-    if (tableOnline) {
-      tsv = tsv.concat(extractTableRows(tableOnline, false));
-    }
-  } else if (tableOnline) {
-    tsv = tsv.concat(extractTableRows(tableOnline, true));
-  }
+  tables.forEach(function(tbl, i) {
+    tsv = tsv.concat(extractTableRows(tbl, i === 0));
+  });
 
   return tsv.length ? tsv.join('\r\n') : null;
 }
@@ -965,15 +1119,39 @@ function tandaiPasienHadir(kodebooking, norm, noreg, kddokter, kdpoli, index, bt
     success: function(res) {
       if (res.status === 'success') {
         alert(res.message);
-        if (currentHfisData[index] && currentHfisData[index].pasien_list) {
-          currentHfisData[index].pasien_list.forEach(function(p) {
-            if (p.no_rkm_medis === norm || (kodebooking && p.kodebooking === kodebooking)) {
-              p.is_hadir = true;
-              p.jam_hadir = res.jam_hadir || 'Sekarang';
-              p.status = 'Hadir (Check-In)';
-              p.tipe = 'Registrasi Hari H (Hadir)';
-            }
-          });
+        if (currentHfisData[index]) {
+          var movedFromOnline = false;
+          if (currentHfisData[index].pasien_list) {
+            currentHfisData[index].pasien_list.forEach(function(p) {
+              if (p.no_rkm_medis === norm || (kodebooking && p.kodebooking === kodebooking)) {
+                p.is_hadir = true;
+                p.jam_hadir = res.jam_hadir || 'Sekarang';
+                p.status = 'Hadir (Check-In)';
+                p.tipe = 'Registrasi Hari H (Hadir)';
+              }
+            });
+          }
+          if (currentHfisData[index].pasien_simrs_online) {
+            currentHfisData[index].pasien_simrs_online = currentHfisData[index].pasien_simrs_online.filter(function(p) {
+              if (p.no_rkm_medis === norm) {
+                p.is_hadir = true;
+                p.jam_hadir = res.jam_hadir || 'Sekarang';
+                p.status = 'Hadir (Check-In)';
+                p.tipe = 'Registrasi Hari H (Hadir)';
+                currentHfisData[index].pasien_list = currentHfisData[index].pasien_list || [];
+                currentHfisData[index].pasien_list.push(p);
+                movedFromOnline = true;
+                return false;
+              }
+              return true;
+            });
+          }
+          if (movedFromOnline) {
+            currentHfisData[index].terdaftar = (parseInt(currentHfisData[index].terdaftar || 0, 10) || 0) + 1;
+            var capNow = parseInt(currentHfisData[index].kapasitaspasien || 0, 10) || 0;
+            currentHfisData[index].sisa_kuota = Math.max(0, capNow - currentHfisData[index].terdaftar);
+            renderTable(currentHfisData);
+          }
           bukaModalPasien(index);
         }
       } else {
@@ -1082,9 +1260,13 @@ function submitBatalPasienHfis() {
         
         // Update data lokal pasien_list & pasien_simrs_online di memori
         if (currentHfisData[idx]) {
+          var wasInMainList = false;
           if (currentHfisData[idx].pasien_list) {
             currentHfisData[idx].pasien_list.forEach(function(p) {
               if ((kb && p.kodebooking === kb) || (norm && norm !== '-' && p.no_rkm_medis === norm)) {
+                if (p.status !== 'Batal') {
+                  wasInMainList = true;
+                }
                 p.status = 'Batal';
                 p.is_hadir = false;
               }
@@ -1098,8 +1280,8 @@ function submitBatalPasienHfis() {
               }
             });
           }
-          // Kurangi counter terdaftar dokter jika belum batal sebelumnya
-          if (currentHfisData[idx].terdaftar > 0) {
+          // Kurangi counter terdaftar dokter hanya jika pasien memang berasal dari daftar utama antrean berobat
+          if (wasInMainList && currentHfisData[idx].terdaftar > 0) {
             currentHfisData[idx].terdaftar = Math.max(0, currentHfisData[idx].terdaftar - 1);
             var kps = parseInt(currentHfisData[idx].kapasitaspasien || 0);
             currentHfisData[idx].sisa_kuota = Math.max(0, kps - currentHfisData[idx].terdaftar);

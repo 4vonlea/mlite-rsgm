@@ -2,6 +2,7 @@
 namespace Plugins\Pasien;
 
 use Systems\AdminModule;
+use Systems\Lib\KuotaDokterService;
 
 class Admin extends AdminModule
 {
@@ -440,8 +441,27 @@ class Admin extends AdminModule
       }
 
       if ($success) {
+        $syncMsg = '';
+        try {
+          $syncStg = KuotaDokterService::syncStagingPasienBaruByOfficialRm(
+            $this->db()->pdo(),
+            (string)($_POST['no_rkm_medis'] ?? ''),
+            (string)($_POST['no_peserta'] ?? ''),
+            (string)($_POST['no_ktp'] ?? ''),
+            (string)$this->core->getUserInfo('username', null, true),
+            true
+          );
+          if (!empty($syncStg['matched'])) {
+            $syncMsg = ' Staging Mobile JKN (' . $syncStg['temp_norm'] . ') otomatis terverifikasi';
+            if (!empty($syncStg['no_reg_inherited'])) {
+              $syncMsg .= ' dengan no. antrean ' . $syncStg['no_reg_inherited'];
+            }
+            $syncMsg .= '.';
+          }
+        } catch (\Throwable $eStg) {
+        }
         $data['status'] = 'success';
-        $data['msg'] = 'Data pendaftaran pasien telah disimpan!';
+        $data['msg'] = 'Data pendaftaran pasien telah disimpan!' . $syncMsg;
         $data['message'] = $data['msg'];
         echo json_encode(htmlspecialchars_array($data));
       } else {
@@ -474,8 +494,27 @@ class Admin extends AdminModule
       try {
         $query = $this->db('pasien')->where('no_rkm_medis', $_POST['no_rkm_medis'])->update($_POST);
         if ($query) {
+          $syncMsg = '';
+          try {
+            $syncStg = KuotaDokterService::syncStagingPasienBaruByOfficialRm(
+              $this->db()->pdo(),
+              (string)($_POST['no_rkm_medis'] ?? ''),
+              (string)($_POST['no_peserta'] ?? ''),
+              (string)($_POST['no_ktp'] ?? ''),
+              (string)$this->core->getUserInfo('username', null, true),
+              true
+            );
+            if (!empty($syncStg['matched'])) {
+              $syncMsg = ' Staging Mobile JKN (' . $syncStg['temp_norm'] . ') otomatis terverifikasi';
+              if (!empty($syncStg['no_reg_inherited'])) {
+                $syncMsg .= ' dengan no. antrean ' . $syncStg['no_reg_inherited'];
+              }
+              $syncMsg .= '.';
+            }
+          } catch (\Throwable $eStg) {
+          }
           $data['status'] = 'success';
-          $data['msg'] = 'Data pendaftaran pasien telah disimpan!';
+          $data['msg'] = 'Data pendaftaran pasien telah disimpan!' . $syncMsg;
           $data['message'] = $data['msg'];
           echo json_encode(htmlspecialchars_array($data));
         } else {

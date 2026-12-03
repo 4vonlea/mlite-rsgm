@@ -429,6 +429,28 @@ class Admin extends AdminModule
     }
 
     if ($query) {
+      $pdoOd = $this->db()->pdo();
+      try {
+        KuotaDokterService::syncStagingPasienBaruByOfficialRm(
+          $pdoOd,
+          (string)($_POST['no_rkm_medis'] ?? ''),
+          '',
+          '',
+          (string)$this->core->getUserInfo('username', null, true),
+          true
+        );
+      } catch (\Throwable $eStg) {
+      }
+      KuotaDokterService::logPendaftaran($pdoOd, [
+        'tanggal_periksa' => (string)($_POST['tgl_registrasi'] ?? date('Y-m-d')),
+        'no_rawat'        => (string)($_POST['no_rawat'] ?? ''),
+        'no_rkm_medis'    => (string)($_POST['no_rkm_medis'] ?? ''),
+        'kd_poli'         => (string)$this->oral_diagnostic,
+        'kd_dokter'       => (string)($_POST['kd_dokter'] ?? ''),
+        'sumber'          => 'Loket Oral Diagnostic',
+        'username'        => (string)$this->core->getUserInfo('username', null, true),
+        'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+      ]);
       $data['status'] = 'success';
       echo json_encode(htmlspecialchars_array($data));
     } else {
@@ -695,6 +717,18 @@ class Admin extends AdminModule
         KuotaDokterService::logOverride($pdo, $pendingOverride);
       }
       $pdo->commit();
+      if ($reg) {
+        KuotaDokterService::logPendaftaran($pdo, [
+          'tanggal_periksa' => (string)($reg['tgl_registrasi'] ?? date('Y-m-d')),
+          'no_rawat'        => $no_rawat,
+          'no_rkm_medis'    => (string)($reg['no_rkm_medis'] ?? ''),
+          'kd_poli'         => (string)($reg['kd_poli'] ?? ''),
+          'kd_dokter'       => $kd_dokter,
+          'sumber'          => 'Oral Diagnostic (Ubah Dokter)',
+          'username'        => (string)$this->core->getUserInfo('username', null, true),
+          'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+        ]);
+      }
       echo json_encode(['status' => 'success', 'message' => 'Dokter berhasil diubah']);
     } catch (\Throwable $e) {
       if ($pdo->inTransaction()) {
@@ -1109,6 +1143,16 @@ class Admin extends AdminModule
           KuotaDokterService::logOverride($pdo, $pendingOverride);
         }
         $pdo->commit();
+        KuotaDokterService::logPendaftaran($pdo, [
+          'tanggal_periksa' => (string)($curr_reg['tgl_registrasi'] ?? date('Y-m-d')),
+          'no_rawat'        => $no_rawat,
+          'no_rkm_medis'    => (string)($curr_reg['no_rkm_medis'] ?? ''),
+          'kd_poli'         => $kd_poli,
+          'kd_dokter'       => $targetDokter,
+          'sumber'          => 'Oral Diagnostic (Rujuk Poli)',
+          'username'        => (string)$this->core->getUserInfo('username', null, true),
+          'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+        ]);
         header('Content-Type: application/json');
         echo json_encode(['status' => 'success', 'message' => 'Poli tujuan pelayanan berhasil disimpan.']);
       } catch (\Throwable $e) {
@@ -3218,8 +3262,20 @@ class Admin extends AdminModule
         } else {
           $noRmMandiriOd = trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat'])));
           KuotaDokterService::bersihkanBookingMandiri($this->db()->pdo(), $noRmMandiriOd, $tanggal_datang);
-          $msgOd .= '. Kuota terkunci; pasien dapat mengambil antrean secara mandiri via Mobile JKN.';
+          $msgOd .= '. Pasien dapat mengambil antrean secara mandiri via Mobile JKN sebelum kuota dokter penuh.';
         }
+
+        KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+          'tanggal_periksa' => $tanggal_datang,
+          'no_rawat'        => '',
+          'no_rkm_medis'    => trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat']))),
+          'kodebooking'     => (string)($antreanResOd['kodebooking'] ?? $spri['noSuratKontrol']),
+          'kd_poli'         => (string)$kd_poli_reg,
+          'kd_dokter'       => (string)$kd_dokter_reg,
+          'sumber'          => $modeAntreanOd === 'otomatis' ? 'Surat Kontrol BPJS (Oral Diagnostic / Otomatis)' : 'Surat Kontrol BPJS (Oral Diagnostic / Mandiri)',
+          'username'        => (string)$this->core->getUserInfo('username', null, true),
+          'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+        ]);
 
         echo json_encode([
           'status'       => 'success',

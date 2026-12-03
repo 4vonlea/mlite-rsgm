@@ -3264,6 +3264,7 @@ class Site extends SiteModule
                   'no_rkm_medis' => $_POST['no_rkm_medis'],
                   'kd_pj'        => trim((string)($_POST['kd_pj'] ?? '')),
                   'per_dokter'   => true,
+                  'include_bpjs_antrean' => true,
                 ]);
                 if (!empty($cekKuotaApm['dibatasi']) && empty($cekKuotaApm['boleh'])) {
                   KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyApm);
@@ -3325,6 +3326,18 @@ class Site extends SiteModule
                 $_POST['jam_reg'] = date('H:i:s');
 
                 $query = $this->db('reg_periksa')->save($_POST);
+                if ($query) {
+                  KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                    'tanggal_periksa' => $tgl_periksa,
+                    'no_rawat'        => $_POST['no_rawat'],
+                    'no_rkm_medis'    => $_POST['no_rkm_medis'],
+                    'kd_poli'         => $_POST['kd_poli'],
+                    'kd_dokter'       => $_POST['kd_dokter'],
+                    'sumber'          => 'Anjungan Mandiri (APM)',
+                    'username'        => 'anjungan',
+                    'nama_user'       => 'Anjungan Mandiri (APM)',
+                  ]);
+                }
               } finally {
                 KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyApm);
               }
@@ -4443,11 +4456,47 @@ class Site extends SiteModule
           $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $reg_periksa['kd_poli'])->oneArray();
           $jadwaldokter = $this->db('jadwal')->where('kd_dokter', $reg_periksa['kd_dokter'])->where('kd_poli', $reg_periksa['kd_poli'])->where('hari_kerja', $hari)->oneArray();
 
-          $no_urut_reg = substr($reg_periksa['no_reg'], 0, 3);
-          $minutes = $no_urut_reg * 10;
-          $cek_kuota['jam_mulai'] = date('H:i:s',strtotime('+'.$minutes.' minutes',strtotime($jadwaldokter['jam_mulai'])));
+          $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string)$reg_periksa['no_reg'], 0, 3))));
+          $estApm = KuotaDokterService::hitungEstimasiDokter(
+            $this->db()->pdo(),
+            (string)($reg_periksa['kd_dokter'] ?? ''),
+            (string)($reg_periksa['kd_poli'] ?? ''),
+            (string)($reg_periksa['tgl_registrasi'] ?? date('Y-m-d')),
+            (string)($jadwaldokter['jam_mulai'] ?? '08:00:00'),
+            (string)($jadwaldokter['jam_selesai'] ?? ''),
+            (int)($jadwaldokter['kuota'] ?? 0),
+            $no_urut_reg,
+            false
+          );
+          $cek_kuota['jam_mulai'] = $estApm['jam_est'];
 
           $kodebooking = $this->settings->get('settings.ppk_bpjs').''.convertNorawat($reg_periksa['no_rawat']).''.$maping_poli_bpjs['kd_poli_bpjs'].''.$reg_periksa['no_reg'];
+
+          // Cegah duplikasi antrean di BPJS jika pasien sudah terdaftar (mis. Mobile JKN)
+          $existingApmAnt = KuotaDokterService::findExistingActiveBookingForAntreanAdd(
+            $this->db()->pdo(),
+            date('Y-m-d'),
+            (string)$reg_periksa['no_rkm_medis'],
+            (string)($pasien['no_peserta'] ?? ''),
+            (string)($maping_poli_bpjs['kd_poli_bpjs'] ?? '')
+          );
+          if ($existingApmAnt !== null) {
+            if (($existingApmAnt['source'] ?? '') === 'bpjs' && !empty($existingApmAnt['kodebooking'])) {
+              try {
+                $this->db('mlite_antrian_referensi')->save([
+                  'tanggal_periksa' => date('Y-m-d'),
+                  'no_rkm_medis' => $reg_periksa['no_rkm_medis'],
+                  'nomor_kartu' => $pasien['no_peserta'],
+                  'nomor_referensi' => !empty($existingApmAnt['nomor_referensi']) ? $existingApmAnt['nomor_referensi'] : ($_POST['norujukan'] ?? ''),
+                  'kodebooking' => $existingApmAnt['kodebooking'],
+                  'jenis_kunjungan' => !empty($existingApmAnt['jenis_kunjungan']) ? $existingApmAnt['jenis_kunjungan'] : '1',
+                  'status_kirim' => 'Sudah',
+                  'keterangan' => 'Sinkron antrean aktif BPJS (' . ($existingApmAnt['sumberdata'] ?? 'Mobile JKN') . ')'
+                ]);
+              } catch (\Throwable $eApmSync) {
+              }
+            }
+          } else {
           $tlp = substr($pasien['no_tlp'], 0, 13);
           $jenisKunjungan = '1';
           $nomorreferensi = $_POST['norujukan'];
@@ -4497,6 +4546,17 @@ class Site extends SiteModule
                 'status_kirim' => 'Sudah',
                 'keterangan' => $data['metadata']['code'].': '.$data['metadata']['message']
             ]);
+            KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                'tanggal_periksa' => date('Y-m-d'),
+                'no_rawat'        => $reg_periksa['no_rawat'],
+                'no_rkm_medis'    => $reg_periksa['no_rkm_medis'],
+                'kodebooking'     => $kodebooking,
+                'kd_poli'         => $reg_periksa['kd_poli'],
+                'kd_dokter'       => $reg_periksa['kd_dokter'],
+                'sumber'          => 'SEP Mandiri (APM)',
+                'username'        => 'anjungan',
+                'nama_user'       => 'Anjungan Mandiri (APM)',
+            ]);
           } else if ($data == null) {
             $this->db('mlite_antrian_referensi')->save([
               'tanggal_periksa' => date('Y-m-d'),
@@ -4508,6 +4568,7 @@ class Site extends SiteModule
               'status_kirim' => 'Sudah',
               'keterangan' => $data['metadata']['code'].' null : null '.$data['metadata']['message']
             ]);
+          }
           }
         }
 

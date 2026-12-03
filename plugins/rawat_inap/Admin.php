@@ -1669,6 +1669,18 @@ class Admin extends AdminModule
             'nm_poli_bpjs' => $maping_poli_bpjs['nm_poli_bpjs']
           ]);
 
+          KuotaDokterService::logPendaftaran($pdo, [
+            'tanggal_periksa' => $tanggal_datang,
+            'no_rawat'        => '',
+            'no_rkm_medis'    => trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat']))),
+            'kodebooking'     => (string)$spri['noSuratKontrol'],
+            'kd_poli'         => (string)$kd_poli_reg,
+            'kd_dokter'       => (string)$kd_dokter_reg,
+            'sumber'          => 'Surat Kontrol BPJS (Rawat Inap / Mandiri)',
+            'username'        => (string)$this->core->getUserInfo('username', null, true),
+            'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+          ]);
+
         }
       } finally {
         KuotaDokterService::releaseLock($pdo, $lockKeyRiBpjs);

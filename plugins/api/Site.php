@@ -526,6 +526,8 @@ class Site extends SiteModule
                   'tanggal'      => $tanggal,
                   'no_rkm_medis' => $no_rkm_medis,
                   'kd_pj'        => (string)$kd_pj,
+                  'per_dokter'   => true,
+                  'include_bpjs_antrean' => true,
                 ]);
                 $check = $this->db('booking_registrasi')->where('no_rkm_medis', $no_rkm_medis)->where('tanggal_periksa', $tanggal)->oneArray();
 
@@ -544,10 +546,22 @@ class Site extends SiteModule
                 else if(!$check) {
                     $mysql_date = date( 'Y-m-d' );
                     $mysql_time = date( 'H:i:s' );
-                    $waktu_kunjungan = $tanggal . ' ' . $mysql_time;
 
                     $perDok = ($this->settings->get('settings.dokter_ralan_per_dokter') === 'true');
                     $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kd_dokter, $kd_poli, $tanggal, $perDok);
+                    $jadwalDokApi = $this->db('jadwal')->where('kd_dokter', $kd_dokter)->where('kd_poli', $kd_poli)->where('hari_kerja', $hari)->oneArray() ?: $jadwal;
+                    $estApi = KuotaDokterService::hitungEstimasiDokter(
+                      $this->db()->pdo(),
+                      (string)$kd_dokter,
+                      (string)$kd_poli,
+                      $tanggal,
+                      (string)($jadwalDokApi['jam_mulai'] ?? '08:00:00'),
+                      (string)($jadwalDokApi['jam_selesai'] ?? ''),
+                      (int)($jadwalDokApi['kuota'] ?? 0),
+                      max(1, intval(preg_replace('/\D/', '', (string)$no_reg))),
+                      true
+                    );
+                    $waktu_kunjungan = $tanggal . ' ' . $estApi['jam_est'];
 
                     unset($_POST);
                     $_POST['no_rkm_medis'] = $no_rkm_medis;
@@ -563,6 +577,15 @@ class Site extends SiteModule
                     $_POST['status'] = 'Belum';
 
                     $this->db('booking_registrasi')->save($_POST);
+                    KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                      'tanggal_periksa' => $tanggal,
+                      'no_rkm_medis'    => $no_rkm_medis,
+                      'kd_poli'         => $kd_poli,
+                      'kd_dokter'       => $kd_dokter,
+                      'sumber'          => 'Aplikasi APAM / Online',
+                      'username'        => 'apam',
+                      'nama_user'       => 'Pasien (APAM / Online)',
+                    ]);
                 } else {
                     $send_data['state'] = 'duplication';
                     echo json_encode(htmlspecialchars_array($send_data));
@@ -928,6 +951,8 @@ class Site extends SiteModule
                   'tanggal'      => $tanggal,
                   'no_rkm_medis' => $no_rkm_medis,
                   'kd_pj'        => (string)$kd_pj,
+                  'per_dokter'   => true,
+                  'include_bpjs_antrean' => true,
                 ]);
                 $check = $this->db('booking_registrasi')->where('no_rkm_medis', $no_rkm_medis)->where('tanggal_periksa', $tanggal)->oneArray();
 
@@ -946,10 +971,22 @@ class Site extends SiteModule
                 else if(!$check) {
                     $mysql_date = date( 'Y-m-d' );
                     $mysql_time = date( 'H:i:s' );
-                    $waktu_kunjungan = $tanggal . ' ' . $mysql_time;
 
                     $perDok = ($this->settings->get('settings.dokter_ralan_per_dokter') === 'true');
                     $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kd_dokter, $kd_poli, $tanggal, $perDok);
+                    $jadwalDokApi = $this->db('jadwal')->where('kd_dokter', $kd_dokter)->where('kd_poli', $kd_poli)->where('hari_kerja', $hari)->oneArray() ?: $jadwal;
+                    $estApi = KuotaDokterService::hitungEstimasiDokter(
+                      $this->db()->pdo(),
+                      (string)$kd_dokter,
+                      (string)$kd_poli,
+                      $tanggal,
+                      (string)($jadwalDokApi['jam_mulai'] ?? '08:00:00'),
+                      (string)($jadwalDokApi['jam_selesai'] ?? ''),
+                      (int)($jadwalDokApi['kuota'] ?? 0),
+                      max(1, intval(preg_replace('/\D/', '', (string)$no_reg))),
+                      true
+                    );
+                    $waktu_kunjungan = $tanggal . ' ' . $estApi['jam_est'];
 
                     unset($_POST);
                     $_POST['no_rkm_medis'] = $no_rkm_medis;
@@ -965,6 +1002,15 @@ class Site extends SiteModule
                     $_POST['status'] = 'Belum';
 
                     $this->db('booking_registrasi')->save($_POST);
+                    KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                      'tanggal_periksa' => $tanggal,
+                      'no_rkm_medis'    => $no_rkm_medis,
+                      'kd_poli'         => $kd_poli,
+                      'kd_dokter'       => $kd_dokter,
+                      'sumber'          => 'Telemedicine APAM',
+                      'username'        => 'apam',
+                      'nama_user'       => 'Pasien (Telemedicine APAM)',
+                    ]);
                 } else {
                     $send_data['state'] = 'duplication';
                     echo json_encode(htmlspecialchars_array($send_data));

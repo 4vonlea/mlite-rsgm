@@ -429,6 +429,73 @@ class Admin extends AdminModule
                         error_log("postHfis fetch antrean BPJS error: " . $eAntrean->getMessage());
                     }
 
+                    // Preload waktu booking lokal untuk melengkapi tanggal & jam daftar pasien pada tanggal ini
+                    $bookingWaktuMap = [];
+                    try {
+                        $stBw = $this->db()->pdo()->prepare(
+                            "SELECT no_rkm_medis, tanggal_booking, jam_booking
+                             FROM booking_registrasi
+                             WHERE tanggal_periksa = ? AND status != 'Batal'"
+                        );
+                        $stBw->execute([$tanggal]);
+                        foreach ($stBw->fetchAll(\PDO::FETCH_ASSOC) as $bw) {
+                            $bwRm = trim((string)($bw['no_rkm_medis'] ?? ''));
+                            $bwTgl = trim((string)($bw['tanggal_booking'] ?? ''));
+                            $bwJam = trim((string)($bw['jam_booking'] ?? ''));
+                            if ($bwRm !== '' && $bwTgl !== '' && $bwTgl !== '0000-00-00') {
+                                $bwVal = $bwTgl . ($bwJam !== '' ? (' ' . substr($bwJam, 0, 5)) : '');
+                                $bookingWaktuMap[$bwRm] = $bwVal;
+                                $bookingWaktuMap[ltrim($bwRm, '0') ?: $bwRm] = $bwVal;
+                            }
+                        }
+                    } catch (\Throwable $eBw) {
+                    }
+
+                    $extractWaktuFromKb = static function (string $kbVal): string {
+                        $kbVal = trim($kbVal);
+                        if ($kbVal === '') {
+                            return '';
+                        }
+                        // Hanya kodebooking Mobile JKN (...MJKN) yang menyematkan YYYYmmddHHiiss secara langsung
+                        if (stripos($kbVal, 'MJKN') !== false && preg_match('/(?:[A-Za-z0-9]{4,12})?(20[2-3]\d)(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])([01]\d|2[0-3])([0-5]\d)([0-5]\d)/', $kbVal, $km)) {
+                            if (checkdate((int)$km[2], (int)$km[3], (int)$km[1])) {
+                                return $km[1] . '-' . $km[2] . '-' . $km[3] . ' ' . $km[4] . ':' . $km[5];
+                            }
+                        }
+                        // Kodebooking 11-digit dari server BPJS diawali 10-digit Unix epoch
+                        if (ctype_digit($kbVal) && strlen($kbVal) === 11) {
+                            $epoch = (int)substr($kbVal, 0, 10);
+                            if ($epoch >= 1700000000 && $epoch <= 1900000000) {
+                                return date('Y-m-d H:i', $epoch);
+                            }
+                        }
+                        return '';
+                    };
+
+                    $formatWaktuDaftar = static function (string $raw): string {
+                        $raw = trim($raw);
+                        if ($raw === '' || strpos($raw, '0000-00-00') === 0) {
+                            return '';
+                        }
+                        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})(?:[T\s]+(\d{2}):(\d{2}))?/', $raw, $wm)) {
+                            if (!checkdate((int)$wm[2], (int)$wm[3], (int)$wm[1])) {
+                                return '';
+                            }
+                            $tglFmt = $wm[3] . '/' . $wm[2] . '/' . $wm[1];
+                            return !empty($wm[4]) ? ($tglFmt . ' ' . $wm[4] . ':' . $wm[5]) : $tglFmt;
+                        }
+                        if (ctype_digit($raw)) {
+                            $ts = (int)$raw;
+                            if ($ts > 9999999999) {
+                                $ts = (int)floor($ts / 1000);
+                            }
+                            if ($ts >= 1700000000 && $ts <= 1900000000) {
+                                return date('d/m/Y H:i', $ts);
+                            }
+                        }
+                        return '';
+                    };
+
                     foreach ($data as &$item) {
                         $kd_dokter_bpjs = (string) ($item['kodedokter'] ?? '');
                         $nm_dokter_hfis = $item['namadokter'] ?? '';
@@ -525,45 +592,117 @@ class Admin extends AdminModule
                             }
                         }
 
-                        foreach ($unique_bpjs as $kb => $ba) {
-                            $norm = $ba['norekammedis'] ?? '';
-                            $noka = $ba['nokapst'] ?? '';
-                            $nik = $ba['nik'] ?? '';
-                            $pName = '';
+                        // Prioritaskan entri Mobile JKN sebelum entri Loket/Onsite agar deduplikasi per pasien selalu memilih kodebooking Mobile JKN
+                        uasort($unique_bpjs, function ($a, $b) {
+                            $isMjkn = static function ($r): int {
+                                $src = strtolower((string)($r['sumberdata'] ?? ''));
+                                $kb = strtoupper((string)($r['kodebooking'] ?? ''));
+                                return (strpos($src, 'mobile') !== false || strpos($kb, 'MJKN') !== false || ctype_digit($kb)) ? 0 : 1;
+                            };
+                            return $isMjkn($a) <=> $isMjkn($b);
+                        });
 
-                            if (!empty($norm)) {
+                        $pdoHfisResolve = $this->db()->pdo();
+                        $isValidNoka = static function ($val): bool {
+                            $v = trim((string)$val);
+                            return $v !== '' && $v !== '0' && $v !== '-' && !preg_match('/^0+$/', $v);
+                        };
+                        $isValidNik = static function ($val): bool {
+                            $v = trim((string)$val);
+                            return $v !== '' && $v !== '-' && strlen($v) >= 8 && !preg_match('/^0+$/', $v);
+                        };
+                        $tracked_nokas = [];
+                        foreach ($unique_bpjs as $kb => $ba) {
+                            $norm = trim((string)($ba['norekammedis'] ?? ''));
+                            $noka = trim((string)($ba['nokapst'] ?? ''));
+                            $nik = trim((string)($ba['nik'] ?? ''));
+                            $pName = '';
+                            $stagingTempNorm = (stripos($norm, 'TMP') === 0) ? $norm : '';
+
+                            if ($stagingTempNorm !== '') {
+                                try {
+                                    $stStgLookup = $pdoHfisResolve->prepare(
+                                        "SELECT nm_pasien, no_peserta, no_ktp, status_verifikasi, no_rkm_medis_resmi
+                                         FROM mlite_jkn_pasien_baru WHERE temp_norm = ? LIMIT 1"
+                                    );
+                                    $stStgLookup->execute([$stagingTempNorm]);
+                                    $stgRow = $stStgLookup->fetch(\PDO::FETCH_ASSOC);
+                                    if ($stgRow) {
+                                        if (!$isValidNoka($noka) && $isValidNoka($stgRow['no_peserta'] ?? '')) {
+                                            $noka = trim((string)$stgRow['no_peserta']);
+                                        }
+                                        if (!$isValidNik($nik) && $isValidNik($stgRow['no_ktp'] ?? '')) {
+                                            $nik = trim((string)$stgRow['no_ktp']);
+                                        }
+                                        $resmiStg = trim((string)($stgRow['no_rkm_medis_resmi'] ?? ''));
+                                        if ($resmiStg !== '' && ($stgRow['status_verifikasi'] ?? '') === 'Terverifikasi') {
+                                            $norm = $resmiStg;
+                                        } elseif (!empty($stgRow['nm_pasien'])) {
+                                            $pName = trim((string)$stgRow['nm_pasien']);
+                                        }
+                                    }
+                                } catch (\Throwable $eStgLook) {
+                                }
+                            }
+
+                            if ($norm !== '' && $norm !== '-' && stripos($norm, 'TMP') !== 0) {
                                 $pRow = $this->db('pasien')->where('no_rkm_medis', $norm)->oneArray();
                                 if ($pRow) {
                                     $pName = $pRow['nm_pasien'];
-                                    if (empty($noka) && !empty($pRow['no_peserta']) && $pRow['no_peserta'] !== '0') {
-                                        $noka = $pRow['no_peserta'];
+                                    if (!$isValidNoka($noka) && $isValidNoka($pRow['no_peserta'] ?? '')) {
+                                        $noka = trim((string)$pRow['no_peserta']);
                                     }
                                 }
                             }
-                            if (empty($pName) && !empty($noka)) {
+                            if ((empty($pName) || ($stagingTempNorm !== '' && stripos($norm, 'TMP') === 0)) && $isValidNoka($noka)) {
                                 $pRow = $this->db('pasien')->where('no_peserta', $noka)->oneArray();
                                 if ($pRow) {
                                     $pName = $pRow['nm_pasien'];
-                                    if (empty($norm))
+                                    if ($norm === '' || $norm === '-' || stripos($norm, 'TMP') === 0) {
                                         $norm = $pRow['no_rkm_medis'];
-                                }
-                            }
-                            if (empty($pName) && !empty($nik)) {
-                                $pRow = $this->db('pasien')->where('no_ktp', $nik)->oneArray();
-                                if ($pRow) {
-                                    $pName = $pRow['nm_pasien'];
-                                    if (empty($norm))
-                                        $norm = $pRow['no_rkm_medis'];
-                                    if (empty($noka) && !empty($pRow['no_peserta']) && $pRow['no_peserta'] !== '0') {
-                                        $noka = $pRow['no_peserta'];
                                     }
                                 }
                             }
-                            if (empty($noka) && !empty($kb)) {
-                                $refNoka = $this->db('mlite_antrian_referensi')->where('kodebooking', $kb)->oneArray();
-                                if ($refNoka && !empty($refNoka['nomor_kartu'])) {
-                                    $noka = $refNoka['nomor_kartu'];
+                            if ((empty($pName) || ($stagingTempNorm !== '' && stripos($norm, 'TMP') === 0)) && $isValidNik($nik)) {
+                                $pRow = $this->db('pasien')->where('no_ktp', $nik)->oneArray();
+                                if ($pRow) {
+                                    $pName = $pRow['nm_pasien'];
+                                    if ($norm === '' || $norm === '-' || stripos($norm, 'TMP') === 0) {
+                                        $norm = $pRow['no_rkm_medis'];
+                                    }
+                                    if (!$isValidNoka($noka) && $isValidNoka($pRow['no_peserta'] ?? '')) {
+                                        $noka = trim((string)$pRow['no_peserta']);
+                                    }
                                 }
+                            }
+                            if (!$isValidNoka($noka) && !empty($kb)) {
+                                $refNoka = $this->db('mlite_antrian_referensi')->where('kodebooking', $kb)->oneArray();
+                                if ($refNoka && $isValidNoka($refNoka['nomor_kartu'] ?? '')) {
+                                    $noka = trim((string)$refNoka['nomor_kartu']);
+                                }
+                            }
+
+                            // Auto-sinkronkan data staging jika BPJS masih membawa TMP... padahal RM resmi sudah terbit di SIMRS
+                            if ($stagingTempNorm !== '' && $norm !== '' && $norm !== '-' && stripos($norm, 'TMP') !== 0) {
+                                try {
+                                    KuotaDokterService::syncStagingPasienBaruByOfficialRm($pdoHfisResolve, $norm, $noka, $nik, '', true);
+                                } catch (\Throwable $eHeal) {
+                                }
+                            }
+
+                            // Deduplikasi per pasien di server BPJS (mencegah 1 pasien tampil 2x: Mobile JKN + duplikat Loket Hari H)
+                            $normTrim = (!empty($norm) && $norm !== '-') ? (ltrim((string)$norm, '0') ?: (string)$norm) : '';
+                            $alreadyInBpjs = false;
+                            if ($normTrim !== '' && (isset($tracked_rms[$norm]) || isset($tracked_rms[$normTrim]))) {
+                                $alreadyInBpjs = true;
+                            } elseif ($stagingTempNorm !== '' && isset($tracked_rms[$stagingTempNorm])) {
+                                $alreadyInBpjs = true;
+                            } elseif ($isValidNoka($noka) && isset($tracked_nokas[$noka])) {
+                                $alreadyInBpjs = true;
+                            }
+                            if ($alreadyInBpjs) {
+                                $tracked_bookings[$kb] = true;
+                                continue;
                             }
                             if (empty($pName)) {
                                 $pName = !empty($ba['namapasien']) ? $ba['namapasien'] : ('Peserta BPJS (' . ($noka ?: ($norm ?: $kb)) . ')');
@@ -618,6 +757,32 @@ class Admin extends AdminModule
                                 }
                             }
 
+                            $waktuDaftarRaw = '';
+                            if (!empty($ba['createdtime']) && $ba['createdtime'] !== '-') {
+                                $ctRaw = trim((string)$ba['createdtime']);
+                                if (ctype_digit($ctRaw)) {
+                                    $ctTs = (int)$ctRaw;
+                                    if ($ctTs > 9999999999) {
+                                        $ctTs = (int)floor($ctTs / 1000);
+                                    }
+                                    if ($ctTs >= 1700000000 && $ctTs <= 1900000000) {
+                                        $waktuDaftarRaw = date('Y-m-d H:i', $ctTs);
+                                    }
+                                } elseif (preg_match('/^\d{4}-\d{2}-\d{2}/', $ctRaw)) {
+                                    $waktuDaftarRaw = substr($ctRaw, 0, 16);
+                                }
+                            }
+                            if ($waktuDaftarRaw === '') {
+                                $waktuDaftarRaw = $extractWaktuFromKb((string)$kb);
+                            }
+                            if ($waktuDaftarRaw === '' && !empty($norm) && $norm !== '-') {
+                                $normKeyBw = ltrim((string)$norm, '0') ?: (string)$norm;
+                                $waktuDaftarRaw = $bookingWaktuMap[$norm] ?? ($bookingWaktuMap[$normKeyBw] ?? '');
+                            }
+                            if ($waktuDaftarRaw === '' && !empty($regCek['jam_reg'])) {
+                                $waktuDaftarRaw = $tanggal . ' ' . substr((string)$regCek['jam_reg'], 0, 5);
+                            }
+
                             $pasien_final[] = [
                                 'no_reg' => $no_reg,
                                 'no_rawat' => $no_rawat,
@@ -635,13 +800,21 @@ class Admin extends AdminModule
                                 'tipe' => $is_hadir ? 'Registrasi Hari H (Hadir)' : 'Mobile JKN (BPJS)',
                                 'sumber' => !empty($ba['sumberdata']) ? $ba['sumberdata'] : 'Mobile JKN (BPJS)',
                                 'kodebooking' => $kb,
+                                'waktu_daftar_raw' => $waktuDaftarRaw,
                                 'kd_dokter' => $kd_dokter_rs,
                                 'kd_poli' => !empty($list_kd_poli_rs) ? $list_kd_poli_rs[0] : ''
                             ];
 
                             $tracked_bookings[$kb] = true;
+                            if ($stagingTempNorm !== '') {
+                                $tracked_rms[$stagingTempNorm] = true;
+                            }
                             if (!empty($norm) && $norm !== '-') {
                                 $tracked_rms[$norm] = true;
+                                $tracked_rms[ltrim((string)$norm, '0') ?: (string)$norm] = true;
+                            }
+                            if ($isValidNoka($noka)) {
+                                $tracked_nokas[$noka] = true;
                             }
                         }
 
@@ -659,6 +832,7 @@ class Admin extends AdminModule
                                     'no_peserta' => 'pasien.no_peserta',
                                     'png_jawab' => 'penjab.png_jawab',
                                     'jam' => 'booking_registrasi.jam_booking',
+                                    'tanggal_booking' => 'booking_registrasi.tanggal_booking',
                                     'status' => 'booking_registrasi.status',
                                     'kd_poli' => 'booking_registrasi.kd_poli'
                                 ])
@@ -672,8 +846,13 @@ class Admin extends AdminModule
                             $pasien_booking = $qBook->asc('booking_registrasi.no_reg')->toArray();
 
                             foreach ($pasien_booking as $pb) {
-                                $rm = $pb['no_rkm_medis'] ?? '';
-                                if (!empty($rm) && isset($tracked_rms[$rm])) {
+                                $rm = trim((string)($pb['no_rkm_medis'] ?? ''));
+                                $rmTrim = ($rm !== '' && $rm !== '-') ? (ltrim($rm, '0') ?: $rm) : '';
+                                $nokaPb = trim((string)($pb['no_peserta'] ?? ''));
+                                if (
+                                    ($rm !== '' && (isset($tracked_rms[$rm]) || ($rmTrim !== '' && isset($tracked_rms[$rmTrim]))))
+                                    || ($isValidNoka($nokaPb) && isset($tracked_nokas[$nokaPb]))
+                                ) {
                                     continue;
                                 }
 
@@ -712,9 +891,16 @@ class Admin extends AdminModule
 
                                 $nokaBook = !empty($pb['no_peserta']) && $pb['no_peserta'] !== '0' ? $pb['no_peserta'] : ($ref['nomor_kartu'] ?? '-');
 
+                                $tglBkRow = trim((string)($pb['tanggal_booking'] ?? ''));
+                                $jamBkRow = trim((string)($pb['jam'] ?? ''));
+                                $waktuBkRaw = ($tglBkRow !== '' && $tglBkRow !== '0000-00-00')
+                                    ? ($tglBkRow . ($jamBkRow !== '' ? (' ' . substr($jamBkRow, 0, 5)) : ''))
+                                    : $extractWaktuFromKb((string)$kb);
+
                                 $pb['tipe'] = $ref ? 'Mobile JKN (BPJS)' : 'Booking Online';
                                 $pb['sumber'] = $ref ? 'Mobile JKN (BPJS)' : 'SIMRS Online';
                                 $pb['kodebooking'] = $kb;
+                                $pb['waktu_daftar_raw'] = $waktuBkRaw;
                                 $pb['png_jawab'] = $pb['png_jawab'] ?: 'Umum / BPJS';
                                 $pb['nm_pasien'] = $pb['nm_pasien'] ?: ('Pasien RM ' . $rm);
                                 $pb['no_peserta'] = $nokaBook;
@@ -730,8 +916,13 @@ class Admin extends AdminModule
 
                                 if ($ref) {
                                     $pasien_final[] = $pb;
-                                    if (!empty($rm))
+                                    if (!empty($rm) && $rm !== '-') {
                                         $tracked_rms[$rm] = true;
+                                        $tracked_rms[ltrim($rm, '0') ?: $rm] = true;
+                                    }
+                                    if ($isValidNoka($nokaBook)) {
+                                        $tracked_nokas[$nokaBook] = true;
+                                    }
                                     if (!empty($kb))
                                         $tracked_bookings[$kb] = true;
                                 } else {
@@ -765,7 +956,9 @@ class Admin extends AdminModule
                             $pasien_reg = $qReg->asc('reg_periksa.no_reg')->toArray();
 
                             foreach ($pasien_reg as $pr) {
-                                $rm = $pr['no_rkm_medis'] ?? '';
+                                $rm = trim((string)($pr['no_rkm_medis'] ?? ''));
+                                $rmTrim = ($rm !== '' && $rm !== '-') ? (ltrim($rm, '0') ?: $rm) : '';
+                                $nokaReg = trim((string)($pr['no_peserta'] ?? ''));
                                 $jam_hadir = substr($pr['jam'], 0, 5);
                                 $sttsLabel = 'Hadir (Check-In)';
                                 if ($pr['status'] === 'Sudah') {
@@ -774,11 +967,23 @@ class Admin extends AdminModule
                                     $sttsLabel = 'Batal';
                                 }
 
-                                if (!empty($rm) && isset($tracked_rms[$rm])) {
+                                $matchedInFinal = (
+                                    ($rm !== '' && $rm !== '-' && (isset($tracked_rms[$rm]) || ($rmTrim !== '' && isset($tracked_rms[$rmTrim]))))
+                                    || ($isValidNoka($nokaReg) && isset($tracked_nokas[$nokaReg]))
+                                );
+                                if ($matchedInFinal) {
                                     foreach ($pasien_final as &$pf) {
-                                        if (($pf['no_rkm_medis'] ?? '') === $rm) {
+                                        $pfRm = trim((string)($pf['no_rkm_medis'] ?? ''));
+                                        $pfRmTrim = ($pfRm !== '' && $pfRm !== '-') ? (ltrim($pfRm, '0') ?: $pfRm) : '';
+                                        $pfNoka = trim((string)($pf['no_peserta'] ?? ''));
+                                        $sameRm = ($rm !== '' && $rm !== '-' && ($pfRm === $rm || ($rmTrim !== '' && $pfRmTrim === $rmTrim)));
+                                        $sameNoka = ($isValidNoka($nokaReg) && $isValidNoka($pfNoka) && $pfNoka === $nokaReg);
+                                        if ($sameRm || $sameNoka) {
                                             $pf['no_rawat'] = $pr['no_rawat'];
                                             $pf['no_reg'] = $pr['no_reg'];
+                                            if ($pfRm === '' || $pfRm === '-' || stripos($pfRm, 'TMP') === 0) {
+                                                $pf['no_rkm_medis'] = $rm;
+                                            }
                                             $pf['jam_hadir'] = $jam_hadir;
                                             $pf['status'] = $sttsLabel;
                                             $pf['is_hadir'] = true;
@@ -788,12 +993,16 @@ class Admin extends AdminModule
                                             if ((empty($pf['no_peserta']) || $pf['no_peserta'] === '-' || $pf['no_peserta'] === '0') && !empty($pr['no_peserta'])) {
                                                 $pf['no_peserta'] = $pr['no_peserta'];
                                             }
+                                            if (empty($pf['waktu_daftar_raw'])) {
+                                                $pf['waktu_daftar_raw'] = $tanggal . ' ' . $jam_hadir;
+                                            }
                                             if (empty($pf['nm_dokter'])) {
                                                 $pf['nm_dokter'] = $item['namadokter'] ?? '';
                                             }
                                             break;
                                         }
                                     }
+                                    unset($pf);
                                 } else {
                                     $cntPrev = $this->db('reg_periksa')->where('no_rkm_medis', $rm)->where('tgl_registrasi', '<', $tanggal)->count();
                                     $is_baru = ($cntPrev == 0);
@@ -801,6 +1010,7 @@ class Admin extends AdminModule
                                     $pr['tipe'] = 'Registrasi Hari H (Hadir)';
                                     $pr['sumber'] = 'Loket / Mandiri RS';
                                     $pr['kodebooking'] = '';
+                                    $pr['waktu_daftar_raw'] = $tanggal . ' ' . $jam_hadir;
                                     $pr['png_jawab'] = $pr['png_jawab'] ?: 'Umum / BPJS';
                                     $pr['nm_pasien'] = $pr['nm_pasien'] ?: ('Pasien RM ' . $rm);
                                     $pr['no_peserta'] = !empty($pr['no_peserta']) && $pr['no_peserta'] !== '0' ? $pr['no_peserta'] : '-';
@@ -812,8 +1022,15 @@ class Admin extends AdminModule
                                     $pr['kd_dokter'] = $kd_dokter_rs;
                                     $pr['kd_poli'] = !empty($list_kd_poli_rs) ? $list_kd_poli_rs[0] : '';
                                     $pasien_final[] = $pr;
-                                    if (!empty($rm))
+                                    if ($rm !== '' && $rm !== '-') {
                                         $tracked_rms[$rm] = true;
+                                        if ($rmTrim !== '') {
+                                            $tracked_rms[$rmTrim] = true;
+                                        }
+                                    }
+                                    if ($isValidNoka($nokaReg)) {
+                                        $tracked_nokas[$nokaReg] = true;
+                                    }
                                 }
                             }
 
@@ -834,7 +1051,7 @@ class Admin extends AdminModule
                                         $stgPoliCond = " AND b.kd_poli IN (" . implode(',', $ph) . ")";
                                     }
                                     $stmtStg = $pdoHfis->prepare(
-                                        "SELECT b.temp_norm, b.no_reg, b.jam_booking, b.kodebooking, b.kd_poli, b.kd_dokter,
+                                        "SELECT b.temp_norm, b.no_reg, b.tanggal_booking, b.jam_booking, b.kodebooking, b.kd_poli, b.kd_dokter,
                                                 p.nm_pasien, p.no_peserta
                                          FROM mlite_jkn_booking_baru b
                                          LEFT JOIN mlite_jkn_pasien_baru p ON p.temp_norm = b.temp_norm
@@ -845,9 +1062,19 @@ class Admin extends AdminModule
                                     foreach ($stmtStg->fetchAll(\PDO::FETCH_ASSOC) as $sb) {
                                         $skb = trim((string)($sb['kodebooking'] ?? ''));
                                         $strm = trim((string)($sb['temp_norm'] ?? ''));
-                                        if (($skb !== '' && isset($tracked_bookings[$skb])) || ($strm !== '' && isset($tracked_rms[$strm]))) {
+                                        $snoka = trim((string)($sb['no_peserta'] ?? ''));
+                                        if (
+                                            ($skb !== '' && isset($tracked_bookings[$skb]))
+                                            || ($strm !== '' && isset($tracked_rms[$strm]))
+                                            || ($isValidNoka($snoka) && isset($tracked_nokas[$snoka]))
+                                        ) {
                                             continue;
                                         }
+                                        $tglStgBk = trim((string)($sb['tanggal_booking'] ?? ''));
+                                        $jamStgBk = trim((string)($sb['jam_booking'] ?? ''));
+                                        $waktuStgRaw = ($tglStgBk !== '' && $tglStgBk !== '0000-00-00')
+                                            ? ($tglStgBk . ($jamStgBk !== '' ? (' ' . substr($jamStgBk, 0, 5)) : ''))
+                                            : $extractWaktuFromKb($skb);
                                         $pasien_final[] = [
                                             'no_reg' => $sb['no_reg'] ?? '',
                                             'no_rawat' => '',
@@ -860,6 +1087,7 @@ class Admin extends AdminModule
                                             'tipe' => 'Calon Pasien Baru MJKN (Staging)',
                                             'sumber' => 'Mobile JKN (Staging)',
                                             'kodebooking' => $skb,
+                                            'waktu_daftar_raw' => $waktuStgRaw,
                                             'nm_dokter' => $item['namadokter'] ?? '',
                                             'is_hadir' => false,
                                             'jam_hadir' => '-',
@@ -870,6 +1098,7 @@ class Admin extends AdminModule
                                         ];
                                         if ($strm !== '') $tracked_rms[$strm] = true;
                                         if ($skb !== '') $tracked_bookings[$skb] = true;
+                                        if ($isValidNoka($snoka)) $tracked_nokas[$snoka] = true;
                                     }
                                 }
                             } catch (\Throwable $eStg) {
@@ -898,8 +1127,13 @@ class Admin extends AdminModule
                                 $stSkMandiri->execute([$tanggal, $kodeDokterBpjsItem, $kodepoli]);
                                 foreach ($stSkMandiri->fetchAll(\PDO::FETCH_ASSOC) as $skRow) {
                                     $skRm = trim((string)($skRow['resolved_rm'] ?? ''));
+                                    $skRmTrim = ($skRm !== '' && $skRm !== '-') ? (ltrim($skRm, '0') ?: $skRm) : '';
                                     $skNoSurat = trim((string)($skRow['no_surat'] ?? ''));
-                                    if ($skRm !== '' && isset($tracked_rms[$skRm])) {
+                                    $skNoka = trim((string)($skRow['resolved_noka'] ?? ''));
+                                    if (
+                                        ($skRm !== '' && (isset($tracked_rms[$skRm]) || ($skRmTrim !== '' && isset($tracked_rms[$skRmTrim]))))
+                                        || ($isValidNoka($skNoka) && isset($tracked_nokas[$skNoka]))
+                                    ) {
                                         continue;
                                     }
                                     $pasien_simrs_online[] = [
@@ -913,9 +1147,10 @@ class Admin extends AdminModule
                                         'png_jawab'      => 'BPJS Kesehatan',
                                         'jam'            => substr((string)($skRow['tgl_surat'] ?? '-'), 0, 10),
                                         'raw_jam'        => '-',
-                                        'tipe'           => 'Surat Kontrol (Mandiri M-JKN)',
-                                        'sumber'         => 'Surat Kontrol BPJS',
-                                        'kodebooking'    => '',
+                                        'tipe'             => 'Surat Kontrol (Mandiri M-JKN)',
+                                        'sumber'           => 'Surat Kontrol BPJS',
+                                        'kodebooking'      => '',
+                                        'waktu_daftar_raw' => substr((string)($skRow['tgl_surat'] ?? ''), 0, 10),
                                         'nm_dokter'      => $item['namadokter'] ?? ($skRow['nm_dokter_bpjs'] ?? ''),
                                         'is_hadir'       => false,
                                         'jam_hadir'      => '-',
@@ -935,19 +1170,143 @@ class Admin extends AdminModule
 
                         // Filter pasien_simrs_online agar pasien yang sudah hadir di reg_periksa tidak tampil ganda
                         if (!empty($pasien_simrs_online)) {
-                            $pasien_simrs_online = array_values(array_filter($pasien_simrs_online, function ($so) use ($tracked_rms) {
+                            $pasien_simrs_online = array_values(array_filter($pasien_simrs_online, function ($so) use ($tracked_rms, $tracked_nokas, $isValidNoka) {
                                 // Pertahankan entri Surat Kontrol Mandiri yang baru saja ditambahkan (kode tipe Surat Kontrol)
                                 if (($so['tipe'] ?? '') === 'Surat Kontrol (Mandiri M-JKN)') {
                                     return true;
                                 }
-                                $srm = $so['no_rkm_medis'] ?? '';
-                                return ($srm === '' || !isset($tracked_rms[$srm]));
+                                $srm = trim((string)($so['no_rkm_medis'] ?? ''));
+                                $srmTrim = ($srm !== '' && $srm !== '-') ? (ltrim($srm, '0') ?: $srm) : '';
+                                $snoka = trim((string)($so['no_peserta'] ?? ''));
+                                if ($srm !== '' && (isset($tracked_rms[$srm]) || ($srmTrim !== '' && isset($tracked_rms[$srmTrim])))) {
+                                    return false;
+                                }
+                                if ($isValidNoka($snoka) && isset($tracked_nokas[$snoka])) {
+                                    return false;
+                                }
+                                return true;
                             }));
                         }
 
-                        // Seragamkan tampilan nomor antrean (KODEPOLI-001) di modal Daftar Pasien SIMRS
+                        // Seragamkan tampilan nomor antrean (KODEPOLI-001) & lampirkan nama user/petugas pendaftar
                         $pdoFmtHfis = $this->db()->pdo();
                         $defaultPoliHfis = !empty($list_kd_poli_rs) ? (string)$list_kd_poli_rs[0] : '';
+                        $pendaftarMap = KuotaDokterService::getPendaftaranUsersByDate($pdoFmtHfis, $tanggal);
+                        $resolvePetugas = static function (array $rowItem) use ($pendaftarMap): array {
+                            $kbRow = trim((string)($rowItem['kodebooking'] ?? ''));
+                            $nrRow = trim((string)($rowItem['no_rawat'] ?? ''));
+                            $rmRow = trim((string)($rowItem['no_rkm_medis'] ?? ''));
+                            $rmNorm = ($rmRow !== '' && $rmRow !== '-') ? (ltrim($rmRow, '0') ?: $rmRow) : '';
+                            $noSur = trim((string)($rowItem['no_surat'] ?? ''));
+                            $tipeRow = (string)($rowItem['tipe'] ?? '');
+                            $sumberRow = (string)($rowItem['sumber'] ?? '');
+                            $isMjknRow = (
+                                stripos($tipeRow, 'Mobile JKN') !== false
+                                || stripos($sumberRow, 'Mobile JKN') !== false
+                                || ($kbRow !== '' && (stripos($kbRow, 'MJKN') !== false || ctype_digit($kbRow)))
+                            );
+
+                            if ($noSur !== '') {
+                                if (isset($pendaftarMap['by_surkon'][$noSur])) {
+                                    $skHit = $pendaftarMap['by_surkon'][$noSur];
+                                    return [
+                                        'petugas_daftar' => $skHit['label'] ?: '-',
+                                        'petugas_sumber' => $skHit['sumber'] ?: '',
+                                        'petugas_waktu'  => $skHit['created_at'] ?? '',
+                                    ];
+                                }
+                                if (isset($pendaftarMap['by_kb'][$noSur])) {
+                                    $skHit = $pendaftarMap['by_kb'][$noSur];
+                                    return [
+                                        'petugas_daftar' => $skHit['label'] ?: '-',
+                                        'petugas_sumber' => $skHit['sumber'] ?: '',
+                                        'petugas_waktu'  => $skHit['created_at'] ?? '',
+                                    ];
+                                }
+                            }
+
+                            $hit = null;
+                            if ($kbRow !== '' && isset($pendaftarMap['by_kb'][$kbRow])) {
+                                $hit = $pendaftarMap['by_kb'][$kbRow];
+                            } elseif ($nrRow !== '' && $nrRow !== '-' && isset($pendaftarMap['by_rawat'][$nrRow])) {
+                                $hit = $pendaftarMap['by_rawat'][$nrRow];
+                            } elseif ($rmRow !== '' && $rmRow !== '-' && isset($pendaftarMap['by_rm'][$rmRow])) {
+                                $hit = $pendaftarMap['by_rm'][$rmRow];
+                            } elseif ($rmNorm !== '' && isset($pendaftarMap['by_rm'][$rmNorm])) {
+                                $hit = $pendaftarMap['by_rm'][$rmNorm];
+                            }
+
+                            $hitWaktu = ($hit && ($hit['_role'] ?? '') !== 'followup') ? (string)($hit['created_at'] ?? '') : '';
+
+                            if ($isMjknRow) {
+                                // Jika slot berasal dari Mobile JKN namun log SEP/Hadir mencatat user check-in, tampilkan M-JKN sebagai pendaftar utama & petugas di subjudul
+                                if ($hit && ($hit['username'] ?? '') !== 'mobile_jkn' && stripos((string)($hit['sumber'] ?? ''), 'Mobile JKN') === false && stripos((string)($hit['sumber'] ?? ''), 'Ubah Dokter') === false) {
+                                    return [
+                                        'petugas_daftar' => 'Pasien (Mobile JKN)',
+                                        'petugas_sumber' => trim('Mobile JKN • ' . ($hit['sumber'] ?: 'Check-In') . ': ' . ($hit['label'] ?: ''), ' :•'),
+                                        'petugas_waktu'  => '',
+                                    ];
+                                }
+                                if ($hit) {
+                                    return [
+                                        'petugas_daftar' => $hit['label'] ?: 'Pasien (Mobile JKN)',
+                                        'petugas_sumber' => $hit['sumber'] ?: 'Aplikasi Mobile JKN',
+                                        'petugas_waktu'  => $hitWaktu,
+                                    ];
+                                }
+                                return [
+                                    'petugas_daftar' => 'Pasien (Mobile JKN)',
+                                    'petugas_sumber' => 'Aplikasi Mobile JKN',
+                                    'petugas_waktu'  => '',
+                                ];
+                            }
+
+                            if ($hit) {
+                                return [
+                                    'petugas_daftar' => $hit['label'] ?: '-',
+                                    'petugas_sumber' => $hit['sumber'] ?: '',
+                                    'petugas_waktu'  => $hitWaktu,
+                                ];
+                            }
+                            return [
+                                'petugas_daftar' => '-',
+                                'petugas_sumber' => '',
+                                'petugas_waktu'  => '',
+                            ];
+                        };
+
+                        $kapasitas = intval($item['kapasitaspasien'] ?? 0);
+                        // Foto utama HFIS hanya menghitung pasien yang sudah masuk daftar antrean berobat aktif (pasien_final),
+                        // tidak ikut menjumlahkan baris tabel bawah (Daftar Booking SIMRS Online / Surat Kontrol mandiri).
+                        $terdaftar = count($pasien_final);
+                        $sisa = max(0, $kapasitas - $terdaftar);
+
+                        // Hitung jam mulai & selesai praktek dokter untuk pembanding estimasi & pemisah pasien lewat jam
+                        $jadwalMulai = '';
+                        $jadwalSelesai = '';
+                        $rawJadwalItem = trim((string)($item['jadwal'] ?? ''));
+                        if ($rawJadwalItem !== '' && strpos($rawJadwalItem, '-') !== false) {
+                            $jParts = explode('-', $rawJadwalItem);
+                            $startPart = trim((string)$jParts[0]);
+                            if (preg_match('/^(\d{1,2})[:.](\d{2})/', $startPart, $jmStart)) {
+                                $jadwalMulai = sprintf('%02d:%02d', intval($jmStart[1]), intval($jmStart[2]));
+                            }
+                            $endPart = trim((string)end($jParts));
+                            if (preg_match('/^(\d{1,2})[:.](\d{2})/', $endPart, $jmEnd)) {
+                                $jadwalSelesai = sprintf('%02d:%02d', intval($jmEnd[1]), intval($jmEnd[2]));
+                            }
+                        }
+                        if ($jadwalMulai === '' && !empty($item['jadwal_simrs']['jam_mulai'])) {
+                            if (preg_match('/^(\d{1,2})[:.](\d{2})/', trim((string)$item['jadwal_simrs']['jam_mulai']), $jmStart2)) {
+                                $jadwalMulai = sprintf('%02d:%02d', intval($jmStart2[1]), intval($jmStart2[2]));
+                            }
+                        }
+                        if ($jadwalSelesai === '' && !empty($item['jadwal_simrs']['jam_selesai'])) {
+                            if (preg_match('/^(\d{1,2})[:.](\d{2})/', trim((string)$item['jadwal_simrs']['jam_selesai']), $jmEnd2)) {
+                                $jadwalSelesai = sprintf('%02d:%02d', intval($jmEnd2[1]), intval($jmEnd2[2]));
+                            }
+                        }
+
                         foreach ($pasien_final as &$pfItem) {
                             $rawNr = trim((string)($pfItem['no_reg'] ?? ''));
                             $kdPoliItem = trim((string)($pfItem['kd_poli'] ?? $defaultPoliHfis));
@@ -957,6 +1316,50 @@ class Admin extends AdminModule
                                 $pfItem['no_reg_display'] = KuotaDokterService::formatNomorAntrean($pdoFmtHfis, $kdPoliItem, $rawNr, $kodepoli);
                             } else {
                                 $pfItem['no_reg_display'] = $rawNr;
+                            }
+                            $ptInfo = $resolvePetugas($pfItem);
+                            $pfItem['petugas_daftar'] = $ptInfo['petugas_daftar'];
+                            $pfItem['petugas_sumber'] = $ptInfo['petugas_sumber'];
+                            $wdRaw = trim((string)($pfItem['waktu_daftar_raw'] ?? ''));
+                            $ptWaktu = trim((string)($ptInfo['petugas_waktu'] ?? ''));
+                            if ($ptWaktu !== '' && ($wdRaw === '' || (strlen($wdRaw) <= 10 && strlen($ptWaktu) > 10))) {
+                                $wdRaw = $ptWaktu;
+                            }
+                            $pfItem['waktu_daftar'] = $formatWaktuDaftar($wdRaw);
+                            unset($pfItem['waktu_daftar_raw']);
+
+                            // Hitung perbandingan slot HFIS ideal dokter vs estimasi BPJS yang tersimpan
+                            $pfItem['slot_estimasi_jam'] = '';
+                            $pfItem['slot_menit'] = 0;
+                            $pfItem['jam_lewat_hfis'] = false;
+                            if (stripos((string)($pfItem['sumber'] ?? ''), 'Loket / Mandiri') === false && $jadwalMulai !== '' && $jadwalSelesai !== '') {
+                                $jamStrPf = (string)($pfItem['jam'] ?? '');
+                                $jamHmPf = '';
+                                if (is_numeric($jamStrPf) && strlen($jamStrPf) >= 12) {
+                                    $jamHmPf = date('H:i', intval($jamStrPf / 1000));
+                                } elseif (preg_match('/^(\d{1,2}):(\d{2})/', $jamStrPf, $jmPf)) {
+                                    $jamHmPf = sprintf('%02d:%02d', intval($jmPf[1]), intval($jmPf[2]));
+                                }
+                                if ($jamHmPf !== '' && $jamHmPf > $jadwalSelesai) {
+                                    $pfItem['jam_lewat_hfis'] = true;
+                                }
+                                if (preg_match('/(\d+)$/', $rawNr, $nrM)) {
+                                    $estSlotRow = KuotaDokterService::hitungEstimasiDokter(
+                                        $pdoFmtHfis,
+                                        (string)($kd_dokter_rs ?? ''),
+                                        $kdPoliItem,
+                                        $tanggal,
+                                        $jadwalMulai . ':00',
+                                        $jadwalSelesai . ':00',
+                                        $kapasitas,
+                                        max(1, intval($nrM[1])),
+                                        false,
+                                        null,
+                                        (string)($item['namadokter'] ?? '')
+                                    );
+                                    $pfItem['slot_estimasi_jam'] = substr($estSlotRow['jam_est'], 0, 5);
+                                    $pfItem['slot_menit'] = (int)$estSlotRow['slot_menit'];
+                                }
                             }
                         }
                         unset($pfItem);
@@ -968,23 +1371,28 @@ class Admin extends AdminModule
                                     ? KuotaDokterService::formatNomorAntrean($pdoFmtHfis, $kdPoliItem, $rawNr, $kodepoli)
                                     : $rawNr;
                             }
+                            $ptInfoSo = $resolvePetugas($soItem);
+                            $soItem['petugas_daftar'] = $ptInfoSo['petugas_daftar'];
+                            $soItem['petugas_sumber'] = $ptInfoSo['petugas_sumber'];
+                            $wdRawSo = trim((string)($soItem['waktu_daftar_raw'] ?? ''));
+                            $ptWaktuSo = trim((string)($ptInfoSo['petugas_waktu'] ?? ''));
+                            if ($ptWaktuSo !== '' && ($wdRawSo === '' || (strlen($wdRawSo) <= 10 && strlen($ptWaktuSo) > 10))) {
+                                $wdRawSo = $ptWaktuSo;
+                            }
+                            $soItem['waktu_daftar'] = $formatWaktuDaftar($wdRawSo);
+                            unset($soItem['waktu_daftar_raw']);
                         }
                         unset($soItem);
 
-                        $kapasitas = intval($item['kapasitaspasien'] ?? 0);
-                        $cekKuotaHfis = KuotaDokterService::cek($pdoFmtHfis, [
-                            'kd_dokter'      => $kd_dokter_rs ?: '',
-                            'kd_poli'        => $defaultPoliHfis,
-                            'kd_dokter_bpjs' => $kodeDokterBpjsItem,
-                            'kd_poli_bpjs'   => $kodepoli,
-                            'tanggal'        => $tanggal,
-                            'per_dokter'     => true,
-                        ]);
-                        $terdaftar = max(count($pasien_final), (int)($cekKuotaHfis['terpakai'] ?? 0));
-                        $sisa = max(0, $kapasitas - $terdaftar);
+                        $todayServer = date('Y-m-d');
+                        $nowHiServer = date('H:i');
+                        $isJadwalLewat = ($tanggal < $todayServer)
+                            || ($tanggal === $todayServer && $jadwalSelesai !== '' && $nowHiServer > $jadwalSelesai);
 
                         $item['terdaftar'] = $terdaftar;
                         $item['sisa_kuota'] = $sisa;
+                        $item['jadwal_selesai'] = $jadwalSelesai;
+                        $item['is_jadwal_lewat'] = $isJadwalLewat;
                         $item['pasien_list'] = $pasien_final;
                         $item['pasien_simrs_online'] = $pasien_simrs_online;
                     }
@@ -1011,6 +1419,9 @@ class Admin extends AdminModule
             'status' => ($code == 200) ? 'success' : 'error',
             'code' => $code,
             'message' => $message,
+            'server_date' => date('Y-m-d'),
+            'server_time' => date('H:i'),
+            'server_ts' => time(),
             'data' => $data,
             'summary' => [
                 'total_dokter' => $total_dokter,
@@ -1134,6 +1545,17 @@ class Admin extends AdminModule
                     ->where('tanggal_periksa', $tanggal)
                     ->update(['status' => 'Terdaftar']);
             }
+            KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                'tanggal_periksa' => $tanggal,
+                'no_rawat'        => $no_rawat,
+                'no_rkm_medis'    => $norm,
+                'kodebooking'     => $kodebooking,
+                'kd_poli'         => $kd_poli,
+                'kd_dokter'       => $kd_dokter,
+                'sumber'          => 'Tandai Hadir HFIS',
+                'username'        => (string)$this->core->getUserInfo('username', null, true),
+                'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+            ]);
         } else {
             $no_reg = $reg['no_reg'];
         }
@@ -1898,9 +2320,19 @@ class Admin extends AdminModule
         $jam_selesai = ($jadwaldokter && !empty($jadwaldokter['jam_selesai'])) ? $jadwaldokter['jam_selesai'] : '14:00:00';
         $kuota = ($jadwaldokter && !empty($jadwaldokter['kuota'])) ? intval($jadwaldokter['kuota']) : 30;
 
-        $no_urut_reg = substr($reg_periksa['no_reg'], 0, 3);
-        $minutes = intval($no_urut_reg) * 10;
-        $cek_kuota['jam_mulai'] = date('H:i:s', strtotime('+' . $minutes . ' minutes', strtotime($jam_mulai)));
+        $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string)$reg_periksa['no_reg'], 0, 3))));
+        $estJknAdm = KuotaDokterService::hitungEstimasiDokter(
+            $this->db()->pdo(),
+            (string)($reg_periksa['kd_dokter'] ?? ''),
+            (string)($reg_periksa['kd_poli'] ?? ''),
+            (string)($reg_periksa['tgl_registrasi'] ?? date('Y-m-d')),
+            (string)$jam_mulai,
+            (string)$jam_selesai,
+            (int)$kuota,
+            $no_urut_reg,
+            false
+        );
+        $cek_kuota['jam_mulai'] = $estJknAdm['jam_est'];
         // Auto-heal setting kd_pj_bpjs jika di server masih strip (-)
         if ($this->settings->get('jkn_mobile.kd_pj_bpjs') == '-' || $this->settings->get('jkn_mobile.kd_pj_bpjs') == '') {
             $this->db('mlite_settings')->where('module', 'jkn_mobile')->where('field', 'kd_pj_bpjs')->save(['value' => 'BPJ']);
@@ -2018,6 +2450,39 @@ class Admin extends AdminModule
 
         $kodebooking = $this->settings->get('settings.ppk_bpjs') . '' . convertNorawat($reg_periksa['no_rawat']) . '' . $kd_poli_bpjs . '' . $reg_periksa['no_reg'];
 
+        // Cegah pengiriman antrean ganda ke BPJS jika pasien sudah terdaftar (mis. Mobile JKN)
+        $existingAntJkn = KuotaDokterService::findExistingActiveBookingForAntreanAdd(
+            $this->db()->pdo(),
+            (string)$reg_periksa['tgl_registrasi'],
+            (string)$reg_periksa['no_rkm_medis'],
+            (string)$nomorkartu,
+            (string)$kd_poli_bpjs
+        );
+        if ($existingAntJkn !== null) {
+            if (($existingAntJkn['source'] ?? '') === 'bpjs' && !empty($existingAntJkn['kodebooking'])) {
+                try {
+                    $this->db('mlite_antrian_referensi')->save([
+                        'tanggal_periksa' => $reg_periksa['tgl_registrasi'],
+                        'no_rkm_medis' => $reg_periksa['no_rkm_medis'],
+                        'nomor_kartu' => $nomorkartu,
+                        'nomor_referensi' => !empty($existingAntJkn['nomor_referensi']) ? $existingAntJkn['nomor_referensi'] : $nomorreferensi,
+                        'kodebooking' => $existingAntJkn['kodebooking'],
+                        'jenis_kunjungan' => !empty($existingAntJkn['jenis_kunjungan']) ? $existingAntJkn['jenis_kunjungan'] : $jeniskunjungan,
+                        'status_kirim' => 'Sudah',
+                        'keterangan' => 'Sinkron antrean aktif BPJS (' . ($existingAntJkn['sumberdata'] ?? 'Mobile JKN') . ')'
+                    ]);
+                } catch (\Throwable $eSyncJ) {
+                }
+            }
+            echo json_encode([
+                'status' => 'success',
+                'nomor_referensi' => $existingAntJkn['nomor_referensi'] ?: $nomorreferensi,
+                'kode_booking' => $existingAntJkn['kodebooking'],
+                'message' => 'Pasien sudah memiliki antrean aktif (' . $existingAntJkn['kodebooking'] . '). Tidak dikirim ulang agar tidak ganda di BPJS.'
+            ]);
+            exit();
+        }
+
         $cekKuotaJknAdm = KuotaDokterService::cek($this->db()->pdo(), [
             'kd_dokter'      => $reg_periksa['kd_dokter'],
             'kd_poli'        => $reg_periksa['kd_poli'],
@@ -2067,6 +2532,17 @@ class Admin extends AdminModule
                 'kode_booking' => $kodebooking,
                 'message' => 'Antrean berhasil dikirim ke BPJS (' . $code . ': ' . $msg . ')'
             ];
+            KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                'tanggal_periksa' => $reg_periksa['tgl_registrasi'],
+                'no_rawat'        => $reg_periksa['no_rawat'],
+                'no_rkm_medis'    => $reg_periksa['no_rkm_medis'],
+                'kodebooking'     => $kodebooking,
+                'kd_poli'         => $reg_periksa['kd_poli'],
+                'kd_dokter'       => $reg_periksa['kd_dokter'],
+                'sumber'          => 'JKN Mobile Admin (Add Antrean)',
+                'username'        => (string)$this->core->getUserInfo('username', null, true),
+                'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+            ]);
             $this->db('mlite_antrian_referensi')->save([
                 'tanggal_periksa' => $reg_periksa['tgl_registrasi'],
                 'no_rkm_medis' => $reg_periksa['no_rkm_medis'],
@@ -5341,9 +5817,17 @@ class Admin extends AdminModule
                 $stmtUpdBk->execute([$bk['id']]);
             }
 
-            // Update no_rkm_medis sementara -> resmi di mlite_antrian_referensi
+            // Update no_rkm_medis sementara -> resmi di mlite_antrian_referensi & log pendaftar
             $stmtRef = $pdo->prepare("UPDATE mlite_antrian_referensi SET no_rkm_medis = ?, keterangan = '' WHERE no_rkm_medis = ?");
             $stmtRef->execute([$noRmResmi, $staging['temp_norm']]);
+
+            try {
+                if ((bool)$pdo->query("SHOW TABLES LIKE 'mlite_pendaftaran_log'")->fetchColumn()) {
+                    $pdo->prepare("UPDATE mlite_pendaftaran_log SET no_rkm_medis = ? WHERE no_rkm_medis = ?")
+                        ->execute([$noRmResmi, $staging['temp_norm']]);
+                }
+            } catch (\Throwable $eLogStg) {
+            }
 
             $verifiedBy = (string)$this->core->getUserInfo('username');
             $stmtVer = $pdo->prepare("UPDATE mlite_jkn_pasien_baru SET status_verifikasi = 'Terverifikasi', no_rkm_medis_resmi = ?, verified_by = ?, verified_at = NOW() WHERE id = ?");

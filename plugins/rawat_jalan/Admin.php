@@ -284,6 +284,14 @@ class Admin extends AdminModule
                     ];
                     $this->db('booking_registrasi')->save($booking);
                     $pdoApi->commit();
+                    KuotaDokterService::logPendaftaran($pdoApi, [
+                        'tanggal_periksa' => $input['tgl_registrasi'],
+                        'no_rkm_medis'    => $input['no_rkm_medis'],
+                        'kd_poli'         => $input['kd_poli'],
+                        'kd_dokter'       => $input['kd_dokter'],
+                        'sumber'          => 'Booking Rawat Jalan (API)',
+                        'username'        => (string)$username,
+                    ]);
                     return ['status' => 'created', 'data' => $booking];
                 }
 
@@ -342,6 +350,15 @@ class Admin extends AdminModule
                     ->where('status', 'Belum')
                     ->update(['status' => 'Terdaftar']);
                 $pdoApi->commit();
+                KuotaDokterService::logPendaftaran($pdoApi, [
+                    'tanggal_periksa' => $tgl_registrasi,
+                    'no_rawat'        => $input['no_rawat'],
+                    'no_rkm_medis'    => $input['no_rkm_medis'],
+                    'kd_poli'         => $input['kd_poli'],
+                    'kd_dokter'       => $input['kd_dokter'],
+                    'sumber'          => 'Loket Rawat Jalan (API)',
+                    'username'        => (string)$username,
+                ]);
                 $success = true;
                 return ['status' => 'created', 'data' => $input];
 
@@ -1386,6 +1403,15 @@ class Admin extends AdminModule
               KuotaDokterService::logOverride($pdo, $pendingOverride);
             }
             $pdo->commit();
+            KuotaDokterService::logPendaftaran($pdo, [
+              'tanggal_periksa' => $_POST['tgl_registrasi'],
+              'no_rkm_medis'    => $_POST['no_rkm_medis'],
+              'kd_poli'         => $_POST['kd_poli'],
+              'kd_dokter'       => $_POST['kd_dokter'],
+              'sumber'          => 'Booking Rawat Jalan',
+              'username'        => (string)$this->core->getUserInfo('username', null, true),
+              'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+            ]);
             $success = true;
             $query = true;
           } else if (!$existingReg) {
@@ -1460,17 +1486,15 @@ class Admin extends AdminModule
                 ->update(['status' => 'Terdaftar']);
 
               try {
+                // Sinkronkan status booking staging tanpa CROSS-TABLE JOIN pasien agar bebas collation error
                 $stSyncStg = $pdo->prepare(
                   "UPDATE mlite_jkn_booking_baru b
                    INNER JOIN mlite_jkn_pasien_baru jp ON jp.temp_norm = b.temp_norm
-                   LEFT JOIN pasien p ON p.no_rkm_medis = ?
                    SET b.status = 'Terdaftar'
                    WHERE b.tanggal_periksa = ? AND b.status = 'Belum'
-                     AND (jp.no_rkm_medis_resmi = ?
-                          OR (p.no_peserta != '' AND p.no_peserta != '-' AND jp.no_peserta = p.no_peserta)
-                          OR (p.no_ktp != '' AND p.no_ktp != '-' AND jp.no_ktp = p.no_ktp))"
+                     AND jp.no_rkm_medis_resmi = ?"
                 );
-                $stSyncStg->execute([$noRmPost, $tglReg, $noRmPost]);
+                $stSyncStg->execute([$tglReg, $noRmPost]);
               } catch (\Throwable $eStg) {
               }
 
@@ -1480,6 +1504,26 @@ class Admin extends AdminModule
               }
             }
             $pdo->commit();
+            if ($query) {
+              KuotaDokterService::syncStagingPasienBaruByOfficialRm(
+                $pdo,
+                $noRmPost,
+                '',
+                '',
+                (string)$this->core->getUserInfo('username', null, true),
+                true
+              );
+              KuotaDokterService::logPendaftaran($pdo, [
+                'tanggal_periksa' => $tglReg,
+                'no_rawat'        => $_POST['no_rawat'],
+                'no_rkm_medis'    => $noRmPost,
+                'kd_poli'         => $kdPoliPost,
+                'kd_dokter'       => $kdDokterPost,
+                'sumber'          => 'Loket Rawat Jalan',
+                'username'        => (string)$this->core->getUserInfo('username', null, true),
+                'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+              ]);
+            }
             $success = true;
           } else {
             $editSave = [
@@ -1523,6 +1567,18 @@ class Admin extends AdminModule
               }
             }
             $pdo->commit();
+            if ($query && $isEditChangedTarget) {
+              KuotaDokterService::logPendaftaran($pdo, [
+                'tanggal_periksa' => (string)($existingReg['tgl_registrasi'] ?? $tglReg),
+                'no_rawat'        => $_POST['no_rawat'],
+                'no_rkm_medis'    => (string)($existingReg['no_rkm_medis'] ?? $noRmPost),
+                'kd_poli'         => $kdPoliPost,
+                'kd_dokter'       => $kdDokterPost,
+                'sumber'          => 'Edit Rawat Jalan',
+                'username'        => (string)$this->core->getUserInfo('username', null, true),
+                'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+              ]);
+            }
             $success = true;
           }
         } catch (\Exception $e) {
@@ -1985,7 +2041,7 @@ class Admin extends AdminModule
             'nm_poli_bpjs' => $maping_poli_bpjs['nm_poli_bpjs']
           ]);
 
-          $modeAntreanRj = strtolower(trim((string)($_POST['mode_antrean'] ?? 'otomatis')));
+          $modeAntreanRj = strtolower(trim((string)($_POST['mode_antrean'] ?? 'mandiri')));
           $msgRj = 'Data surat kontrol BPJS telah disimpan: ' . $spri['noSuratKontrol'];
           $antreanResRj = null;
           if ($modeAntreanRj === 'otomatis') {
@@ -2007,8 +2063,20 @@ class Admin extends AdminModule
           } else {
             $noRmMandiriRj = trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat'])));
             KuotaDokterService::bersihkanBookingMandiri($this->db()->pdo(), $noRmMandiriRj, $tanggal_datang);
-            $msgRj .= '. Kuota terkunci; pasien dapat mengambil antrean secara mandiri via Mobile JKN.';
+            $msgRj .= '. Pasien dapat mendaftar antrean secara mandiri via Mobile JKN sebelum kuota dokter penuh.';
           }
+
+          KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+            'tanggal_periksa' => $tanggal_datang,
+            'no_rawat'        => '',
+            'no_rkm_medis'    => trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat']))),
+            'kodebooking'     => (string)($antreanResRj['kodebooking'] ?? $spri['noSuratKontrol']),
+            'kd_poli'         => (string)$kd_poli_reg,
+            'kd_dokter'       => (string)$kd_dokter_reg,
+            'sumber'          => $modeAntreanRj === 'otomatis' ? 'Surat Kontrol BPJS (Rawat Jalan / Otomatis)' : 'Surat Kontrol BPJS (Rawat Jalan / Mandiri)',
+            'username'        => (string)$this->core->getUserInfo('username', null, true),
+            'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+          ]);
 
           echo json_encode([
             'status'       => 'success',
@@ -2934,6 +3002,18 @@ class Admin extends AdminModule
                 KuotaDokterService::logOverride($pdo, $pendingOverride);
             }
             $pdo->commit();
+            if ($reg) {
+                KuotaDokterService::logPendaftaran($pdo, [
+                    'tanggal_periksa' => (string)($reg['tgl_registrasi'] ?? date('Y-m-d')),
+                    'no_rawat'        => $no_rawat,
+                    'no_rkm_medis'    => (string)($reg['no_rkm_medis'] ?? ''),
+                    'kd_poli'         => (string)($reg['kd_poli'] ?? ''),
+                    'kd_dokter'       => $kd_dokter,
+                    'sumber'          => 'Ubah Dokter Rawat Jalan',
+                    'username'        => (string)$this->core->getUserInfo('username', null, true),
+                    'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+                ]);
+            }
             $msg = 'Dokter berhasil diubah';
             if ($reg && isset($regSave['no_reg'])) {
                 $dispNoReg = KuotaDokterService::formatNomorAntrean($pdo, (string)($reg['kd_poli'] ?? ''), (string)$regSave['no_reg']);
