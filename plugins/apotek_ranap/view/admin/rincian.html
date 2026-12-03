@@ -78,7 +78,17 @@
   </div>
 </div>
 
-<h4>Pemberian Obat</h4>
+<div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin: 12px 0 6px 0;">
+  <h4 style="margin:0;">Pemberian Obat</h4>
+  <div>
+    <button type="button" class="btn btn-primary btn-xs cetak_kuitansi_apotek" data-no_rawat="{?=convertNoRawat($no_rawat)?}" title="Cetak Kuitansi Apotek (2 Rangkap)">
+      <i class="fa fa-file-text-o"></i> Cetak Kuitansi Apotek
+    </button>
+    <button type="button" class="btn btn-success btn-xs cetak_semua_etiket" data-no_rawat="{?=convertNoRawat($no_rawat)?}">
+      <i class="fa fa-print"></i> Cetak Semua Etiket
+    </button>
+  </div>
+</div>
 <h5>Non Racikan</h5>
 <div class="table-responsive no-margin">
   <table class="table table-striped table-bordered no-padding" width="100%">
@@ -424,6 +434,8 @@
       var tgl_peresepan = $(this).attr("data-tgl_peresepan");
       var jam_peresepan = $(this).attr("data-jam_peresepan");
       var tipe = $(this).attr("data-tipe");
+      $("#cetakEtiket .modal-dialog").removeClass("modal-lg");
+      $("#cetakEtiket .modal-title").text("Cetak Etiket");
       var $iframe = $('<iframe src="' + baseURL + '/apotek_ranap/cetaklabel/' + kode_brng +'/' + no_rawat +'/' + tgl_peresepan +'/' + jam_peresepan + '/' + tipe +'?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
       $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:360px;"></div>').find('div').append($iframe);
       $("#cetakEtiket").modal('show');
@@ -435,6 +447,8 @@
   $(".cetak_semua_etiket").click(function(){
       var baseURL = mlite.url + '/' + mlite.admin;
       var no_rawat = $(this).attr("data-no_rawat");
+      $("#cetakEtiket .modal-dialog").removeClass("modal-lg");
+      $("#cetakEtiket .modal-title").text("Cetak Semua Etiket");
       var $iframe = $('<iframe src="' + baseURL + '/apotek_ranap/cetaklabel/all/' + no_rawat + '/0/0/all?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
       $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:360px;"></div>').find('div').append($iframe);
       $("#cetakEtiket").modal('show');
@@ -449,6 +463,8 @@
       var tgl_peresepan = $(this).attr("data-tgl_peresepan");
       var jam_peresepan = $(this).attr("data-jam_peresepan");
       var tipe = $(this).attr("data-tipe");
+      $("#cetakEtiket .modal-dialog").addClass("modal-lg");
+      $("#cetakEtiket .modal-title").text("Cetak e-Resep");
       var $iframe = $('<iframe src="' + baseURL + '/apotek_ranap/cetakeresep/' + no_rawat +'/' + tipe +'/' + tgl_peresepan + '/' + jam_peresepan + '?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
       $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:600px;"></div>').find('div').append($iframe);
       $("#cetakEtiket").modal('show');
@@ -456,6 +472,15 @@
           this.contentWindow.focus();
           this.contentWindow.print();
       });
+  })
+  $(".cetak_kuitansi_apotek").click(function(){
+      var baseURL = mlite.url + '/' + mlite.admin;
+      var no_rawat = $(this).attr("data-no_rawat");
+      $("#cetakEtiket .modal-dialog").addClass("modal-lg");
+      $("#cetakEtiket .modal-title").text("Cetak Kuitansi Apotek (2 Rangkap)");
+      var $iframe = $('<iframe src="' + baseURL + '/apotek_ranap/cetakkuitansi/' + no_rawat + '?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
+      $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:620px;"></div>').find('div').append($iframe);
+      $("#cetakEtiket").modal('show');
   })
 
 </script>

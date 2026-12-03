@@ -425,9 +425,14 @@
   <!-- 3. PEMBERIAN OBAT & CETAK ETIKET -->
   <div class="rsgm-apt-section-head">
     <span class="rsgm-apt-section-label"><span class="apt-dot dot-emerald"></span> Pemberian Obat Tervalidasi &amp; Etiket</span>
-    <button type="button" class="btn btn-success btn-xs cetak_semua_etiket" data-no_rawat="{?=convertNoRawat($no_rawat)?}" style="border-radius: 7px !important; padding: 5px 12px !important; font-size: 12px !important; font-weight: 600 !important;">
-      <i class="fa fa-print"></i> Cetak Semua Etiket
-    </button>
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="btn btn-primary btn-xs cetak_kuitansi_apotek" data-no_rawat="{?=convertNoRawat($no_rawat)?}" style="border-radius: 7px !important; padding: 5px 12px !important; font-size: 12px !important; font-weight: 600 !important;" title="Cetak Kuitansi Apotek (2 Rangkap)">
+        <i class="fa fa-file-text-o"></i> Cetak Kuitansi Apotek
+      </button>
+      <button type="button" class="btn btn-success btn-xs cetak_semua_etiket" data-no_rawat="{?=convertNoRawat($no_rawat)?}" style="border-radius: 7px !important; padding: 5px 12px !important; font-size: 12px !important; font-weight: 600 !important;">
+        <i class="fa fa-print"></i> Cetak Semua Etiket
+      </button>
+    </div>
   </div>
 
   <!-- Pemberian Obat Non-Racikan -->
@@ -896,6 +901,8 @@
       var tgl_peresepan = $(this).attr("data-tgl_peresepan");
       var jam_peresepan = $(this).attr("data-jam_peresepan");
       var tipe = $(this).attr("data-tipe");
+      $("#cetakEtiket .modal-dialog").removeClass("modal-lg");
+      $("#cetakEtiket .rsgm-apt-modal-title").text("Cetak Etiket Obat");
       var $iframe = $('<iframe src="' + baseURL + '/apotek_ralan/cetaklabel/' + kode_brng +'/' + no_rawat +'/' + tgl_peresepan +'/' + jam_peresepan + '/' + tipe +'?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
       $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:360px;"></div>').find('div').append($iframe);
       $("#cetakEtiket").modal('show');
@@ -908,6 +915,8 @@
   $(".cetak_semua_etiket").click(function(){
       var baseURL = mlite.url + '/' + mlite.admin;
       var no_rawat = $(this).attr("data-no_rawat");
+      $("#cetakEtiket .modal-dialog").removeClass("modal-lg");
+      $("#cetakEtiket .rsgm-apt-modal-title").text("Cetak Semua Etiket");
       var $iframe = $('<iframe src="' + baseURL + '/apotek_ralan/cetaklabel/all/' + no_rawat + '/0/0/all?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
       $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:360px;"></div>').find('div').append($iframe);
       $("#cetakEtiket").modal('show');
@@ -923,6 +932,8 @@
       var tgl_peresepan = $(this).attr("data-tgl_peresepan");
       var jam_peresepan = $(this).attr("data-jam_peresepan");
       var tipe = $(this).attr("data-tipe");
+      $("#cetakEtiket .modal-dialog").addClass("modal-lg");
+      $("#cetakEtiket .rsgm-apt-modal-title").text("Cetak e-Resep");
       var $iframe = $('<iframe src="' + baseURL + '/apotek_ralan/cetakeresep/' + no_rawat +'/' + tipe +'/' + tgl_peresepan + '/' + jam_peresepan + '?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
       $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:600px;"></div>').find('div').append($iframe);
       $("#cetakEtiket").modal('show');
@@ -930,5 +941,15 @@
           this.contentWindow.focus();
           this.contentWindow.print();
       });
+  });
+
+  $(".cetak_kuitansi_apotek").click(function(){
+      var baseURL = mlite.url + '/' + mlite.admin;
+      var no_rawat = $(this).attr("data-no_rawat");
+      $("#cetakEtiket .modal-dialog").addClass("modal-lg");
+      $("#cetakEtiket .rsgm-apt-modal-title").text("Cetak Kuitansi Apotek (2 Rangkap)");
+      var $iframe = $('<iframe src="' + baseURL + '/apotek_ralan/cetakkuitansi/' + no_rawat + '?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe>');
+      $("#cetakEtiket .cetak-kartu").html('<div style="text-align:center;margin:0 auto;width:100%;height:620px;"></div>').find('div').append($iframe);
+      $("#cetakEtiket").modal('show');
   });
 </script>

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Kuitansi Apotek - {?=isset_or($pasien.no_rkm_medis)?}</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 12mm 16mm 14mm 16mm;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11pt;
+    color: #000;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+  .no-print-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 8px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #475569;
+  }
+  .no-print-btn {
+    background: #0f766e;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .no-print-btn:hover {
+    background: #115e59;
+  }
+  .kuitansi-sheet {
+    position: relative;
+    width: 100%;
+    max-width: 190mm;
+    margin: 0 auto;
+    padding: 4mm 2mm 8mm 2mm;
+    min-height: 255mm;
+  }
+  .kuitansi-sheet.page-break {
+    page-break-after: always;
+    break-after: page;
+    border-bottom: 1px dashed #cbd5e1;
+    margin-bottom: 16px;
+  }
+  .kuitansi-watermark {
+    position: absolute;
+    top: 52%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 340px;
+    opacity: 0.055;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .kuitansi-content {
+    position: relative;
+    z-index: 1;
+  }
+  .kop-wrap {
+    width: 100%;
+    margin-bottom: 14px;
+  }
+  .kop-wrap img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .judul-kuitansi {
+    text-align: center;
+    font-size: 13pt;
+    font-weight: bold;
+    letter-spacing: 0.4px;
+    margin: 12px 0 16px 0;
+    text-transform: uppercase;
+  }
+  .identitas-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 14px;
+    font-size: 10.5pt;
+  }
+  .identitas-table td {
+    padding: 2px 0;
+    vertical-align: top;
+    line-height: 1.4;
+  }
+  .identitas-table .lbl {
+    width: 72px;
+  }
+  .identitas-table .sep {
+    width: 12px;
+  }
+  .identitas-table .val-left {
+    width: 50%;
+    padding-right: 14px;
+  }
+  .identitas-table .lbl-right {
+    width: 76px;
+  }
+  .obat-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5pt;
+    margin-top: 6px;
+  }
+  .obat-table th,
+  .obat-table td {
+    border: 1px solid #000;
+    padding: 6px 9px;
+    vertical-align: middle;
+  }
+  .obat-table th {
+    text-align: center;
+    font-weight: bold;
+    padding: 7px 9px;
+  }
+  .obat-table .col-no {
+    width: 42px;
+    text-align: center;
+  }
+  .obat-table .col-jml {
+    width: 82px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .obat-table .col-harga {
+    width: 142px;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .rp-cell {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    gap: 8px;
+  }
+  .obat-table .total-row td {
+    padding: 7px 9px;
+    font-weight: bold;
+  }
+  .terbilang-line {
+    margin-top: 12px;
+    font-size: 10pt;
+    font-style: italic;
+  }
+  .ttd-wrap {
+    width: 100%;
+    margin-top: 22px;
+  }
+  .ttd-box {
+    float: right;
+    width: 255px;
+    text-align: center;
+    font-size: 10.5pt;
+    line-height: 1.45;
+  }
+  .ttd-space {
+    height: 76px;
+  }
+  .clearfix::after {
+    content: "";
+    display: table;
+    clear: both;
+  }
+  @media print {
+    .no-print-bar {
+      display: none !important;
+    }
+    .kuitansi-sheet {
+      max-width: 100%;
+      padding: 0;
+      min-height: 0;
+    }
+    .kuitansi-sheet.page-break {
+      border-bottom: none;
+      margin-bottom: 0;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="no-print-bar">
+  <span><strong>Pratinjau Kuitansi Apotek</strong> &mdash; Otomatis 2 Rangkap (Halaman 1 &amp; Halaman 2)</span>
+  <button type="button" class="no-print-btn" onclick="window.print()">&#128424; Cetak 2 Rangkap</button>
+</div>
+
+{loop: $rangkap_list}
+<div class="kuitansi-sheet{if: $value == 1} page-break{/if}">
+  <img class="kuitansi-watermark" src="{?=url()?}/assets/img/logo_rsgm_gha.png" alt="">
+  <div class="kuitansi-content">
+    <div class="kop-wrap">
+      <img src="{?=url()?}/assets/img/KOP-SURAT.png" alt="Kop Surat RSGM Gusti Hasan Aman">
+    </div>
+
+    <div class="judul-kuitansi">KUITANSI APOTEK</div>
+
+    <table class="identitas-table">
+      <tr>
+        <td class="lbl">Nama</td>
+        <td class="sep">:</td>
+        <td class="val-left">{?=isset_or($pasien.nm_pasien)?}</td>
+        <td class="lbl-right">Tanggal</td>
+        <td class="sep">:</td>
+        <td>{?=isset_or($tanggal_kuitansi)?}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Umur</td>
+        <td class="sep">:</td>
+        <td class="val-left">{?=isset_or($pasien.umur_lengkap)?}</td>
+        <td class="lbl-right">No. RM</td>
+        <td class="sep">:</td>
+        <td>{?=isset_or($pasien.no_rkm_medis)?}</td>
+      </tr>
+      <tr>
+        <td class="lbl">Alamat</td>
+        <td class="sep">:</td>
+        <td colspan="4">
+          {?=isset_or($pasien.alamat_baris1)?}
+          {if: !empty($pasien.alamat_baris2)}<br>{?=isset_or($pasien.alamat_baris2)?}{/if}
+        </td>
+      </tr>
+    </table>
+
+    <table class="obat-table">
+      <thead>
+        <tr>
+          <th class="col-no">No</th>
+          <th>Nama Obat</th>
+          <th class="col-jml">Jumlah</th>
+          <th class="col-harga">Harga</th>
+        </tr>
+      </thead>
+      <tbody>
+        {if: !empty($items)}
+          {loop: $items as $item}
+          <tr>
+            <td class="col-no">{?=isset_or($item.no)?}</td>
+            <td>{?=isset_or($item.nama)?}</td>
+            <td class="col-jml">{?=isset_or($item.jumlah)?}</td>
+            <td class="col-harga"><div class="rp-cell"><span>Rp</span><span>{?=isset_or($item.harga)?}</span></div></td>
+          </tr>
+          {/loop}
+        {else}
+          <tr>
+            <td colspan="4" style="text-align:center; font-style:italic; padding:14px;">Belum ada rincian pemberian obat tervalidasi.</td>
+          </tr>
+        {/if}
+        <tr class="total-row">
+          <td colspan="3" style="text-align:right; padding-right:14px;">TOTAL</td>
+          <td class="col-harga"><div class="rp-cell"><span>Rp</span><span>{?=isset_or($grand_total_rp)?}</span></div></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="terbilang-line">
+      Terbilang: {?=isset_or($terbilang_teks)?}
+    </div>
+
+    <div class="ttd-wrap clearfix">
+      <div class="ttd-box">
+        {?=isset_or($kota_rs, 'Banjarmasin')?}, {?=isset_or($tanggal_kuitansi)?}<br>
+        Penanggung Jawab,
+        <div class="ttd-space"></div>
+        (.................................)
+      </div>
+    </div>
+  </div>
+</div>
+{/loop}
+
+</body>
+</html>

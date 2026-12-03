@@ -1714,6 +1714,192 @@ class Admin extends AdminModule
       exit;
     }
 
+    public function getCetakKuitansi($no_rawat)
+    {
+      $no_rawat_real = revertNoRawat($no_rawat);
+
+      $reg = $this->db('reg_periksa')
+        ->where('no_rawat', $no_rawat_real)
+        ->oneArray();
+
+      $no_rm = $reg['no_rkm_medis'] ?? '';
+      $stmtPasien = $this->db()->pdo()->prepare("
+        SELECT p.*, kel.nm_kel, kec.nm_kec, kab.nm_kab, prop.nm_prop
+        FROM pasien p
+        LEFT JOIN kelurahan kel ON p.kd_kel = kel.kd_kel
+        LEFT JOIN kecamatan kec ON p.kd_kec = kec.kd_kec
+        LEFT JOIN kabupaten kab ON p.kd_kab = kab.kd_kab
+        LEFT JOIN propinsi prop ON p.kd_prop = prop.kd_prop
+        WHERE p.no_rkm_medis = ?
+        LIMIT 1
+      ");
+      $stmtPasien->execute([$no_rm]);
+      $pRow = $stmtPasien->fetch(\PDO::FETCH_ASSOC) ?: [];
+
+      // Ambil seluruh pemberian obat tervalidasi Rawat Inap (jika ada juga obat IGD/Ralan pada no_rawat yang sama dapat disertakan bila status Ranap kosong)
+      $stmtObat = $this->db()->pdo()->prepare("
+        SELECT d.kode_brng, b.nama_brng, d.jml, d.biaya_obat, d.embalase, d.tuslah, d.total, d.tgl_perawatan
+        FROM detail_pemberian_obat d
+        JOIN databarang b ON b.kode_brng = d.kode_brng
+        WHERE d.no_rawat = ? AND d.status = 'Ranap'
+        ORDER BY d.tgl_perawatan ASC, d.jam ASC
+      ");
+      $stmtObat->execute([$no_rawat_real]);
+      $obatRows = $stmtObat->fetchAll(\PDO::FETCH_ASSOC);
+
+      $groupedObat = [];
+      $totalObatMurni = 0.0;
+      $totalLayananFarmasi = 0.0;
+      $jmlLayananFarmasi = 0;
+      $latestTglObat = '';
+
+      foreach ($obatRows as $r) {
+        $kode = (string) ($r['kode_brng'] ?? '');
+        $biayaSatuan = floatval($r['biaya_obat'] ?? 0);
+        $jml = floatval($r['jml'] ?? 0);
+        $subtotalObat = $biayaSatuan * $jml;
+        $feeItem = floatval($r['embalase'] ?? 0) + floatval($r['tuslah'] ?? 0);
+
+        if (!empty($r['tgl_perawatan']) && $r['tgl_perawatan'] !== '0000-00-00') {
+          $latestTglObat = $r['tgl_perawatan'];
+        }
+
+        $key = $kode . '|' . $biayaSatuan;
+        if (!isset($groupedObat[$key])) {
+          $groupedObat[$key] = [
+            'nama'     => (string) ($r['nama_brng'] ?? ''),
+            'jml'      => 0.0,
+            'subtotal' => 0.0,
+          ];
+        }
+        $groupedObat[$key]['jml'] += $jml;
+        $groupedObat[$key]['subtotal'] += $subtotalObat;
+
+        $totalObatMurni += $subtotalObat;
+        $totalLayananFarmasi += $feeItem;
+        if ($feeItem > 0) {
+          $jmlLayananFarmasi++;
+        }
+      }
+
+      // Fallback: jika embalase+tuslah di obat 0 namun ada input tindakan kategori 14C (Pelayanan Farmasi)
+      if ($totalLayananFarmasi <= 0) {
+        $stmt14c = $this->db()->pdo()->prepare("
+          SELECT biaya_rawat FROM rawat_inap_pr r
+          JOIN jns_perawatan_inap j ON r.kd_jenis_prw = j.kd_jenis_prw
+          WHERE r.no_rawat = ? AND j.kd_kategori = '14C'
+          UNION ALL
+          SELECT biaya_rawat FROM rawat_inap_drpr r
+          JOIN jns_perawatan_inap j ON r.kd_jenis_prw = j.kd_jenis_prw
+          WHERE r.no_rawat = ? AND j.kd_kategori = '14C'
+          UNION ALL
+          SELECT biaya_rawat FROM rawat_jl_pr r
+          JOIN jns_perawatan j ON r.kd_jenis_prw = j.kd_jenis_prw
+          WHERE r.no_rawat = ? AND j.kd_kategori = '14C'
+        ");
+        $stmt14c->execute([$no_rawat_real, $no_rawat_real, $no_rawat_real]);
+        $rows14c = $stmt14c->fetchAll(\PDO::FETCH_ASSOC);
+        foreach ($rows14c as $fRow) {
+          $biayaF = floatval($fRow['biaya_rawat'] ?? 0);
+          if ($biayaF > 0) {
+            $totalLayananFarmasi += $biayaF;
+            $jmlLayananFarmasi++;
+          }
+        }
+      }
+
+      $formatQty = static function (float $val): string {
+        if (abs($val - round($val)) < 0.0001) {
+          return (string) ((int) round($val));
+        }
+        return rtrim(rtrim(number_format($val, 2, ',', '.'), '0'), ',');
+      };
+
+      $items = [];
+      $no = 1;
+      foreach ($groupedObat as $g) {
+        $hargaBulat = (int) round($g['subtotal']);
+        $items[] = [
+          'no'     => $no++,
+          'nama'   => $g['nama'],
+          'jumlah' => $formatQty($g['jml']),
+          'harga'  => number_format($hargaBulat, 0, ',', '.'),
+        ];
+      }
+
+      $layananBulat = (int) round($totalLayananFarmasi);
+      if ($layananBulat > 0) {
+        $items[] = [
+          'no'     => $no++,
+          'nama'   => 'Layanan Farmasi',
+          'jumlah' => '1',
+          'harga'  => number_format($layananBulat, 0, ',', '.'),
+        ];
+      }
+
+      $grandTotal = (int) round($totalObatMurni) + $layananBulat;
+      $terbilangRaw = $grandTotal > 0 ? trim(terbilang($grandTotal)) : 'Nol';
+      $terbilangTeks = ucwords(strtolower($terbilangRaw)) . ' Rupiah';
+
+      $tglAcuan = $latestTglObat ?: ($reg['tgl_registrasi'] ?? date('Y-m-d'));
+      if (empty($tglAcuan) || $tglAcuan === '0000-00-00') {
+        $tglAcuan = date('Y-m-d');
+      }
+      $tanggalKuitansi = date('d-m-Y', strtotime($tglAcuan));
+
+      $umurLengkap = trim(($reg['umurdaftar'] ?? '') . ' ' . ($reg['sttsumur'] ?? ''));
+      $tglLahir = $pRow['tgl_lahir'] ?? '';
+      if (!empty($tglLahir) && $tglLahir !== '0000-00-00') {
+        try {
+          $dLahir = new \DateTime($tglLahir);
+          $dAcuan = new \DateTime($tglAcuan);
+          if ($dLahir <= $dAcuan) {
+            $diff = $dLahir->diff($dAcuan);
+            $umurLengkap = "{$diff->y} tahun {$diff->m} bulan {$diff->d} hari";
+          }
+        } catch (\Throwable $e) {
+          // Gunakan fallback umurdaftar
+        }
+      }
+
+      $cleanPart = static function ($v): string {
+        $s = trim((string) $v);
+        return ($s === '-' || $s === '') ? '' : $s;
+      };
+      $alamatJalan = $cleanPart($pRow['alamat'] ?? '');
+      $nmKab = $cleanPart($pRow['nm_kab'] ?? '');
+      $nmProp = $cleanPart($pRow['nm_prop'] ?? '');
+      if ($nmProp !== '' && stripos($nmProp, 'PROV') !== 0) {
+        $nmProp = 'PROV. ' . $nmProp;
+      }
+      $wilayahParts = array_values(array_filter([$nmKab, $nmProp]));
+      $alamatBaris2 = implode(', ', $wilayahParts);
+
+      $kotaRs = trim((string) $this->settings->get('settings.kota')) ?: 'Banjarmasin';
+
+      $pasienData = [
+        'no_rkm_medis'  => (string) $no_rm,
+        'nm_pasien'     => (string) ($pRow['nm_pasien'] ?? ''),
+        'umur_lengkap'  => $umurLengkap,
+        'alamat_baris1' => $alamatJalan !== '' ? $alamatJalan : '-',
+        'alamat_baris2' => $alamatBaris2,
+      ];
+
+      while (ob_get_level() > 0) {
+        @ob_end_clean();
+      }
+      echo $this->draw('cetak.kuitansi.html', [
+        'rangkap_list'     => [1, 2],
+        'pasien'           => htmlspecialchars_array($pasienData),
+        'tanggal_kuitansi' => htmlspecialchars($tanggalKuitansi, ENT_QUOTES, 'UTF-8'),
+        'kota_rs'          => htmlspecialchars($kotaRs, ENT_QUOTES, 'UTF-8'),
+        'items'            => htmlspecialchars_array($items),
+        'grand_total_rp'   => number_format($grandTotal, 0, ',', '.'),
+        'terbilang_teks'   => htmlspecialchars($terbilangTeks, ENT_QUOTES, 'UTF-8'),
+      ]);
+      exit();
+    }
+
     public function getJavascript()
     {
         header('Content-type: text/javascript');
