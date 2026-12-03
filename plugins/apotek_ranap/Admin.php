@@ -1831,7 +1831,7 @@ class Admin extends AdminModule
       if ($layananBulat > 0) {
         $items[] = [
           'no'     => $no++,
-          'nama'   => 'Layanan Farmasi',
+          'nama'   => 'Layanan Farmasi (Embalase, Tuslah)',
           'jumlah' => '1',
           'harga'  => number_format($layananBulat, 0, ',', '.'),
         ];

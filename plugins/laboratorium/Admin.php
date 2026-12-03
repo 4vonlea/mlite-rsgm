@@ -1343,7 +1343,7 @@ class Admin extends AdminModule
     $sk_no_lab = (isset($sk['no_lab']) && $sk['no_lab'] != '') ? $sk['no_lab'] : (isset($permintaan_lab_order[0]['noorder']) ? $permintaan_lab_order[0]['noorder'] : '');
     $sk_respons_time = isset($sk['respons_time']) ? $sk['respons_time'] : '';
     $sk_jenis_layanan = (isset($sk['jenis_layanan']) && $sk['jenis_layanan'] != '') ? $sk['jenis_layanan'] : 'REGULAR';
-    $sk_petugas_pelaksana = (isset($sk['petugas_pelaksana']) && $sk['petugas_pelaksana'] != '') ? $sk['petugas_pelaksana'] : $this->core->getUserInfo('fullname', null, true);
+    $sk_petugas_pelaksana = (isset($sk['petugas_pelaksana']) && $sk['petugas_pelaksana'] != '') ? $sk['petugas_pelaksana'] : $this->getDefaultPetugasLabNama();
 
     /* ===============================
      * DATA PEMERIKSAAN LAB
@@ -2117,12 +2117,22 @@ class Admin extends AdminModule
           'no_lab' => '',
           'respons_time' => '',
           'jenis_layanan' => 'REGULAR',
-          'petugas_pelaksana' => $this->bersihkanTeks($this->core->getUserInfo('fullname', null, true), 100)
+          'petugas_pelaksana' => $this->bersihkanTeks($this->getDefaultPetugasLabNama(), 100)
         ];
         foreach ($update as $k => $v) {
           $data[$k] = $v;
         }
         $this->db('detail_cetak_lab')->save($data);
+      }
+
+      if ($column === 'petugas_pelaksana' && $value !== '') {
+        try {
+          $rawPetugas = html_entity_decode($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+          $ptgRow = $this->db('petugas')->where('nama', $rawPetugas)->where('status', '1')->oneArray();
+          if ($ptgRow && !empty($ptgRow['nip'])) {
+            $this->db('periksa_lab')->where('no_rawat', $no_rawat)->save(['nip' => $ptgRow['nip']]);
+          }
+        } catch (\Throwable $ignore) {}
       }
     } catch (\Throwable $e) {
       error_log('Laboratorium savesarankesan error: ' . $e->getMessage());
@@ -2181,6 +2191,94 @@ class Admin extends AdminModule
     }
     $diff = abs($valTs - $regTs);
     return sprintf('%d:%02d:%02d', floor($diff / 3600), floor(($diff % 3600) / 60), $diff % 60);
+  }
+
+  /**
+   * Ambil nama default petugas pelaksana berdasarkan akun login (utamakan nama resmi di tabel petugas).
+   */
+  private function getDefaultPetugasLabNama()
+  {
+    $username = trim((string) $this->core->getUserInfo('username', null, true));
+    $fullname = trim((string) $this->core->getUserInfo('fullname', null, true));
+    if ($username === '') {
+      return $fullname;
+    }
+    try {
+      $u = $this->db('mlite_users')->where('username', $username)->oneArray();
+      $cap = array_map('trim', explode(',', (string) ($u['cap'] ?? '')));
+      if (($u['role'] ?? '') !== 'laboratorium' || !in_array('IL', $cap, true)) {
+        return '';
+      }
+      $ptg = $this->db('petugas')->where('nip', $username)->where('status', '1')->oneArray();
+      if ($ptg && !empty($ptg['nama'])) {
+        return trim((string) $ptg['nama']);
+      }
+    } catch (\Throwable $e) {}
+    return $fullname;
+  }
+
+  /**
+   * Susun opsi dropdown Petugas Pelaksana: hanya user ber-role 'laboratorium' DAN ber-hak akses
+   * Instalasi Laboratorium (kode 'IL' pada kolom cap mlite_users). Nilai yang sudah tersimpan di luar daftar
+   * tetap ditampilkan agar data lama tidak hilang.
+   */
+  private function getPetugasLabOptions($currentValue = '')
+  {
+    $norm = function ($str) {
+      return preg_replace('/[^a-z0-9]/', '', strtolower((string) $str));
+    };
+
+    $rawCurrent = trim(html_entity_decode((string) $currentValue, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
+    $curNorm = $norm($rawCurrent);
+
+    $labItems = [];
+    $seen = [];
+    $matched = '';
+
+    try {
+      $sql = "SELECT u.username, u.fullname, p.nama, p.no_sip
+              FROM mlite_users u
+              LEFT JOIN petugas p ON p.nip = u.username
+              WHERE u.role = ?
+                AND FIND_IN_SET(?, REPLACE(COALESCE(u.cap, ''), ' ', '')) > 0
+              ORDER BY COALESCE(NULLIF(p.nama, ''), u.fullname) ASC";
+      $stmt = $this->db()->pdo()->prepare($sql);
+      $stmt->execute(['laboratorium', 'IL']);
+      foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $row) {
+        $nama = trim((string) (!empty($row['nama']) ? $row['nama'] : $row['fullname']));
+        if ($nama === '') {
+          continue;
+        }
+        $key = $norm($nama);
+        if (isset($seen[$key])) {
+          continue;
+        }
+        $seen[$key] = true;
+        $sip = trim((string) ($row['no_sip'] ?? ''));
+        $isSelected = ($curNorm !== '' && $key === $curNorm);
+        if ($isSelected) {
+          $matched = $nama;
+        }
+        $labItems[] = [
+          'nama' => $nama,
+          'label' => $nama . (($sip !== '' && $sip !== '-') ? ' (SIP: ' . $sip . ')' : ''),
+          'selected' => $isSelected,
+        ];
+      }
+    } catch (\Throwable $e) {
+      error_log('Laboratorium getPetugasLabOptions error: ' . $e->getMessage());
+    }
+
+    $otherItems = [];
+    if ($rawCurrent !== '' && $matched === '') {
+      $otherItems[] = ['nama' => $rawCurrent, 'label' => $rawCurrent, 'selected' => true];
+    }
+
+    return [
+      'lab' => $labItems,
+      'other' => $otherItems,
+      'resolved_current' => $matched !== '' ? $matched : $rawCurrent,
+    ];
   }
 
   private function ensureDetailCetakLabTable()
@@ -2419,7 +2517,9 @@ class Admin extends AdminModule
       $sk_respons_time = $respons_hitung;
     }
 
-    $sk_petugas_pelaksana = (isset($sk['petugas_pelaksana']) && $sk['petugas_pelaksana'] != '') ? $sk['petugas_pelaksana'] : $this->core->getUserInfo('fullname', null, true);
+    $sk_petugas_pelaksana = (isset($sk['petugas_pelaksana']) && $sk['petugas_pelaksana'] != '') ? $sk['petugas_pelaksana'] : $this->getDefaultPetugasLabNama();
+    $petugasOptions = $this->getPetugasLabOptions($sk_petugas_pelaksana);
+    $sk_petugas_pelaksana = $petugasOptions['resolved_current'];
     $sk_jenis_layanan = (isset($sk['jenis_layanan']) && $sk['jenis_layanan'] != '') ? $sk['jenis_layanan'] : 'REGULAR';
     $sk_kesan = isset($sk['kesan']) ? $sk['kesan'] : '';
     $sk_saran = isset($sk['saran']) ? $sk['saran'] : '';
@@ -2476,7 +2576,7 @@ class Admin extends AdminModule
       'sk_no_lab' => $sk_no_lab,
       'sk_respons_time' => $sk_respons_time,
       'sk_jenis_layanan' => $sk_jenis_layanan,
-      'sk_petugas_pelaksana' => $sk_petugas_pelaksana,
+      'sk_petugas_pelaksana' => htmlspecialchars($sk_petugas_pelaksana, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
       'signature_expertise' => $signature_expertise,
       'periksa_lab' => $periksa_lab,
       'order_lab' => array_values($order_lab),
@@ -2485,6 +2585,8 @@ class Admin extends AdminModule
       'laboratorium' => htmlspecialchars_array($laboratorium),
       'pasien' => $pasien,
       'reg_periksa' => $reg_periksa,
+      'petugas_lab_list' => htmlspecialchars_array($petugasOptions['lab']),
+      'petugas_login_list' => htmlspecialchars_array($petugasOptions['other']),
       'petugas_list' => $this->db('petugas')->where('status', '1')->toArray()
     ]);
     exit();
@@ -2563,7 +2665,7 @@ class Admin extends AdminModule
 
       $username = $this->core->getUserInfo('username', null, true);
       $nip = $username;
-      $petugas_nama = $this->core->getUserInfo('fullname', null, true) ?: $username;
+      $petugas_nama = $this->getDefaultPetugasLabNama() ?: $username;
 
       // Jika user admin, pastikan record admin ada di tabel petugas agar foreign key periksa_lab tidak gagal
       if ($role == 'admin' || $nip == 'admin') {
