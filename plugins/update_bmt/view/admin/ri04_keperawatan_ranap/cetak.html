@@ -227,8 +227,8 @@
             <tr>
                 <td>
                     <strong>Asal Masuk:</strong><br>
-                    <span class="cb">{if: $data.asal_masuk == 'Poliklinik'}&#9745;{else}&#9744;{/if}</span> Poliklinik &nbsp;
-                    <span class="cb">{if: $data.asal_masuk == 'UGD'}&#9745;{else}&#9744;{/if}</span> UGD
+                    <span class="cb">{if: isset($data.asal_masuk) && $data.asal_masuk == 'Poliklinik'}&#9745;{else}&#9744;{/if}</span> Poliklinik &nbsp;
+                    <span class="cb">{if: isset($data.asal_masuk) && $data.asal_masuk == 'UGD'}&#9745;{else}&#9744;{/if}</span> UGD
                 </td>
                 <td>
                     <strong>Cara Masuk:</strong><br>
@@ -503,7 +503,7 @@
                 <td style="height: 55px;">
                     <span class="cb">{if: !empty($penunjang.lab)}&#9745;{else}&#9744;{/if}</span> Laboratorium &nbsp;&nbsp;&nbsp;&nbsp;
                     <span class="cb">{if: !empty($penunjang.rontgen)}&#9745;{else}&#9744;{/if}</span> Rontgen<br>
-                    <span class="cb">{if: !empty($penunjang.lainnya)}&#9745;{else}&#9744;{/if}</span> Lain-lain, yaitu: {$penunjang.ket_lainnya}
+                    <span class="cb">{if: !empty($penunjang.lainnya)}&#9745;{else}&#9744;{/if}</span> Lain-lain, yaitu: {if: !empty($penunjang.ket_lainnya)}{$penunjang.ket_lainnya}{/if}
                 </td>
                 <td>
                     <div style="white-space: pre-line; min-height: 45px;"><strong>{$data.masalah_keperawatan}</strong></div>

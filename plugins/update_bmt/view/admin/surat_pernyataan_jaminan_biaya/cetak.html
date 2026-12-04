@@ -1,77 +1,136 @@
-<style>
-@page {
-    margin: 8mm 12mm 8mm 12mm;
-    size: portrait;
-}
-body {
-    font-family: Arial, Helvetica, sans-serif;
-    font-size: 9pt;
-    line-height: 1.35;
-    color: #000;
-}
-.header-table {
-    width: 100%;
-    border-collapse: collapse;
-    border-bottom: 2px solid #000;
-    margin-bottom: 8px;
-}
-.header-table td {
-    padding: 2px 4px;
-    vertical-align: middle;
-}
-.title-doc {
-    text-align: center;
-    font-size: 11pt;
-    font-weight: bold;
-    margin: 8px 0 12px 0;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-}
-.checkbox-box {
-    display: inline-block;
-    width: 12px;
-    height: 12px;
-    border: 1.2px solid #000;
-    text-align: center;
-    line-height: 12px;
-    font-size: 9pt;
-    margin-right: 5px;
-    font-weight: bold;
-}
-.dot-row {
-    margin-bottom: 4px;
-}
-.table-data {
-    width: 100%;
-    border-collapse: collapse;
-    margin-bottom: 6px;
-    font-size: 9pt;
-}
-.table-data td {
-    padding: 3px 0;
-    vertical-align: top;
-}
-.footer-text {
-    font-size: 7.5pt;
-    font-style: italic;
-    color: #333;
-    text-align: right;
-    margin-top: 25px;
-}
-</style>
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <title>SURAT PERNYATAAN JAMINAN PEMBIAYAAN - {$data.no_rawat}</title>
+    <style>
+        @page {
+            margin: 8mm 12mm 8mm 12mm;
+            size: A4 portrait;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 9pt;
+            line-height: 1.35;
+            color: #000;
+            margin: 0;
+            padding: 0;
+        }
+        {if: empty($is_mpdf)}
+        body {
+            background-color: #f4f6f9;
+            padding: 15px 0;
+        }
+        .page {
+            background: #fff;
+            width: 195mm;
+            min-height: 275mm;
+            margin: 0 auto 15px auto;
+            padding: 10mm 12mm;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+        }
+        {/if}
+        .no-print-toolbar {
+            width: 195mm;
+            margin: 0 auto 10px auto;
+            padding: 8px 12px;
+            background: #2c3e50;
+            color: #fff;
+            border-radius: 4px;
+        }
+        .btn-toolbar {
+            display: inline-block;
+            padding: 5px 12px;
+            font-size: 9pt;
+            font-weight: bold;
+            color: #fff;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            text-decoration: none;
+            margin-right: 5px;
+        }
+        .btn-print { background-color: #27ae60; }
+        .btn-pdf { background-color: #c0392b; }
+        .btn-close { background-color: #7f8c8d; }
+        @media print {
+            .no-print-toolbar { display: none !important; }
+            body { background: transparent !important; padding: 0 !important; }
+            .page { width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+        }
+        .header-table {
+            width: 100%;
+            border-collapse: collapse;
+            border-bottom: 2px solid #000;
+            margin-bottom: 8px;
+        }
+        .header-table td {
+            padding: 2px 4px;
+            vertical-align: middle;
+        }
+        .title-doc {
+            text-align: center;
+            font-size: 11pt;
+            font-weight: bold;
+            margin: 8px 0 12px 0;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        .checkbox-box {
+            display: inline-block;
+            width: 12px;
+            height: 12px;
+            border: 1.2px solid #000;
+            text-align: center;
+            line-height: 12px;
+            font-size: 9pt;
+            margin-right: 5px;
+            font-weight: bold;
+        }
+        .dot-row {
+            margin-bottom: 4px;
+        }
+        .table-data {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 6px;
+            font-size: 9pt;
+        }
+        .table-data td {
+            padding: 3px 0;
+            vertical-align: top;
+        }
+        .footer-text {
+            font-size: 7.5pt;
+            font-style: italic;
+            color: #333;
+            text-align: right;
+            margin-top: 25px;
+        }
+    </style>
+</head>
+<body>
 
+{if: empty($is_mpdf)}
+<div class="no-print-toolbar">
+    <button onclick="window.print()" class="btn-toolbar btn-print">Cetak Dokumen</button>
+    <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayacetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf">Download PDF</a>
+    <button onclick="window.close()" class="btn-toolbar btn-close">Tutup</button>
+</div>
+{/if}
+
+<div class="page">
 <table class="header-table">
     <tr>
-        <td width="12%" align="center">
-            <img src="{?=url()?}/assets/img/logo.png" style="width: 55px; height: auto;" alt="Logo RSGM">
+        <td width="62%" style="padding: 2px 6px 4px 0;">
+            <img src="{if: !empty($kop_img)}{$kop_img}{else}{?=url('assets/img/KOP-SURAT.png')?}{/if}" style="width: 100%; max-height: 68px; object-fit: contain;" alt="KOP RSGM">
         </td>
-        <td width="50%">
-            <div style="font-size: 8pt; font-weight: bold; text-transform: uppercase;">PEMERINTAH PROVINSI KALIMANTAN SELATAN</div>
-            <div style="font-size: 11pt; font-weight: bold; text-transform: uppercase;">RSGM GUSTI HASAN AMAN</div>
-            <div style="font-size: 7.5pt;">Jl. Simpang Ulin No. 28 Telp. (0511) 3260618 BANJARMASIN</div>
-            <div style="font-size: 7pt; color: #555;">Email: rsgmgustihasanaman@yahoo.com</div>
-        </td>
-        <td width="38%" style="border-left: 1px solid #000; padding-left: 8px;">
+        <td width="38%" style="border-left: 1.5px solid #000; padding-left: 8px;">
             <table style="width: 100%; font-size: 8.5pt; border-collapse: collapse;">
                 <tr><td width="35%"><strong>No. RM</strong></td><td width="5%">:</td><td><strong>{$data.no_rkm_medis}</strong></td></tr>
                 <tr><td><strong>Nama Pasien</strong></td><td>:</td><td>{$data.nama_pasien} &nbsp; ({$data.jk_pasien})</td></tr>
@@ -196,3 +255,6 @@ body {
 <div class="footer-text">
     Terimakasih atas kerjasamanya telah mengisi formulir ini secara lengkap dan jelas &#9634;
 </div>
+</div>
+</body>
+</html>

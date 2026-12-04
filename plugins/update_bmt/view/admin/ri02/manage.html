@@ -30,8 +30,8 @@
                                 <td>{$value.tgl_masuk}</td>
                                 <td>{$value.tgl_keluar}</td>
                                 <td>
-                                    <a href="{?=url([ADMIN, 'update_bmt', 'ri02form'])?}?id={$value.id}" class="btn btn-xs btn-primary"><i class="fa fa-edit"></i> Edit</a>
-                                    <a href="{?=url([ADMIN, 'update_bmt', 'ri02hapus'])?}?id={$value.id}" class="btn btn-xs btn-danger" onclick="return confirm('Hapus data?');"><i class="fa fa-trash"></i> Hapus</a>
+                                    <a href="{?=url([ADMIN, 'update_bmt', 'ri02form'])?}&id={$value.id}" class="btn btn-xs btn-primary"><i class="fa fa-edit"></i> Edit</a>
+                                    <a href="{?=url([ADMIN, 'update_bmt', 'ri02hapus'])?}&id={$value.id}" class="btn btn-xs btn-danger" onclick="return confirm('Hapus data?');"><i class="fa fa-trash"></i> Hapus</a>
                                     
                                     <a href="{?=url([ADMIN, 'update_bmt', 'ri02cetak'])?}&id={$value.id}" target="_blank" class="btn btn-xs btn-success">
                                       <i class="fa fa-print"></i> Cetak Gabungan

@@ -217,7 +217,7 @@
                                         </tr>
                                         {loop: $items_pencegahan}
                                         <tr data-row-id="{$value.key}" class="row-monitoring row-pencegahan">
-                                            <td style="text-align: center; font-weight: bold;">{$key + 1}</td>
+                                            <td style="text-align: center; font-weight: bold;">{?= $key + 1 ?}</td>
                                             <td style="font-weight: 500;">{$value.label}</td>
                                             {loop: range(1, 31)}
                                             <td style="padding: 1px; text-align: center;">

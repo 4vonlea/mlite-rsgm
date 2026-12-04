@@ -81,8 +81,8 @@
                     <div class="form-group">
                         <label>Asal Masuk</label>
                         <select name="asal_masuk" class="form-control">
-                            <option value="UGD" {if: $data.asal_masuk == 'UGD'}selected{/if}>UGD</option>
-                            <option value="Poliklinik" {if: $data.asal_masuk == 'Poliklinik'}selected{/if}>Poliklinik</option>
+                            <option value="UGD" {if: isset($data.asal_masuk) && $data.asal_masuk == 'UGD'}selected{/if}>UGD</option>
+                            <option value="Poliklinik" {if: isset($data.asal_masuk) && $data.asal_masuk == 'Poliklinik'}selected{/if}>Poliklinik</option>
                         </select>
                     </div>
                 </div>

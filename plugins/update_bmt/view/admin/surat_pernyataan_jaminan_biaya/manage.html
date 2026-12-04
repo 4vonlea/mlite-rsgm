@@ -37,7 +37,7 @@
                             {if: !empty($data)}
                             {loop: $data}
                             <tr>
-                                <td class="text-center">{$key + 1}</td>
+                                <td class="text-center">{?= $key + 1 ?}</td>
                                 <td><strong>{$value.no_rawat}</strong></td>
                                 <td>{$value.no_rkm_medis}</td>
                                 <td>{$value.nama_pasien}</td>
@@ -61,10 +61,10 @@
                                 </td>
                                 <td class="text-center">
                                     <div class="btn-group btn-group-xs">
-                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayacetak'])?}?id={$value.id}" target="_blank" class="btn btn-default" title="Cetak HTML"><i class="fa fa-print"></i></a>
-                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayacetak'])?}?id={$value.id}&pdf=1" target="_blank" class="btn btn-danger" title="Download PDF"><i class="fa fa-file-pdf-o"></i></a>
-                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayaform'])?}?id={$value.id}" class="btn btn-warning" title="Edit Data"><i class="fa fa-edit"></i></a>
-                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayahapus'])?}?id={$value.id}" onclick="return confirm('Hapus Surat Pernyataan Jaminan Pembiayaan ini?')" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayacetak'])?}&id={$value.id}" target="_blank" class="btn btn-default" title="Cetak HTML"><i class="fa fa-print"></i></a>
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayacetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-danger" title="Download PDF"><i class="fa fa-file-pdf-o"></i></a>
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayaform'])?}&id={$value.id}" class="btn btn-warning" title="Edit Data"><i class="fa fa-edit"></i></a>
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'jaminanbiayahapus'])?}&id={$value.id}" onclick="return confirm('Hapus Surat Pernyataan Jaminan Pembiayaan ini?')" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
                                     </div>
                                 </td>
                             </tr>
