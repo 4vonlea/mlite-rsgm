@@ -1597,7 +1597,6 @@ class Admin extends AdminModule
         }
 
         $now_time = date('H:i:s');
-        $start_time = date('H:i:s', strtotime('-3 minutes'));
 
         // Cek apakah sudah ada di reg_periksa
         $reg = $this->db('reg_periksa')
@@ -1664,14 +1663,14 @@ class Admin extends AdminModule
             $no_reg = $reg['no_reg'];
         }
 
-        // Catat kehadiran di mlite_antrian_loket dengan type Poli
+        // Catat kehadiran di mlite_antrian_loket dengan type Poli (tanpa timestamp mundur sintetis)
         $cekLok = $this->db('mlite_antrian_loket')->where('no_rkm_medis', $norm)->where('postdate', $tanggal)->oneArray();
         if (!$cekLok) {
             $this->db('mlite_antrian_loket')->save([
                 'type' => 'Poli',
                 'noantrian' => $no_reg,
                 'postdate' => $tanggal,
-                'start_time' => $start_time,
+                'start_time' => $now_time,
                 'end_time' => $now_time,
                 'no_rkm_medis' => $norm,
                 'status' => 2
@@ -1683,30 +1682,9 @@ class Admin extends AdminModule
             ]);
         }
 
-        // Simpan Task ID 1, 2, 3 jika ada kodebooking
+        // Simpan Task ID 3 (waktu check-in riil) jika ada kodebooking — tanpa rekayasa Task 1/2
         if (!empty($kodebooking)) {
             $nowMs = time() * 1000;
-            $startMs = (time() - 180) * 1000;
-            if (!$this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kodebooking)->where('taskid', 1)->oneArray()) {
-                $this->db('mlite_antrian_referensi_taskid')->save([
-                    'tanggal_periksa' => $tanggal,
-                    'nomor_referensi' => $kodebooking,
-                    'taskid' => 1,
-                    'waktu' => $startMs,
-                    'status' => 'Belum',
-                    'keterangan' => ''
-                ]);
-            }
-            if (!$this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kodebooking)->where('taskid', 2)->oneArray()) {
-                $this->db('mlite_antrian_referensi_taskid')->save([
-                    'tanggal_periksa' => $tanggal,
-                    'nomor_referensi' => $kodebooking,
-                    'taskid' => 2,
-                    'waktu' => $nowMs,
-                    'status' => 'Belum',
-                    'keterangan' => ''
-                ]);
-            }
             if (!$this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kodebooking)->where('taskid', 3)->oneArray()) {
                 $this->db('mlite_antrian_referensi_taskid')->save([
                     'tanggal_periksa' => $tanggal,
@@ -1714,7 +1692,7 @@ class Admin extends AdminModule
                     'taskid' => 3,
                     'waktu' => $nowMs,
                     'status' => 'Belum',
-                    'keterangan' => ''
+                    'keterangan' => 'Check-In Hadir HFIS'
                 ]);
             }
         }

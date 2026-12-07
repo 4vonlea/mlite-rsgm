@@ -520,26 +520,21 @@ class Admin extends AdminModule
         $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $no_rawat)->save(['stts' => 'Belum']);
       }
     } else if ($stts == 'Berkas Diterima') {
-      $dikirim_auto = date('Y-m-d H:i:s', strtotime($datetime) - 300);
       if (!$cek) {
         $this->db('mutasi_berkas')->save([
           'no_rawat' => htmlspecialchars($no_rawat, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
           'status' => 'Sudah Diterima',
-          'dikirim' => $dikirim_auto,
+          'dikirim' => '1900-01-01 00:00:00',
           'diterima' => $datetime,
           'kembali' => '1900-01-01 00:00:00',
           'tidakada' => '1900-01-01 00:00:00',
           'ranap' => '1900-01-01 00:00:00'
         ]);
       } else {
-        $update_data = [
+        $this->db('mutasi_berkas')->where('no_rawat', $no_rawat)->save([
           'status' => 'Sudah Diterima',
           'diterima' => $datetime
-        ];
-        if (empty($cek['dikirim']) || $cek['dikirim'] <= '1970-01-01 00:00:00' || strtotime($cek['dikirim']) >= strtotime($datetime)) {
-          $update_data['dikirim'] = $dikirim_auto;
-        }
-        $this->db('mutasi_berkas')->where('no_rawat', $no_rawat)->save($update_data);
+        ]);
       }
       $this->db('reg_periksa')->where('no_rawat', $no_rawat)->save(['stts' => 'Berkas Diterima']);
       $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $no_rawat)->save(['stts' => 'Berkas Diterima']);
@@ -758,7 +753,6 @@ class Admin extends AdminModule
     }
 
     $now_time = date('H:i:s');
-    $start_time = date('H:i:s', strtotime('-3 minutes'));
     $no_reg = !empty($reg['no_reg']) ? $reg['no_reg'] : '1';
 
     $cek = $this->db('mlite_antrian_loket')
@@ -771,7 +765,7 @@ class Admin extends AdminModule
         'type' => 'Poli',
         'noantrian' => $no_reg,
         'postdate' => $tgl_registrasi,
-        'start_time' => $start_time,
+        'start_time' => $now_time,
         'end_time' => $now_time,
         'no_rkm_medis' => $no_rkm_medis,
         'status' => 2
@@ -780,7 +774,7 @@ class Admin extends AdminModule
       $this->db('mlite_antrian_loket')
         ->where('kd', $cek['kd'])
         ->save([
-          'start_time' => (!empty($cek['start_time']) && $cek['start_time'] != '00:00:00') ? $cek['start_time'] : $start_time,
+          'start_time' => (!empty($cek['start_time']) && $cek['start_time'] != '00:00:00') ? $cek['start_time'] : $now_time,
           'end_time' => $now_time,
           'status' => 2
         ]);
@@ -804,35 +798,20 @@ class Admin extends AdminModule
 
     if ($antrol && !empty($antrol['kodebooking'])) {
       $kb = $antrol['kodebooking'];
-      $t1 = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kb)->where('taskid', '1')->oneArray();
-      if (!$t1) {
+      $checkinMs = strtotime($tgl_registrasi . ' ' . $now_time) * 1000;
+      $t3 = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kb)->where('taskid', '3')->oneArray();
+      if (!$t3) {
         $this->db('mlite_antrian_referensi_taskid')->save([
           'tanggal_periksa' => $tgl_registrasi,
           'nomor_referensi' => $kb,
-          'taskid' => 1,
-          'waktu' => strtotime($tgl_registrasi . ' ' . $start_time) * 1000,
+          'taskid' => 3,
+          'waktu' => $checkinMs,
           'status' => 'Belum',
-          'keterangan' => ''
+          'keterangan' => 'Check-In Hadir'
         ]);
-      } elseif ($t1['status'] != 'Sudah') {
-        $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kb)->where('taskid', '1')->save([
-          'waktu' => strtotime($tgl_registrasi . ' ' . $start_time) * 1000
-        ]);
-      }
-
-      $t2 = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kb)->where('taskid', '2')->oneArray();
-      if (!$t2) {
-        $this->db('mlite_antrian_referensi_taskid')->save([
-          'tanggal_periksa' => $tgl_registrasi,
-          'nomor_referensi' => $kb,
-          'taskid' => 2,
-          'waktu' => strtotime($tgl_registrasi . ' ' . $now_time) * 1000,
-          'status' => 'Belum',
-          'keterangan' => ''
-        ]);
-      } elseif ($t2['status'] != 'Sudah') {
-        $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kb)->where('taskid', '2')->save([
-          'waktu' => strtotime($tgl_registrasi . ' ' . $now_time) * 1000
+      } elseif ($t3['status'] != 'Sudah') {
+        $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kb)->where('taskid', '3')->save([
+          'waktu' => $checkinMs
         ]);
       }
     }
@@ -892,6 +871,11 @@ class Admin extends AdminModule
         $this->db('mlite_antrian_referensi_taskid')
           ->where('nomor_referensi', $kb)
           ->where('taskid', '2')
+          ->where('status', '!=', 'Sudah')
+          ->delete();
+        $this->db('mlite_antrian_referensi_taskid')
+          ->where('nomor_referensi', $kb)
+          ->where('taskid', '3')
           ->where('status', '!=', 'Sudah')
           ->delete();
       }
