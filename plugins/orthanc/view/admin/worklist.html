@@ -1,0 +1,689 @@
+<style>
+  .wl-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
+  }
+  @media (max-width: 991px) {
+    .wl-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 520px) {
+    .wl-kpi-grid { grid-template-columns: 1fr; }
+  }
+  .wl-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    border-left: 4px solid #cbd5e1;
+    position: relative;
+  }
+  .wl-kpi-card:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+  }
+  .wl-kpi-card.active {
+    box-shadow: 0 0 0 2px #2563eb;
+    background: #f8fafc;
+  }
+  .wl-kpi-waiting { border-left-color: #f59e0b; }
+  .wl-kpi-orthanc { border-left-color: #0284c7; }
+  .wl-kpi-exp { border-left-color: #7c3aed; }
+  .wl-kpi-done { border-left-color: #059669; }
+  .wl-kpi-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: #64748b;
+  }
+  .wl-kpi-num {
+    font-size: 26px;
+    font-weight: 800;
+    color: #0f172a;
+    line-height: 1.2;
+    margin-top: 4px;
+  }
+  .wl-kpi-sub {
+    font-size: 11.5px;
+    color: #64748b;
+    margin-top: 2px;
+  }
+  .wl-toolbar {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 12px 14px;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .wl-badge {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .wl-badge-waiting { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .wl-badge-orthanc { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+  .wl-badge-exp { background: #f3e8ff; color: #6b21a8; border: 1px solid #e9d5ff; }
+  .wl-badge-done { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+  .wl-copy-btn {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #475569;
+    border-radius: 4px;
+    padding: 1px 6px;
+    font-size: 10.5px;
+    cursor: pointer;
+    margin-left: 4px;
+  }
+  .wl-copy-btn:hover { background: #e2e8f0; color: #0f172a; }
+  .wl-unlinked-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 14px;
+  }
+  .wl-unlinked-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 10px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .wl-unlinked-thumb {
+    background: #0f172a;
+    height: 170px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .wl-unlinked-thumb img {
+    max-width: 100%;
+    max-height: 170px;
+    object-fit: contain;
+  }
+</style>
+
+<div class="row" style="margin-bottom: 90px;">
+  <div class="col-md-12">
+    <div class="panel panel-default" style="border-radius: 12px; overflow: hidden;">
+      <div class="panel-heading" style="background: #0f172a; color: #f8fafc; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+        <div>
+          <h3 class="panel-title" style="font-size: 16px; font-weight: 700; margin: 0; color: #f8fafc;">
+            <i class="fa fa-list-alt" style="color: #38bdf8;"></i> Worklist Radiologi &amp; Sinkronisasi Orthanc PACS
+          </h3>
+          <div style="font-size: 11.5px; color: #94a3b8; margin-top: 3px;">
+            Pantau antrean foto rontgen, tarik citra dari Orthanc ke SIMRS dalam 1 klik, dan tautkan foto yang belum cocok RM/Order.
+          </div>
+        </div>
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <span id="wlOrthancStatusBadge" class="label label-default" style="padding: 6px 10px; font-size: 11.5px; border-radius: 999px;">
+            <i class="fa fa-spinner fa-spin"></i> Mengecek Orthanc...
+          </span>
+          <button type="button" id="btnSyncAllOrthanc" class="btn btn-sm btn-success" style="font-weight: 700; border-radius: 6px;">
+            <i class="fa fa-refresh"></i> Sync Semua dari Orthanc
+          </button>
+          <button type="button" id="btnRefreshWorklist" class="btn btn-sm btn-default" style="border-radius: 6px;">
+            <i class="fa fa-repeat"></i> Segarkan
+          </button>
+          <a href="{?=url([ADMIN, 'radiologi', 'manage'])?}" class="btn btn-sm btn-info" style="border-radius: 6px;">
+            <i class="fa fa-stethoscope"></i> Modul Radiologi
+          </a>
+          <a href="{?=url([ADMIN, 'orthanc', 'settings'])?}" class="btn btn-sm btn-default" style="border-radius: 6px;">
+            <i class="fa fa-cog"></i> Settings Orthanc
+          </a>
+        </div>
+      </div>
+
+      <div class="panel-body" style="padding: 16px 18px;">
+        <div id="wlFeedback" style="display: none; margin-bottom: 14px;"></div>
+
+        <!-- KPI Status Antrean -->
+        <div class="wl-kpi-grid">
+          <div class="wl-kpi-card wl-kpi-waiting" data-wf="waiting">
+            <div class="wl-kpi-label">Menunggu Foto</div>
+            <div class="wl-kpi-num" id="kpiWaiting">0</div>
+            <div class="wl-kpi-sub">Belum masuk Orthanc / SIMRS</div>
+          </div>
+          <div class="wl-kpi-card wl-kpi-orthanc" data-wf="in_orthanc">
+            <div class="wl-kpi-label">Foto Masuk Orthanc</div>
+            <div class="wl-kpi-num" id="kpiOrthanc">0</div>
+            <div class="wl-kpi-sub">Siap ditarik ke SIMRS (RME)</div>
+          </div>
+          <div class="wl-kpi-card wl-kpi-exp" data-wf="waiting_expertise">
+            <div class="wl-kpi-label">Menunggu Expertise</div>
+            <div class="wl-kpi-num" id="kpiExpertise">0</div>
+            <div class="wl-kpi-sub">Foto ada, bacaan dokter kosong</div>
+          </div>
+          <div class="wl-kpi-card wl-kpi-done" data-wf="completed">
+            <div class="wl-kpi-label">Selesai Lengkap</div>
+            <div class="wl-kpi-num" id="kpiDone">0</div>
+            <div class="wl-kpi-sub">Foto SIMRS &amp; hasil sudah terisi</div>
+          </div>
+        </div>
+
+        <!-- Toolbar Filter -->
+        <div class="wl-toolbar">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+            <div class="btn-group btn-group-sm">
+              <button type="button" class="btn btn-primary wl-preset" data-preset="today">Hari Ini</button>
+              <button type="button" class="btn btn-default wl-preset" data-preset="7days">7 Hari</button>
+              <button type="button" class="btn btn-default wl-preset" data-preset="30days">30 Hari</button>
+            </div>
+            <input type="date" id="wlTglAwal" class="form-control input-sm" value="{?=isset_or($tgl_awal)?}" style="width: 140px; display: inline-block;">
+            <span>&ndash;</span>
+            <input type="date" id="wlTglAkhir" class="form-control input-sm" value="{?=isset_or($tgl_akhir)?}" style="width: 140px; display: inline-block;">
+            <button type="button" id="btnFilterDates" class="btn btn-sm btn-primary">Terapkan</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <input type="text" id="wlSearch" class="form-control input-sm" placeholder="Cari No. Order / No. Rawat / RM / Pasien..." style="width: 260px;">
+            <button type="button" id="btnClearWfFilter" class="btn btn-sm btn-default" style="display: none;">Reset Filter Status</button>
+          </div>
+        </div>
+
+        <!-- Tabs: Antrean vs Foto Belum Tertaut -->
+        <ul class="nav nav-tabs" style="margin-bottom: 14px;">
+          <li class="active" id="tabLiQueue">
+            <a href="#tabPaneQueue" data-toggle="tab">
+              <i class="fa fa-list"></i> Antrean Order Radiologi <span class="badge" id="badgeQueueCount">0</span>
+            </a>
+          </li>
+          <li id="tabLiUnlinked">
+            <a href="#tabPaneUnlinked" data-toggle="tab">
+              <i class="fa fa-unlink"></i> Foto Orthanc Belum Tertaut <span class="badge" id="badgeUnlinkedCount" style="background: #dc2626;">0</span>
+            </a>
+          </li>
+        </ul>
+
+        <div class="tab-content">
+          <!-- Tab 1: Antrean Order -->
+          <div class="tab-pane active" id="tabPaneQueue">
+            <div class="table-responsive">
+              <table class="table table-bordered table-hover table-condensed" style="font-size: 12.5px;">
+                <thead>
+                  <tr style="background: #f1f5f9;">
+                    <th>No. Order &amp; Waktu</th>
+                    <th>Pasien &amp; No. RM</th>
+                    <th>Pemeriksaan &amp; Perujuk</th>
+                    <th>Status Alur</th>
+                    <th class="text-right" style="min-width: 220px;">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody id="wlQueueBody">
+                  <tr>
+                    <td colspan="5" class="text-center text-muted" style="padding: 24px;">
+                      <i class="fa fa-spinner fa-spin"></i> Memuat data worklist...
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Tab 2: Foto Belum Tertaut -->
+          <div class="tab-pane" id="tabPaneUnlinked">
+            <div id="wlUnlinkedContainer" class="wl-unlinked-grid">
+              <div class="text-muted">Memuat daftar studi Orthanc...</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Workstation Orthanc (tanpa caching remote Bootstrap) -->
+<div class="modal fade" id="orthancModal" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-body text-center" style="padding: 36px; color: #64748b;">
+        <i class="fa fa-spinner fa-spin fa-2x"></i>
+        <div style="margin-top: 8px;">Memuat Workstation Orthanc...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Tautkan Foto Unlinked ke Order -->
+<div class="modal fade" id="linkUnlinkedModal" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header" style="background: #0f172a; color: #f8fafc;">
+        <button type="button" class="close" data-dismiss="modal" style="color: #94a3b8; opacity: 1;"><span>&times;</span></button>
+        <h4 class="modal-title" style="font-size: 14.5px; font-weight: 700;">
+          <i class="fa fa-link" style="color: #38bdf8;"></i> Tautkan Foto Orthanc ke Order Radiologi
+        </h4>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="linkModalStudyId" value="">
+        <div id="linkModalStudySummary" class="alert alert-info" style="font-size: 12px; padding: 8px 12px; margin-bottom: 12px;"></div>
+        <div class="form-group">
+          <label style="font-size: 12px;">Cari Order Pasien dari Antrean Aktif:</label>
+          <input type="text" id="linkModalOrderFilter" class="form-control input-sm" placeholder="Ketik nama pasien / No. RM / No. Order...">
+        </div>
+        <div id="linkModalOrdersList" style="max-height: 260px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px;"></div>
+        <label style="margin-top: 10px; font-weight: normal; font-size: 12px;">
+          <input type="checkbox" id="linkModalAutoSavePreview" checked> Otomatis simpan preview foto ke SIMRS (`gambar_radiologi`)
+        </label>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="text/javascript">
+$(function () {
+  var baseURL = mlite.url + '/' + mlite.admin;
+  var state = {
+    orders: [],
+    unlinked: [],
+    wfFilter: ''
+  };
+
+  function escHtml(str) {
+    return $('<div>').text(str == null ? '' : String(str)).html();
+  }
+
+  function showWlFeedback(ok, msg) {
+    var cls = ok ? 'alert-success' : 'alert-danger';
+    var ico = ok ? 'fa-check-circle' : 'fa-exclamation-triangle';
+    $('#wlFeedback')
+      .html('<div class="alert ' + cls + '" style="margin:0;padding:10px 14px;font-size:12.5px;"><i class="fa ' + ico + '"></i> ' + escHtml(msg) + '</div>')
+      .show();
+  }
+
+  function formatDateStr(d) {
+    var y = d.getFullYear();
+    var m = ('0' + (d.getMonth() + 1)).slice(-2);
+    var day = ('0' + d.getDate()).slice(-2);
+    return y + '-' + m + '-' + day;
+  }
+
+  function statusBadgeHtml(ord) {
+    var wf = ord.workflow_status || 'waiting';
+    if (wf === 'completed') {
+      return '<span class="wl-badge wl-badge-done"><i class="fa fa-check-circle"></i> Selesai</span>';
+    }
+    if (wf === 'waiting_expertise') {
+      return '<span class="wl-badge wl-badge-exp"><i class="fa fa-edit"></i> Menunggu Expertise (' + escHtml(ord.gambar_count) + ' foto)</span>';
+    }
+    if (wf === 'in_orthanc') {
+      return '<span class="wl-badge wl-badge-orthanc"><i class="fa fa-cloud-download"></i> Foto di Orthanc (' + escHtml(ord.orthanc_series_count || 1) + ' series)</span>';
+    }
+    return '<span class="wl-badge wl-badge-waiting"><i class="fa fa-clock-o"></i> Menunggu Foto</span>';
+  }
+
+  function renderQueue() {
+    var q = ($('#wlSearch').val() || '').toLowerCase().trim();
+    var rows = $.grep(state.orders, function (ord) {
+      if (state.wfFilter && ord.workflow_status !== state.wfFilter) {
+        return false;
+      }
+      if (q !== '') {
+        var hay = (
+          (ord.noorder || '') + ' ' +
+          (ord.no_rawat || '') + ' ' +
+          (ord.no_rkm_medis || '') + ' ' +
+          (ord.nm_pasien || '') + ' ' +
+          (ord.nm_poli || '') + ' ' +
+          ((ord.exam_names || []).join(' '))
+        ).toLowerCase();
+        if (hay.indexOf(q) === -1) {
+          return false;
+        }
+      }
+      return true;
+    });
+
+    $('#badgeQueueCount').text(rows.length);
+
+    if (rows.length === 0) {
+      $('#wlQueueBody').html('<tr><td colspan="5" class="text-center text-muted" style="padding:24px;">Tidak ada order radiologi pada filter ini.</td></tr>');
+      return;
+    }
+
+    var html = '';
+    $.each(rows, function (_, ord) {
+      var exams = (ord.exam_names && ord.exam_names.length) ? ord.exam_names.join(', ') : '-';
+      var pacsUrl = baseURL + '/orthanc/bridgingorthanc/' + encodeURIComponent(ord.no_rawat_conv) + '/' + encodeURIComponent(ord.status_lanjut_eff || 'ralan') + '/' + encodeURIComponent(ord.tgl_periksa_eff) + '/' + encodeURIComponent(ord.jam_periksa_eff) + '?t=' + encodeURIComponent(mlite.token);
+      var ssBadge = ord.id_imaging_study
+        ? '<span class="label label-success" style="display:inline-block;margin-top:4px;"><i class="fa fa-check"></i> ImagingStudy SATUSEHAT</span>'
+        : '';
+
+      html += '<tr>';
+      html += '<td>'
+        + '<strong><code>' + escHtml(ord.noorder) + '</code></strong>'
+        + '<button type="button" class="wl-copy-btn" data-copy="' + escHtml(ord.noorder) + '" title="Salin No. Order"><i class="fa fa-copy"></i></button><br>'
+        + '<small class="text-muted">' + escHtml(ord.no_rawat) + '</small><br>'
+        + '<small class="text-muted"><i class="fa fa-clock-o"></i> ' + escHtml(ord.tgl_permintaan) + ' ' + escHtml(ord.jam_permintaan) + '</small>'
+        + '</td>';
+
+      html += '<td>'
+        + '<strong>' + escHtml(ord.nm_pasien) + '</strong><br>'
+        + '<small>RM: <code>' + escHtml(ord.no_rkm_medis) + '</code></small>'
+        + '<button type="button" class="wl-copy-btn" data-copy="' + escHtml(ord.no_rkm_medis) + '" title="Salin No. RM"><i class="fa fa-copy"></i></button>'
+        + '</td>';
+
+      html += '<td>'
+        + '<strong>' + escHtml(exams) + '</strong><br>'
+        + '<small class="text-muted">' + escHtml(ord.nm_poli || '-') + ' &bull; dr. ' + escHtml(ord.dokter_perujuk_nama || '-') + '</small>'
+        + '</td>';
+
+      html += '<td>'
+        + statusBadgeHtml(ord)
+        + (ord.orthanc_match_reason ? '<br><small class="text-muted">' + escHtml(ord.orthanc_match_reason) + '</small>' : '')
+        + (ssBadge ? '<br>' + ssBadge : '')
+        + '</td>';
+
+      html += '<td class="text-right" style="white-space:nowrap;">';
+      if (ord.orthanc_study_id) {
+        if (Number(ord.gambar_count) === 0) {
+          html += '<button type="button" class="btn btn-xs btn-success wl-pull-study" '
+            + 'data-study_id="' + escHtml(ord.orthanc_study_id) + '" '
+            + 'data-no_rawat="' + escHtml(ord.no_rawat) + '" '
+            + 'data-tgl="' + escHtml(ord.tgl_periksa_eff) + '" '
+            + 'data-jam="' + escHtml(ord.jam_periksa_eff) + '" '
+            + 'style="margin-right:4px;" title="Simpan foto dari Orthanc langsung ke SIMRS">'
+            + '<i class="fa fa-download"></i> Tarik ke RME</button>';
+        }
+        html += '<a href="' + baseURL + '/orthanc/viewer?study=' + encodeURIComponent(ord.orthanc_study_id) + '&t=' + encodeURIComponent(mlite.token) + '" '
+          + 'onclick="window.open(this.href, \'_blank\', \'width=1200,height=800,scrollbars=yes,resizable=yes\'); return false;" '
+          + 'class="btn btn-xs btn-info" style="margin-right:4px;" title="Buka DICOM Viewer">'
+          + '<i class="fa fa-eye"></i> Viewer</a>';
+      }
+      html += '<button type="button" class="btn btn-xs btn-primary wl-open-pacs" data-url="' + pacsUrl + '">'
+        + '<i class="fa fa-image"></i> Buka PACS</button>';
+      html += '</td>';
+      html += '</tr>';
+    });
+
+    $('#wlQueueBody').html(html);
+  }
+
+  function renderUnlinked() {
+    var list = state.unlinked || [];
+    $('#badgeUnlinkedCount').text(list.length);
+    if (list.length === 0) {
+      $('#wlUnlinkedContainer').html('<div class="alert alert-success" style="grid-column:1/-1;margin:0;"><i class="fa fa-check-circle"></i> Semua studi di Orthanc sudah tertaut ke No. Order radiologi mLITE.</div>');
+      return;
+    }
+
+    var html = '';
+    $.each(list, function (_, st) {
+      var imgHtml = st.first_instance_id
+        ? '<img src="' + baseURL + '/orthanc/render/' + encodeURIComponent(st.first_instance_id) + '/300">'
+        : '<div class="text-muted"><i class="fa fa-film fa-3x" style="color:#38bdf8;"></i></div>';
+
+      html += '<div class="wl-unlinked-card">';
+      html += '<div class="wl-unlinked-thumb">' + imgHtml + '</div>';
+      html += '<div style="padding:10px 12px;flex:1;">'
+        + '<div style="font-weight:700;color:#0f172a;font-size:13px;">' + escHtml(st.PatientName || '-') + ' <span class="label label-info">' + escHtml(st.Modality || 'DX') + '</span></div>'
+        + '<div style="font-size:11.5px;color:#475569;margin-top:4px;">RM di Orthanc: <code>' + escHtml(st.PatientID || '-') + '</code></div>'
+        + '<div style="font-size:11.5px;color:#475569;">ACSN di Orthanc: <code>' + escHtml(st.AccessionNumber || 'Kosong') + '</code></div>'
+        + '<div style="font-size:11px;color:#64748b;margin-top:4px;"><i class="fa fa-calendar-o"></i> ' + escHtml(st.StudyDate || '-') + ' ' + escHtml(st.StudyTime || '') + ' &bull; ' + escHtml(st.SeriesCount || 0) + ' series</div>'
+        + '</div>';
+      html += '<div style="padding:8px 12px;border-top:1px solid #e2e8f0;background:#f8fafc;display:flex;justify-content:space-between;gap:6px;">'
+        + '<a href="' + baseURL + '/orthanc/viewer?study=' + encodeURIComponent(st.ID) + '&t=' + encodeURIComponent(mlite.token) + '" '
+        + 'onclick="window.open(this.href, \'_blank\', \'width=1200,height=800,scrollbars=yes,resizable=yes\'); return false;" '
+        + 'class="btn btn-xs btn-default"><i class="fa fa-eye"></i> Viewer</a>'
+        + '<button type="button" class="btn btn-xs btn-primary wl-open-link-unlinked" '
+        + 'data-study_id="' + escHtml(st.ID) + '" '
+        + 'data-summary="' + escHtml((st.PatientName || '-') + ' | RM: ' + (st.PatientID || '-') + ' | ' + (st.StudyDate || '-')) + '">'
+        + '<i class="fa fa-link"></i> Tautkan ke Order</button>'
+        + '</div>';
+      html += '</div>';
+    });
+
+    $('#wlUnlinkedContainer').html(html);
+  }
+
+  function renderLinkModalOrders() {
+    var q = ($('#linkModalOrderFilter').val() || '').toLowerCase().trim();
+    var list = $.grep(state.orders, function (ord) {
+      if (q === '') {
+        return true;
+      }
+      var hay = ((ord.nm_pasien || '') + ' ' + (ord.no_rkm_medis || '') + ' ' + (ord.noorder || '') + ' ' + (ord.no_rawat || '')).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    if (list.length === 0) {
+      $('#linkModalOrdersList').html('<div class="text-center text-muted" style="padding:16px;">Tidak ada order pada rentang tanggal aktif. Perluas filter ke 7 Hari / 30 Hari bila order pasien ada di hari sebelumnya.</div>');
+      return;
+    }
+
+    var html = '<table class="table table-condensed table-hover" style="margin:0;font-size:12px;"><tbody>';
+    $.each(list, function (_, ord) {
+      html += '<tr>'
+        + '<td><strong>' + escHtml(ord.nm_pasien) + '</strong> <small>(RM: <code>' + escHtml(ord.no_rkm_medis) + '</code>)</small><br>'
+        + '<small class="text-muted">Order: <code>' + escHtml(ord.noorder) + '</code> &bull; ' + escHtml((ord.exam_names || []).join(', ') || '-') + '</small></td>'
+        + '<td class="text-right" style="vertical-align:middle;">'
+        + '<button type="button" class="btn btn-xs btn-success wl-confirm-link-order" '
+        + 'data-no_rawat="' + escHtml(ord.no_rawat) + '" '
+        + 'data-noorder="' + escHtml(ord.noorder) + '" '
+        + 'data-tgl="' + escHtml(ord.tgl_periksa_eff) + '" '
+        + 'data-jam="' + escHtml(ord.jam_periksa_eff) + '">'
+        + '<i class="fa fa-check"></i> Pilih</button></td>'
+        + '</tr>';
+    });
+    html += '</tbody></table>';
+    $('#linkModalOrdersList').html(html);
+  }
+
+  function loadWorklist() {
+    var tglAwal = $('#wlTglAwal').val();
+    var tglAkhir = $('#wlTglAkhir').val();
+    $.ajax({
+      url: baseURL + '/orthanc/worklistdata?t=' + mlite.token,
+      method: 'POST',
+      dataType: 'JSON',
+      data: {
+        tgl_awal: tglAwal,
+        tgl_akhir: tglAkhir,
+        search: ''
+      },
+      success: function (res) {
+        if (!res || !res.success) {
+          showWlFeedback(false, (res && res.message) ? res.message : 'Gagal memuat worklist.');
+          return;
+        }
+        state.orders = res.orders || [];
+        state.unlinked = res.unlinked_studies || [];
+
+        var c = res.counts || {};
+        $('#kpiWaiting').text(c.waiting || 0);
+        $('#kpiOrthanc').text(c.in_orthanc || 0);
+        $('#kpiExpertise').text(c.waiting_expertise || 0);
+        $('#kpiDone').text(c.completed || 0);
+
+        if (res.orthanc && res.orthanc.online) {
+          $('#wlOrthancStatusBadge')
+            .removeClass('label-default label-danger')
+            .addClass('label-success')
+            .html('<i class="fa fa-check-circle"></i> Orthanc Online (' + escHtml(res.orthanc.version || '') + ')');
+        } else {
+          $('#wlOrthancStatusBadge')
+            .removeClass('label-default label-success')
+            .addClass('label-danger')
+            .html('<i class="fa fa-times-circle"></i> Orthanc Offline: ' + escHtml((res.orthanc && res.orthanc.error) ? res.orthanc.error : ''));
+        }
+
+        renderQueue();
+        renderUnlinked();
+      },
+      error: function () {
+        showWlFeedback(false, 'Koneksi ke server mLITE gagal saat memuat worklist.');
+      }
+    });
+  }
+
+  $('.wl-preset').on('click', function () {
+    $('.wl-preset').removeClass('btn-primary').addClass('btn-default');
+    $(this).removeClass('btn-default').addClass('btn-primary');
+    var preset = $(this).attr('data-preset');
+    var today = new Date();
+    var start = new Date();
+    if (preset === '7days') {
+      start.setDate(today.getDate() - 6);
+    } else if (preset === '30days') {
+      start.setDate(today.getDate() - 29);
+    }
+    $('#wlTglAwal').val(formatDateStr(start));
+    $('#wlTglAkhir').val(formatDateStr(today));
+    loadWorklist();
+  });
+
+  $('#btnFilterDates, #btnRefreshWorklist').on('click', loadWorklist);
+  $('#wlSearch').on('keyup', renderQueue);
+
+  $('.wl-kpi-card').on('click', function () {
+    var wf = $(this).attr('data-wf');
+    if (state.wfFilter === wf) {
+      state.wfFilter = '';
+      $('.wl-kpi-card').removeClass('active');
+      $('#btnClearWfFilter').hide();
+    } else {
+      state.wfFilter = wf;
+      $('.wl-kpi-card').removeClass('active');
+      $(this).addClass('active');
+      $('#btnClearWfFilter').show();
+    }
+    $('#tabLiQueue a').tab('show');
+    renderQueue();
+  });
+
+  $('#btnClearWfFilter').on('click', function () {
+    state.wfFilter = '';
+    $('.wl-kpi-card').removeClass('active');
+    $(this).hide();
+    renderQueue();
+  });
+
+  $(document).on('click', '.wl-copy-btn', function () {
+    var txt = $(this).attr('data-copy') || '';
+    if (!txt) {
+      return;
+    }
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt);
+    }
+    var $btn = $(this);
+    $btn.html('<i class="fa fa-check text-success"></i>');
+    setTimeout(function () { $btn.html('<i class="fa fa-copy"></i>'); }, 1200);
+  });
+
+  $(document).on('click', '.wl-pull-study', function () {
+    var $btn = $(this);
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>');
+    $.ajax({
+      url: baseURL + '/orthanc/savestudyalltosimrs?t=' + mlite.token,
+      method: 'POST',
+      dataType: 'JSON',
+      data: {
+        study_id: $btn.attr('data-study_id'),
+        no_rawat: $btn.attr('data-no_rawat'),
+        tgl_periksa: $btn.attr('data-tgl'),
+        jam_periksa: $btn.attr('data-jam')
+      },
+      success: function (res) {
+        showWlFeedback(!!(res && res.success), (res && res.message) ? res.message : 'Selesai.');
+        loadWorklist();
+      },
+      error: function () {
+        showWlFeedback(false, 'Gagal menarik citra Orthanc ke SIMRS.');
+        $btn.prop('disabled', false).html('<i class="fa fa-download"></i> Tarik ke RME');
+      }
+    });
+  });
+
+  $('#btnSyncAllOrthanc').on('click', function () {
+    var $btn = $(this);
+    var orig = $btn.html();
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyinkronkan...');
+    $.ajax({
+      url: baseURL + '/orthanc/syncallfromorthanc?t=' + mlite.token,
+      method: 'POST',
+      dataType: 'JSON',
+      data: {
+        tgl_awal: $('#wlTglAwal').val(),
+        tgl_akhir: $('#wlTglAkhir').val()
+      },
+      success: function (res) {
+        $btn.prop('disabled', false).html(orig);
+        showWlFeedback(!!(res && res.success), (res && res.message) ? res.message : 'Sinkronisasi selesai.');
+        loadWorklist();
+      },
+      error: function () {
+        $btn.prop('disabled', false).html(orig);
+        showWlFeedback(false, 'Gagal melakukan sinkronisasi massal dari Orthanc.');
+      }
+    });
+  });
+
+  $(document).on('click', '.wl-open-pacs', function () {
+    var pacsUrl = $(this).attr('data-url');
+    $('#orthancModal .modal-content').html('<div class="modal-body text-center" style="padding:36px;color:#64748b;"><i class="fa fa-spinner fa-spin fa-2x"></i><div style="margin-top:8px;">Memuat Workstation Orthanc...</div></div>');
+    $('#orthancModal').modal('show');
+    $.get(pacsUrl, function (html) {
+      $('#orthancModal .modal-content').html(html);
+    });
+  });
+
+  $('#orthancModal').on('hidden.bs.modal', function () {
+    $(this).removeData('bs.modal');
+    $(this).find('.modal-content').html('<div class="modal-body text-center" style="padding:32px;color:#64748b;"><i class="fa fa-spinner fa-spin fa-2x"></i></div>');
+    loadWorklist();
+  });
+
+  $(document).on('click', '.wl-open-link-unlinked', function () {
+    $('#linkModalStudyId').val($(this).attr('data-study_id') || '');
+    $('#linkModalStudySummary').text('Studi Orthanc: ' + ($(this).attr('data-summary') || '-'));
+    $('#linkModalOrderFilter').val('');
+    renderLinkModalOrders();
+    $('#linkUnlinkedModal').modal('show');
+  });
+
+  $('#linkModalOrderFilter').on('keyup', renderLinkModalOrders);
+
+  $(document).on('click', '.wl-confirm-link-order', function () {
+    var $btn = $(this);
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>');
+    $.ajax({
+      url: baseURL + '/orthanc/linkstudytoorder?t=' + mlite.token,
+      method: 'POST',
+      dataType: 'JSON',
+      data: {
+        study_id: $('#linkModalStudyId').val(),
+        no_rawat: $btn.attr('data-no_rawat'),
+        noorder: $btn.attr('data-noorder'),
+        tgl_periksa: $btn.attr('data-tgl'),
+        jam_periksa: $btn.attr('data-jam'),
+        save_preview: $('#linkModalAutoSavePreview').is(':checked') ? '1' : '0'
+      },
+      success: function (res) {
+        $('#linkUnlinkedModal').modal('hide');
+        showWlFeedback(!!(res && res.success), (res && res.message) ? res.message : 'Selesai.');
+        loadWorklist();
+      },
+      error: function () {
+        $('#linkUnlinkedModal').modal('hide');
+        showWlFeedback(false, 'Gagal menautkan studi ke order.');
+      }
+    });
+  });
+
+  loadWorklist();
+});
+</script>

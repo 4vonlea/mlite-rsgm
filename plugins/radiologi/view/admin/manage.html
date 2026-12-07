@@ -27,6 +27,7 @@
           <div class="rsgm-mode-switch">
             <a href="{?=url([ADMIN,'radiologi','manage'])?}" class="{if: $type != 'ranap'}active{/if}"><i class="fa fa-wheelchair"></i> Rawat Jalan</a>
             <a href="{?=url([ADMIN,'radiologi','manage','ranap'])?}" class="{if: $type == 'ranap'}active{/if}"><i class="fa fa-hotel"></i> Rawat Inap</a>
+            <a href="{?=url([ADMIN,'orthanc','worklist'])?}" style="background: #0f766e; color: #fff;"><i class="fa fa-television"></i> Worklist Orthanc</a>
           </div>
         </div>
       </div>
@@ -76,6 +77,11 @@
        
        $('#periode_rawat_jalan').on('dp.change', function(e) {
            $('#periode_rawat_jalan_akhir').data('DateTimePicker').date(e.date);
+       });
+
+       $('#orthancModal').on('hidden.bs.modal', function () {
+           $(this).removeData('bs.modal');
+           $(this).find('.modal-content').html('<div style="padding:30px;text-align:center;color:#64748b;"><i class="fa fa-spinner fa-spin fa-2x"></i><div style="margin-top:8px;">Memuat Orthanc PACS...</div></div>');
        });
    });
 

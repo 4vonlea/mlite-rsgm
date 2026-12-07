@@ -10,6 +10,7 @@ class Admin extends AdminModule
     {
         return [
             'Manage' => 'manage',
+            'Worklist Radiologi' => 'worklist',
             'Studies' => 'studies',
             'Pengaturan' => 'settings',
         ];
@@ -18,8 +19,9 @@ class Admin extends AdminModule
     public function getManage()
     {
       $sub_modules = [
-        ['name' => 'Settings', 'url' => url([ADMIN, 'orthanc', 'settings']), 'icon' => 'cubes', 'desc' => 'Pengaturan Orthanc'],
+        ['name' => 'Worklist Radiologi', 'url' => url([ADMIN, 'orthanc', 'worklist']), 'icon' => 'list-alt', 'desc' => 'Antrean order radiologi, sinkronisasi Orthanc & foto belum tertaut'],
         ['name' => 'Studies', 'url' => url([ADMIN, 'orthanc', 'studies']), 'icon' => 'cubes', 'desc' => 'Data studies'],
+        ['name' => 'Settings', 'url' => url([ADMIN, 'orthanc', 'settings']), 'icon' => 'cubes', 'desc' => 'Pengaturan Orthanc'],
       ];
       return $this->draw('manage.html', ['sub_modules' => htmlspecialchars_array($sub_modules)]);
     }
@@ -139,121 +141,500 @@ class Admin extends AdminModule
       exit();
     }
 
+    private function _orthancCfg()
+    {
+      return [
+        'server' => rtrim(trim((string) $this->settings->get('orthanc.server')), '/'),
+        'username' => (string) $this->settings->get('orthanc.username'),
+        'password' => (string) $this->settings->get('orthanc.password'),
+      ];
+    }
+
+    private function _orthancApi($orthanc, $method, $path, $body = null, array $headers = [], $timeout = 12, $connectTimeout = 4)
+    {
+      static $offlineServers = [];
+
+      if (empty($orthanc['server'])) {
+        return ['ok' => false, 'http' => 0, 'body' => '', 'json' => null, 'error' => 'Server Orthanc belum diatur di Orthanc -> Settings.'];
+      }
+      $srv = rtrim($orthanc['server'], '/');
+      if (!empty($offlineServers[$srv])) {
+        return ['ok' => false, 'http' => 0, 'body' => '', 'json' => null, 'error' => 'Server Orthanc tidak terjangkau: ' . $srv];
+      }
+
+      $url = $srv . '/' . ltrim($path, '/');
+      $options = [
+        CURLOPT_CUSTOMREQUEST => strtoupper($method),
+        CURLOPT_TIMEOUT => (int) $timeout,
+        CURLOPT_CONNECTTIMEOUT => max(1, (int) $connectTimeout),
+      ];
+      if ($body !== null) {
+        $options[CURLOPT_POSTFIELDS] = $body;
+      }
+      if (!empty($headers)) {
+        $options[CURLOPT_HTTPHEADER] = $headers;
+      }
+      $curl = $this->setupCurl($url, $orthanc, $options);
+      $resp = curl_exec($curl);
+      $httpCode = (int) curl_getinfo($curl, CURLINFO_HTTP_CODE);
+      $curlErrno = curl_errno($curl);
+      $curlError = curl_error($curl);
+      curl_close($curl);
+
+      if ($curlErrno !== 0) {
+        $offlineServers[$srv] = true;
+        $errInfo = $this->getCurlErrorMessage($curlErrno, $curlError);
+        return ['ok' => false, 'http' => 0, 'body' => '', 'json' => null, 'error' => $errInfo['message']];
+      }
+
+      $respStr = is_string($resp) ? $resp : '';
+      $decoded = json_decode($respStr, true);
+      if ($httpCode >= 200 && $httpCode < 300) {
+        return ['ok' => true, 'http' => $httpCode, 'body' => $respStr, 'json' => is_array($decoded) ? $decoded : null, 'error' => ''];
+      }
+      $httpErr = $this->getHttpErrorMessage($httpCode, $respStr);
+      return ['ok' => false, 'http' => $httpCode, 'body' => $respStr, 'json' => is_array($decoded) ? $decoded : null, 'error' => $httpErr['message']];
+    }
+
+    private function _normalizeNoRawat($no_rawat)
+    {
+      $s = trim((string) $no_rawat);
+      if ($s === '') {
+        return '';
+      }
+      if (strpos($s, '/') !== false) {
+        return $s;
+      }
+      if (function_exists('revertNorawat')) {
+        return revertNorawat($s);
+      }
+      if (preg_match('/^(\d{4})(\d{2})(\d{2})(\d{6})$/', $s, $m)) {
+        return $m[1] . '/' . $m[2] . '/' . $m[3] . '/' . $m[4];
+      }
+      return $s;
+    }
+
+    private function _formatOrthancStudySummary(array $study, $matchReason = '')
+    {
+      $main = isset($study['MainDicomTags']) && is_array($study['MainDicomTags']) ? $study['MainDicomTags'] : [];
+      $pat = isset($study['PatientMainDicomTags']) && is_array($study['PatientMainDicomTags']) ? $study['PatientMainDicomTags'] : [];
+      $rawMod = $study['ModalitiesInStudy'] ?? ($main['ModalitiesInStudy'] ?? []);
+      $modality = is_array($rawMod) ? implode(', ', array_filter($rawMod)) : str_replace('\\', ', ', (string) $rawMod);
+      $rawDate = (string) ($main['StudyDate'] ?? '');
+      $rawTime = (string) ($main['StudyTime'] ?? '');
+
+      return [
+        'ID' => (string) ($study['ID'] ?? ''),
+        'PatientID' => (string) ($pat['PatientID'] ?? '-'),
+        'PatientName' => (string) ($pat['PatientName'] ?? '-'),
+        'AccessionNumber' => trim((string) ($main['AccessionNumber'] ?? '')),
+        'StudyInstanceUID' => (string) ($main['StudyInstanceUID'] ?? ''),
+        'RawStudyDate' => $rawDate,
+        'StudyDate' => $this->formatDicomDate($rawDate),
+        'StudyTime' => $this->formatDicomTime($rawTime),
+        'SortKey' => $rawDate . str_pad(preg_replace('/[^0-9]/', '', $rawTime), 6, '0'),
+        'StudyDescription' => (string) ($main['StudyDescription'] ?? 'Radiografi DICOM'),
+        'Modality' => $modality !== '' ? $modality : 'DX',
+        'Series' => isset($study['Series']) && is_array($study['Series']) ? $study['Series'] : [],
+        'SeriesCount' => count($study['Series'] ?? []),
+        'match_reason' => $matchReason,
+      ];
+    }
+
+    private function _findOrthancStudies($orthanc, array $query, $limit = 20)
+    {
+      $payload = [
+        'Level' => 'Study',
+        'Expand' => true,
+        'Query' => $query === [] ? new \stdClass() : $query,
+        'Limit' => (int) $limit,
+      ];
+      $res = $this->_orthancApi($orthanc, 'POST', '/tools/find', json_encode($payload), ['Content-Type: application/json']);
+      if (!$res['ok'] && $query === []) {
+        $res = $this->_orthancApi($orthanc, 'GET', '/studies?expand&limit=' . (int) $limit);
+      }
+      if (!$res['ok'] || !is_array($res['json'])) {
+        return ['ok' => $res['ok'], 'error' => $res['error'], 'studies' => []];
+      }
+      $list = [];
+      foreach ($res['json'] as $st) {
+        if (is_array($st) && !empty($st['ID'])) {
+          $list[] = $st;
+        }
+      }
+      return ['ok' => true, 'error' => '', 'studies' => $list];
+    }
+
+    private function _modifyOrthancStudyIdentity($orthanc, $studyId, $patientId, $patientName, $accessionNumber)
+    {
+      $replace = [];
+      if (trim((string) $patientId) !== '') {
+        $replace['0010,0020'] = trim((string) $patientId);
+      }
+      if (trim((string) $patientName) !== '') {
+        $replace['0010,0010'] = strtoupper(trim((string) $patientName));
+      }
+      if (trim((string) $accessionNumber) !== '') {
+        $replace['0008,0050'] = trim((string) $accessionNumber);
+      }
+      if (empty($replace)) {
+        return ['ok' => false, 'studyId' => $studyId, 'error' => 'Tidak ada tag yang diisi.'];
+      }
+
+      $body = json_encode([
+        'Replace' => $replace,
+        'Keep' => ['StudyInstanceUID', 'SeriesInstanceUID', 'SOPInstanceUID'],
+        'KeepSource' => false,
+        'Force' => true,
+      ]);
+      $res = $this->_orthancApi($orthanc, 'POST', '/studies/' . rawurlencode($studyId) . '/modify', $body, ['Content-Type: application/json'], 25);
+
+      if (!$res['ok'] && $res['http'] === 400) {
+        $bodyFallback = json_encode([
+          'Replace' => $replace,
+          'Keep' => ['StudyInstanceUID', 'SeriesInstanceUID'],
+          'KeepSource' => false,
+          'Force' => true,
+        ]);
+        $res = $this->_orthancApi($orthanc, 'POST', '/studies/' . rawurlencode($studyId) . '/modify', $bodyFallback, ['Content-Type: application/json'], 25);
+      }
+
+      if (!$res['ok']) {
+        return ['ok' => false, 'studyId' => $studyId, 'error' => $res['error'] ?: 'Gagal memperbarui tag studi di Orthanc.'];
+      }
+
+      $newId = (is_array($res['json']) && !empty($res['json']['ID'])) ? (string) $res['json']['ID'] : $studyId;
+      return ['ok' => true, 'studyId' => $newId, 'error' => ''];
+    }
+
+    private function _resolveRadiologyTimestamp($no_rawat, $tgl_periksa = '', $jam_periksa = '')
+    {
+      $tgl = trim((string) $tgl_periksa);
+      $jam = trim((string) $jam_periksa);
+
+      if ($tgl === '' || $tgl === '0000-00-00' || $jam === '' || $jam === '00:00:00') {
+        $pr = $this->db('periksa_radiologi')
+          ->where('no_rawat', $no_rawat)
+          ->desc('tgl_periksa')
+          ->desc('jam')
+          ->oneArray();
+        if (is_array($pr) && !empty($pr['tgl_periksa'])) {
+          if ($tgl === '' || $tgl === '0000-00-00') {
+            $tgl = (string) $pr['tgl_periksa'];
+          }
+          if ($jam === '' || $jam === '00:00:00') {
+            $jam = (string) ($pr['jam'] ?? '');
+          }
+        }
+      }
+
+      if ($tgl === '' || $tgl === '0000-00-00' || $jam === '' || $jam === '00:00:00') {
+        $ord = $this->db('permintaan_radiologi')
+          ->where('no_rawat', $no_rawat)
+          ->desc('tgl_permintaan')
+          ->desc('jam_permintaan')
+          ->oneArray();
+        if (is_array($ord) && !empty($ord['tgl_permintaan'])) {
+          if ($tgl === '' || $tgl === '0000-00-00') {
+            $tgl = (string) $ord['tgl_permintaan'];
+          }
+          if ($jam === '' || $jam === '00:00:00') {
+            $jam = (string) ($ord['jam_permintaan'] ?? '');
+          }
+        }
+      }
+
+      if ($tgl === '' || $tgl === '0000-00-00') {
+        $tgl = date('Y-m-d');
+      }
+      if ($jam === '' || $jam === '00:00:00') {
+        $jam = date('H:i:s');
+      }
+
+      return [$tgl, $jam];
+    }
+
+    private function _saveOrthancInstanceToSimrs($orthanc, $instanceId, $no_rawat, $tgl_periksa = '', $jam_periksa = '')
+    {
+      if (!preg_match('/^[a-f0-9-]+$/i', (string) $instanceId)) {
+        return ['ok' => false, 'skipped' => false, 'message' => 'ID instance Orthanc tidak valid.', 'image' => ''];
+      }
+
+      $no_rawat = $this->_normalizeNoRawat($no_rawat);
+      if ($no_rawat === '') {
+        return ['ok' => false, 'skipped' => false, 'message' => 'No. Rawat tidak valid.', 'image' => ''];
+      }
+
+      list($tgl_periksa, $jam_periksa) = $this->_resolveRadiologyTimestamp($no_rawat, $tgl_periksa, $jam_periksa);
+
+      $dir = WEBAPPS_PATH . '/radiologi/pages/upload';
+      if (!is_dir($dir)) {
+        @mkdir($dir, 0775, true);
+      }
+      $cleanNr = preg_replace('/[^0-9A-Za-z]/', '', (string) $no_rawat);
+      $shortInst = substr(preg_replace('/[^a-f0-9]/i', '', (string) $instanceId), 0, 16);
+      $filename = 'orth_' . ($cleanNr !== '' ? $cleanNr . '_' : '') . $shortInst . '.png';
+      $relPath = 'pages/upload/' . $filename;
+      $new_image_path = $dir . '/' . $filename;
+
+      $existing = $this->db('gambar_radiologi')
+        ->where('no_rawat', $no_rawat)
+        ->where('lokasi_gambar', $relPath)
+        ->oneArray();
+      if (is_array($existing) && !empty($existing) && is_file($new_image_path)) {
+        return [
+          'ok' => true,
+          'skipped' => true,
+          'message' => 'Gambar ini sudah pernah disimpan ke SIMRS.',
+          'image' => $relPath
+        ];
+      }
+
+      $imgRes = $this->_orthancApi($orthanc, 'GET', '/instances/' . rawurlencode($instanceId) . '/rendered', null, [], 20);
+      if (!$imgRes['ok'] || $imgRes['body'] === '') {
+        $imgRes = $this->_orthancApi($orthanc, 'GET', '/instances/' . rawurlencode($instanceId) . '/preview', null, [], 20);
+      }
+      if (!$imgRes['ok'] || $imgRes['body'] === '') {
+        return ['ok' => false, 'skipped' => false, 'message' => 'Gagal mengunduh gambar dari Orthanc: ' . $imgRes['error'], 'image' => ''];
+      }
+
+      if (!is_file($new_image_path) && file_put_contents($new_image_path, $imgRes['body']) === false) {
+        return ['ok' => false, 'skipped' => false, 'message' => 'Gagal menulis file PNG ke folder ' . $dir, 'image' => ''];
+      }
+
+      if (!is_array($existing) || empty($existing)) {
+        try {
+          $this->db('gambar_radiologi')->save([
+            'no_rawat' => $no_rawat,
+            'tgl_periksa' => $tgl_periksa,
+            'jam' => $jam_periksa,
+            'lokasi_gambar' => $relPath
+          ]);
+        } catch (\Throwable $e) {
+          $recheck = $this->db('gambar_radiologi')
+            ->where('no_rawat', $no_rawat)
+            ->where('lokasi_gambar', $relPath)
+            ->oneArray();
+          if (is_array($recheck) && !empty($recheck)) {
+            return [
+              'ok' => true,
+              'skipped' => true,
+              'message' => 'Gambar ini sudah tersimpan di SIMRS.',
+              'image' => $relPath
+            ];
+          }
+          return ['ok' => false, 'skipped' => false, 'message' => 'Gagal menyimpan record gambar_radiologi: ' . $e->getMessage(), 'image' => ''];
+        }
+      }
+
+      return [
+        'ok' => true,
+        'skipped' => false,
+        'message' => 'Hasil PACS telah disimpan ke server SIMRS',
+        'image' => $relPath
+      ];
+    }
+
+    private function _saveOrthancStudyAllSeriesToSimrs($orthanc, $studyId, $no_rawat, $tgl_periksa = '', $jam_periksa = '')
+    {
+      if (!preg_match('/^[a-f0-9-]+$/i', (string) $studyId)) {
+        return ['ok' => false, 'saved_count' => 0, 'skipped_count' => 0, 'errors' => ['Study ID tidak valid'], 'message' => 'Study ID tidak valid.'];
+      }
+
+      $stRes = $this->_orthancApi($orthanc, 'GET', '/studies/' . rawurlencode($studyId));
+      if (!$stRes['ok'] || !is_array($stRes['json']['Series'] ?? null)) {
+        return ['ok' => false, 'saved_count' => 0, 'skipped_count' => 0, 'errors' => [$stRes['error'] ?: 'Series tidak ditemukan'], 'message' => 'Gagal memuat series studi Orthanc: ' . ($stRes['error'] ?: 'kosong')];
+      }
+
+      $saved = 0;
+      $skipped = 0;
+      $errors = [];
+
+      foreach ($stRes['json']['Series'] as $serId) {
+        $serRes = $this->_orthancApi($orthanc, 'GET', '/series/' . rawurlencode((string) $serId));
+        if (!$serRes['ok'] || !is_array($serRes['json']['Instances'] ?? null)) {
+          continue;
+        }
+        $instances = array_values(array_filter($serRes['json']['Instances'], 'is_string'));
+        $cnt = count($instances);
+        if ($cnt === 0) {
+          continue;
+        }
+
+        // Guard CBCT / CT 3D multi-slice (> 10 instance): ambil 1 slice tengah agar tidak membanjiri RME
+        if ($cnt > 10) {
+          $targets = [$instances[(int) floor($cnt / 2)]];
+        } else {
+          $targets = $instances;
+        }
+
+        foreach ($targets as $instId) {
+          $sv = $this->_saveOrthancInstanceToSimrs($orthanc, $instId, $no_rawat, $tgl_periksa, $jam_periksa);
+          if (!empty($sv['ok'])) {
+            if (!empty($sv['skipped'])) {
+              $skipped++;
+            } else {
+              $saved++;
+            }
+          } else {
+            $errors[] = $sv['message'] ?? 'Gagal simpan instance';
+          }
+        }
+      }
+
+      $ok = ($saved > 0 || $skipped > 0);
+      if ($saved > 0 && $skipped > 0) {
+        $msg = "{$saved} citra baru disimpan ke SIMRS ({$skipped} sudah ada sebelumnya).";
+      } elseif ($saved > 0) {
+        $msg = "{$saved} citra berhasil disimpan ke SIMRS.";
+      } elseif ($skipped > 0) {
+        $msg = "Seluruh {$skipped} citra pada studi ini sudah tersimpan sebelumnya di SIMRS.";
+      } else {
+        $msg = 'Tidak ada citra yang berhasil disimpan' . (!empty($errors) ? ': ' . $errors[0] : '.');
+      }
+
+      return [
+        'ok' => $ok,
+        'saved_count' => $saved,
+        'skipped_count' => $skipped,
+        'errors' => $errors,
+        'message' => $msg,
+      ];
+    }
+
     public function getBridgingOrthanc($no_rawat, $status='', $tgl_periksa='', $jam='')
     {
       $this->_addHeaderFiles();
 
-      $orthanc = $this->settings->get('orthanc.server');
+      $orthancCfg = $this->_orthancCfg();
+      $orthanc = $orthancCfg['server'];
+      $no_rawat_raw = $this->_normalizeNoRawat($no_rawat);
+      $no_rawat_conv = convertNorawat($no_rawat_raw);
+      $no_rkm_medis = (string) $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat_raw);
+      $nm_pasien = (string) $this->core->getPasienInfo('nm_pasien', $no_rkm_medis);
 
-      $pacs['data'] = $this->core->getRegPeriksaInfo('no_rkm_medis', revertNoRawat($no_rawat));
+      $orders = $this->db('permintaan_radiologi')
+        ->where('no_rawat', $no_rawat_raw)
+        ->desc('tgl_permintaan')
+        ->desc('jam_permintaan')
+        ->toArray();
+      if (!is_array($orders)) {
+        $orders = [];
+      }
+      $defaultNoorder = !empty($orders[0]['noorder']) ? (string) $orders[0]['noorder'] : '';
 
-      $curl = curl_init();
-      curl_setopt ($curl, CURLOPT_URL, $orthanc . '/tools/lookup');
-      curl_setopt ($curl, CURLOPT_RETURNTRANSFER, 1);
-      curl_setopt ($curl, CURLOPT_USERPWD, $this->settings->get('orthanc.username').":".$this->settings->get('orthanc.password'));
-      curl_setopt ($curl, CURLOPT_TIMEOUT, 30);
-      curl_setopt ($curl, CURLOPT_POST, 1);
-      curl_setopt ($curl, CURLOPT_POSTFIELDS, $pacs['data']);
-      $resp = curl_exec($curl);
-      curl_close($curl);
+      $pacs = [
+        'data' => $no_rkm_medis,
+        'patientUUID' => '',
+        'Studies' => '',
+        'Series' => '',
+        'Instances' => [],
+      ];
 
-      $patient = json_decode($resp, TRUE);
+      $orthancOnline = false;
+      $orthancError = '';
+      $matchedStudiesMap = [];
+      $recentStudies = [];
 
-      // Add null check before accessing array elements
-      if (!empty($patient) && isset($patient[0]) && isset($patient[0]["ID"])) {
-          $pacs['patientUUID'] = $patient[0]["ID"];
+      $sysRes = $this->_orthancApi($orthancCfg, 'GET', '/system', null, [], 5);
+      if (!$sysRes['ok']) {
+        $orthancError = $sysRes['error'];
       } else {
-          $pacs['patientUUID'] = "";
-      }
+        $orthancOnline = true;
 
-      if ($pacs['patientUUID'] != "") {
-
-        $curl = curl_init();
-        curl_setopt ($curl, CURLOPT_URL, $orthanc . '/patients/' . $pacs['patientUUID']);
-        curl_setopt ($curl, CURLOPT_RETURNTRANSFER, 1);
-        curl_setopt ($curl, CURLOPT_USERPWD, $this->settings->get('orthanc.username').":".$this->settings->get('orthanc.password'));
-        curl_setopt ($curl, CURLOPT_TIMEOUT, 30);
-        $resp = curl_exec($curl);
-        curl_close($curl);
-
-        $study = json_decode($resp, TRUE);
-        //echo json_encode($study);
-
-        // Add null check before accessing array elements
-        if (!empty($study) && isset($study["Studies"]) && isset($study["Studies"][0])) {
-            $pacs['Studies'] = $study["Studies"][0];
-        } else {
-            $pacs['Studies'] = "";
+        // 1. Cari studi berdasarkan AccessionNumber = noorder permintaan radiologi
+        foreach ($orders as $ord) {
+          $noo = trim((string) ($ord['noorder'] ?? ''));
+          if ($noo === '') {
+            continue;
+          }
+          $byOrder = $this->_findOrthancStudies($orthancCfg, ['AccessionNumber' => $noo], 10);
+          foreach ($byOrder['studies'] as $st) {
+            $row = $this->_formatOrthancStudySummary($st, 'Cocok No. Order (' . $noo . ')');
+            $matchedStudiesMap[$row['ID']] = $row;
+          }
         }
 
-        if($pacs['Studies'] != "") {
-          $curl = curl_init();
-          curl_setopt ($curl, CURLOPT_URL, $orthanc . '/studies/' . $pacs['Studies']);
-          curl_setopt ($curl, CURLOPT_RETURNTRANSFER, 1);
-          curl_setopt ($curl, CURLOPT_USERPWD, $this->settings->get('orthanc.username').":".$this->settings->get('orthanc.password'));
-          curl_setopt ($curl, CURLOPT_TIMEOUT, 30);
-          $resp = curl_exec($curl);
-          curl_close($curl);
-
-          $series = json_decode($resp, TRUE);
-          //echo json_encode($series);
-
-          // Add null check before accessing array elements
-          if (!empty($series) && isset($series["Series"])) {
-              $pacs['Series'] = json_encode($series["Series"]);
-          } else {
-              $pacs['Series'] = "";
-          }
-
-          //echo $pacs['Series'];
-
-          if($pacs['Series'] != "") {
-            foreach (json_decode($pacs['Series'], true) as $series) {
-              $curl = curl_init();
-              curl_setopt ($curl, CURLOPT_URL, $orthanc . '/series/' . $series);
-              curl_setopt ($curl, CURLOPT_RETURNTRANSFER, 1);
-              curl_setopt ($curl, CURLOPT_USERPWD, $this->settings->get('orthanc.username').":".$this->settings->get('orthanc.password'));
-              curl_setopt ($curl, CURLOPT_TIMEOUT, 30);
-              $resp = curl_exec($curl);
-              curl_close($curl);
-
-              $Instances = json_decode($resp, TRUE);
-              //echo json_encode($Instances);
-
-              $pacs['Instances'][] = $Instances;
-              //echo $pacs['Instances'];
-              /*
-              if($pacs['Instances'] != "") {
-                foreach ($pacs['Instances'] as $instances) {
-                  $curl = curl_init();
-                  curl_setopt ($curl, CURLOPT_URL, $orthanc . '/instances/' . $instances);
-                  curl_setopt ($curl, CURLOPT_RETURNTRANSFER, 1);
-                  curl_setopt ($curl, CURLOPT_USERPWD, $this->settings->get('orthanc.username').":".$this->settings->get('orthanc.password'));
-                  curl_setopt ($curl, CURLOPT_TIMEOUT, 30);
-                  $resp = curl_exec($curl);
-                  curl_close($curl);
-
-                  $pacs['instances'] = json_decode($resp, TRUE);
-                  //echo json_encode($pacs['instances']);
-
-                  //$pacs['url'] = '';
-                  //$pacs['url'] = $orthanc . '/instances/' . $pacs['instances']['ID'] . '/rendered/?width=200';
-
-                }
-
+        // 2. Cari studi berdasarkan PatientID (No. RM)
+        if ($no_rkm_medis !== '') {
+          $pidCands = array_values(array_unique(array_filter([
+            $no_rkm_medis,
+            ltrim($no_rkm_medis, '0'),
+            str_pad($no_rkm_medis, 6, '0', STR_PAD_LEFT),
+          ])));
+          foreach ($pidCands as $pid) {
+            $byPat = $this->_findOrthancStudies($orthancCfg, ['PatientID' => $pid], 15);
+            foreach ($byPat['studies'] as $st) {
+              $id = (string) ($st['ID'] ?? '');
+              if ($id === '') {
+                continue;
               }
-              */
-
+              if (isset($matchedStudiesMap[$id])) {
+                $matchedStudiesMap[$id]['match_reason'] = 'Cocok No. Order & No. RM';
+              } else {
+                $matchedStudiesMap[$id] = $this->_formatOrthancStudySummary($st, 'Cocok No. RM');
+              }
             }
-
           }
-
         }
 
+        // 3. Muat daftar studi terbaru di Orthanc untuk penautan manual (seperti PacsBrowser)
+        $recentRes = $this->_findOrthancStudies($orthancCfg, [], 20);
+        foreach ($recentRes['studies'] as $st) {
+          $summary = $this->_formatOrthancStudySummary($st, '');
+          $summary['is_matched'] = isset($matchedStudiesMap[$summary['ID']]);
+          $recentStudies[] = $summary;
+        }
+        usort($recentStudies, function ($a, $b) {
+          return strcmp($b['SortKey'], $a['SortKey']);
+        });
       }
+
+      $matchedStudies = array_values($matchedStudiesMap);
+      usort($matchedStudies, function ($a, $b) {
+        return strcmp($b['SortKey'], $a['SortKey']);
+      });
+
+      $requestedStudy = isset($_GET['study']) ? trim((string) $_GET['study']) : '';
+      $activeStudyId = '';
+      if ($requestedStudy !== '' && preg_match('/^[a-f0-9-]+$/i', $requestedStudy)) {
+        $activeStudyId = $requestedStudy;
+      } elseif (!empty($matchedStudies[0]['ID'])) {
+        $activeStudyId = $matchedStudies[0]['ID'];
+      }
+
+      if ($activeStudyId !== '' && $orthancOnline) {
+        $pacs['Studies'] = $activeStudyId;
+        $stRes = $this->_orthancApi($orthancCfg, 'GET', '/studies/' . rawurlencode($activeStudyId));
+        if ($stRes['ok'] && is_array($stRes['json']['Series'] ?? null)) {
+          $pacs['Series'] = json_encode($stRes['json']['Series']);
+          foreach ($stRes['json']['Series'] as $serId) {
+            $serRes = $this->_orthancApi($orthancCfg, 'GET', '/series/' . rawurlencode((string) $serId));
+            if ($serRes['ok'] && is_array($serRes['json'])) {
+              $pacs['Instances'][] = $serRes['json'];
+            }
+          }
+        }
+      }
+
+      $ssResp = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat_raw)->oneArray();
+      $idImagingStudy = isset_or($ssResp['id_imaging_study'], '');
 
       $this->tpl->set('pacs', $pacs);
       $this->tpl->set('orthanc', $orthanc);
+      $this->tpl->set('orthanc_online', $orthancOnline);
+      $this->tpl->set('orthanc_error', $orthancError);
+      $this->tpl->set('no_rawat', $no_rawat_raw);
+      $this->tpl->set('no_rawat_conv', $no_rawat_conv);
+      $this->tpl->set('no_rkm_medis', $no_rkm_medis);
+      $this->tpl->set('nm_pasien', $nm_pasien);
+      $this->tpl->set('orders', $orders);
+      $this->tpl->set('default_noorder', $defaultNoorder);
+      $this->tpl->set('matched_studies', $matchedStudies);
+      $this->tpl->set('recent_studies', $recentStudies);
+      $this->tpl->set('active_study_id', $activeStudyId);
+      $this->tpl->set('id_imaging_study', $idImagingStudy);
+      $this->tpl->set('satusehat_imaging_mode', (string) ($this->settings->get('satu_sehat.imaging') ?: 'orthanc'));
       $this->tpl->set('status', $status);
       $this->tpl->set('tgl_periksa', $tgl_periksa);
       $this->tpl->set('jam', $jam);
@@ -262,71 +643,785 @@ class Admin extends AdminModule
       exit();
     }
 
+    public function postLinkStudyToOrder()
+    {
+      header('Content-Type: application/json');
+      $studyId = trim((string) ($_POST['study_id'] ?? ''));
+      $no_rawat = $this->_normalizeNoRawat($_POST['no_rawat'] ?? '');
+      $noorder = trim((string) ($_POST['noorder'] ?? ''));
+      $savePreview = ($_POST['save_preview'] ?? '0') === '1';
+      $tgl_periksa = trim((string) ($_POST['tgl_periksa'] ?? ''));
+      $jam_periksa = trim((string) ($_POST['jam_periksa'] ?? ''));
+
+      if (!preg_match('/^[a-f0-9-]+$/i', $studyId) || $no_rawat === '') {
+        echo json_encode(['success' => false, 'message' => 'Study ID atau No. Rawat tidak valid.']);
+        exit();
+      }
+
+      $no_rkm_medis = (string) $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
+      $nm_pasien = (string) $this->core->getPasienInfo('nm_pasien', $no_rkm_medis);
+      if ($noorder === '') {
+        $ord = $this->db('permintaan_radiologi')->where('no_rawat', $no_rawat)->desc('tgl_permintaan')->oneArray();
+        $noorder = trim((string) ($ord['noorder'] ?? ''));
+      }
+
+      $orthanc = $this->_orthancCfg();
+      $mod = $this->_modifyOrthancStudyIdentity($orthanc, $studyId, $no_rkm_medis, $nm_pasien, $noorder);
+      if (!$mod['ok']) {
+        echo json_encode(['success' => false, 'message' => $mod['error']]);
+        exit();
+      }
+
+      $newStudyId = $mod['studyId'];
+      $previewMsg = '';
+      if ($savePreview) {
+        $svAll = $this->_saveOrthancStudyAllSeriesToSimrs($orthanc, $newStudyId, $no_rawat, $tgl_periksa, $jam_periksa);
+        $previewMsg = $svAll['ok'] ? (' & ' . $svAll['message']) : (' (' . $svAll['message'] . ')');
+      }
+
+      echo json_encode([
+        'success' => true,
+        'studyId' => $newStudyId,
+        'noorder' => $noorder,
+        'message' => 'Studi DICOM berhasil ditautkan ke ' . $nm_pasien . ' (RM ' . $no_rkm_medis . ($noorder !== '' ? ', Order ' . $noorder : '') . ')' . $previewMsg,
+      ]);
+      exit();
+    }
+
+    public function postSaveStudyAllToSimrs()
+    {
+      header('Content-Type: application/json');
+      $studyId = trim((string) ($_POST['study_id'] ?? ''));
+      $no_rawat = $this->_normalizeNoRawat($_POST['no_rawat'] ?? '');
+      $tgl_periksa = trim((string) ($_POST['tgl_periksa'] ?? ''));
+      $jam_periksa = trim((string) ($_POST['jam_periksa'] ?? ''));
+
+      if (!preg_match('/^[a-f0-9-]+$/i', $studyId) || $no_rawat === '') {
+        echo json_encode(['success' => false, 'message' => 'Study ID atau No. Rawat tidak valid.']);
+        exit();
+      }
+
+      $res = $this->_saveOrthancStudyAllSeriesToSimrs($this->_orthancCfg(), $studyId, $no_rawat, $tgl_periksa, $jam_periksa);
+      echo json_encode([
+        'success' => $res['ok'],
+        'saved_count' => $res['saved_count'],
+        'skipped_count' => $res['skipped_count'],
+        'message' => $res['message'],
+      ]);
+      exit();
+    }
+
+    public function postUploadDicom()
+    {
+      header('Content-Type: application/json');
+      $files = [];
+      if (!empty($_FILES['dicom_files']) && is_array($_FILES['dicom_files']['name'] ?? null)) {
+        $cnt = count($_FILES['dicom_files']['name']);
+        for ($i = 0; $i < $cnt; $i++) {
+          $files[] = [
+            'name' => $_FILES['dicom_files']['name'][$i] ?? '',
+            'tmp_name' => $_FILES['dicom_files']['tmp_name'][$i] ?? '',
+            'error' => $_FILES['dicom_files']['error'][$i] ?? UPLOAD_ERR_NO_FILE,
+            'size' => $_FILES['dicom_files']['size'][$i] ?? 0,
+          ];
+        }
+      } elseif (!empty($_FILES['dicom_file']) && isset($_FILES['dicom_file']['tmp_name'])) {
+        $files[] = $_FILES['dicom_file'];
+      }
+
+      if (empty($files)) {
+        echo json_encode(['success' => false, 'message' => 'Pilih file DICOM (.dcm) terlebih dahulu.']);
+        exit();
+      }
+
+      $orthanc = $this->_orthancCfg();
+      $no_rawat = $this->_normalizeNoRawat($_POST['no_rawat'] ?? '');
+      $noorder = trim((string) ($_POST['noorder'] ?? ''));
+      $autoTag = ($_POST['auto_tag'] ?? '1') === '1';
+      $savePreview = ($_POST['save_preview'] ?? '0') === '1';
+      $tgl_periksa = trim((string) ($_POST['tgl_periksa'] ?? ''));
+      $jam_periksa = trim((string) ($_POST['jam_periksa'] ?? ''));
+
+      $uploadedCount = 0;
+      $failedCount = 0;
+      $errors = [];
+      $studyIds = [];
+      $lastInstanceId = '';
+
+      foreach ($files as $file) {
+        $fname = (string) ($file['name'] ?? 'dicom');
+        if ((int) ($file['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
+          $failedCount++;
+          $errors[] = $fname . ': upload error kode ' . (int) ($file['error'] ?? -1);
+          continue;
+        }
+        if ((int) ($file['size'] ?? 0) > 52428800) {
+          $failedCount++;
+          $errors[] = $fname . ': ukuran melebihi 50 MB';
+          continue;
+        }
+        $binary = @file_get_contents((string) ($file['tmp_name'] ?? ''));
+        if ($binary === false || $binary === '') {
+          $failedCount++;
+          $errors[] = $fname . ': file kosong atau tidak dapat dibaca';
+          continue;
+        }
+        $ext = strtolower(pathinfo($fname, PATHINFO_EXTENSION));
+        $hasDicmMagic = (strlen($binary) > 132 && substr($binary, 128, 4) === 'DICM');
+        if ($ext !== 'dcm' && !$hasDicmMagic) {
+          $failedCount++;
+          $errors[] = $fname . ': bukan format DICOM (.dcm) yang valid';
+          continue;
+        }
+
+        $upRes = $this->_orthancApi($orthanc, 'POST', '/instances', $binary, ['Content-Type: application/dicom'], 45);
+        if (!$upRes['ok'] || !is_array($upRes['json'])) {
+          $failedCount++;
+          $errors[] = $fname . ': ' . ($upRes['error'] ?: substr(strip_tags($upRes['body']), 0, 150));
+          continue;
+        }
+
+        $uploadedCount++;
+        $lastInstanceId = (string) ($upRes['json']['ID'] ?? '');
+        $parentStudy = (string) ($upRes['json']['ParentStudy'] ?? '');
+        if ($parentStudy !== '') {
+          $studyIds[$parentStudy] = $parentStudy;
+        }
+      }
+
+      if ($uploadedCount === 0) {
+        echo json_encode([
+          'success' => false,
+          'uploaded_count' => 0,
+          'failed_count' => $failedCount,
+          'errors' => $errors,
+          'message' => !empty($errors) ? $errors[0] : 'Gagal mengunggah file DICOM.',
+        ]);
+        exit();
+      }
+
+      $finalStudyIds = [];
+      if ($autoTag && $no_rawat !== '' && !empty($studyIds)) {
+        $no_rkm_medis = (string) $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
+        $nm_pasien = (string) $this->core->getPasienInfo('nm_pasien', $no_rkm_medis);
+        if ($noorder === '') {
+          $ord = $this->db('permintaan_radiologi')->where('no_rawat', $no_rawat)->desc('tgl_permintaan')->oneArray();
+          $noorder = trim((string) ($ord['noorder'] ?? ''));
+        }
+        foreach ($studyIds as $sid) {
+          $mod = $this->_modifyOrthancStudyIdentity($orthanc, $sid, $no_rkm_medis, $nm_pasien, $noorder);
+          $finalStudyIds[] = $mod['ok'] ? $mod['studyId'] : $sid;
+        }
+      } else {
+        $finalStudyIds = array_values($studyIds);
+      }
+
+      $previewNote = '';
+      if ($savePreview && $no_rawat !== '' && !empty($finalStudyIds)) {
+        $savedSum = 0;
+        foreach (array_unique($finalStudyIds) as $fsid) {
+          $svAll = $this->_saveOrthancStudyAllSeriesToSimrs($orthanc, $fsid, $no_rawat, $tgl_periksa, $jam_periksa);
+          $savedSum += (int) ($svAll['saved_count'] ?? 0);
+        }
+        if ($savedSum > 0) {
+          $previewNote = " ({$savedSum} preview disimpan ke SIMRS)";
+        }
+      }
+
+      $firstStudy = $finalStudyIds[0] ?? '';
+      echo json_encode([
+        'success' => true,
+        'uploaded_count' => $uploadedCount,
+        'failed_count' => $failedCount,
+        'studyId' => $firstStudy,
+        'instanceId' => $lastInstanceId,
+        'noorder' => $noorder,
+        'errors' => $errors,
+        'message' => "{$uploadedCount} file DICOM berhasil diunggah ke Orthanc"
+          . ($autoTag && $no_rawat !== '' ? ' & ditautkan ke pasien' : '')
+          . $previewNote
+          . ($failedCount > 0 ? " ({$failedCount} gagal)" : '.'),
+      ]);
+      exit();
+    }
+
+    private function _indexOrthancStudiesBulk($orthanc)
+    {
+      $sys = $this->_orthancApi($orthanc, 'GET', '/system', null, [], 5, 2);
+      if (!$sys['ok']) {
+        return ['online' => false, 'error' => $sys['error'], 'system' => null, 'byAcsn' => [], 'byPid' => [], 'all' => []];
+      }
+
+      $found = $this->_findOrthancStudies($orthanc, [], 150);
+      $byAcsn = [];
+      $byPid = [];
+      $all = [];
+
+      foreach ($found['studies'] as $st) {
+        $sum = $this->_formatOrthancStudySummary($st, '');
+        $all[] = $sum;
+
+        $acsnKey = strtoupper(trim((string) ($sum['AccessionNumber'] ?? '')));
+        if ($acsnKey !== '') {
+          $byAcsn[$acsnKey][] = $sum;
+        }
+
+        $pidRaw = trim((string) ($sum['PatientID'] ?? ''));
+        if ($pidRaw !== '' && $pidRaw !== '-') {
+          $pidTrim = ltrim($pidRaw, '0');
+          $pidPad = str_pad($pidRaw, 6, '0', STR_PAD_LEFT);
+          foreach (array_unique([$pidRaw, $pidTrim, $pidPad]) as $pk) {
+            if ($pk !== '') {
+              $byPid[$pk][] = $sum;
+            }
+          }
+        }
+      }
+
+      usort($all, function ($a, $b) {
+        return strcmp($b['SortKey'], $a['SortKey']);
+      });
+
+      return [
+        'online' => true,
+        'error' => '',
+        'system' => $sys['json'],
+        'byAcsn' => $byAcsn,
+        'byPid' => $byPid,
+        'all' => $all,
+      ];
+    }
+
+    private function _matchOrderToOrthancStudy(array $ord, array $byAcsn, array $byPid)
+    {
+      $noorder = strtoupper(trim((string) ($ord['noorder'] ?? '')));
+      if ($noorder !== '' && !empty($byAcsn[$noorder][0])) {
+        $m = $byAcsn[$noorder][0];
+        $m['match_reason'] = 'Cocok No. Order';
+        return $m;
+      }
+
+      $rm = trim((string) ($ord['no_rkm_medis'] ?? ''));
+      if ($rm !== '') {
+        $cands = [];
+        foreach (array_unique([$rm, ltrim($rm, '0'), str_pad($rm, 6, '0', STR_PAD_LEFT)]) as $rk) {
+          foreach (($byPid[$rk] ?? []) as $st) {
+            $cands[$st['ID']] = $st;
+          }
+        }
+        if (!empty($cands)) {
+          $tglOrd = trim((string) ($ord['tgl_permintaan'] ?? $ord['tgl_registrasi'] ?? ''));
+          $targetTs = ($tglOrd !== '' && $tglOrd !== '0000-00-00') ? strtotime(substr($tglOrd, 0, 10)) : false;
+          if ($targetTs !== false) {
+            $best = null;
+            $bestDiff = PHP_INT_MAX;
+            foreach ($cands as $st) {
+              $rawDt = (string) ($st['RawStudyDate'] ?? '');
+              if (preg_match('/^\d{8}$/', $rawDt)) {
+                $stTs = strtotime(substr($rawDt, 0, 4) . '-' . substr($rawDt, 4, 2) . '-' . substr($rawDt, 6, 2));
+                $diff = (int) round(abs($targetTs - $stTs) / 86400);
+                if ($diff <= 3 && $diff < $bestDiff) {
+                  $bestDiff = $diff;
+                  $best = $st;
+                }
+              }
+            }
+            if ($best !== null) {
+              $best['match_reason'] = 'Cocok No. RM (±3 hari)';
+              return $best;
+            }
+          } elseif (count($cands) === 1) {
+            $one = array_values($cands)[0];
+            $one['match_reason'] = 'Cocok No. RM';
+            return $one;
+          }
+        }
+      }
+
+      return null;
+    }
+
+    public function findStudiesForVisit($no_rawat, array $orders = [])
+    {
+      $orthanc = $this->_orthancCfg();
+      if (empty($orthanc['server'])) {
+        return ['online' => false, 'studies' => []];
+      }
+
+      $sys = $this->_orthancApi($orthanc, 'GET', '/system', null, [], 4, 2);
+      if (!$sys['ok']) {
+        return ['online' => false, 'studies' => []];
+      }
+
+      $no_rawat = $this->_normalizeNoRawat($no_rawat);
+      $no_rkm_medis = (string) $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
+      $tgl_reg = (string) $this->core->getRegPeriksaInfo('tgl_registrasi', $no_rawat);
+      if (empty($orders) && $no_rawat !== '') {
+        $orders = $this->db('permintaan_radiologi')
+          ->where('no_rawat', $no_rawat)
+          ->desc('tgl_permintaan')
+          ->toArray();
+        if (!is_array($orders)) {
+          $orders = [];
+        }
+      }
+
+      $matchedMap = [];
+      $anchorDates = [];
+      foreach ($orders as $ord) {
+        $noo = trim((string) ($ord['noorder'] ?? ''));
+        $tOrd = trim((string) ($ord['tgl_permintaan'] ?? ''));
+        if ($tOrd !== '' && $tOrd !== '0000-00-00') {
+          $anchorDates[] = strtotime(substr($tOrd, 0, 10));
+        }
+        if ($noo !== '') {
+          $resOrd = $this->_findOrthancStudies($orthanc, ['AccessionNumber' => $noo], 10);
+          foreach ($resOrd['studies'] as $st) {
+            $sum = $this->_formatOrthancStudySummary($st, 'Cocok No. Order (' . $noo . ')');
+            $matchedMap[$sum['ID']] = $sum;
+          }
+        }
+      }
+
+      if (empty($anchorDates) && $tgl_reg !== '' && $tgl_reg !== '0000-00-00') {
+        $anchorDates[] = strtotime(substr($tgl_reg, 0, 10));
+      }
+
+      if ($no_rkm_medis !== '') {
+        foreach (array_unique(array_filter([$no_rkm_medis, ltrim($no_rkm_medis, '0'), str_pad($no_rkm_medis, 6, '0', STR_PAD_LEFT)])) as $pid) {
+          $resPat = $this->_findOrthancStudies($orthanc, ['PatientID' => $pid], 15);
+          foreach ($resPat['studies'] as $st) {
+            $sum = $this->_formatOrthancStudySummary($st, 'Cocok No. RM');
+            if (isset($matchedMap[$sum['ID']])) {
+              continue;
+            }
+            $rawDt = (string) ($sum['RawStudyDate'] ?? '');
+            $withinWindow = empty($anchorDates);
+            if (!$withinWindow && preg_match('/^\d{8}$/', $rawDt)) {
+              $stTs = strtotime(substr($rawDt, 0, 4) . '-' . substr($rawDt, 4, 2) . '-' . substr($rawDt, 6, 2));
+              foreach ($anchorDates as $anc) {
+                if ((int) round(abs($anc - $stTs) / 86400) <= 3) {
+                  $withinWindow = true;
+                  break;
+                }
+              }
+            }
+            if ($withinWindow) {
+              $matchedMap[$sum['ID']] = $sum;
+            }
+          }
+        }
+      }
+
+      $studies = array_values($matchedMap);
+      usort($studies, function ($a, $b) {
+        return strcmp($b['SortKey'], $a['SortKey']);
+      });
+      $studies = array_slice($studies, 0, 5);
+
+      foreach ($studies as &$st) {
+        $st['series_items'] = [];
+        foreach (array_slice((array) ($st['Series'] ?? []), 0, 8) as $serId) {
+          $serRes = $this->_orthancApi($orthanc, 'GET', '/series/' . rawurlencode((string) $serId), null, [], 5, 2);
+          if (!$serRes['ok'] || !is_array($serRes['json'])) {
+            continue;
+          }
+          $insts = array_values(array_filter((array) ($serRes['json']['Instances'] ?? []), 'is_string'));
+          if (empty($insts)) {
+            continue;
+          }
+          $midInst = count($insts) > 10 ? $insts[(int) floor(count($insts) / 2)] : $insts[0];
+          $tags = $serRes['json']['MainDicomTags'] ?? [];
+          $st['series_items'][] = [
+            'series_id' => (string) $serId,
+            'series_desc' => (string) ($tags['SeriesDescription'] ?? ($tags['Modality'] ?? 'DICOM')),
+            'instances_count' => count($insts),
+            'first_instance_id' => $midInst,
+          ];
+        }
+      }
+      unset($st);
+
+      return ['online' => true, 'studies' => $studies];
+    }
+
+    public function getWorklist()
+    {
+      $this->_addHeaderFiles();
+      $orthanc = $this->_orthancCfg();
+      return $this->draw('worklist.html', [
+        'tgl_awal' => date('Y-m-d'),
+        'tgl_akhir' => date('Y-m-d'),
+        'orthanc_server' => $orthanc['server'],
+        'satusehat_imaging_mode' => (string) ($this->settings->get('satu_sehat.imaging') ?: 'orthanc'),
+      ]);
+    }
+
+    private function _fetchWorklistOrders($tgl_awal, $tgl_akhir, $search = '')
+    {
+      $sql = "SELECT pr.noorder, pr.no_rawat, pr.tgl_permintaan, pr.jam_permintaan, pr.tgl_sampel, pr.jam_sampel,
+                     pr.tgl_hasil, pr.jam_hasil, pr.status, pr.informasi_tambahan, pr.diagnosa_klinis,
+                     rp.no_rkm_medis, rp.tgl_registrasi, p.nm_pasien, p.no_ktp,
+                     d.nm_dokter AS dokter_perujuk_nama, pol.nm_poli
+              FROM permintaan_radiologi pr
+              JOIN reg_periksa rp ON rp.no_rawat = pr.no_rawat
+              JOIN pasien p ON p.no_rkm_medis = rp.no_rkm_medis
+              LEFT JOIN dokter d ON d.kd_dokter = pr.dokter_perujuk
+              LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli
+              WHERE pr.tgl_permintaan >= :tgl_awal AND pr.tgl_permintaan <= :tgl_akhir
+                AND rp.stts != 'Batal'";
+      $params = [':tgl_awal' => $tgl_awal, ':tgl_akhir' => $tgl_akhir];
+
+      if ($search !== '') {
+        $sql .= " AND (pr.noorder LIKE :q1 OR pr.no_rawat LIKE :q2 OR rp.no_rkm_medis LIKE :q3 OR p.nm_pasien LIKE :q4)";
+        $like = '%' . $search . '%';
+        $params[':q1'] = $like;
+        $params[':q2'] = $like;
+        $params[':q3'] = $like;
+        $params[':q4'] = $like;
+      }
+      $sql .= " ORDER BY pr.tgl_permintaan DESC, pr.jam_permintaan DESC LIMIT 200";
+
+      $pdo = $this->core->db()->pdo();
+      $stmt = $pdo->prepare($sql);
+      $stmt->execute($params);
+      $orders = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+      if (!is_array($orders) || empty($orders)) {
+        return [];
+      }
+
+      $noorders = array_values(array_unique(array_column($orders, 'noorder')));
+      $norawats = array_values(array_unique(array_column($orders, 'no_rawat')));
+
+      $itemsByOrder = [];
+      if (!empty($noorders)) {
+        $ph = implode(',', array_fill(0, count($noorders), '?'));
+        $stItems = $pdo->prepare("SELECT ppl.noorder, jpr.nm_perawatan
+                                  FROM permintaan_pemeriksaan_radiologi ppl
+                                  JOIN jns_perawatan_radiologi jpr ON jpr.kd_jenis_prw = ppl.kd_jenis_prw
+                                  WHERE ppl.noorder IN ($ph)");
+        $stItems->execute($noorders);
+        foreach ($stItems->fetchAll(\PDO::FETCH_ASSOC) as $it) {
+          $itemsByOrder[$it['noorder']][] = $it['nm_perawatan'];
+        }
+      }
+
+      $periksaByNr = [];
+      $gambarCountByNr = [];
+      $hasilCountByNr = [];
+      $ssByNr = [];
+      if (!empty($norawats)) {
+        $phNr = implode(',', array_fill(0, count($norawats), '?'));
+
+        $stPer = $pdo->prepare("SELECT no_rawat, tgl_periksa, jam, status FROM periksa_radiologi WHERE no_rawat IN ($phNr) ORDER BY tgl_periksa DESC, jam DESC");
+        $stPer->execute($norawats);
+        foreach ($stPer->fetchAll(\PDO::FETCH_ASSOC) as $pr) {
+          if (!isset($periksaByNr[$pr['no_rawat']])) {
+            $periksaByNr[$pr['no_rawat']] = $pr;
+          }
+        }
+
+        $stGam = $pdo->prepare("SELECT no_rawat, COUNT(*) AS cnt FROM gambar_radiologi WHERE no_rawat IN ($phNr) GROUP BY no_rawat");
+        $stGam->execute($norawats);
+        foreach ($stGam->fetchAll(\PDO::FETCH_ASSOC) as $g) {
+          $gambarCountByNr[$g['no_rawat']] = (int) $g['cnt'];
+        }
+
+        $stHas = $pdo->prepare("SELECT no_rawat, COUNT(*) AS cnt FROM hasil_radiologi WHERE no_rawat IN ($phNr) AND TRIM(IFNULL(hasil, '')) != '' GROUP BY no_rawat");
+        $stHas->execute($norawats);
+        foreach ($stHas->fetchAll(\PDO::FETCH_ASSOC) as $h) {
+          $hasilCountByNr[$h['no_rawat']] = (int) $h['cnt'];
+        }
+
+        try {
+          $stSs = $pdo->prepare("SELECT no_rawat, id_imaging_study, id_rad_diagnostic FROM mlite_satu_sehat_response WHERE no_rawat IN ($phNr)");
+          $stSs->execute($norawats);
+          foreach ($stSs->fetchAll(\PDO::FETCH_ASSOC) as $s) {
+            $ssByNr[$s['no_rawat']] = $s;
+          }
+        } catch (\Throwable $e) {
+        }
+      }
+
+      foreach ($orders as &$ord) {
+        $nr = $ord['no_rawat'];
+        $ord['no_rawat_conv'] = convertNorawat($nr);
+        $ord['exam_names'] = $itemsByOrder[$ord['noorder']] ?? [];
+        $per = $periksaByNr[$nr] ?? null;
+        $ord['tgl_periksa_eff'] = $per['tgl_periksa'] ?? $ord['tgl_permintaan'];
+        $ord['jam_periksa_eff'] = $per['jam'] ?? $ord['jam_permintaan'];
+        $ord['status_lanjut_eff'] = strtolower((string) ($per['status'] ?? $ord['status'] ?? 'ralan'));
+        $ord['gambar_count'] = $gambarCountByNr[$nr] ?? 0;
+        $ord['hasil_count'] = $hasilCountByNr[$nr] ?? 0;
+        $ord['id_imaging_study'] = (string) ($ssByNr[$nr]['id_imaging_study'] ?? '');
+        $ord['id_rad_diagnostic'] = (string) ($ssByNr[$nr]['id_rad_diagnostic'] ?? '');
+      }
+      unset($ord);
+
+      return $orders;
+    }
+
+    public function postWorklistData()
+    {
+      header('Content-Type: application/json');
+      $tgl_awal = trim((string) ($_POST['tgl_awal'] ?? $_GET['tgl_awal'] ?? date('Y-m-d')));
+      $tgl_akhir = trim((string) ($_POST['tgl_akhir'] ?? $_GET['tgl_akhir'] ?? date('Y-m-d')));
+      $search = trim((string) ($_POST['search'] ?? $_GET['search'] ?? ''));
+
+      if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_awal)) {
+        $tgl_awal = date('Y-m-d');
+      }
+      if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_akhir)) {
+        $tgl_akhir = $tgl_awal;
+      }
+      if ($tgl_awal > $tgl_akhir) {
+        $tmp = $tgl_awal;
+        $tgl_awal = $tgl_akhir;
+        $tgl_akhir = $tmp;
+      }
+
+      try {
+        $orders = $this->_fetchWorklistOrders($tgl_awal, $tgl_akhir, $search);
+      } catch (\Throwable $e) {
+        echo json_encode(['success' => false, 'message' => 'Gagal memuat antrean radiologi: ' . $e->getMessage()]);
+        exit();
+      }
+
+      $orthancCfg = $this->_orthancCfg();
+      $idx = $this->_indexOrthancStudiesBulk($orthancCfg);
+
+      $counts = [
+        'total' => count($orders),
+        'waiting' => 0,
+        'in_orthanc' => 0,
+        'waiting_expertise' => 0,
+        'completed' => 0,
+        'unlinked' => 0,
+      ];
+
+      foreach ($orders as &$ord) {
+        $matched = $idx['online'] ? $this->_matchOrderToOrthancStudy($ord, $idx['byAcsn'], $idx['byPid']) : null;
+        $ord['orthanc_study_id'] = $matched ? $matched['ID'] : '';
+        $ord['orthanc_modality'] = $matched ? $matched['Modality'] : '';
+        $ord['orthanc_series_count'] = $matched ? (int) $matched['SeriesCount'] : 0;
+        $ord['orthanc_match_reason'] = $matched ? (string) ($matched['match_reason'] ?? '') : '';
+
+        if ($ord['gambar_count'] > 0 && $ord['hasil_count'] > 0) {
+          $wf = 'completed';
+          $counts['completed']++;
+        } elseif ($ord['gambar_count'] > 0) {
+          $wf = 'waiting_expertise';
+          $counts['waiting_expertise']++;
+        } elseif ($ord['orthanc_study_id'] !== '') {
+          $wf = 'in_orthanc';
+          $counts['in_orthanc']++;
+        } else {
+          $wf = 'waiting';
+          $counts['waiting']++;
+        }
+        $ord['workflow_status'] = $wf;
+      }
+      unset($ord);
+
+      // Cari studi Orthanc yang AccessionNumber-nya belum cocok order mana pun di DB
+      $unlinked = [];
+      if ($idx['online'] && !empty($idx['all'])) {
+        $acsnSet = [];
+        foreach ($idx['all'] as $st) {
+          $a = trim((string) ($st['AccessionNumber'] ?? ''));
+          if ($a !== '') {
+            $acsnSet[$a] = true;
+          }
+        }
+        $knownOrders = [];
+        if (!empty($acsnSet)) {
+          $vals = array_keys($acsnSet);
+          $ph = implode(',', array_fill(0, count($vals), '?'));
+          $stKnown = $this->core->db()->pdo()->prepare("SELECT noorder FROM permintaan_radiologi WHERE noorder IN ($ph)");
+          $stKnown->execute($vals);
+          foreach ($stKnown->fetchAll(\PDO::FETCH_COLUMN) as $kNoo) {
+            $knownOrders[strtoupper(trim((string) $kNoo))] = true;
+          }
+        }
+        foreach ($idx['all'] as $st) {
+          $aUp = strtoupper(trim((string) ($st['AccessionNumber'] ?? '')));
+          if ($aUp === '' || !isset($knownOrders[$aUp])) {
+            $firstInst = '';
+            if (count($unlinked) < 30 && !empty($st['Series'][0])) {
+              $serRes = $this->_orthancApi($orthancCfg, 'GET', '/series/' . rawurlencode((string) $st['Series'][0]), null, [], 5, 2);
+              if ($serRes['ok'] && !empty($serRes['json']['Instances'][0])) {
+                $firstInst = (string) $serRes['json']['Instances'][0];
+              }
+            }
+            $st['first_instance_id'] = $firstInst;
+            $unlinked[] = $st;
+            if (count($unlinked) >= 50) {
+              break;
+            }
+          }
+        }
+      }
+      $counts['unlinked'] = count($unlinked);
+
+      echo json_encode([
+        'success' => true,
+        'orthanc' => [
+          'online' => $idx['online'],
+          'error' => $idx['error'],
+          'name' => $idx['system']['Name'] ?? 'Orthanc',
+          'version' => $idx['system']['Version'] ?? '',
+          'server' => $orthancCfg['server'],
+        ],
+        'counts' => $counts,
+        'orders' => $orders,
+        'unlinked_studies' => $unlinked,
+      ]);
+      exit();
+    }
+
+    public function postSyncAllFromOrthanc()
+    {
+      header('Content-Type: application/json');
+      $tgl_awal = trim((string) ($_POST['tgl_awal'] ?? date('Y-m-d')));
+      $tgl_akhir = trim((string) ($_POST['tgl_akhir'] ?? date('Y-m-d')));
+      if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_awal)) {
+        $tgl_awal = date('Y-m-d');
+      }
+      if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_akhir)) {
+        $tgl_akhir = $tgl_awal;
+      }
+      if ($tgl_awal > $tgl_akhir) {
+        $tmp = $tgl_awal;
+        $tgl_awal = $tgl_akhir;
+        $tgl_akhir = $tmp;
+      }
+
+      $orthancCfg = $this->_orthancCfg();
+      $idx = $this->_indexOrthancStudiesBulk($orthancCfg);
+      if (!$idx['online']) {
+        echo json_encode(['success' => false, 'message' => 'Server Orthanc tidak terjangkau: ' . $idx['error']]);
+        exit();
+      }
+
+      $orders = $this->_fetchWorklistOrders($tgl_awal, $tgl_akhir, '');
+      $syncedOrders = 0;
+      $savedImages = 0;
+      $skippedImages = 0;
+      $failedOrders = 0;
+      $details = [];
+
+      foreach ($orders as $ord) {
+        $matched = $this->_matchOrderToOrthancStudy($ord, $idx['byAcsn'], $idx['byPid']);
+        if ($matched === null) {
+          continue;
+        }
+        $sv = $this->_saveOrthancStudyAllSeriesToSimrs(
+          $orthancCfg,
+          $matched['ID'],
+          $ord['no_rawat'],
+          $ord['tgl_periksa_eff'],
+          $ord['jam_periksa_eff']
+        );
+        if ($sv['ok']) {
+          $syncedOrders++;
+          $savedImages += (int) $sv['saved_count'];
+          $skippedImages += (int) $sv['skipped_count'];
+        } else {
+          $failedOrders++;
+        }
+        $details[] = [
+          'noorder' => $ord['noorder'],
+          'no_rawat' => $ord['no_rawat'],
+          'nm_pasien' => $ord['nm_pasien'],
+          'message' => $sv['message'],
+        ];
+      }
+
+      echo json_encode([
+        'success' => true,
+        'synced_orders' => $syncedOrders,
+        'saved_images' => $savedImages,
+        'skipped_images' => $skippedImages,
+        'failed_orders' => $failedOrders,
+        'details' => $details,
+        'message' => "Sinkronisasi selesai: {$syncedOrders} order diproses, {$savedImages} citra baru disimpan ke SIMRS, {$skippedImages} sudah ada sebelumnya" . ($failedOrders > 0 ? ", {$failedOrders} gagal." : '.'),
+      ]);
+      exit();
+    }
+
     public function postSavePACS()
     {
-        if (isset($_POST["image_url"])) {
-            $message = '';
-            $image   = '';
-            $url     = $_POST["image_url"];
+        header('Content-Type: application/json');
+        $orthanc = $this->_orthancCfg();
+        $instanceId = trim((string) ($_POST['instance_id'] ?? ''));
+        $url = trim((string) ($_POST['image_url'] ?? ''));
 
-            // --- Validasi URL ---
+        if ($instanceId !== '' && preg_match('/^[a-f0-9-]+$/i', $instanceId)) {
+          $sv = $this->_saveOrthancInstanceToSimrs($orthanc, $instanceId, $_POST['no_rawat'] ?? '', $_POST['tgl_periksa'] ?? '', $_POST['jam_periksa'] ?? '');
+          echo json_encode(htmlspecialchars_array(['success' => $sv['ok'], 'message' => $sv['message'], 'image' => $sv['image']]));
+          exit();
+        }
+
+        if ($url !== '') {
+            $message = '';
+            $image = '';
+            $success = false;
             $valid = false;
-            if ($this->isSafeUrl($url, true)) { // Allow local IP/HTTP for Orthanc Server
+
+            if ($this->isSafeUrl($url, true)) {
                 $parts = parse_url($url);
-                $orthanc_server = $this->settings->get('orthanc.server');
-                $orthanc_parts = parse_url($orthanc_server);
-                
-                if (isset($parts['host']) && isset($orthanc_parts['host']) && 
+                $orthanc_parts = parse_url($orthanc['server']);
+                if (isset($parts['host']) && isset($orthanc_parts['host']) &&
                     strtolower($parts['host']) === strtolower($orthanc_parts['host'])) {
                     $valid = true;
                 }
             }
 
             if ($valid) {
-                $auth = base64_encode(
-                    $this->settings->get('orthanc.username') . ":" . 
-                    $this->settings->get('orthanc.password')
-                );
-                
-                // Use cURL for better security controls
+                $auth = base64_encode($orthanc['username'] . ':' . $orthanc['password']);
                 $curlHandle = curl_init();
                 curl_setopt($curlHandle, CURLOPT_URL, $url);
                 curl_setopt($curlHandle, CURLOPT_PROTOCOLS, CURLPROTO_HTTPS | CURLPROTO_HTTP);
                 curl_setopt($curlHandle, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTPS | CURLPROTO_HTTP);
                 curl_setopt($curlHandle, CURLOPT_FOLLOWLOCATION, false);
                 curl_setopt($curlHandle, CURLOPT_RETURNTRANSFER, true);
-                curl_setopt($curlHandle, CURLOPT_HTTPHEADER, [
-                    "Authorization: Basic $auth"
-                ]);
+                curl_setopt($curlHandle, CURLOPT_TIMEOUT, 20);
+                curl_setopt($curlHandle, CURLOPT_HTTPHEADER, ["Authorization: Basic $auth"]);
                 $image_data = curl_exec($curlHandle);
+                $httpCode = (int) curl_getinfo($curlHandle, CURLINFO_HTTP_CODE);
                 curl_close($curlHandle);
 
-                if ($image_data !== false) {
-                    $filename = time() . '.png';
-                    $new_image_path = WEBAPPS_PATH . '/radiologi/pages/upload/' . $filename;
-
+                if ($image_data !== false && $image_data !== '' && $httpCode >= 200 && $httpCode < 300) {
+                    $dir = WEBAPPS_PATH . '/radiologi/pages/upload';
+                    if (!is_dir($dir)) {
+                      @mkdir($dir, 0775, true);
+                    }
+                    $filename = time() . '_' . mt_rand(100, 999) . '.png';
+                    $new_image_path = $dir . '/' . $filename;
                     file_put_contents($new_image_path, $image_data);
 
+                    $success = true;
                     $message = 'Hasil PACS telah disimpan ke server SIMRS';
+                    $image = 'pages/upload/' . $filename;
 
-                    $result = $this->db('gambar_radiologi')->save([
+                    $this->db('gambar_radiologi')->save([
                         'no_rawat'      => $_POST['no_rawat'],
                         'tgl_periksa'   => $_POST['tgl_periksa'],
                         'jam'           => $_POST['jam_periksa'],
-                        'lokasi_gambar' => 'pages/upload/' . $filename
+                        'lokasi_gambar' => $image
                     ]);
                 } else {
-                    $message = 'Gagal mengambil gambar PACS';
+                    $message = 'Gagal mengambil gambar PACS (HTTP ' . $httpCode . ')';
                 }
             } else {
                 $message = 'Invalid Url';
             }
 
-            $output = [
+            echo json_encode(htmlspecialchars_array([
+                'success' => $success,
                 'message' => $message,
                 'image'   => $image
-            ];
-            echo json_encode(htmlspecialchars_array($output));
+            ]));
         }
         exit();
     }

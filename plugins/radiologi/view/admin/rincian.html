@@ -967,11 +967,17 @@
               untuk memperbesar di DICOM Viewer</div>
           </div>
         </div>
-        <div style="display: flex; align-items: center; gap: 8px;">
+        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
           <span class="badge"
             style="background: #1e293b; color: #38bdf8; border: 1px solid #334155; padding: 5px 11px; font-weight: 700; border-radius: 999px;">
-            <i class="fa fa-database"></i> {?= !empty($mini_pacs) ? count($mini_pacs) : 0 ?} Studi DICOM
+            <i class="fa fa-database"></i> {?= !empty($mini_pacs) ? count($mini_pacs) : 0 ?} Studi Mini PACS
           </span>
+          {if: !empty($orthanc_online) || !empty($orthanc_pacs)}
+          <span class="badge"
+            style="background: #064e3b; color: #6ee7b7; border: 1px solid #047857; padding: 5px 11px; font-weight: 700; border-radius: 999px;">
+            <i class="fa fa-server"></i> {?= !empty($orthanc_pacs) ? count($orthanc_pacs) : 0 ?} Studi Orthanc
+          </span>
+          {/if}
         </div>
       </div>
 
@@ -1019,14 +1025,67 @@
         </div>
         {/loop}
       </div>
-      {else}
+      {/if}
+
+      {if: !empty($orthanc_pacs)}
+      <div style="{if: !empty($mini_pacs)}margin-top: 12px;{/if}">
+        {loop: $orthanc_pacs as $os}
+        <div class="rsgm-pacs-study-card">
+          <div class="rsgm-pacs-study-header" style="flex-wrap: wrap; gap: 8px;">
+            <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <span class="label"
+                style="background: #059669; color: #fff; padding: 4px 9px; font-size: 11px; border-radius: 5px; font-weight: 700; letter-spacing: 0.4px;">Orthanc &bull; {?=isset_or($os.Modality, 'DX')?}</span>
+              <strong style="color: #f1f5f9; font-size: 13.5px;">{?=isset_or($os.StudyDescription, 'Studi DICOM Orthanc')?}</strong>
+              {if: !empty($os.match_reason)}
+              <span class="label label-info" style="font-size: 10.5px;">{?=isset_or($os.match_reason)?}</span>
+              {/if}
+            </div>
+            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+              <span
+                style="color: #94a3b8; font-size: 11.5px; background: #0f172a; padding: 3px 9px; border-radius: 5px; border: 1px solid #334155;">
+                <i class="fa fa-calendar-o"></i> {?=isset_or($os.StudyDate, '-')?}
+              </span>
+              <a href="{?=url()?}/{?=ADMIN?}/orthanc/viewer?study={?=isset_or($os.ID)?}&t={?=$_SESSION['token']?}" target="_blank"
+                class="btn btn-xs btn-info"
+                style="border-radius: 5px !important; padding: 4px 10px !important; font-weight: 600; text-transform: none !important;">
+                <i class="fa fa-external-link"></i> Viewer
+              </a>
+              <button type="button" class="btn btn-xs btn-success rincian-save-orthanc-all"
+                data-study_id="{?=isset_or($os.ID)?}" data-no_rawat="{$no_rawat}"
+                style="border-radius: 5px !important; padding: 4px 10px !important; font-weight: 600; text-transform: none !important;">
+                <i class="fa fa-download"></i> Simpan Semua ke SIMRS
+              </button>
+            </div>
+          </div>
+
+          <div class="rsgm-pacs-grid">
+            {loop: $os.series_items as $si}
+            <div class="rsgm-pacs-thumb-item open_viewer_modal"
+              data-url="{?=url([ADMIN,'orthanc','render',$si.first_instance_id])?}"
+              data-gallery="orthanc-{?=isset_or($os.ID)?}"
+              title="Klik untuk buka Viewer: {?=isset_or($si.series_desc, 'Series DICOM')?}">
+              <img src="{?=url([ADMIN,'orthanc','render',$si.first_instance_id,'600'])?}"
+                onerror="this.onerror=null; this.style.display='none'; $(this).parent().append('<div style=\'display:flex;height:100%;align-items:center;justify-content:center;\'><i class=\'fa fa-picture-o fa-2x\' style=\'color: #6ee7b7;\'></i></div>');">
+              <div class="rsgm-pacs-overlay">
+                <i class="fa fa-search-plus fa-2x"></i>
+                <span style="margin-top: 4px;">{?=isset_or($si.series_desc, 'Series DICOM')?} ({?=isset_or($si.instances_count, 1)?} slice)</span>
+              </div>
+            </div>
+            {/loop}
+          </div>
+        </div>
+        {/loop}
+      </div>
+      {/if}
+
+      {if: empty($mini_pacs) && empty($orthanc_pacs)}
       <div
         style="background: #1e293b; border: 1px dashed #334155; border-radius: 10px; padding: 22px 18px; text-align: center;">
         <div
           style="width: 44px; height: 44px; border-radius: 50%; background: rgba(56, 189, 248, 0.1); border: 1px solid rgba(56, 189, 248, 0.25); color: #38bdf8; display: inline-flex; align-items: center; justify-content: center; font-size: 18px; margin-bottom: 8px;">
           <i class="fa fa-film"></i>
         </div>
-        <div style="font-size: 13.5px; font-weight: 700; color: #e2e8f0;">Belum Ada Studi DICOM di Mini PACS untuk
+        <div style="font-size: 13.5px; font-weight: 700; color: #e2e8f0;">Belum Ada Studi DICOM di Mini PACS atau Orthanc untuk
           Kunjungan Ini</div>
         <div style="font-size: 12px; color: #94a3b8; max-width: 460px; margin: 4px auto 0;">
           Klik tombol <strong><i class="fa fa-edit"></i> Input Hasil</strong> pada kartu tindakan di atas untuk
@@ -1538,5 +1597,44 @@
         }
       });
     }
+  });
+
+  $("#rincian").off("click", ".rincian-save-orthanc-all").on("click", ".rincian-save-orthanc-all", function (event) {
+    event.preventDefault();
+    var baseURL = mlite.url + '/' + mlite.admin;
+    var btn = $(this);
+    var studyId = btn.attr('data-study_id') || '';
+    var noRawat = btn.attr('data-no_rawat') || $('input:text[name=no_rawat]').val() || $('input[name=no_rawat]').val() || '';
+    var status = $('input:text[name=status]').val() || 'Ralan';
+    if (!studyId || !noRawat) {
+      bootbox.alert('Study ID Orthanc atau No. Rawat tidak ditemukan.');
+      return;
+    }
+    var origHtml = btn.html();
+    btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
+    $.ajax({
+      url: baseURL + '/orthanc/savestudyalltosimrs?t=' + mlite.token,
+      type: 'POST',
+      data: {
+        study_id: studyId,
+        no_rawat: noRawat
+      },
+      dataType: 'json',
+      success: function (res) {
+        btn.prop('disabled', false).html(origHtml);
+        if (res && res.success) {
+          bootbox.alert(res.message || 'Berhasil disimpan ke SIMRS.');
+          $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: noRawat, status: status }, function (html) {
+            $('#rincian').html(html).show();
+          });
+        } else {
+          bootbox.alert((res && res.message) ? res.message : 'Gagal menyimpan citra Orthanc ke SIMRS.');
+        }
+      },
+      error: function () {
+        btn.prop('disabled', false).html(origHtml);
+        bootbox.alert('Koneksi gagal saat menyimpan citra Orthanc ke SIMRS.');
+      }
+    });
   });
 </script>

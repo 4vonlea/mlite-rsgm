@@ -15,8 +15,15 @@ class Admin extends AdminModule
   {
     return [
       'Kelola' => 'manage',
+      'Worklist Orthanc' => 'worklistorthanc',
       'Laporan Radiologi PACS' => 'laporanradiologipacs',
     ];
+  }
+
+  public function anyWorklistorthanc()
+  {
+    redirect(url([ADMIN, 'orthanc', 'worklist']));
+    exit();
   }
 
   public function anyLaporanradiologipacs()
@@ -2028,12 +2035,37 @@ class Admin extends AdminModule
 
     $current_username = (string) $this->core->getUserInfo('username', null, true);
 
+    $orthanc_pacs = [];
+    $orthanc_online = false;
+    $raw_no_rawat = $_POST['no_rawat'] ?? '';
+    if ($raw_no_rawat !== '') {
+      if (!class_exists('\Plugins\Orthanc\Admin', false)) {
+        $orthancAdminFile = MODULES . '/orthanc/Admin.php';
+        if (is_readable($orthancAdminFile)) {
+          require_once $orthancAdminFile;
+        }
+      }
+      if (class_exists('\Plugins\Orthanc\Admin')) {
+        try {
+          $orthancModule = new \Plugins\Orthanc\Admin($this->core);
+          $orthancResult = $orthancModule->findStudiesForVisit($raw_no_rawat, is_array($radiologi) ? $radiologi : []);
+          $orthanc_online = !empty($orthancResult['online']);
+          $orthanc_pacs = isset($orthancResult['studies']) && is_array($orthancResult['studies']) ? $orthancResult['studies'] : [];
+        } catch (\Throwable $e) {
+          $orthanc_online = false;
+          $orthanc_pacs = [];
+        }
+      }
+    }
+
     echo $this->draw('rincian.html', [
       'periksa_radiologi' => htmlspecialchars_array($periksa_radiologi), 
       'jumlah_total_radiologi' => $jumlah_total_radiologi, 
       'no_rawat' => htmlspecialchars($_POST['no_rawat'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 
       'radiologi' => htmlspecialchars_array($radiologi),
       'mini_pacs' => htmlspecialchars_array($mini_pacs),
+      'orthanc_pacs' => htmlspecialchars_array($orthanc_pacs),
+      'orthanc_online' => $orthanc_online,
       'current_user' => $current_username,
       'current_user_name' => $this->core->getUserInfo('fullname'),
       'pj_radiologi' => $this->settings->get('settings.pj_radiologi'),

@@ -60,13 +60,14 @@
                             </select>
                         </div>                        
                         <div class="form-group">
-                            <label>PACS Server</label>
+                            <label>PACS Server / Sumber Foto Radiologi</label>
                             <select name="satu_sehat[imaging]" class="form-control">
-                                <option value="orthanc" {if: $satu_sehat.imaging=='orthanc' }selected{/if}>Orthanc
-                                </option>
-                                <option value="mini_pacs" {if: $satu_sehat.imaging=='mini_pacs' }selected{/if}>Mini PACS
-                                </option>
+                                <option value="hybrid" {if: $satu_sehat.imaging=='hybrid' }selected{/if}>Hybrid (Mini PACS + Fallback Orthanc Direct API)</option>
+                                <option value="orthanc" {if: $satu_sehat.imaging=='orthanc' }selected{/if}>Orthanc Direct API (Tanpa DICOM Router)</option>
+                                <option value="mini_pacs" {if: $satu_sehat.imaging=='mini_pacs' }selected{/if}>Mini PACS Saja</option>
+                                <option value="orthanc_router" {if: $satu_sehat.imaging=='orthanc_router' }selected{/if}>Orthanc via DICOM Router (DCMROUTER)</option>
                             </select>
+                            <p class="help-block">Pilih <strong>Hybrid</strong> atau <strong>Orthanc Direct API</strong> agar mLITE mengirim DICOM &amp; ImagingStudy langsung ke SATUSEHAT melalui REST API Orthanc tanpa perlu DICOM Router tambahan.</p>
                         </div>
                     </div>
                     <div class="col-md-6">

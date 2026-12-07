@@ -4,36 +4,119 @@
       <span style="width: 28px; height: 28px; border-radius: 7px; background: rgba(56, 189, 248, 0.15); border: 1px solid rgba(56, 189, 248, 0.35); color: #38bdf8; display: inline-flex; align-items: center; justify-content: center; font-size: 13px;">
         <i class="fa fa-television"></i>
       </span>
-      <span>Workstation Bridging Orthanc PACS &amp; Expertise Radiologi</span>
+      <span>Workstation Orthanc PACS (Opsi ke-2) &amp; Direct SATUSEHAT</span>
     </h4>
 </div>
 <div class="modal-body" id="orthanc" style="background: #f8fafc; padding: 18px 20px;">
-  <!-- Info Bar Pemeriksaan -->
-  <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 14px; margin-bottom: 16px;">
-    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-      <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 700; text-transform: uppercase;">
-        <i class="fa fa-hospital-o"></i> Status: {?=isset_or($status)?}
-      </span>
-      <span style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;">
-        <i class="fa fa-calendar"></i> Tanggal: {?=isset_or($tgl_periksa)?}
-      </span>
-      <span style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;">
-        <i class="fa fa-clock-o"></i> Jam: {?=isset_or($jam)?}
-      </span>
+  <input type="hidden" id="orthanc_no_rawat" value="{?=isset_or($no_rawat)?}">
+  <input type="hidden" id="orthanc_no_rawat_conv" value="{?=isset_or($no_rawat_conv)?}">
+  <input type="hidden" id="orthanc_tgl_periksa" value="{?=isset_or($tgl_periksa)?}">
+  <input type="hidden" id="orthanc_jam_periksa" value="{?=isset_or($jam)?}">
+  <input type="hidden" id="orthanc_status" value="{?=isset_or($status)?}">
+
+  <!-- Info Bar Pasien, Order & Status Koneksi -->
+  <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 10px;">
+      <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+        <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 700;">
+          <i class="fa fa-user"></i> {?=isset_or($nm_pasien, '-')?} (RM: {?=isset_or($no_rkm_medis, '-')?})
+        </span>
+        <span style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;">
+          <i class="fa fa-calendar"></i> {?=isset_or($tgl_periksa)?} {?=isset_or($jam)?}
+        </span>
+        <span style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;">
+          Status: {?=isset_or($status)?}
+        </span>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        {if: !empty($orthanc_online)}
+        <span style="font-size: 11.5px; color: #047857; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 999px; padding: 3px 10px; font-weight: 700;">
+          <i class="fa fa-check-circle"></i> Orthanc Online
+        </span>
+        {else}
+        <span style="font-size: 11.5px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 999px; padding: 3px 10px; font-weight: 700;">
+          <i class="fa fa-exclamation-triangle"></i> Orthanc Offline
+        </span>
+        {/if}
+        {if: !empty($id_imaging_study)}
+        <span style="font-size: 11.5px; color: #1d4ed8; background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 999px; padding: 3px 10px; font-weight: 700;" title="ID ImagingStudy SATUSEHAT: {?=isset_or($id_imaging_study)?}">
+          <i class="fa fa-cloud-upload"></i> ImagingStudy Terkirim
+        </span>
+        {/if}
+      </div>
     </div>
-    <span style="font-size: 11.5px; color: #64748b; font-weight: 600;"><i class="fa fa-plug text-success"></i> DICOM Server Sync</span>
+
+    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap; border-top: 1px dashed #e2e8f0; padding-top: 10px;">
+      <label for="orthanc_noorder" style="margin: 0; font-size: 12px; font-weight: 700; color: #334155;">No. Order Radiologi (AccessionNumber):</label>
+      <select id="orthanc_noorder" class="form-control input-sm" style="width: auto; min-width: 220px; display: inline-block; font-weight: 600;">
+        {if: !empty($orders)}
+          {loop: $orders}
+          <option value="{?=isset_or($value.noorder)?}" {if: isset($value.noorder) && isset($default_noorder) && $value.noorder == $default_noorder}selected{/if}>
+            {?=isset_or($value.noorder)?} ({?=isset_or($value.tgl_permintaan)?})
+          </option>
+          {/loop}
+        {else}
+          <option value="">Belum ada permintaan_radiologi (pakai No. RM)</option>
+        {/if}
+      </select>
+      <span style="font-size: 11px; color: #64748b;">Mode SATUSEHAT aktif: <strong>{?=isset_or($satusehat_imaging_mode, 'orthanc')?}</strong></span>
+    </div>
+
+    {if: !empty($orthanc_error)}
+    <div class="alert alert-danger" style="margin: 10px 0 0 0; padding: 8px 12px; font-size: 12px;">
+      <i class="fa fa-plug"></i> <strong>Koneksi Orthanc bermasalah:</strong> {?=isset_or($orthanc_error)?}.
+      Periksa menu <strong>Orthanc &rarr; Settings</strong> (URL misal <code>http://127.0.0.1:8042</code>, username &amp; password).
+    </div>
+    {/if}
   </div>
+
+  <div id="orthanc_action_feedback" style="display: none; margin-bottom: 12px;"></div>
+
+  <!-- Daftar Studi yang Sudah Cocok dengan Pasien / Order ini -->
+  {if: !empty($matched_studies)}
+  <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px;">
+    <div style="font-size: 12px; font-weight: 700; color: #334155; margin-bottom: 8px;">
+      <i class="fa fa-folder-open text-primary"></i> Studi DICOM Pasien di Orthanc ({?=count($matched_studies)?} ditemukan):
+    </div>
+    <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+      {loop: $matched_studies}
+      <button type="button"
+        class="btn btn-xs orthanc-switch-study {if: isset($value.ID) && isset($active_study_id) && $value.ID == $active_study_id}btn-primary{else}btn-default{/if}"
+        data-study_id="{?=isset_or($value.ID)?}"
+        style="border-radius: 6px !important; padding: 5px 10px !important; text-transform: none !important; transform: none !important;">
+        <i class="fa fa-film"></i>
+        <strong>{?=isset_or($value.Modality, 'DX')?}</strong> &bull; {?=isset_or($value.StudyDate, '-')?}
+        {if: !empty($value.AccessionNumber)} &bull; ACSN: <code>{?=isset_or($value.AccessionNumber)?}</code>{/if}
+        <span class="label label-info" style="margin-left: 4px;">{?=isset_or($value.match_reason)?}</span>
+      </button>
+      {/loop}
+    </div>
+  </div>
+  {/if}
 
   <!-- Galeri Citra Bridging Orthanc PACS -->
   <div style="background: #0f172a; border: 1px solid #1e293b; border-radius: 12px; padding: 16px; margin-bottom: 16px; color: #f8fafc;">
-    <div style="display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid #1e293b; padding-bottom: 10px; margin-bottom: 14px;">
+    <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid #1e293b; padding-bottom: 10px; margin-bottom: 14px;">
       <div style="font-size: 13.5px; font-weight: 700; color: #f8fafc; display: flex; align-items: center; gap: 8px;">
         <i class="fa fa-picture-o" style="color: #38bdf8;"></i>
         <span>Citra Radiografi dari Server Orthanc PACS</span>
+        <span style="font-size: 11px; background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 999px; padding: 2px 10px; font-weight: 700;">
+          {if: isset($pacs.Instances) && !empty($pacs.Instances)}{?=count($pacs.Instances)?} Series{else}0 Series{/if}
+        </span>
       </div>
-      <span style="font-size: 11px; background: #1e293b; color: #38bdf8; border: 1px solid #334155; border-radius: 999px; padding: 2px 10px; font-weight: 700;">
-        {if: isset($pacs.Instances) && !empty($pacs.Instances)}{?=count($pacs.Instances)?} Series Tersedia{else}0 Series{/if}
-      </span>
+      {if: isset($pacs.Instances) && !empty($pacs.Instances)}
+      <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+        <button type="button" id="btnSaveAllSeriesSimrs" class="btn btn-xs"
+          data-study_id="{?=isset_or($active_study_id)?}"
+          style="background: #0284c7 !important; color: #fff !important; border: 1px solid #0369a1 !important; border-radius: 6px !important; padding: 6px 12px !important; font-weight: 700; text-transform: none !important; transform: none !important;">
+          <i class="fa fa-download"></i> Simpan Semua Series ke SIMRS
+        </button>
+        <button type="button" id="btnKirimSatusehatOrthanc" class="btn btn-xs"
+          style="background: #059669 !important; color: #fff !important; border: 1px solid #047857 !important; border-radius: 6px !important; padding: 6px 12px !important; font-weight: 700; text-transform: none !important; transform: none !important;">
+          <i class="fa fa-paper-plane"></i> Kirim Langsung DICOM + ImagingStudy ke SATUSEHAT
+        </button>
+      </div>
+      {/if}
     </div>
 
     <div class="row">
@@ -51,10 +134,10 @@
           <div style="padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
             <div>
               <div class="title" style="font-size: 12px; font-weight: 700; color: #f1f5f9;">
-                <i class="fa fa-calendar-o" style="color: #38bdf8;"></i> {?=date('Y-m-d', strtotime($value.MainDicomTags.SeriesDate))?}
+                <i class="fa fa-calendar-o" style="color: #38bdf8;"></i> {?= !empty($value.MainDicomTags.SeriesDate) ? date('Y-m-d', strtotime($value.MainDicomTags.SeriesDate)) : '-' ?}
               </div>
               <div style="font-size: 11.5px; color: #94a3b8; margin-top: 2px;">
-                {?=isset_or($value.MainDicomTags.AcquisitionDeviceProcessingDescription, 'Radiografi Digital DICOM')?}
+                {?=isset_or($value.MainDicomTags.AcquisitionDeviceProcessingDescription, isset_or($value.MainDicomTags.SeriesDescription, 'Radiografi Digital DICOM'))?}
               </div>
             </div>
             <div style="display: flex; align-items: center; gap: 6px;">
@@ -62,9 +145,10 @@
                  onclick="window.open(this.href, '_blank', 'toolbar=no,menubar=no,scrollbars=yes,resizable=yes,location=no,directories=no,status=no,width=1200,height=800'); return false;"
                  class="btn btn-xs"
                  style="background: #0284c7 !important; color: #fff !important; border: 1px solid #0369a1 !important; border-radius: 6px !important; padding: 5px 10px !important; font-weight: 600; text-transform: none !important; transform: none !important;">
-                <i class="fa fa-external-link"></i> Buka Viewer
+                <i class="fa fa-external-link"></i> Viewer
               </a>
               <button type="button" class="btn btn-xs btn-success simpansimrs"
+                data-instance_id="{?=isset_or($value.Instances[0])?}"
                 data-image_url="{?=isset_or($orthanc)?}/instances/{$value.Instances[0]}/rendered"
                 style="background: #059669 !important; color: #fff !important; border: 1px solid #047857 !important; border-radius: 6px !important; padding: 5px 10px !important; font-weight: 600; text-transform: none !important; transform: none !important;">
                 <i class="fa fa-download"></i> Simpan ke SIMRS
@@ -76,12 +160,101 @@
       {/loop}
       {else}
       <div class="col-md-12">
-        <div style="background: #1e293b; border: 1px dashed #334155; border-radius: 8px; padding: 18px; text-align: center; color: #94a3b8; font-size: 12.5px;">
+        <div style="background: #1e293b; border: 1px dashed #334155; border-radius: 8px; padding: 16px; text-align: center; color: #cbd5e1; font-size: 12.5px;">
           <i class="fa fa-info-circle" style="color: #38bdf8; font-size: 16px; margin-right: 4px;"></i>
-          Belum ada studi DICOM dari server Orthanc PACS untuk nomor rawat / pemeriksaan ini.
+          Belum ada studi DICOM yang cocok otomatis dengan No. RM <strong>{?=isset_or($no_rkm_medis)?}</strong> atau No. Order <strong>{?=isset_or($default_noorder, '-')?}</strong>.<br>
+          <span style="color: #94a3b8; font-size: 11.5px;">Pilih studi terbaru di daftar bawah untuk menautkan ke pasien ini, atau unggah file <code>.dcm</code> secara manual.</span>
         </div>
       </div>
       {/if}
+    </div>
+  </div>
+
+  <!-- Alat Bantu Penautan & Upload Manual ke Orthanc (adopsi PacsBrowser) -->
+  <div class="row" style="margin-bottom: 14px;">
+    <!-- Kolom Kiri: Pilih & Tautkan Studi Terbaru dari Orthanc -->
+    <div class="col-md-7" style="margin-bottom: 12px;">
+      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; height: 100%;">
+        <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;">
+          <strong style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; color: #334155;">
+            <i class="fa fa-link text-primary"></i> Tautkan Studi dari Orthanc ({?= !empty($recent_studies) ? count($recent_studies) : 0 ?} terbaru)
+          </strong>
+          <input type="text" id="filterRecentOrthanc" class="form-control input-sm" placeholder="Cari nama / RM / ACSN..." style="width: 190px; display: inline-block;">
+        </div>
+        {if: !empty($recent_studies)}
+        <div style="max-height: 220px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px;">
+          <table class="table table-condensed table-hover" id="tblRecentOrthanc" style="margin-bottom: 0; font-size: 11.5px;">
+            <thead>
+              <tr style="background: #f1f5f9;">
+                <th>Pasien / Tag di Orthanc</th>
+                <th>Tanggal</th>
+                <th class="text-right">Aksi</th>
+              </tr>
+            </thead>
+            <tbody>
+              {loop: $recent_studies}
+              <tr class="orthanc-recent-row" data-search="{?=strtolower(isset_or($value.PatientName,'').' '.isset_or($value.PatientID,'').' '.isset_or($value.AccessionNumber,'').' '.isset_or($value.StudyDescription,''))?}">
+                <td>
+                  <strong>{?=isset_or($value.PatientName)?}</strong>
+                  <span class="label label-default">{?=isset_or($value.Modality)?}</span><br>
+                  <small class="text-muted">RM: <code>{?=isset_or($value.PatientID)?}</code>{if: !empty($value.AccessionNumber)} &bull; ACSN: <code>{?=isset_or($value.AccessionNumber)?}</code>{/if}</small>
+                </td>
+                <td>
+                  {?=isset_or($value.StudyDate)?}<br>
+                  <small class="text-muted">{?=isset_or($value.StudyTime)?}</small>
+                </td>
+                <td class="text-right" style="vertical-align: middle; white-space: nowrap;">
+                  <button type="button" class="btn btn-xs btn-default orthanc-switch-study" data-study_id="{?=isset_or($value.ID)?}" title="Lihat citra studi ini">
+                    <i class="fa fa-eye"></i>
+                  </button>
+                  <button type="button" class="btn btn-xs btn-primary orthanc-link-study" data-study_id="{?=isset_or($value.ID)?}" title="Ubah RM/Nama/ACSN &amp; tautkan ke pasien ini">
+                    <i class="fa fa-link"></i> Tautkan
+                  </button>
+                </td>
+              </tr>
+              {/loop}
+            </tbody>
+          </table>
+        </div>
+        <label style="margin-top: 8px; font-weight: normal; font-size: 11.5px; color: #475569; cursor: pointer;">
+          <input type="checkbox" id="chkAutoSavePreviewOnLink" checked> Otomatis simpan preview gambar ke RME SIMRS setelah ditautkan
+        </label>
+        {else}
+        <div style="padding: 14px; text-align: center; color: #64748b; font-size: 12px; background: #f8fafc; border-radius: 6px; border: 1px dashed #cbd5e1;">
+          Tidak ada studi yang terbaca di Orthanc (atau server Orthanc sedang offline).
+        </div>
+        {/if}
+      </div>
+    </div>
+
+    <!-- Kolom Kanan: Upload File .dcm Manual ke Orthanc -->
+    <div class="col-md-5" style="margin-bottom: 12px;">
+      <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; height: 100%;">
+        <strong style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.3px; color: #334155; display: block; margin-bottom: 8px;">
+          <i class="fa fa-upload text-success"></i> Upload Manual File DICOM (.dcm) ke Orthanc
+        </strong>
+        <p style="font-size: 11.5px; color: #64748b; margin-bottom: 10px;">
+          Alternatif darurat bila PC rontgen gagal kirim otomatis via jaringan C-STORE: ambil file <code>.dcm</code> lalu unggah langsung di sini.
+        </p>
+        <div class="form-group" style="margin-bottom: 8px;">
+          <input type="file" id="orthancDicomFile" accept=".dcm,application/dicom" multiple class="form-control input-sm">
+          <div style="font-size: 10.5px; color: #64748b; margin-top: 3px;">Bisa pilih 1 atau beberapa file .dcm sekaligus (maks. 50 MB/file).</div>
+        </div>
+        <div class="checkbox" style="margin: 6px 0 4px 0;">
+          <label style="font-size: 11.5px; color: #334155;">
+            <input type="checkbox" id="chkAutoTagUpload" checked> Otomatis isi tag No. RM, Nama &amp; No. Order
+          </label>
+        </div>
+        <div class="checkbox" style="margin: 2px 0 10px 0;">
+          <label style="font-size: 11.5px; color: #334155;">
+            <input type="checkbox" id="chkSavePreviewOnUpload" checked> Langsung simpan preview ke RME (gambar_radiologi)
+          </label>
+        </div>
+        <button type="button" id="btnUploadDicomOrthanc" class="btn btn-sm btn-success btn-block"
+          style="border-radius: 6px !important; font-weight: 600; text-transform: none !important; transform: none !important;">
+          <i class="fa fa-cloud-upload"></i> Upload .dcm ke Orthanc
+        </button>
+      </div>
     </div>
   </div>
 
@@ -90,7 +263,7 @@
     <label style="font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #334155; display: block; margin-bottom: 8px;">
       <i class="fa fa-file-text-o text-primary"></i> Input Hasil Bacaan / Expertise Pemeriksaan Radiologi
     </label>
-    <textarea name="hasil" class="form-control" rows="6" cols="80" placeholder="Tuliskan hasil bacaan / expertise dokter spesialis radiologi di sini..." style="border-radius: 8px !important; border: 1px solid #cbd5e1; font-size: 13px; padding: 10px 12px; margin-bottom: 12px;"></textarea>
+    <textarea name="hasil" class="form-control" rows="5" cols="80" placeholder="Tuliskan hasil bacaan / expertise dokter spesialis radiologi di sini..." style="border-radius: 8px !important; border: 1px solid #cbd5e1; font-size: 13px; padding: 10px 12px; margin-bottom: 12px;"></textarea>
     <div style="text-align: right;">
       <button class="btn btn-primary" id="simpan_hasil" style="background: #2563eb !important; border: 1px solid #1d4ed8 !important; color: #fff !important; border-radius: 7px !important; padding: 7px 16px !important; font-weight: 600; font-size: 12.5px; text-transform: none !important; transform: none !important;">
         <i class="fa fa-save"></i> Simpan Expertise ke SIMRS
@@ -103,83 +276,276 @@
 </div>
 
 <script type="text/javascript">
-  $("#orthanc").on("click", "#simpan_hasil", function(event){
-    var baseURL = mlite.url + '/' + mlite.admin;
-    event.preventDefault();
-    var url = baseURL + '/orthanc/savehasilbaca?t=' + mlite.token;
-    var no_rawat = $('input:text[name=no_rawat]').val();
-    var tgl_periksa = '{?=isset_or($tgl_periksa)?}';
-    var jam_periksa = '{?=isset_or($jam)?}';
-    var hasil = $('textarea[name=hasil]').val();
-    var status = '{?=isset_or($status)?}';
+(function() {
+  var baseURL = mlite.url + '/' + mlite.admin;
 
-    alert("Proses simpan ke server SIMRS...!! Tunggu sejenak..");
-    $('#simpan_hasil').attr("disabled", "disabled");
-    $.ajax({
-     url:url,
-     method:"POST",
-     data:{
-       no_rawat:no_rawat,
-       tgl_periksa:tgl_periksa,
-       jam_periksa:jam_periksa,
-       hasil:hasil
-     },
-     dataType:"JSON",
-     beforeSend:function(){
-      $('#simpan_hasil').val("Processing...");
-     },
-     success:function(data)
-     {
-      console.log(data);
-      $('#simpan_hasil').attr("disabled", false);
-      var url = baseURL + '/radiologi/rincian?t=' + mlite.token;
-      $.post(url, {no_rawat : no_rawat, status : status
-      }, function(data) {
-        // tampilkan data
-        $("#rincian").html(data).show();
+  function getCtx() {
+    var nr = ($('#orthanc_no_rawat').val() || $('input:text[name=no_rawat]').val() || '');
+    return {
+      no_rawat: nr,
+      no_rawat_conv: ($('#orthanc_no_rawat_conv').val() || ''),
+      tgl_periksa: ($('#orthanc_tgl_periksa').val() || ''),
+      jam_periksa: ($('#orthanc_jam_periksa').val() || ''),
+      status: ($('#orthanc_status').val() || ''),
+      noorder: ($('#orthanc_noorder').val() || '')
+    };
+  }
+
+  function showOrthancNotice(ok, text) {
+    var cls = ok ? 'alert-success' : 'alert-danger';
+    var ico = ok ? 'fa-check-circle' : 'fa-exclamation-triangle';
+    $('#orthanc_action_feedback')
+      .html('<div class="alert ' + cls + '" style="margin:0;padding:8px 12px;font-size:12px;"><i class="fa ' + ico + '"></i> ' + $('<div>').text(text).html() + '</div>')
+      .show();
+  }
+
+  function reloadOrthancModal(studyId) {
+    var ctx = getCtx();
+    var targetUrl = baseURL + '/orthanc/bridgingorthanc/' + encodeURIComponent(ctx.no_rawat_conv) + '/' + encodeURIComponent(ctx.status || 'ralan') + '/' + encodeURIComponent(ctx.tgl_periksa) + '/' + encodeURIComponent(ctx.jam_periksa) + '?t=' + encodeURIComponent(mlite.token);
+    if (studyId) {
+      targetUrl += '&study=' + encodeURIComponent(studyId);
+    }
+    var $modalContent = $('#orthanc').closest('.modal-content');
+    $.get(targetUrl, function(html) {
+      if ($modalContent.length) {
+        $modalContent.html(html);
+      }
+      $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(rHtml) {
+        $('#rincian').html(rHtml).show();
       });
-     }
-   });
+    });
+  }
+
+  $('#filterRecentOrthanc').on('keyup', function() {
+    var q = ($(this).val() || '').toLowerCase().trim();
+    $('#tblRecentOrthanc tbody tr.orthanc-recent-row').each(function() {
+      var hay = String($(this).attr('data-search') || '');
+      $(this).toggle(q === '' || hay.indexOf(q) !== -1);
+    });
   });
 
-  $("#orthanc").on("click", ".simpansimrs", function(event){
-    var baseURL = mlite.url + '/' + mlite.admin;
-    event.preventDefault();
-    var url = baseURL + '/orthanc/savepacs?t=' + mlite.token;
-    var no_rawat = $('input:text[name=no_rawat]').val();
-    var tgl_periksa = '{?=isset_or($tgl_periksa)?}';
-    var jam_periksa = '{?=isset_or($jam)?}';
-    var image_url = $(this).attr("data-image_url");
-    var status = '{?=isset_or($status)?}';
-    alert("Proses simpan ke server SIMRS...!! Tunggu sejenak..");
-    $('.simpansimrs').attr("disabled", "disabled");
-    $.ajax({
-     url:url,
-     method:"POST",
-     data:{
-       no_rawat:no_rawat,
-       tgl_periksa:tgl_periksa,
-       jam_periksa:jam_periksa,
-       image_url:image_url
-     },
-     dataType:"JSON",
-     beforeSend:function(){
-      $('.simpansimrs').val("Processing...");
-     },
-     success:function(data)
-     {
-      console.log(data);
-      $('.simpansimrs').val('Upload');
-      $('.simpansimrs').attr("disabled", false);
-      alert(data.message);
-      var url = baseURL + '/radiologi/rincian?t=' + mlite.token;
-      $.post(url, {no_rawat : no_rawat, status : status
-      }, function(data) {
-        // tampilkan data
-        $("#rincian").html(data).show();
-      });
-     }
-    })
+  $('#orthanc').on('click', '.orthanc-switch-study', function() {
+    var sid = $(this).attr('data-study_id') || '';
+    if (sid) {
+      reloadOrthancModal(sid);
+    }
   });
 
+  $('#orthanc').on('click', '.orthanc-link-study', function() {
+    var $btn = $(this);
+    var sid = $btn.attr('data-study_id') || '';
+    var ctx = getCtx();
+    var savePrev = $('#chkAutoSavePreviewOnLink').is(':checked') ? '1' : '0';
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i>');
+    $.ajax({
+      url: baseURL + '/orthanc/linkstudytoorder?t=' + mlite.token,
+      method: 'POST',
+      dataType: 'JSON',
+      data: {
+        study_id: sid,
+        no_rawat: ctx.no_rawat,
+        noorder: ctx.noorder,
+        tgl_periksa: ctx.tgl_periksa,
+        jam_periksa: ctx.jam_periksa,
+        save_preview: savePrev
+      },
+      success: function(res) {
+        if (res && res.success) {
+          showOrthancNotice(true, res.message || 'Berhasil menautkan studi.');
+          reloadOrthancModal(res.studyId || sid);
+        } else {
+          showOrthancNotice(false, (res && res.message) ? res.message : 'Gagal menautkan studi.');
+          $btn.prop('disabled', false).html('<i class="fa fa-link"></i> Tautkan');
+        }
+      },
+      error: function() {
+        showOrthancNotice(false, 'Terjadi kesalahan koneksi saat menautkan studi.');
+        $btn.prop('disabled', false).html('<i class="fa fa-link"></i> Tautkan');
+      }
+    });
+  });
+
+  $('#orthanc').on('click', '#btnSaveAllSeriesSimrs', function() {
+    var ctx = getCtx();
+    var $btn = $(this);
+    var studyId = $btn.attr('data-study_id') || $('#orthanc .orthanc-switch-study.btn-primary').attr('data-study_id') || '';
+    if (!studyId) {
+      showOrthancNotice(false, 'Study ID tidak ditemukan.');
+      return;
+    }
+    var origHtml = $btn.html();
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan Semua Series...');
+    $.ajax({
+      url: baseURL + '/orthanc/savestudyalltosimrs?t=' + mlite.token,
+      method: 'POST',
+      data: {
+        study_id: studyId,
+        no_rawat: ctx.no_rawat,
+        tgl_periksa: ctx.tgl_periksa,
+        jam_periksa: ctx.jam_periksa
+      },
+      dataType: 'JSON',
+      success: function(res) {
+        $btn.prop('disabled', false).html(origHtml);
+        if (res && res.success) {
+          showOrthancNotice(true, res.message || 'Semua series berhasil disimpan ke SIMRS.');
+          $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(rHtml) {
+            $('#rincian').html(rHtml).show();
+          });
+        } else {
+          showOrthancNotice(false, (res && res.message) ? res.message : 'Gagal menyimpan semua series ke SIMRS.');
+        }
+      },
+      error: function() {
+        $btn.prop('disabled', false).html(origHtml);
+        showOrthancNotice(false, 'Koneksi gagal saat menyimpan semua series ke SIMRS.');
+      }
+    });
+  });
+
+  $('#orthanc').on('click', '#btnUploadDicomOrthanc', function() {
+    var input = document.getElementById('orthancDicomFile');
+    if (!input || !input.files || input.files.length === 0) {
+      showOrthancNotice(false, 'Pilih file DICOM (.dcm) terlebih dahulu.');
+      return;
+    }
+    var ctx = getCtx();
+    var fd = new FormData();
+    for (var i = 0; i < input.files.length; i++) {
+      fd.append('dicom_files[]', input.files[i]);
+    }
+    fd.append('no_rawat', ctx.no_rawat);
+    fd.append('noorder', ctx.noorder);
+    fd.append('auto_tag', $('#chkAutoTagUpload').is(':checked') ? '1' : '0');
+    fd.append('save_preview', $('#chkSavePreviewOnUpload').is(':checked') ? '1' : '0');
+    fd.append('tgl_periksa', ctx.tgl_periksa);
+    fd.append('jam_periksa', ctx.jam_periksa);
+
+    var $btn = $(this);
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengunggah ' + input.files.length + ' file...');
+    $.ajax({
+      url: baseURL + '/orthanc/uploaddicom?t=' + mlite.token,
+      method: 'POST',
+      data: fd,
+      processData: false,
+      contentType: false,
+      dataType: 'JSON',
+      success: function(res) {
+        if (res && res.success) {
+          showOrthancNotice(true, res.message || 'DICOM berhasil diunggah ke Orthanc.');
+          reloadOrthancModal(res.studyId || '');
+        } else {
+          showOrthancNotice(false, (res && res.message) ? res.message : 'Gagal mengunggah file DICOM.');
+          $btn.prop('disabled', false).html('<i class="fa fa-cloud-upload"></i> Upload .dcm ke Orthanc');
+        }
+      },
+      error: function() {
+        showOrthancNotice(false, 'Gagal mengunggah file DICOM ke server.');
+        $btn.prop('disabled', false).html('<i class="fa fa-cloud-upload"></i> Upload .dcm ke Orthanc');
+      }
+    });
+  });
+
+  $('#orthanc').on('click', '#btnKirimSatusehatOrthanc', function() {
+    var ctx = getCtx();
+    var $btn = $(this);
+    var origHtml = $btn.html();
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengirim ke SATUSEHAT...');
+    $.ajax({
+      url: mlite.url + '/satu-sehat/radiology/' + encodeURIComponent(ctx.no_rawat_conv) + '/image',
+      method: 'GET',
+      dataType: 'JSON',
+      success: function(res) {
+        if (res && (res.status === 'success' || res.status === 'duplicate' || res.id_imaging_study)) {
+          showOrthancNotice(true, res.message || ('Berhasil kirim ImagingStudy: ' + (res.id_imaging_study || 'OK')));
+          reloadOrthancModal($('#orthanc .orthanc-switch-study.btn-primary').attr('data-study_id') || '');
+        } else if (res && res.status === 'pending_image') {
+          showOrthancNotice(false, res.error || res.message || 'Studi DICOM belum tertaut.');
+          $btn.prop('disabled', false).html(origHtml);
+        } else {
+          showOrthancNotice(false, (res && (res.error || res.message)) ? (res.error || res.message) : 'Respon tidak terduga dari SATUSEHAT.');
+          $btn.prop('disabled', false).html(origHtml);
+        }
+      },
+      error: function(xhr) {
+        var msg = 'Gagal menghubungi endpoint SATUSEHAT (' + (xhr.status || 'ERR') + ').';
+        if (xhr && xhr.responseText) {
+          try {
+            var d = JSON.parse(xhr.responseText);
+            if (d.error || d.message) {
+              msg = d.error || d.message;
+            }
+          } catch (e) {}
+        }
+        showOrthancNotice(false, msg);
+        $btn.prop('disabled', false).html(origHtml);
+      }
+    });
+  });
+
+  $('#orthanc').on('click', '#simpan_hasil', function(event) {
+    event.preventDefault();
+    var ctx = getCtx();
+    var hasil = $('#orthanc textarea[name=hasil]').val();
+    $('#simpan_hasil').attr('disabled', 'disabled');
+    $.ajax({
+      url: baseURL + '/orthanc/savehasilbaca?t=' + mlite.token,
+      method: 'POST',
+      data: {
+        no_rawat: ctx.no_rawat,
+        tgl_periksa: ctx.tgl_periksa,
+        jam_periksa: ctx.jam_periksa,
+        hasil: hasil
+      },
+      dataType: 'JSON',
+      success: function(data) {
+        $('#simpan_hasil').attr('disabled', false);
+        $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(html) {
+          $('#rincian').html(html).show();
+        });
+        if (data && data.message === 'sukses') {
+          showOrthancNotice(true, 'Hasil expertise radiologi berhasil disimpan ke SIMRS.');
+        } else {
+          showOrthancNotice(false, 'Gagal menyimpan hasil expertise radiologi.');
+        }
+      },
+      error: function() {
+        $('#simpan_hasil').attr('disabled', false);
+        showOrthancNotice(false, 'Terjadi kesalahan saat menyimpan hasil expertise.');
+      }
+    });
+  });
+
+  $('#orthanc').on('click', '.simpansimrs', function(event) {
+    event.preventDefault();
+    var $btn = $(this);
+    var ctx = getCtx();
+    var instanceId = $btn.attr('data-instance_id') || '';
+    var imageUrl = $btn.attr('data-image_url') || '';
+    $btn.prop('disabled', true);
+    $.ajax({
+      url: baseURL + '/orthanc/savepacs?t=' + mlite.token,
+      method: 'POST',
+      data: {
+        no_rawat: ctx.no_rawat,
+        tgl_periksa: ctx.tgl_periksa,
+        jam_periksa: ctx.jam_periksa,
+        instance_id: instanceId,
+        image_url: imageUrl
+      },
+      dataType: 'JSON',
+      success: function(data) {
+        $btn.prop('disabled', false);
+        showOrthancNotice(!(data && data.success === false), (data && data.message) ? data.message : 'Selesai.');
+        $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(html) {
+          $('#rincian').html(html).show();
+        });
+      },
+      error: function() {
+        $btn.prop('disabled', false);
+        showOrthancNotice(false, 'Gagal menyimpan gambar Orthanc ke SIMRS.');
+      }
+    });
+  });
+})();
 </script>

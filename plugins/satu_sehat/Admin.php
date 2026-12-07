@@ -7143,6 +7143,504 @@ class Admin extends AdminModule
     }
   }
 
+  private function _resolveImagingMode(): string
+  {
+    $mode = strtolower(trim((string) $this->settings->get('satu_sehat.imaging')));
+    if (in_array($mode, ['mini_pacs', 'orthanc', 'orthanc_router', 'hybrid'], true)) {
+      return $mode;
+    }
+    return 'orthanc';
+  }
+
+  private function _getOrthancConfig(): array
+  {
+    return [
+      'server' => rtrim(trim((string) $this->settings->get('orthanc.server')), '/'),
+      'username' => (string) $this->settings->get('orthanc.username'),
+      'password' => (string) $this->settings->get('orthanc.password'),
+    ];
+  }
+
+  private function _orthancRequest(string $method, string $path, ?string $body = null, array $headers = [], int $timeout = 8): array
+  {
+    static $unreachableServers = [];
+
+    $cfg = $this->_getOrthancConfig();
+    $server = $cfg['server'];
+    if ($server === '') {
+      return ['ok' => false, 'http' => 0, 'body' => '', 'json' => null, 'error' => 'Pengaturan orthanc.server belum diisi.'];
+    }
+    if (!empty($unreachableServers[$server])) {
+      return ['ok' => false, 'http' => 0, 'body' => '', 'json' => null, 'error' => 'Server Orthanc tidak terjangkau: ' . $server];
+    }
+
+    $url = $server . '/' . ltrim($path, '/');
+    $ch = curl_init();
+    $opts = [
+      CURLOPT_URL => $url,
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_CONNECTTIMEOUT => 3,
+      CURLOPT_TIMEOUT => $timeout,
+      CURLOPT_FOLLOWLOCATION => true,
+      CURLOPT_CUSTOMREQUEST => strtoupper($method),
+    ];
+    if ($cfg['username'] !== '' || $cfg['password'] !== '') {
+      $opts[CURLOPT_USERPWD] = $cfg['username'] . ':' . $cfg['password'];
+      $opts[CURLOPT_HTTPAUTH] = CURLAUTH_BASIC;
+    }
+    if ($body !== null) {
+      $opts[CURLOPT_POSTFIELDS] = $body;
+    }
+    if (!empty($headers)) {
+      $opts[CURLOPT_HTTPHEADER] = $headers;
+    }
+    curl_setopt_array($ch, $opts);
+
+    $resp = curl_exec($ch);
+    $http = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $errno = curl_errno($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+
+    if ($errno !== 0) {
+      $unreachableServers[$server] = true;
+      return ['ok' => false, 'http' => 0, 'body' => '', 'json' => null, 'error' => 'Koneksi Orthanc gagal: ' . $err];
+    }
+
+    $respStr = is_string($resp) ? $resp : '';
+    $decoded = json_decode($respStr, true);
+    return [
+      'ok' => ($http >= 200 && $http < 300),
+      'http' => $http,
+      'body' => $respStr,
+      'json' => is_array($decoded) ? $decoded : null,
+      'error' => ($http >= 200 && $http < 300) ? '' : ('HTTP ' . $http . ' dari Orthanc'),
+    ];
+  }
+
+  private function _normalizeOrthancStudy(array $raw): ?array
+  {
+    $id = trim((string) ($raw['ID'] ?? ''));
+    if ($id === '') {
+      return null;
+    }
+    $main = isset($raw['MainDicomTags']) && is_array($raw['MainDicomTags']) ? $raw['MainDicomTags'] : [];
+    $pat = isset($raw['PatientMainDicomTags']) && is_array($raw['PatientMainDicomTags']) ? $raw['PatientMainDicomTags'] : [];
+
+    $rawModalities = $raw['ModalitiesInStudy'] ?? ($main['ModalitiesInStudy'] ?? '');
+    if (is_array($rawModalities)) {
+      $modality = strtoupper(trim((string) ($rawModalities[0] ?? '')));
+    } else {
+      $parts = array_values(array_filter(explode('\\', (string) $rawModalities)));
+      $modality = strtoupper(trim((string) ($parts[0] ?? '')));
+    }
+    if ($modality === '' || $modality === 'UNKNOWN') {
+      $modality = 'CR';
+    }
+
+    return [
+      'id' => $id,
+      'study_uid' => trim((string) ($main['StudyInstanceUID'] ?? '')),
+      'study_date' => trim((string) ($main['StudyDate'] ?? '')),
+      'study_time' => trim((string) ($main['StudyTime'] ?? '')),
+      'accession_number' => trim((string) ($main['AccessionNumber'] ?? '')),
+      'description' => trim((string) ($main['StudyDescription'] ?? '')),
+      'patient_id' => trim((string) ($pat['PatientID'] ?? '')),
+      'patient_name' => trim((string) ($pat['PatientName'] ?? '')),
+      'modality' => $modality,
+      'series_ids' => isset($raw['Series']) && is_array($raw['Series']) ? $raw['Series'] : [],
+    ];
+  }
+
+  private function _findOrthancStudiesByQuery(array $query): array
+  {
+    $res = $this->_orthancRequest('POST', '/tools/find', json_encode([
+      'Level' => 'Study',
+      'Expand' => true,
+      'Query' => $query,
+      'Limit' => 25,
+    ]), ['Content-Type: application/json']);
+
+    if (!$res['ok'] || !is_array($res['json'])) {
+      return [];
+    }
+
+    $out = [];
+    foreach ($res['json'] as $item) {
+      if (is_array($item)) {
+        $norm = $this->_normalizeOrthancStudy($item);
+        if ($norm !== null) {
+          $out[] = $norm;
+        }
+      }
+    }
+    return $out;
+  }
+
+  private function _findOrthancStudy(string $no_rawat, string $noorder = '', string $no_rkm_medis = '', string $tgl_target = ''): ?array
+  {
+    $cfg = $this->_getOrthancConfig();
+    if ($cfg['server'] === '') {
+      return null;
+    }
+
+    $noorder = trim($noorder);
+    $no_rawat = trim($no_rawat);
+    $no_rkm_medis = trim($no_rkm_medis);
+
+    // 1. Cari paling akurat via AccessionNumber = noorder
+    if ($noorder !== '') {
+      $found = $this->_findOrthancStudiesByQuery(['AccessionNumber' => $noorder]);
+      if (!empty($found)) {
+        return $found[0];
+      }
+    }
+
+    // 2. Fallback: operator mungkin mengetik no_rawat sebagai AccessionNumber
+    if ($no_rawat !== '') {
+      $candidates = array_unique([$no_rawat, str_replace('/', '', $no_rawat)]);
+      foreach ($candidates as $cand) {
+        if ($cand !== '' && $cand !== $noorder) {
+          $found = $this->_findOrthancStudiesByQuery(['AccessionNumber' => $cand]);
+          if (!empty($found)) {
+            return $found[0];
+          }
+        }
+      }
+    }
+
+    // 3. Fallback: PatientID (No. RM) dalam rentang +/- 3 hari dari tgl permintaan/registrasi
+    if ($no_rkm_medis !== '') {
+      $pidCandidates = array_values(array_unique(array_filter([
+        $no_rkm_medis,
+        ltrim($no_rkm_medis, '0'),
+        str_pad($no_rkm_medis, 6, '0', STR_PAD_LEFT),
+      ])));
+      $patStudies = [];
+      foreach ($pidCandidates as $pid) {
+        foreach ($this->_findOrthancStudiesByQuery(['PatientID' => $pid]) as $st) {
+          $patStudies[$st['id']] = $st;
+        }
+      }
+      if (!empty($patStudies)) {
+        $targetYmd = ($tgl_target !== '' && $tgl_target !== '0000-00-00') ? str_replace('-', '', substr($tgl_target, 0, 10)) : '';
+        if ($targetYmd !== '' && preg_match('/^\d{8}$/', $targetYmd)) {
+          $targetTs = strtotime(substr($targetYmd, 0, 4) . '-' . substr($targetYmd, 4, 2) . '-' . substr($targetYmd, 6, 2));
+          $best = null;
+          $bestDiff = PHP_INT_MAX;
+          foreach ($patStudies as $st) {
+            if (preg_match('/^\d{8}$/', $st['study_date'])) {
+              $stTs = strtotime(substr($st['study_date'], 0, 4) . '-' . substr($st['study_date'], 4, 2) . '-' . substr($st['study_date'], 6, 2));
+              $diffDays = (int) round(abs($targetTs - $stTs) / 86400);
+              if ($diffDays <= 3 && $diffDays < $bestDiff) {
+                $bestDiff = $diffDays;
+                $best = $st;
+              }
+            }
+          }
+          if ($best !== null) {
+            return $best;
+          }
+        } elseif (count($patStudies) === 1) {
+          return array_values($patStudies)[0];
+        }
+      }
+    }
+
+    return null;
+  }
+
+  private function _hasPacsImageForVisit(string $no_rawat, string $noorder = '', string $no_rkm_medis = '', string $tgl_target = ''): ?string
+  {
+    $mode = $this->_resolveImagingMode();
+
+    if ($mode === 'mini_pacs' || $mode === 'hybrid') {
+      try {
+        $pacs_study = $this->db('mlite_mini_pacs_study')->where('no_rawat', $no_rawat)->oneArray();
+        if (isset($pacs_study['id'])) {
+          return 'mini_pacs:' . $pacs_study['id'];
+        }
+      } catch (\Throwable $e) {
+      }
+      if ($mode === 'mini_pacs') {
+        return null;
+      }
+    }
+
+    if ($noorder !== '' || $no_rkm_medis !== '') {
+      $orthancStudy = $this->_findOrthancStudy($no_rawat, $noorder, $no_rkm_medis, $tgl_target);
+      if ($orthancStudy !== null) {
+        return 'orthanc:' . $orthancStudy['id'];
+      }
+    }
+
+    return null;
+  }
+
+  private function _buildSatusehatDicomClient()
+  {
+    require_once __DIR__ . '/../mini_pacs/SatusehatDicomClient.php';
+    $parsed = parse_url((string) $this->fhirurl);
+    $baseUrl = (!empty($parsed['scheme']) && !empty($parsed['host']))
+      ? ($parsed['scheme'] . '://' . $parsed['host'] . (!empty($parsed['port']) ? ':' . $parsed['port'] : ''))
+      : 'https://api-satusehat.kemkes.go.id';
+
+    return new \Plugins\Mini_Pacs\SatusehatDicomClient([
+      'base_url' => $baseUrl,
+      'client_key' => $this->core->getSettings('satu_sehat', 'clientid'),
+      'secret_key' => $this->core->getSettings('satu_sehat', 'secretkey'),
+      'organization_id' => $this->core->getSettings('satu_sehat', 'organizationid'),
+    ]);
+  }
+
+  private function _formatOrthancStarted(string $studyDate, string $studyTime, string $zonawaktu): string
+  {
+    if (!preg_match('/^\d{8}$/', $studyDate)) {
+      return '';
+    }
+    $dateFmt = substr($studyDate, 0, 4) . '-' . substr($studyDate, 4, 2) . '-' . substr($studyDate, 6, 2);
+    $digits = preg_replace('/[^0-9]/', '', $studyTime);
+    $hh = strlen($digits) >= 2 ? substr($digits, 0, 2) : '00';
+    $mm = strlen($digits) >= 4 ? substr($digits, 2, 2) : '00';
+    $ss = strlen($digits) >= 6 ? substr($digits, 4, 2) : '00';
+    return $this->toSatusehatUtc($dateFmt, $hh . ':' . $mm . ':' . $ss, $zonawaktu);
+  }
+
+  private function _collectSeriesFromOrthanc(array $orthancStudy): array
+  {
+    $seriesIds = $orthancStudy['series_ids'] ?? [];
+    if (empty($seriesIds)) {
+      $stRes = $this->_orthancRequest('GET', '/studies/' . rawurlencode($orthancStudy['id']));
+      if ($stRes['ok'] && is_array($stRes['json']['Series'] ?? null)) {
+        $seriesIds = $stRes['json']['Series'];
+      }
+    }
+
+    $seriesData = [];
+    foreach ($seriesIds as $serIdx => $serId) {
+      $serRes = $this->_orthancRequest('GET', '/series/' . rawurlencode((string) $serId));
+      if (!$serRes['ok'] || !is_array($serRes['json'])) {
+        continue;
+      }
+      $serJson = $serRes['json'];
+      $serMain = isset($serJson['MainDicomTags']) && is_array($serJson['MainDicomTags']) ? $serJson['MainDicomTags'] : [];
+      $instIds = isset($serJson['Instances']) && is_array($serJson['Instances']) ? $serJson['Instances'] : [];
+      if (empty($instIds)) {
+        continue;
+      }
+
+      $instancesData = [];
+      $firstModality = '';
+      foreach ($instIds as $insIdx => $instId) {
+        $tagsRes = $this->_orthancRequest('GET', '/instances/' . rawurlencode((string) $instId) . '/tags?simplify=true');
+        $tags = ($tagsRes['ok'] && is_array($tagsRes['json'])) ? $tagsRes['json'] : [];
+        if ($firstModality === '' && !empty($tags['Modality'])) {
+          $firstModality = strtoupper(trim((string) $tags['Modality']));
+        }
+        $sopClass = str_replace('urn:oid:', '', trim((string) ($tags['SOPClassUID'] ?? '')));
+        if ($sopClass === '') {
+          $sopClass = '1.2.840.10008.5.1.4.1.1.77.1.5.1';
+        }
+        $sopUid = trim((string) ($tags['SOPInstanceUID'] ?? ''));
+        if ($sopUid === '') {
+          continue;
+        }
+        $instancesData[] = [
+          'orthanc_instance_id' => (string) $instId,
+          'uid' => $sopUid,
+          'number' => isset($tags['InstanceNumber']) && is_numeric($tags['InstanceNumber']) ? (int) $tags['InstanceNumber'] : ($insIdx + 1),
+          'sopClass' => $sopClass,
+        ];
+      }
+
+      $seriesUid = trim((string) ($serMain['SeriesInstanceUID'] ?? ''));
+      if ($seriesUid === '' || empty($instancesData)) {
+        continue;
+      }
+
+      $serMod = strtoupper(trim((string) ($serMain['Modality'] ?? $firstModality ?: ($orthancStudy['modality'] ?? 'CR'))));
+      $seriesData[] = [
+        'uid' => $seriesUid,
+        'number' => isset($serMain['SeriesNumber']) && is_numeric($serMain['SeriesNumber']) ? (int) $serMain['SeriesNumber'] : ($serIdx + 1),
+        'modality' => $serMod,
+        'instances' => $instancesData,
+      ];
+    }
+
+    return $seriesData;
+  }
+
+  private function _uploadAndSendImagingStudy(string $no_rawat, string $noorder, array $opts): array
+  {
+    $client = $this->_buildSatusehatDicomClient();
+    $seriesData = $opts['series'] ?? [];
+    if (empty($seriesData)) {
+      throw new \Exception('Series/instance DICOM tidak ditemukan pada studi.');
+    }
+
+    $uploadCount = 0;
+    $duplicateCount = 0;
+    $lastUpload = [];
+    foreach ($seriesData as $ser) {
+      foreach (($ser['instances'] ?? []) as $ins) {
+        if (!empty($ins['orthanc_instance_id'])) {
+          $fileRes = $this->_orthancRequest('GET', '/instances/' . rawurlencode((string) $ins['orthanc_instance_id']) . '/file', null, [], 30);
+          if (!$fileRes['ok'] || $fileRes['body'] === '') {
+            throw new \Exception('Gagal mengunduh file DICOM dari Orthanc untuk instance ' . $ins['orthanc_instance_id'] . ': ' . ($fileRes['error'] ?: 'body kosong'));
+          }
+          $lastUpload = $client->uploadDicomBinary($fileRes['body'], (string) $ins['orthanc_instance_id']);
+        } else {
+          $lastUpload = $client->uploadDicom($ins['file_path'] ?? '');
+        }
+        $uploadCount++;
+        if (isset($lastUpload['status']) && $lastUpload['status'] === 'duplicate') {
+          $duplicateCount++;
+        }
+      }
+    }
+
+    if ($uploadCount === 0) {
+      throw new \Exception('Tidak ada file DICOM yang dapat dikirim pada studi.');
+    }
+    $isDuplicate = ($uploadCount > 0 && $duplicateCount === $uploadCount);
+
+    $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
+    $no_rkm_medis = $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
+    $no_ktp_pasien = $this->core->getPasienInfo('no_ktp', $no_rkm_medis);
+
+    $__patientResp = $this->getPatient($no_ktp_pasien);
+    $__patientJson = json_decode((string) $__patientResp);
+    $id_pasien = '';
+    if (is_object($__patientJson) && isset($__patientJson->entry[0]->resource->id)) {
+      $id_pasien = (string) $__patientJson->entry[0]->resource->id;
+    }
+    if ($id_pasien === '') {
+      throw new \Exception('IHS Patient ID tidak ditemukan di SATUSEHAT (NIK pasien kosong/tidak valid).');
+    }
+
+    // basedOn (ServiceRequest) wajib pada ImagingStudy: pastikan sudah terkirim dulu
+    $srIds = [];
+    try {
+      $srRowList = $this->db('mlite_satu_sehat_rad_response')
+        ->where('no_rawat', $no_rawat)
+        ->where('noorder', $noorder)
+        ->toArray();
+      foreach ((array) $srRowList as $srRow) {
+        if (!empty($srRow['id_service_request'])) {
+          $srIds[] = $srRow['id_service_request'];
+        }
+      }
+    } catch (\Throwable $e) {
+    }
+    if (empty($srIds) && !empty($mlite_satu_sehat_response['id_rad_request'])) {
+      $srIds = [$mlite_satu_sehat_response['id_rad_request']];
+    }
+    if (empty($srIds)) {
+      try {
+        $this->getRadiology($no_rawat, 'request', 'silent');
+        $srRowList = $this->db('mlite_satu_sehat_rad_response')
+          ->where('no_rawat', $no_rawat)
+          ->where('noorder', $noorder)
+          ->toArray();
+        foreach ((array) $srRowList as $srRow) {
+          if (!empty($srRow['id_service_request'])) {
+            $srIds[] = $srRow['id_service_request'];
+          }
+        }
+      } catch (\Throwable $e) {
+      }
+      if (empty($srIds)) {
+        $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
+        if (!empty($mlite_satu_sehat_response['id_rad_request'])) {
+          $srIds = [$mlite_satu_sehat_response['id_rad_request']];
+        }
+      }
+    }
+
+    $fhirResult = $client->sendImagingStudy([
+      'patientId' => $id_pasien,
+      'encounterId' => $mlite_satu_sehat_response['id_encounter'] ?? '',
+      'serviceRequestId' => $srIds,
+      'studyStarted' => $opts['study_started'] ?? '',
+      'noRawat' => $no_rawat,
+      'noOrder' => $noorder,
+      'studyUID' => $opts['study_uid'] ?? '',
+      'modality' => $opts['modality'] ?? 'CR',
+      'series' => $seriesData,
+    ]);
+
+    $fhirString = (string) ($fhirResult['response'] ?? '');
+    $fhirArr = json_decode($fhirString, true);
+    $fhirPayloadArr = json_decode((string) ($fhirResult['payload'] ?? '{}'), true);
+    $decodedObj = json_decode($fhirString);
+    $id_imaging_study = isset_or($decodedObj->id, '');
+
+    if ($id_imaging_study === '') {
+      $token = $this->getAccessToken();
+      $rec_study = $this->recoverRadDuplicate('ImagingStudy', $noorder, $token, $decodedObj);
+      if ($rec_study !== '') {
+        $id_imaging_study = $rec_study;
+      }
+    }
+
+    $sourceLabel = $opts['source_label'] ?? 'PACS';
+    if ($id_imaging_study !== '') {
+      $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->save(['id_imaging_study' => $id_imaging_study]);
+      try {
+        $this->db('mlite_satu_sehat_rad_response')->where('no_rawat', $no_rawat)->where('noorder', $noorder)->save(['id_imaging_study' => $id_imaging_study]);
+      } catch (\Throwable $e) {
+      }
+      if (!empty($opts['pacs_study_id'])) {
+        try {
+          $this->db('mlite_mini_pacs_study')->where('id', $opts['pacs_study_id'])->save([
+            'satusehat_study_id' => $id_imaging_study,
+            'satusehat_status' => 'sent',
+            'satusehat_message' => 'Sukses mengirim image ke SATUSEHAT (ID: ' . $id_imaging_study . ')',
+          ]);
+        } catch (\Throwable $e) {
+        }
+      }
+
+      $pesan = $isDuplicate
+        ? "DICOM sudah ada di Satu Sehat (Duplicate) — {$sourceLabel} — ID ImagingStudy: {$id_imaging_study}"
+        : "Sukses mengirim image ke Satu Sehat via {$sourceLabel}!! — ID ImagingStudy: {$id_imaging_study}";
+
+      return [
+        'id_imaging_study' => $id_imaging_study,
+        'pesan' => $pesan,
+        'response' => json_encode([
+          'status' => $isDuplicate ? 'duplicate' : 'success',
+          'source' => $sourceLabel,
+          'id_imaging_study' => $id_imaging_study,
+          'message' => $pesan,
+          'dicom_raw' => $lastUpload['raw'] ?? '',
+          'fhir_payload' => $fhirPayloadArr ?: ($fhirResult['payload'] ?? ''),
+          'fhir_raw' => $fhirArr ?: $fhirString,
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+      ];
+    }
+
+    $errMsg = 'Gagal menyimpan ImagingStudy di SATUSEHAT (' . $sourceLabel . ')';
+    if (is_array($fhirArr) && !empty($fhirArr['issue'][0]['details']['text'])) {
+      $errMsg .= ': ' . $fhirArr['issue'][0]['details']['text'];
+    } elseif (is_array($fhirArr) && !empty($fhirArr['issue'][0]['diagnostics'])) {
+      $errMsg .= ': ' . $fhirArr['issue'][0]['diagnostics'];
+    }
+
+    return [
+      'id_imaging_study' => '',
+      'pesan' => $errMsg,
+      'response' => json_encode([
+        'status' => 'error',
+        'source' => $sourceLabel,
+        'error' => $errMsg,
+        'dicom_raw' => $lastUpload['raw'] ?? '',
+        'fhir_payload' => $fhirPayloadArr ?: ($fhirResult['payload'] ?? ''),
+        'fhir_raw' => $fhirArr ?: $fhirString,
+      ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES),
+    ];
+  }
+
   public function getRadiology($no_rawat = '', $tipe = '', $render = true)
   {
 
@@ -7227,7 +7725,12 @@ class Admin extends AdminModule
       }
       $noorder = $row['permintaan_radiologi']['noorder'];
 
-      if ($this->settings->get('satu_sehat.imaging') == 'mini_pacs') {
+      $imagingMode = $this->_resolveImagingMode();
+      $handledImage = false;
+      $no_rkm_medis = $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
+      $tgl_permintaan = (string) isset_or($row['permintaan_radiologi']['tgl_permintaan'], '');
+
+      if ($imagingMode === 'mini_pacs' || $imagingMode === 'hybrid') {
 
         // Cari study Mini PACS berdasarkan no_rawat
         $pacs_study = $this->db('mlite_mini_pacs_study')
@@ -7236,7 +7739,6 @@ class Admin extends AdminModule
 
         // Auto-reconcile jika belum tertaut tapi ada foto PACS dengan noorder atau No RM yang cocok
         if (!$pacs_study) {
-          $no_rkm_medis = $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
           $pacs_cand = $this->db('mlite_mini_pacs_study')->where('noorder', $noorder)->oneArray();
           if (!$pacs_cand && !empty($no_rkm_medis)) {
             $pacs_cand = $this->db('mlite_mini_pacs_study')
@@ -7255,28 +7757,9 @@ class Admin extends AdminModule
           }
         }
 
-        if (!$pacs_study) {
-          $response = json_encode([
-            'status' => 'pending_image',
-            'error' => 'Data study Mini PACS tidak ditemukan',
-            'message' => 'Foto PACS belum tersedia atau belum tertaut. Pengiriman ImagingStudy dilewati, DiagnosticReport tetap dapat dikirim.',
-            'missing' => ['mlite_mini_pacs_study.no_rawat' => $no_rawat]
-          ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-          $pesan = 'Foto PACS belum ditemukan untuk no_rawat ' . $no_rawat . '. Laporan diagnostik tetap dapat diproses.';
-        } else {
-          // Panggil SatusehatDicomClient langsung — hindari nested HTTP (504)
+        if ($pacs_study) {
+          $handledImage = true;
           try {
-            require_once __DIR__ . '/../mini_pacs/SatusehatDicomClient.php';
-
-            $config = [
-              'base_url' => 'https://api-satusehat.kemkes.go.id',
-              'client_key' => $this->core->getSettings('satu_sehat', 'clientid'),
-              'secret_key' => $this->core->getSettings('satu_sehat', 'secretkey'),
-              'organization_id' => $this->core->getSettings('satu_sehat', 'organizationid'),
-            ];
-            $client = new \Plugins\Mini_Pacs\SatusehatDicomClient($config);
-
-            // Ambil semua series & instance dari studi
             $allSeries = $this->db('mlite_mini_pacs_series')
               ->where('study_id', $pacs_study['id'])
               ->toArray();
@@ -7285,32 +7768,17 @@ class Admin extends AdminModule
               throw new \Exception('Series Mini PACS tidak ditemukan untuk study_id ' . $pacs_study['id']);
             }
 
-            // Upload DICOM semua instance & susun daftar series (multi image)
             $seriesData = [];
-            $totalInstances = 0;
-            $uploadCount = 0;
-            $duplicateCount = 0;
-            $upload = [];
-
             foreach ($allSeries as $serIdx => $pacs_series) {
               $allInstances = $this->db('mlite_mini_pacs_instance')
                 ->where('series_id', $pacs_series['id'])
                 ->toArray();
-
               if (!$allInstances) {
                 continue;
               }
 
               $instancesData = [];
               foreach ($allInstances as $insIdx => $pacs_instance) {
-                // 1. Upload DICOM per instance (idempotent bila sudah pernah dikirim)
-                $upload = $client->uploadDicom($pacs_instance['file_path']);
-                $uploadCount++;
-                if (isset($upload['status']) && $upload['status'] === 'duplicate') {
-                  $duplicateCount++;
-                }
-
-                // SOP Class per instance dari metadata DICOM (fallback default)
                 $sop_instance = '1.2.840.10008.5.1.4.1.1.77.1.5.1';
                 try {
                   $meta_sop = $this->db('mlite_mini_pacs_instance_metadata')
@@ -7321,109 +7789,30 @@ class Admin extends AdminModule
                     $sop_instance = str_replace('urn:oid:', '', trim($meta_sop['value']));
                   }
                 } catch (Throwable $e) {
-                  $sop_instance = '1.2.840.10008.5.1.4.1.1.77.1.5.1';
                 }
 
                 $instancesData[] = [
+                  'file_path' => $pacs_instance['file_path'] ?? '',
                   'uid' => $pacs_instance['sop_instance_uid'] ?? '',
                   'number' => $insIdx + 1,
                   'sopClass' => $sop_instance,
                 ];
-                $totalInstances++;
               }
 
-              $seriesData[] = [
-                'uid' => $pacs_series['series_instance_uid'] ?? '',
-                'number' => $serIdx + 1,
-                'instances' => $instancesData,
-              ];
+              if (!empty($instancesData)) {
+                $seriesData[] = [
+                  'uid' => $pacs_series['series_instance_uid'] ?? '',
+                  'number' => $serIdx + 1,
+                  'instances' => $instancesData,
+                ];
+              }
             }
 
-            if ($totalInstances == 0) {
-              throw new \Exception('Tidak ada file DICOM yang bisa dikirim pada studi');
-            }
-
-            $isDuplicate = ($uploadCount > 0 && $duplicateCount === $uploadCount);
-
-            // 2. Data penunjang
-            $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')
-              ->where('no_rawat', $no_rawat)
-              ->oneArray();
-
-            $permintaan_radiologi = $this->db('permintaan_radiologi')
-              ->where('no_rawat', $no_rawat)
-              ->oneArray();
-
-            $pasien = $this->db('reg_periksa')
-              ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
-              ->where('reg_periksa.no_rawat', $no_rawat)
-              ->oneArray();
-
-            $no_ktp_pasien = $pasien['no_ktp'] ?? '';
-
-            // Ambil patient IHS ID
-            $__patientResp = $this->getPatient($no_ktp_pasien);
-            $__patientJson = json_decode($__patientResp);
-            $id_pasien = '';
-            if (
-              is_object($__patientJson) &&
-              isset($__patientJson->entry[0]->resource->id)
-            ) {
-              $id_pasien = $__patientJson->entry[0]->resource->id;
-            }
-
-            // Modality & SOP Class dinamis dari data Mini PACS
             $modality = strtoupper(trim($pacs_study['modality'] ?? ''));
             if ($modality == '' || $modality == 'UNKNOWN') {
               $modality = 'CR';
             }
 
-            // 3. Kirim ImagingStudy ke FHIR (semua series & instance sekaligus)
-            //
-            // basedOn (ServiceRequest) WAJIB pada ImagingStudy: kumpulkan SEMUA
-            // ServiceRequest yang sudah terkirim untuk noorder ini (multi-item).
-            $srIds = [];
-            try {
-              $srRowList = $this->db('mlite_satu_sehat_rad_response')
-                ->where('no_rawat', $no_rawat)
-                ->where('noorder', $noorder)
-                ->toArray();
-              foreach ($srRowList as $srRow) {
-                if (!empty($srRow['id_service_request'])) {
-                  $srIds[] = $srRow['id_service_request'];
-                }
-              }
-            } catch (Throwable $e) {
-              $srIds = [];
-            }
-            if (empty($srIds) && !empty($mlite_satu_sehat_response['id_rad_request'])) {
-              $srIds = [$mlite_satu_sehat_response['id_rad_request']];
-            }
-
-            // Jika ServiceRequest belum ada, kirim ServiceRequest terlebih dahulu secara otomatis
-            if (empty($srIds)) {
-              try {
-                $this->getRadiology($no_rawat, 'request', 'silent');
-                $srRowList = $this->db('mlite_satu_sehat_rad_response')
-                  ->where('no_rawat', $no_rawat)
-                  ->where('noorder', $noorder)
-                  ->toArray();
-                foreach ($srRowList as $srRow) {
-                  if (!empty($srRow['id_service_request'])) {
-                    $srIds[] = $srRow['id_service_request'];
-                  }
-                }
-              } catch (Throwable $e) {}
-              if (empty($srIds)) {
-                $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
-                if (!empty($mlite_satu_sehat_response['id_rad_request'])) {
-                  $srIds = [$mlite_satu_sehat_response['id_rad_request']];
-                }
-              }
-            }
-
-            // started = waktu mulai studi sesungguhnya dari DICOM (StudyDate+StudyTime
-            // tersimpan di mlite_mini_pacs_study.study_date), dikonversi ke UTC.
             $studyStarted = '';
             if (!empty($pacs_study['study_date'])) {
               $studyStarted = $this->toSatusehatUtc(
@@ -7433,127 +7822,104 @@ class Admin extends AdminModule
               );
             }
 
-            $fhirResult = $client->sendImagingStudy([
-              'patientId' => $id_pasien,
-              'encounterId' => $mlite_satu_sehat_response['id_encounter'] ?? '',
-              'serviceRequestId' => $srIds,
-              'studyStarted' => $studyStarted,
-              'noRawat' => $no_rawat,
-              'noOrder' => $permintaan_radiologi['noorder'] ?? ($pacs_study['noorder'] ?? ''),
-              'studyUID' => $pacs_study['study_instance_uid'] ?? '',
+            $sendRes = $this->_uploadAndSendImagingStudy($no_rawat, $noorder, [
+              'source_label' => 'Mini PACS',
+              'pacs_study_id' => $pacs_study['id'],
+              'study_uid' => $pacs_study['study_instance_uid'] ?? '',
               'modality' => $modality,
+              'study_started' => $studyStarted,
               'series' => $seriesData,
             ]);
-
-            $fhirString = $fhirResult['response'];
-            $fhirArr = json_decode($fhirString, true);
-            $fhirPayloadArr = json_decode($fhirResult['payload'] ?? '{}', true);
-
-            $response = json_encode([
-              'status' => $isDuplicate ? 'duplicate' : 'success',
-              'message' => $isDuplicate ? 'DICOM sudah ada di Satu Sehat (Duplicate).' : 'Berhasil kirim ke Satu Sehat',
-              'dicom_raw' => $upload['raw'] ?? '',
-              'fhir_payload' => $fhirPayloadArr ?: ($fhirResult['payload'] ?? ''),
-              'fhir_raw' => $fhirArr ?: $fhirString,
-            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-
-            $id_imaging_study = isset_or(json_decode($response)->fhir_raw->id, '');
-
-            // Jika FHIR membalas duplikat (ImagingStudy sudah ada), ambil ID dari data yang sudah terkirim
-            if ($id_imaging_study == '') {
-              $token = $this->getAccessToken();
-              $rec_study = $this->recoverRadDuplicate('ImagingStudy', $permintaan_radiologi['noorder'] ?? '', $token, json_decode($fhirString));
-              if ($rec_study != '') {
-                $id_imaging_study = $rec_study;
-              }
-            }
-
-            $pesan = $isDuplicate
-              ? 'DICOM sudah ada di Satu Sehat (Duplicate) — Mini PACS' . ($id_imaging_study != '' ? ' — ID ImagingStudy: ' . $id_imaging_study : '')
-              : 'Sukses mengirim image ke Satu Sehat via Mini PACS!! — ID ImagingStudy: ' . $id_imaging_study;
-
-            // 4. Simpan ID ImagingStudy ke database (tabel agregat, tabel detail, dan tabel PACS)
-            if (!empty($id_imaging_study)) {
-              $this->db('mlite_satu_sehat_response')
-                ->where('no_rawat', $no_rawat)
-                ->save([
-                  'id_imaging_study' => $id_imaging_study
-                ]);
-              try {
-                $this->db('mlite_satu_sehat_rad_response')
-                  ->where('no_rawat', $no_rawat)
-                  ->where('noorder', $noorder)
-                  ->save(['id_imaging_study' => $id_imaging_study]);
-              } catch (Throwable $e) {}
-              try {
-                $this->db('mlite_mini_pacs_study')
-                  ->where('id', $pacs_study['id'])
-                  ->save([
-                    'satusehat_study_id' => $id_imaging_study,
-                    'satusehat_status' => 'sent',
-                    'satusehat_message' => 'Sukses mengirim image ke SATUSEHAT (ID: ' . $id_imaging_study . ')'
-                  ]);
-              } catch (Throwable $e) {}
-            }
-
+            $response = $sendRes['response'];
+            $pesan = $sendRes['pesan'];
+            $id_imaging_study = $sendRes['id_imaging_study'];
           } catch (\Exception $e) {
             $response = json_encode(['error' => $e->getMessage()], JSON_PRETTY_PRINT);
             $pesan = 'Gagal mengirim image ke Satu Sehat via Mini PACS: ' . $e->getMessage();
           }
+        } elseif ($imagingMode === 'mini_pacs') {
+          $handledImage = true;
+          $response = json_encode([
+            'status' => 'pending_image',
+            'error' => 'Data study Mini PACS tidak ditemukan',
+            'message' => 'Foto PACS belum tersedia atau belum tertaut. Pengiriman ImagingStudy dilewati, DiagnosticReport tetap dapat dikirim.',
+            'missing' => ['mlite_mini_pacs_study.no_rawat' => $no_rawat]
+          ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+          $pesan = 'Foto PACS belum ditemukan untuk no_rawat ' . $no_rawat . '. Laporan diagnostik tetap dapat diproses.';
         }
 
-      } else {
+      }
 
-        // Alur Orthanc (default)
-        $accessionNumber = $this->getStudiIdByNoOrder($noorder);
-        if (!$accessionNumber) {
-          $errMsg = 'Tidak ada data image studi untuk accession number ' . $noorder;
-          $errResp = json_encode(['error' => $errMsg, 'missing' => ['permintaan_radiologi.noorder' => 'missing']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-          if ($render === 'silent' || $render === 'return') {
-            return [
-              'tipe' => 'image',
-              'pesan' => $errMsg,
-              'detail' => ['sukses' => [], 'gagal' => [$errMsg], 'skip' => []],
-              'response' => $errResp
-            ];
-          }
-          if ($render === true) {
-            echo '<pre>' . $errResp . '</pre>';
-            exit();
+      if (!$handledImage && $imagingMode === 'orthanc_router') {
+
+        // Alur Orthanc via SATUSEHAT DICOM Router (/modalities/DCMROUTER/store)
+        $orthancStudyId = $this->getStudiIdByNoOrder($noorder);
+        if (!$orthancStudyId) {
+          $response = json_encode([
+            'status' => 'pending_image',
+            'error' => 'Tidak ada data image studi di Orthanc untuk accession number ' . $noorder,
+            'missing' => ['permintaan_radiologi.noorder' => 'missing']
+          ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+          $pesan = 'Studi DICOM belum ada di Orthanc untuk No. Order ' . $noorder;
+        } else {
+          $resStore = $this->_orthancRequest('POST', '/modalities/DCMROUTER/store', $orthancStudyId, ['Content-Type: text/plain'], 30);
+          $response = $resStore['body'] !== '' ? $resStore['body'] : json_encode(['ok' => $resStore['ok'], 'error' => $resStore['error']]);
+          $pesan = $resStore['ok']
+            ? 'Study DICOM dikirim ke DICOM Router (DCMROUTER).'
+            : ('Gagal push DICOM ke DCMROUTER: ' . $resStore['error']);
+        }
+
+      } elseif (!$handledImage) {
+
+        // Alur Orthanc Direct API (default 'orthanc' atau fallback dari 'hybrid') — Tanpa DICOM Router
+        $orthancCfg = $this->_getOrthancConfig();
+        if ($orthancCfg['server'] === '') {
+          $response = json_encode([
+            'status' => 'pending_image',
+            'error' => ($imagingMode === 'hybrid')
+              ? 'Foto belum ada di Mini PACS dan server Orthanc belum dikonfigurasi.'
+              : 'Pengaturan orthanc.server belum diisi di menu Orthanc -> Settings.',
+            'missing' => ['orthanc.server' => 'missing']
+          ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+          $pesan = 'Server Orthanc belum dikonfigurasi.';
+        } else {
+          $orthancStudy = $this->_findOrthancStudy($no_rawat, $noorder, (string) $no_rkm_medis, $tgl_permintaan);
+          if (!$orthancStudy) {
+            $errText = ($imagingMode === 'hybrid')
+              ? 'Data studi DICOM belum ditemukan di Mini PACS maupun Orthanc untuk order ' . $noorder
+              : 'Data studi DICOM belum ditemukan di Orthanc untuk order ' . $noorder;
+            $response = json_encode([
+              'status' => 'pending_image',
+              'error' => $errText,
+              'message' => 'Foto belum tertaut ke order ' . $noorder . '. Gunakan menu Orthanc -> PACS di modul Radiologi untuk menautkan atau mengunggah DICOM. DiagnosticReport tetap dapat dikirim.',
+              'missing' => ['orthanc.study' => $noorder]
+            ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+            $pesan = $errText;
           } else {
-            echo $errResp;
-            exit();
+            try {
+              $seriesData = $this->_collectSeriesFromOrthanc($orthancStudy);
+              $studyStarted = $this->_formatOrthancStarted(
+                $orthancStudy['study_date'] ?? '',
+                $orthancStudy['study_time'] ?? '',
+                $zonawaktu
+              );
+
+              $sendRes = $this->_uploadAndSendImagingStudy($no_rawat, $noorder, [
+                'source_label' => 'Orthanc Direct API',
+                'study_uid' => $orthancStudy['study_uid'] ?? '',
+                'modality' => $orthancStudy['modality'] ?? 'CR',
+                'study_started' => $studyStarted,
+                'series' => $seriesData,
+              ]);
+              $response = $sendRes['response'];
+              $pesan = $sendRes['pesan'];
+              $id_imaging_study = $sendRes['id_imaging_study'];
+            } catch (\Exception $e) {
+              $response = json_encode(['error' => $e->getMessage()], JSON_PRETTY_PRINT);
+              $pesan = 'Gagal mengirim image ke Satu Sehat via Orthanc Direct API: ' . $e->getMessage();
+            }
           }
         }
-
-        $orthanc_server = $this->settings->get('orthanc.server');
-        // $orthanc_server = 'http://172.18.0.7:8042';
-        $orthanc_user = $this->settings->get('orthanc.username');
-        $orthanc_password = $this->settings->get('orthanc.password');
-
-        $curl = curl_init();
-
-        curl_setopt_array($curl, [
-          CURLOPT_URL => $orthanc_server . '/modalities/DCMROUTER/store',
-          CURLOPT_RETURNTRANSFER => true,
-          CURLOPT_FOLLOWLOCATION => true,
-          CURLOPT_TIMEOUT => 30,
-          CURLOPT_CUSTOMREQUEST => 'POST',
-
-          // Orthanc REST API butuh BASIC AUTH
-          CURLOPT_USERPWD => $orthanc_user . ':' . $orthanc_password,
-
-          // UUID instance Orthanc (plain text, BUKAN JSON)
-          CURLOPT_POSTFIELDS => $accessionNumber,
-
-          CURLOPT_HTTPHEADER => [
-            'Content-Type: text/plain'
-          ],
-        ]);
-
-        $response = curl_exec($curl);
-
-        curl_close($curl);
 
       }
       if ($render === 'silent' || $render === 'return') {
@@ -8257,33 +8623,14 @@ class Admin extends AdminModule
 
   public function getStudiIdByNoOrder($noorder)
   {
+    $res = $this->_orthancRequest('POST', '/tools/find', json_encode([
+      'Level' => 'Study',
+      'Query' => [
+        'AccessionNumber' => (string) $noorder
+      ]
+    ]), ['Content-Type: application/json']);
 
-    $orthanc_server = $this->settings->get('orthanc.server');
-    // $orthanc_server = 'http://172.18.0.7:8042';
-    $orthanc_user = $this->settings->get('orthanc.username');
-    $orthanc_password = $this->settings->get('orthanc.password');
-
-    $ch = curl_init($orthanc_server . '/tools/find');
-
-    curl_setopt_array($ch, [
-      CURLOPT_RETURNTRANSFER => true,
-      CURLOPT_USERPWD => $orthanc_user . ':' . $orthanc_password,
-      CURLOPT_POST => true,
-      CURLOPT_HTTPHEADER => ["Content-Type: application/json"],
-      CURLOPT_POSTFIELDS => json_encode([
-        "Level" => "Study",
-        "Query" => [
-          "AccessionNumber" => $noorder
-        ]
-      ])
-    ]);
-
-    $response = curl_exec($ch);
-    curl_close($ch);
-
-    $studyIds = json_decode($response, true);
-    // print_r($studyIds);
-    return $studyIds[0] ?? '';
+    return ($res['ok'] && is_array($res['json']) && isset($res['json'][0])) ? (string) $res['json'][0] : '';
   }
 
   public function getCarePlan($no_rawat, $render = true)
@@ -11092,10 +11439,15 @@ class Admin extends AdminModule
 
       $row['diagnostic_report_radiologi'] = isset_or($row['permintaan_radiologi']['tgl_hasil'], '');
 
-      $pacs_study = $this->db('mlite_mini_pacs_study')
-        ->where('no_rawat', $row['no_rawat'])
-        ->oneArray();
-      $row['imaging_study_radiologi'] = isset($pacs_study['id']) ? $pacs_study['id'] : null;
+      $row['imaging_study_radiologi'] = null;
+      if (empty($mlite_satu_sehat_response['id_imaging_study']) && !empty($row['permintaan_radiologi']['noorder'])) {
+        $row['imaging_study_radiologi'] = $this->_hasPacsImageForVisit(
+          (string) $row['no_rawat'],
+          (string) $row['permintaan_radiologi']['noorder'],
+          (string) isset_or($row['no_rkm_medis'], ''),
+          (string) isset_or($row['permintaan_radiologi']['tgl_permintaan'], isset_or($row['tgl_registrasi'], ''))
+        );
+      }
 
       $row['permintaan_lab'] = $this->db('permintaan_lab')
         ->where('no_rawat', $row['no_rawat'])
@@ -12936,14 +13288,6 @@ class Admin extends AdminModule
         break;
       }
     }
-    $row['imaging_study_radiologi'] = null;
-    try {
-      $pacs_study = $this->db('mlite_mini_pacs_study')->where('no_rawat', $no_rawat)->oneArray();
-      $row['imaging_study_radiologi'] = isset($pacs_study['id']) ? $pacs_study['id'] : null;
-    } catch (\Throwable $e) {
-      $row['imaging_study_radiologi'] = null;
-    }
-
     $row['permintaan_lab'] = $this->db('permintaan_lab')->where('no_rawat', $no_rawat)->oneArray();
 
     $row['care_plan'] = isset_or($row['pemeriksaan']['rtl'], '');
@@ -12986,6 +13330,16 @@ class Admin extends AdminModule
     ];
     foreach ($idFields as $f) {
       $row[$f] = isset_or($resp[$f], '');
+    }
+
+    $row['imaging_study_radiologi'] = null;
+    if ($row['id_imaging_study'] === '' && !empty($row['permintaan_radiologi']['noorder'])) {
+      $row['imaging_study_radiologi'] = $this->_hasPacsImageForVisit(
+        (string) $no_rawat,
+        (string) $row['permintaan_radiologi']['noorder'],
+        (string) isset_or($row['no_rkm_medis'], ''),
+        (string) isset_or($row['permintaan_radiologi']['tgl_permintaan'], isset_or($row['tgl_registrasi'], ''))
+      );
     }
 
     // Detail item lab / obat / radiologi / gigi

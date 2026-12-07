@@ -18,7 +18,9 @@ class SatusehatDicomClient
         $this->clientKey = $config['client_key'];
         $this->secretKey = $config['secret_key'];
         $this->organizationId = $config['organization_id'];
-        $this->cacheFile = __DIR__ . '/satusehat_token_cache.json';
+        $cacheDir = is_writable(__DIR__) ? __DIR__ : sys_get_temp_dir();
+        $cacheHash = substr(md5($this->baseUrl . '|' . $this->clientKey), 0, 10);
+        $this->cacheFile = rtrim($cacheDir, '/\\') . '/satusehat_token_' . $cacheHash . '.json';
     }
 
     public function getToken()
@@ -79,17 +81,34 @@ class SatusehatDicomClient
     }
 
     /**
-     * Upload DICOM + return StudyInstanceUID
+     * Upload DICOM dari file path + return StudyInstanceUID.
      */
     public function uploadDicom($filePath)
     {
-        $token = $this->getToken();
-
-        $url = $this->baseUrl . '/dicom/v1/dicomWeb/studies';
-
-        $boundary = "----mliteBoundary" . md5(time());
+        if (!is_string($filePath) || $filePath === '' || !is_file($filePath)) {
+            throw new Exception('File DICOM tidak ditemukan: ' . (string) $filePath);
+        }
 
         $fileContent = file_get_contents($filePath);
+        if ($fileContent === false || $fileContent === '') {
+            throw new Exception('File DICOM kosong atau tidak dapat dibaca: ' . basename($filePath));
+        }
+
+        return $this->uploadDicomBinary($fileContent, basename($filePath));
+    }
+
+    /**
+     * Upload biner DICOM langsung (dari Orthanc REST API atau file) ke SATUSEHAT DICOMWeb.
+     */
+    public function uploadDicomBinary(string $fileContent, string $sourceLabel = 'orthanc')
+    {
+        if ($fileContent === '') {
+            throw new Exception('Konten biner DICOM kosong (' . $sourceLabel . ').');
+        }
+
+        $token = $this->getToken();
+        $url = $this->baseUrl . '/dicom/v1/dicomWeb/studies';
+        $boundary = '----mliteBoundary' . bin2hex(random_bytes(8));
 
         $body = "--$boundary\r\n";
         $body .= "Content-Type: application/dicom\r\n";
@@ -103,6 +122,7 @@ class SatusehatDicomClient
             CURLOPT_URL => $url,
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_POST => true,
+            CURLOPT_TIMEOUT => 60,
             CURLOPT_HTTPHEADER => [
                 "Authorization: Bearer $token",
                 "Content-Type: multipart/related; type=application/dicom; boundary=$boundary",
@@ -112,28 +132,35 @@ class SatusehatDicomClient
         ]);
 
         $response = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
 
         if (curl_errno($ch)) {
-            throw new Exception('Upload Error: ' . curl_error($ch));
+            $errMsg = curl_error($ch);
+            curl_close($ch);
+            throw new Exception('Upload Error (' . $sourceLabel . '): ' . $errMsg);
         }
 
         curl_close($ch);
+        $responseStr = is_string($response) ? $response : '';
 
-        // ✅ HANDLE DUPLICATE DI SINI
-        if ($this->isDuplicateDicom($response)) {
+        // Handle duplicate (200 NativeDicomModel FailedSOPSequence atau 409 Conflict)
+        if ($this->isDuplicateDicom($responseStr) || ($httpCode === 409)) {
             return [
                 'status' => 'duplicate',
                 'message' => 'DICOM already exists',
-                'raw' => $response
+                'raw' => $responseStr
             ];
         }
 
+        if ($httpCode >= 400) {
+            throw new Exception('DICOMWeb HTTP ' . $httpCode . ' (' . $sourceLabel . '): ' . substr(strip_tags($responseStr), 0, 300));
+        }
 
-        // parsing StudyInstanceUID
-        $studyUID = $this->extractStudyUID($response);
+        $studyUID = $this->extractStudyUID($responseStr);
 
         return [
-            'raw' => $response,
+            'status' => 'uploaded',
+            'raw' => $responseStr,
             'study_uid' => $studyUID
         ];
     }
@@ -143,11 +170,21 @@ class SatusehatDicomClient
      */
     private function extractStudyUID($response)
     {
-        if (strpos($response, '<NativeDicomModel') === false) {
+        if (!is_string($response)) {
+            return null;
+        }
+        $start = strpos($response, '<NativeDicomModel');
+        $end = strpos($response, '</NativeDicomModel>');
+        if ($start === false || $end === false) {
             return null;
         }
 
-        $xml = simplexml_load_string($response);
+        $cleanXml = substr($response, $start, $end - $start + 19);
+        libxml_use_internal_errors(true);
+        $xml = simplexml_load_string($cleanXml);
+        if (!$xml) {
+            return null;
+        }
 
         foreach ($xml->DicomAttribute as $attr) {
             if ((string) $attr['tag'] === '00081190') {
