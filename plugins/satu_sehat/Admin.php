@@ -127,6 +127,7 @@ class Admin extends AdminModule
       'Mapping Radiologi' => 'mappingrad',
       'Data Response' => 'response',
       'Statistik Pengiriman' => 'statistik',
+      'Monitoring Auto-Send' => 'monitoringautosend',
       'Verifikasi KYC' => 'kyc',
       'Pengaturan' => 'settings',
     ];
@@ -145,6 +146,7 @@ class Admin extends AdminModule
       ['name' => 'Mapping Radiologi', 'url' => url([ADMIN, 'satu_sehat', 'mappingrad']), 'icon' => 'heart', 'desc' => 'Mapping radiologi satu sehat'],
       ['name' => 'Data Response', 'url' => url([ADMIN, 'satu_sehat', 'response']), 'icon' => 'heart', 'desc' => 'Data encounter satu sehat'],
       ['name' => 'Statistik Pengiriman', 'url' => url([ADMIN, 'satu_sehat', 'statistik']), 'icon' => 'heartbeat', 'desc' => 'Statistik pengiriman data satu sehat'],
+      ['name' => 'Monitoring Auto-Send', 'url' => url([ADMIN, 'satu_sehat', 'monitoringautosend']), 'icon' => 'clock-o', 'desc' => 'Monitoring pengiriman otomatis ke SATUSEHAT'],
       ['name' => 'Verifikasi KYC', 'url' => url([ADMIN, 'satu_sehat', 'kyc']), 'icon' => 'heart', 'desc' => 'Verifikasi KYC satu sehat'],
       ['name' => 'Pengaturan', 'url' => url([ADMIN, 'satu_sehat', 'settings']), 'icon' => 'heart', 'desc' => 'Pengaturan satu sehat'],
     ];
@@ -217,6 +219,7 @@ class Admin extends AdminModule
 
   public function getPractitioner($nik_dokter)
   {
+    $nik_dokter = trim((string) $nik_dokter);
 
     $curl = curl_init();
 
@@ -298,6 +301,7 @@ class Admin extends AdminModule
 
   public function getPatient($nik_pasien)
   {
+    $nik_pasien = trim((string) $nik_pasien);
 
     $cacheKey = 'patient:' . $nik_pasien;
     $cached = $this->settings->get('satu_sehat', $cacheKey);
@@ -927,6 +931,20 @@ class Admin extends AdminModule
 
 
     $no_rawat = revertNoRawat($no_rawat);
+    $existing_enc = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
+    if (isset_or($existing_enc['id_encounter'], '') !== '') {
+      $resp = json_encode([
+        'pesan' => 'sudah terkirim',
+        'id_encounter' => $existing_enc['id_encounter']
+      ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+      if ($render) {
+        echo $this->draw('encounter.html', ['pesan' => 'Data Encounter sudah pernah terkirim (id_encounter terisi).', 'response' => $resp, 'json' => '']);
+      } else {
+        echo $resp;
+      }
+      exit();
+    }
+
     $kd_poli = $this->core->getRegPeriksaInfo('kd_poli', $no_rawat);
     $nm_poli = $this->core->getPoliklinikInfo('nm_poli', $kd_poli);
     $kd_dokter = $this->core->getRegPeriksaInfo('kd_dokter', $no_rawat);
@@ -2267,7 +2285,7 @@ class Admin extends AdminModule
       CURLOPT_TIMEOUT => 0,
       CURLOPT_FOLLOWLOCATION => true,
       CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . json_decode($this->getToken())->access_token),
+      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
       CURLOPT_CUSTOMREQUEST => 'POST',
       CURLOPT_POSTFIELDS => $json_bundle,
     ));
@@ -2616,7 +2634,7 @@ class Admin extends AdminModule
       CURLOPT_TIMEOUT => 0,
       CURLOPT_FOLLOWLOCATION => true,
       CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . json_decode($this->getToken())->access_token),
+      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
       CURLOPT_CUSTOMREQUEST => 'POST',
       CURLOPT_POSTFIELDS => $data,
     ));
@@ -2861,7 +2879,7 @@ class Admin extends AdminModule
       $ttv_loinc_code = '8280-0';
       $ttv_loinc_display = 'Waist Circumference at umbilicus by Tape measure';
       $val = isset($pemeriksaan['lingkar_perut']) ? trim((string) $pemeriksaan['lingkar_perut']) : '';
-      if ($val === '') {
+      if ($this->_isEmptyTtvValue($val, true)) {
         $response = json_encode(['error' => 'Data tidak lengkap untuk Observation', 'missing' => ['lingkar_perut' => 'missing']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
         if ($render) {
           echo $this->draw('observation.html', ['pesan' => 'Gagal mengirim observation ttv ' . $ttv . ' ke platform Satu Sehat!!', 'response' => $response]);
@@ -3132,7 +3150,7 @@ class Admin extends AdminModule
         "effectiveDateTime" => $pemeriksaan['tgl_perawatan'] . 'T' . $pemeriksaan['jam_rawat'] . $zonawaktu,
         "issued" => $pemeriksaan['tgl_perawatan'] . 'T' . $pemeriksaan['jam_rawat'] . $zonawaktu,
         "valueQuantity" => [
-          "value" => intval($ttv_unitsofmeasure_value),
+          "value" => ($ttv === 'gcs') ? intval($ttv_unitsofmeasure_value) : $this->_parseTtvNumericValue($ttv_unitsofmeasure_value),
           "unit" => $ttv_unitsofmeasure_unit,
           "system" => "http://unitsofmeasure.org",
           "code" => $ttv_unitsofmeasure_code
@@ -5687,6 +5705,15 @@ class Admin extends AdminModule
           $med_responses[] = ['no_resep' => $obat['no_resep'], 'kode_brng' => $obat['kode_brng'], 'status_send' => 'skip', 'body' => '(tidak dikirim: obat belum mapping KFA)'];
           continue;
         }
+        // Dispense hanya dikirim bila resep sudah diserahkan ke pasien (tgl_penyerahan)
+        $resep_penyerahan = $this->db('resep_obat')->where('no_resep', $obat['no_resep'])->oneArray();
+        $tgl_penyerahan = trim((string) isset_or($resep_penyerahan['tgl_penyerahan'], ''));
+        if ($tgl_penyerahan === '' || $tgl_penyerahan === '0000-00-00') {
+          $skipped_med++;
+          $med_responses[] = ['no_resep' => $obat['no_resep'], 'kode_brng' => $obat['kode_brng'], 'status_send' => 'skip', 'body' => '(skip: resep belum diserahkan ke pasien)'];
+          continue;
+        }
+
         // Dispense wajib merujuk MedicationRequest item ini; lewati jika belum ada
         $rek_id_mr = '';
         if (!empty($ada_item)) {
@@ -5782,8 +5809,8 @@ class Admin extends AdminModule
             "code" => $satuan_code,
             "value" => $obat['jml']
           ],
-          "whenPrepared" => $obat['tgl_peresepan'] . 'T' . $obat['jam_peresepan'] . $zonawaktu,
-          "whenHandedOver" => $obat['tgl_perawatan'] . 'T' . $obat['jam'] . $zonawaktu,
+        "whenPrepared" => $obat['tgl_peresepan'] . 'T' . $obat['jam_peresepan'] . $zonawaktu,
+        "whenHandedOver" => $resep_penyerahan['tgl_penyerahan'] . 'T' . (isset_or($resep_penyerahan['jam_penyerahan'], '') !== '' ? $resep_penyerahan['jam_penyerahan'] : '00:00:00') . $zonawaktu,
           "dosageInstruction" => [
             [
               "sequence" => 1,
@@ -5832,7 +5859,7 @@ class Admin extends AdminModule
           CURLOPT_CONNECTTIMEOUT => 15,
           CURLOPT_FOLLOWLOCATION => true,
           CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-          CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . json_decode($this->getToken())->access_token),
+          CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
           CURLOPT_CUSTOMREQUEST => 'POST',
           CURLOPT_POSTFIELDS => $data,
         ));
@@ -6096,7 +6123,7 @@ class Admin extends AdminModule
           CURLOPT_CONNECTTIMEOUT => 15,
           CURLOPT_FOLLOWLOCATION => true,
           CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-          CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . json_decode($this->getToken())->access_token),
+          CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
           CURLOPT_CUSTOMREQUEST => 'POST',
           CURLOPT_POSTFIELDS => $data,
         ));
@@ -6707,6 +6734,12 @@ class Admin extends AdminModule
           ->where('jam', $row['permintaan_lab']['jam_hasil'])
           ->oneArray();
 
+        // Guard: jangan kirim hasil lab kosong (belum diinput/belum divalidasi)
+        if (empty($row['permintaan_lab']['tgl_hasil']) || $row['permintaan_lab']['tgl_hasil'] === '0000-00-00' || !is_array($detail_periksa_lab) || count($detail_periksa_lab) === 0 || trim((string) isset_or($detail_periksa_lab['nilai'], '')) === '') {
+          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Hasil pemeriksaan belum diinput/divalidasi)';
+          continue;
+        }
+
         $laboratory = '
         {
           "resourceType": "Observation",
@@ -6815,6 +6848,12 @@ class Admin extends AdminModule
           ->where('tgl_periksa', $row['permintaan_lab']['tgl_hasil'])
           ->where('jam', $row['permintaan_lab']['jam_hasil'])
           ->oneArray();
+
+        // Guard: jangan kirim diagnostic report lab bila hasil belum ada
+        if (empty($row['permintaan_lab']['tgl_hasil']) || $row['permintaan_lab']['tgl_hasil'] === '0000-00-00' || !is_array($detail_periksa_lab) || count($detail_periksa_lab) === 0 || trim((string) isset_or($detail_periksa_lab['nilai'], '')) === '') {
+          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Hasil pemeriksaan belum diinput/divalidasi)';
+          continue;
+        }
 
         $laboratory = '
         {
@@ -7162,7 +7201,7 @@ class Admin extends AdminModule
         exit();
       } else {
         echo $response;
-        return $response;
+        exit();
       }
     }
 
@@ -7183,7 +7222,7 @@ class Admin extends AdminModule
           exit();
         } else {
           echo $errResp;
-          return $errResp;
+          exit();
         }
       }
       $noorder = $row['permintaan_radiologi']['noorder'];
@@ -7468,8 +7507,23 @@ class Admin extends AdminModule
         // Alur Orthanc (default)
         $accessionNumber = $this->getStudiIdByNoOrder($noorder);
         if (!$accessionNumber) {
-          echo '<pre>' . json_encode(['error' => 'Tidak ada data image studi untuk accession number ' . $noorder, 'missing' => ['permintaan_radiologi.noorder' => 'missing']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . '</pre>';
-          exit();
+          $errMsg = 'Tidak ada data image studi untuk accession number ' . $noorder;
+          $errResp = json_encode(['error' => $errMsg, 'missing' => ['permintaan_radiologi.noorder' => 'missing']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+          if ($render === 'silent' || $render === 'return') {
+            return [
+              'tipe' => 'image',
+              'pesan' => $errMsg,
+              'detail' => ['sukses' => [], 'gagal' => [$errMsg], 'skip' => []],
+              'response' => $errResp
+            ];
+          }
+          if ($render === true) {
+            echo '<pre>' . $errResp . '</pre>';
+            exit();
+          } else {
+            echo $errResp;
+            exit();
+          }
         }
 
         $orthanc_server = $this->settings->get('orthanc.server');
@@ -7515,7 +7569,7 @@ class Admin extends AdminModule
         exit();
       } else {
         echo $response;
-        return $response;
+        exit();
       }
     }
 
@@ -7534,7 +7588,7 @@ class Admin extends AdminModule
         exit();
       } else {
         echo $errResp;
-        return $errResp;
+        exit();
       }
     }
     $noorder = $row['permintaan_radiologi']['noorder'];
@@ -7914,6 +7968,12 @@ class Admin extends AdminModule
         }
         $hasil_text = (!empty($hasil_radiologi) && is_array($hasil_radiologi)) ? isset_or($hasil_radiologi['hasil'], '') : '';
 
+        // Guard: jangan kirim observation radiologi dengan hasil kosong
+        if (trim((string) $hasil_text) === '') {
+          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Hasil radiologi belum diisi)';
+          continue;
+        }
+
         $radiologi = '{ 
         "resourceType": "Observation",
         "identifier": [
@@ -8167,7 +8227,7 @@ class Admin extends AdminModule
       exit();
     } else {
       echo $response;
-      return $response;
+      exit();
     }
     } catch (\Throwable $e) {
     $pesan_error = 'Error teknis: ' . $e->getMessage() . ' — ' . $e->getFile() . ':' . $e->getLine();
@@ -8190,7 +8250,7 @@ class Admin extends AdminModule
       exit();
     } else {
       echo $response_error;
-      return $response_error;
+      exit();
     }
     }
   }
@@ -8347,7 +8407,7 @@ class Admin extends AdminModule
       CURLOPT_TIMEOUT => 0,
       CURLOPT_FOLLOWLOCATION => true,
       CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . json_decode($this->getToken())->access_token),
+      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
       CURLOPT_CUSTOMREQUEST => 'POST',
       CURLOPT_POSTFIELDS => $careplan,
     ));
@@ -8619,7 +8679,7 @@ class Admin extends AdminModule
         CURLOPT_TIMEOUT => 0,
         CURLOPT_FOLLOWLOCATION => true,
         CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-        CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . json_decode($this->getToken())->access_token),
+        CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
         CURLOPT_CUSTOMREQUEST => 'POST',
         CURLOPT_POSTFIELDS => $payloadJson
       ));
@@ -8681,6 +8741,12 @@ class Admin extends AdminModule
         redirect(url([ADMIN, 'satu_sehat', 'praktisi']));
     }
     foreach ($_POST['satu_sehat'] as $key => $val) {
+      if ($key === 'auto_baseurl') {
+        $val = rtrim(trim((string) $val), '/');
+      } elseif ($key === 'auto_interval' || $key === 'auto_lookback') {
+        $num = (int) $val;
+        $val = (string) ($num >= 1 ? $num : ($key === 'auto_interval' ? 15 : 7));
+      }
       $this->settings('satu_sehat', $key, $val);
     }
 
@@ -9321,6 +9387,1240 @@ class Admin extends AdminModule
   }
 
   /**
+   * Halaman monitoring eksekusi auto-send SATUSEHAT.
+   * Menampilkan alur kesiapan sistem, ringkasan run terakhir, daftar kunjungan
+   * yang gagal/tertahan, kontrol live runner, serta riwayat eksekusi cron.
+   */
+  public function getMonitoringAutoSend($preview = null)
+  {
+    $tableReady = $this->_ensureAutoSendLogTable();
+
+    $auto = [
+      'auto_send' => (string) $this->settings('satu_sehat.auto_send'),
+      'auto_interval' => (string) $this->settings('satu_sehat.auto_interval'),
+      'auto_lookback' => (string) $this->settings('satu_sehat.auto_lookback'),
+      'auto_baseurl' => (string) $this->settings('satu_sehat.auto_baseurl'),
+    ];
+    if ($auto['auto_interval'] === '' || (int) $auto['auto_interval'] < 1) {
+      $auto['auto_interval'] = '15';
+    }
+    if ($auto['auto_lookback'] === '' || (int) $auto['auto_lookback'] < 1) {
+      $auto['auto_lookback'] = '7';
+    }
+
+    $runs = [];
+    $latestVisits = [];
+    $latestFailures = [];
+    $nextRun = '-';
+    $isStale = '0';
+    $cronRun = [];
+
+    if ($tableReady) {
+      try {
+        $runs = $this->db('mlite_satu_sehat_auto_log')->desc('id')->limit(20)->toArray();
+        if (!is_array($runs)) {
+          $runs = [];
+        }
+        foreach ($runs as $i => $run) {
+          $status = isset($run['status']) ? (string) $run['status'] : '';
+          $meta = $this->_autoSendStatusMeta($status);
+          $trig = isset($run['triggered_by']) ? (string) $run['triggered_by'] : '';
+          $runs[$i]['started_fmt'] = $this->_autoSendDate(isset($run['started_at']) ? $run['started_at'] : '');
+          $runs[$i]['finished_fmt'] = $this->_autoSendDate(isset($run['finished_at']) ? $run['finished_at'] : '');
+          $runs[$i]['status_label'] = $meta['label'];
+          $runs[$i]['status_class'] = $meta['class'];
+          $runs[$i]['mode_label'] = (isset($run['mode']) && $run['mode'] === 'dry-run') ? 'Dry-Run' : 'Kirim';
+          if ($trig === 'cron') {
+            $runs[$i]['trigger_label'] = 'Cron';
+          } elseif ($trig === 'web-manual') {
+            $runs[$i]['trigger_label'] = 'Web Live';
+          } else {
+            $runs[$i]['trigger_label'] = 'Manual';
+          }
+          $runs[$i]['summary_safe'] = htmlspecialchars((string) (isset($run['summary']) ? $run['summary'] : ''), ENT_QUOTES, 'UTF-8');
+
+          // Ekstrak ringkasan no_rawat per baris riwayat agar langsung terlihat & bisa diklik ke Data Response.
+          $runDecoded = json_decode((string) (isset($run['details']) ? $run['details'] : ''), true);
+          $runVisits = (is_array($runDecoded) && isset($runDecoded['visits']) && is_array($runDecoded['visits'])) ? $runDecoded['visits'] : [];
+          $prioritized = [];
+          foreach ($runVisits as $rv) {
+            if (((int) ($rv['ok'] ?? 0) > 0) || ((int) ($rv['fail'] ?? 0) > 0) || ((int) ($rv['steps'] ?? 0) > 0)) {
+              $prioritized[] = $rv;
+            }
+          }
+          if (empty($prioritized)) {
+            $prioritized = $runVisits;
+          }
+          $chips = [];
+          foreach (array_slice($prioritized, 0, 3) as $rv) {
+            $nr = (string) ($rv['no_rawat'] ?? '');
+            if ($nr === '') {
+              continue;
+            }
+            $chips[] = [
+              'no_rawat' => htmlspecialchars($nr, ENT_QUOTES, 'UTF-8'),
+              'ok' => (int) ($rv['ok'] ?? 0),
+              'fail' => (int) ($rv['fail'] ?? 0),
+              'response_url' => htmlspecialchars($this->_buildDataResponseLink($nr), ENT_QUOTES, 'UTF-8'),
+            ];
+          }
+          $runs[$i]['visit_chips'] = $chips;
+          $runs[$i]['visit_extra'] = max(0, count($prioritized) - count($chips));
+          $runs[$i]['visit_total'] = count($runVisits);
+          $runs[$i]['has_detail'] = (!empty($runVisits) || !empty($runDecoded['failures'])) ? '1' : '0';
+        }
+
+        if (count($runs) > 0) {
+          $latest = $runs[0];
+          $decoded = json_decode((string) (isset($latest['details']) ? $latest['details'] : ''), true);
+          if (is_array($decoded)) {
+            if (isset($decoded['visits']) && is_array($decoded['visits'])) {
+              foreach ($decoded['visits'] as $v) {
+                $rawNr = (string) (isset($v['no_rawat']) ? $v['no_rawat'] : '');
+                $latestVisits[] = [
+                  'no_rawat' => htmlspecialchars($rawNr, ENT_QUOTES, 'UTF-8'),
+                  'response_url' => htmlspecialchars($this->_buildDataResponseLink($rawNr), ENT_QUOTES, 'UTF-8'),
+                  'status' => htmlspecialchars((string) (isset($v['status']) ? $v['status'] : ''), ENT_QUOTES, 'UTF-8'),
+                  'steps' => (int) (isset($v['steps']) ? $v['steps'] : 0),
+                  'ok' => (int) (isset($v['ok']) ? $v['ok'] : 0),
+                  'fail' => (int) (isset($v['fail']) ? $v['fail'] : 0),
+                  'note' => htmlspecialchars((string) (isset($v['note']) ? $v['note'] : ''), ENT_QUOTES, 'UTF-8'),
+                ];
+              }
+            }
+            if (isset($decoded['failures']) && is_array($decoded['failures'])) {
+              foreach ($decoded['failures'] as $f) {
+                $rawNr = (string) (isset($f['no_rawat']) ? $f['no_rawat'] : '');
+                $latestFailures[] = [
+                  'no_rawat' => htmlspecialchars($rawNr, ENT_QUOTES, 'UTF-8'),
+                  'response_url' => htmlspecialchars($this->_buildDataResponseLink($rawNr), ENT_QUOTES, 'UTF-8'),
+                  'type' => htmlspecialchars((string) (isset($f['type']) ? $f['type'] : ''), ENT_QUOTES, 'UTF-8'),
+                  'http' => (int) (isset($f['http']) ? $f['http'] : 0),
+                  'message' => htmlspecialchars((string) (isset($f['message']) ? $f['message'] : ''), ENT_QUOTES, 'UTF-8'),
+                ];
+              }
+            }
+          }
+        }
+
+        // Lacak run otomatis khusus pemicu cron agar tidak tertukar dengan tes manual.
+        foreach ($runs as $run) {
+          if (isset($run['triggered_by']) && $run['triggered_by'] === 'cron' && (!isset($run['mode']) || $run['mode'] !== 'dry-run')) {
+            $cronRun = $run;
+            break;
+          }
+        }
+        $cronLockActive = $this->_isAutoSendLockActive();
+        if (!empty($cronRun['started_at'])) {
+          if (isset($cronRun['status']) && $cronRun['status'] === 'running' && $cronLockActive) {
+            $nextRun = 'Sedang berjalan';
+            $isStale = '0';
+          } else {
+            $lastTs = strtotime($cronRun['started_at']);
+            $interval = (int) $auto['auto_interval'];
+            if ($lastTs) {
+              $nextRun = date('d/m/Y H:i', $lastTs + ($interval * 60));
+              $isStale = (time() - $lastTs) > (($interval * 60) * 2) ? '1' : '0';
+            }
+          }
+        }
+      } catch (\Throwable $e) {
+        $tableReady = false;
+      }
+    }
+
+    $previewSafe = [];
+    if (is_array($preview)) {
+      $previewSafe = [
+        'lookback' => (int) (isset($preview['lookback']) ? $preview['lookback'] : 0),
+        'candidates' => (int) (isset($preview['candidates']) ? $preview['candidates'] : 0),
+        'visits' => [],
+      ];
+      if (isset($preview['visits']) && is_array($preview['visits'])) {
+        foreach ($preview['visits'] as $v) {
+          $rawNr = (string) (isset($v['no_rawat']) ? $v['no_rawat'] : '');
+          $previewSafe['visits'][] = [
+            'no_rawat' => htmlspecialchars($rawNr, ENT_QUOTES, 'UTF-8'),
+            'response_url' => htmlspecialchars($this->_buildDataResponseLink($rawNr), ENT_QUOTES, 'UTF-8'),
+            'nm_pasien' => htmlspecialchars((string) (isset($v['nm_pasien']) ? $v['nm_pasien'] : ''), ENT_QUOTES, 'UTF-8'),
+            'nm_poli' => htmlspecialchars((string) (isset($v['nm_poli']) ? $v['nm_poli'] : ''), ENT_QUOTES, 'UTF-8'),
+            'status' => htmlspecialchars((string) (isset($v['status']) ? $v['status'] : ''), ENT_QUOTES, 'UTF-8'),
+            'steps' => (int) (isset($v['steps']) ? $v['steps'] : 0),
+            'step_labels' => htmlspecialchars((string) (isset($v['step_labels']) ? $v['step_labels'] : ''), ENT_QUOTES, 'UTF-8'),
+            'note' => htmlspecialchars((string) (isset($v['note']) ? $v['note'] : ''), ENT_QUOTES, 'UTF-8'),
+          ];
+        }
+      }
+    }
+
+    $php = $this->_resolvePhpCliBinary();
+    $binName = DIRECTORY_SEPARATOR === '\\' ? 'php.exe' : 'php';
+    $phpDisplay = $php !== ''
+      ? $php
+      : ((defined('PHP_BINDIR') && PHP_BINDIR) ? rtrim((string) PHP_BINDIR, '/\\') . DIRECTORY_SEPARATOR . $binName : 'php');
+    $baseDirClean = realpath(BASE_DIR) ?: BASE_DIR;
+    $scriptPath = $baseDirClean . DIRECTORY_SEPARATOR . 'cron_satusehat.php';
+    $logPath = $baseDirClean . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'satusehat_auto.log';
+    $command = $phpDisplay . ' ' . $scriptPath . ' --force --max=5 --trigger=manual';
+    $cronCommand = $phpDisplay . ' ' . $scriptPath . ' >> ' . $logPath . ' 2>&1';
+
+    $diag = $this->_buildAutoSendDiagnostics($auto, $tableReady, $runs, $cronRun, $isStale, $php !== '');
+
+    return $this->draw('monitoring.auto.send.html', [
+      'auto_settings' => $auto,
+      'auto_runs' => $runs,
+      'auto_latest_run' => count($runs) > 0 ? $runs[0] : [],
+      'auto_cron_run' => $cronRun,
+      'auto_latest_visits' => $latestVisits,
+      'auto_latest_failures' => $latestFailures,
+      'auto_preview' => $previewSafe,
+      'auto_table_ready' => $tableReady ? '1' : '0',
+      'auto_is_admin' => ($this->core->getUserInfo('role') == 'admin') ? '1' : '0',
+      'auto_next_run' => $nextRun,
+      'auto_is_stale' => $isStale,
+      'auto_command' => $command,
+      'auto_cron_command' => $cronCommand,
+      'auto_base_dir' => $baseDirClean,
+      'auto_php_cli' => $phpDisplay,
+      'auto_detected_url' => rtrim((string) url(), '/'),
+      'auto_response_url' => url([ADMIN, 'satu_sehat', 'response']),
+      'auto_diag' => $diag,
+    ]);
+  }
+
+  public function postRunAutoSendDry()
+  {
+    if ($this->core->getUserInfo('role') != 'admin') {
+      $this->notify('failure', 'Anda tidak memiliki hak akses untuk menjalankan auto-send.');
+      redirect(url([ADMIN, 'satu_sehat', 'monitoringautosend']));
+    }
+
+    $lookback = (int) $this->settings('satu_sehat.auto_lookback');
+    if ($lookback < 1) {
+      $lookback = 7;
+    }
+
+    return $this->getMonitoringAutoSend($this->_buildAutoSendPreview($lookback, 5));
+  }
+
+  public function postRunAutoSend()
+  {
+    if ($this->core->getUserInfo('role') != 'admin') {
+      $this->notify('failure', 'Anda tidak memiliki hak akses untuk menjalankan auto-send.');
+      redirect(url([ADMIN, 'satu_sehat', 'monitoringautosend']));
+    }
+
+    if (trim((string) $this->settings('satu_sehat.auto_baseurl')) === '') {
+      $this->notify('failure', 'Base URL Aplikasi belum diisi. Lengkapi Pengaturan Auto-Send sebelum mengirim.');
+      redirect(url([ADMIN, 'satu_sehat', 'monitoringautosend']));
+    }
+
+    $php = $this->_resolvePhpCliBinary();
+    $script = BASE_DIR . DIRECTORY_SEPARATOR . 'cron_satusehat.php';
+    $tmpDir = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp';
+    if (!is_dir($tmpDir)) {
+      @mkdir($tmpDir, 0775, true);
+    }
+    $logFile = $tmpDir . DIRECTORY_SEPARATOR . 'satusehat_auto.log';
+
+    $command = '';
+    if ($php !== '' && @is_file($php) && @is_file($script)) {
+      $command = escapeshellarg($php) . ' ' . escapeshellarg($script)
+        . ' --force --max=5 --trigger=manual >> ' . escapeshellarg($logFile) . ' 2>&1';
+    }
+
+    $started = false;
+    if ($command !== '') {
+      if (DIRECTORY_SEPARATOR === '\\') {
+        if (function_exists('popen')) {
+          $handle = @popen('start /B "" cmd /C ' . escapeshellarg($command), 'r');
+          if (is_resource($handle)) {
+            @pclose($handle);
+            $started = true;
+          }
+        }
+      } else {
+        if (function_exists('exec')) {
+          @exec($command . ' &');
+          $started = true;
+        }
+      }
+    }
+
+    if ($started) {
+      $this->notify('success', 'Perintah auto-send dijalankan di latar belakang. Muat ulang halaman beberapa saat lagi untuk melihat hasilnya.');
+    } else {
+      $manualCommand = 'php ' . escapeshellarg($script) . ' --force --max=5 --trigger=manual';
+      $this->notify('failure', 'Eksekusi shell latar belakang dinonaktifkan server. Gunakan tombol Kirim Live (AJAX) atau jalankan manual: ' . $manualCommand);
+    }
+    redirect(url([ADMIN, 'satu_sehat', 'monitoringautosend']));
+  }
+
+  /**
+   * Evaluasi seragam response HTTP endpoint /satu-sehat/... untuk cron CLI maupun AJAX live runner.
+   *
+   * @return array{status:string,http:int,message:string} status: 'ok'|'wait'|'fail'
+   */
+  public static function evaluateAutoSendStepResponse($stepType, $httpCode, $curlErr, $bodyStr)
+  {
+    $httpCode = (int) $httpCode;
+    $curlErr = (string) $curlErr;
+    $bodyStr = is_string($bodyStr) ? $bodyStr : '';
+    $decoded = json_decode($bodyStr, true);
+    $isJson = is_array($decoded);
+
+    if ($stepType === 'rad_image' && $isJson && isset($decoded['status']) && $decoded['status'] === 'pending_image') {
+      $waitMsg = isset($decoded['error']) && $decoded['error'] !== ''
+        ? (string) $decoded['error']
+        : 'Menunggu study DICOM Orthanc';
+      return ['status' => 'wait', 'http' => $httpCode, 'message' => $waitMsg];
+    }
+
+    $batchError = false;
+    if ($isJson) {
+      if (isset($decoded['gagal']) && (int) $decoded['gagal'] > 0) {
+        $batchError = true;
+      } elseif (isset($decoded['ringkasan']['gagal']) && (int) $decoded['ringkasan']['gagal'] > 0) {
+        $batchError = true;
+      } elseif (isset($decoded['detail']['gagal']) && is_array($decoded['detail']['gagal']) && count($decoded['detail']['gagal']) > 0) {
+        $batchError = true;
+      }
+    }
+
+    $looksLikeError = !$isJson
+      || $batchError
+      || (isset($decoded['resourceType']) && strtolower((string) $decoded['resourceType']) === 'operationoutcome')
+      || (isset($decoded['severity']) && strtolower((string) $decoded['severity']) === 'error')
+      || (isset($decoded['error']) && $decoded['error'] !== '' && $decoded['error'] !== null)
+      || stripos($bodyStr, 'Fatal error') !== false
+      || stripos($bodyStr, 'Uncaught') !== false;
+
+    if ($curlErr === '' && $httpCode >= 200 && $httpCode < 300 && !$looksLikeError) {
+      $okMsg = (isset($decoded['pesan']) && is_string($decoded['pesan']) && $decoded['pesan'] !== '')
+        ? $decoded['pesan']
+        : 'OK';
+      return ['status' => 'ok', 'http' => $httpCode, 'message' => $okMsg];
+    }
+
+    if ($curlErr !== '') {
+      $msg = 'cURL error: ' . $curlErr;
+    } elseif (!$isJson) {
+      $plain = trim(preg_replace('/\s+/', ' ', strip_tags(substr($bodyStr, 0, 220))));
+      $msg = '[Non-JSON response HTTP ' . $httpCode . '] ' . $plain;
+    } else {
+      $parts = [];
+      if (isset($decoded['issue'][0]['details']['text'])) {
+        $parts[] = (string) $decoded['issue'][0]['details']['text'];
+      } elseif (isset($decoded['issue'][0]['diagnostics'])) {
+        $parts[] = (string) $decoded['issue'][0]['diagnostics'];
+      }
+      if (isset($decoded['error']) && $decoded['error'] !== '' && $decoded['error'] !== null) {
+        $parts[] = is_scalar($decoded['error']) ? (string) $decoded['error'] : json_encode($decoded['error'], JSON_UNESCAPED_UNICODE);
+      }
+      if (isset($decoded['detail']['gagal'][0])) {
+        $firstFail = $decoded['detail']['gagal'][0];
+        $parts[] = is_scalar($firstFail) ? (string) $firstFail : json_encode($firstFail, JSON_UNESCAPED_UNICODE);
+      }
+      if (empty($parts) && isset($decoded['pesan'])) {
+        $parts[] = (string) $decoded['pesan'];
+      }
+      $snippet = trim(preg_replace('/\s+/', ' ', substr($bodyStr, 0, 240)));
+      $msg = !empty($parts) ? implode(' — ', $parts) : $snippet;
+      if (strlen($msg) > 320) {
+        $msg = substr($msg, 0, 317) . '...';
+      }
+    }
+
+    return ['status' => 'fail', 'http' => $httpCode, 'message' => $msg];
+  }
+
+  private function _requireAdminJson()
+  {
+    header('Content-Type: application/json; charset=utf-8');
+    if ($this->core->getUserInfo('role') != 'admin') {
+      http_response_code(403);
+      echo json_encode(['status' => 'error', 'message' => 'Akses ditolak (khusus admin).']);
+      exit();
+    }
+  }
+
+  private function _jsonResponse($payload, $httpCode = 200)
+  {
+    http_response_code((int) $httpCode);
+    header('Content-Type: application/json; charset=utf-8');
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
+    exit();
+  }
+
+  /**
+   * Uji koneksi internal Base URL (/satu-sehat/ping) & validitas Auth Token SATUSEHAT.
+   */
+  public function postAutoSendCheck()
+  {
+    $this->_requireAdminJson();
+
+    $baseUrl = rtrim(trim((string) $this->settings('satu_sehat.auto_baseurl')), '/');
+    $loopback = ['ok' => false, 'http' => 0, 'latency_ms' => 0, 'message' => 'Base URL Aplikasi belum diisi.'];
+
+    if ($baseUrl !== '') {
+      if (!filter_var($baseUrl, FILTER_VALIDATE_URL)) {
+        $loopback['message'] = 'Format Base URL tidak valid (harus diawali http:// atau https://).';
+      } else {
+        $pingUrl = $baseUrl . '/satu-sehat/ping';
+        $t0 = microtime(true);
+        $ch = curl_init($pingUrl);
+        curl_setopt_array($ch, [
+          CURLOPT_RETURNTRANSFER => true,
+          CURLOPT_FOLLOWLOCATION => false,
+          CURLOPT_CONNECTTIMEOUT => 8,
+          CURLOPT_TIMEOUT => 15,
+          CURLOPT_HTTPHEADER => ['Accept: application/json'],
+        ]);
+        $body = curl_exec($ch);
+        $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $redirectUrl = (string) curl_getinfo($ch, CURLINFO_REDIRECT_URL);
+        $curlErr = curl_error($ch);
+        curl_close($ch);
+        $latencyMs = (int) round((microtime(true) - $t0) * 1000);
+
+        $loopback['http'] = $httpCode;
+        $loopback['latency_ms'] = $latencyMs;
+
+        if ($curlErr !== '') {
+          $loopback['message'] = 'Gagal menghubungi ' . $pingUrl . ': ' . $curlErr;
+        } elseif ($httpCode >= 300 && $httpCode < 400) {
+          $loopback['message'] = 'URL me-redirect (HTTP ' . $httpCode . ')' . ($redirectUrl !== '' ? ' ke ' . $redirectUrl : '') . '. Gunakan URL final di Pengaturan.';
+        } else {
+          $dec = json_decode(is_string($body) ? $body : '', true);
+          if ($httpCode >= 200 && $httpCode < 300 && is_array($dec) && isset($dec['status']) && $dec['status'] === 'ok') {
+            $loopback['ok'] = true;
+            $loopback['message'] = 'Koneksi internal OK (' . $latencyMs . ' ms, HTTP ' . $httpCode . ').';
+          } else {
+            $plain = trim(preg_replace('/\s+/', ' ', strip_tags(substr((string) $body, 0, 140))));
+            $loopback['message'] = 'Respon tidak sesuai (HTTP ' . $httpCode . '): ' . ($plain !== '' ? $plain : 'kosong');
+          }
+        }
+      }
+    }
+
+    $auth = ['ok' => false, 'message' => 'Kredensial SATUSEHAT (clientid/secretkey/authurl) belum lengkap.'];
+    if ($this->clientid != '' && $this->secretkey != '' && $this->authurl != '') {
+      try {
+        $token = $this->getAccessToken();
+        if (is_string($token) && $token !== '') {
+          $auth['ok'] = true;
+          $auth['message'] = 'Token OAuth SATUSEHAT aktif & valid.';
+        } else {
+          $auth['message'] = 'Gagal memperoleh token dari ' . $this->authurl . ' (cek Client ID / Secret Key / akses internet server).';
+        }
+      } catch (\Throwable $e) {
+        $auth['message'] = 'Error autentikasi SATUSEHAT: ' . $e->getMessage();
+      }
+    }
+
+    $this->_jsonResponse([
+      'status' => ($loopback['ok'] && $auth['ok']) ? 'ok' : 'partial',
+      'base_url' => $baseUrl,
+      'loopback' => $loopback,
+      'auth' => $auth,
+    ]);
+  }
+
+  /**
+   * Ambil rencana antrean Auto-Send untuk dijalankan di browser via AJAX (tanpa butuh exec()).
+   */
+  public function postAutoSendAjaxPlan()
+  {
+    $this->_requireAdminJson();
+
+    $mode = (isset($_POST['mode']) && $_POST['mode'] === 'run') ? 'run' : 'dry-run';
+    $max = isset($_POST['max']) ? max(1, min(10, (int) $_POST['max'])) : 5;
+    $singleTest = isset($_POST['single_test']) && $_POST['single_test'] === '1';
+    $lookback = (int) $this->settings('satu_sehat.auto_lookback');
+    if ($lookback < 1) {
+      $lookback = 7;
+    }
+
+    $baseUrl = rtrim(trim((string) $this->settings('satu_sehat.auto_baseurl')), '/');
+    if ($mode === 'run' && $baseUrl === '') {
+      $this->_jsonResponse(['status' => 'error', 'message' => 'Base URL Aplikasi belum diisi di Pengaturan.'], 400);
+    }
+
+    $offset = 0;
+    $scanLimit = $singleTest ? 20 : $max;
+    $rows = $this->getAutoSendCandidates($lookback, $scanLimit, $offset);
+    $totalCandidates = $this->countAutoSendCandidates($lookback);
+    $sentCandidates = $this->countAutoSendEncounterSent($lookback);
+    $pendingCandidates = max(0, $totalCandidates - $sentCandidates);
+
+    $visits = [];
+    $notClosed = 0;
+    $sendableCount = 0;
+
+    foreach ($rows as $reg) {
+      $noRawat = isset($reg['no_rawat']) ? (string) $reg['no_rawat'] : '';
+      if ($noRawat === '') {
+        continue;
+      }
+      $plan = $this->getAutoSendPlan($noRawat);
+      if (!is_array($plan)) {
+        continue;
+      }
+
+      $planStatus = isset($plan['status']) ? (string) $plan['status'] : '';
+      $steps = isset($plan['steps']) && is_array($plan['steps']) ? $plan['steps'] : [];
+      if ($planStatus === 'not_closed') {
+        $notClosed++;
+      }
+
+      if ($singleTest && count($steps) === 0) {
+        continue;
+      }
+
+      $noRm = (string) $this->core->getRegPeriksaInfo('no_rkm_medis', $noRawat);
+      $kdPoli = (string) $this->core->getRegPeriksaInfo('kd_poli', $noRawat);
+      $nmPasien = $noRm !== '' ? (string) $this->core->getPasienInfo('nm_pasien', $noRm) : '-';
+      $nmPoli = $kdPoli !== '' ? (string) $this->core->getPoliklinikInfo('nm_poli', $kdPoli) : '-';
+      $tglReg = isset($reg['tgl_registrasi']) ? (string) $reg['tgl_registrasi'] : (string) $this->core->getRegPeriksaInfo('tgl_registrasi', $noRawat);
+
+      $note = count($steps) > 0 ? 'Siap dikirim bertahap' : 'Sudah lengkap / belum ada resource baru';
+      if ($planStatus === 'not_closed') {
+        $note = 'Belum closing/billing';
+      } elseif (count($steps) === 0 && !empty($plan['blockers']) && is_array($plan['blockers'])) {
+        $note = implode('; ', $plan['blockers']);
+      } elseif (count($steps) > 0 && $planStatus === 'blocked' && !empty($plan['blockers']) && is_array($plan['blockers'])) {
+        $note = 'Sebagian tertahan (' . implode('; ', $plan['blockers']) . ')';
+      }
+
+      if (count($steps) > 0) {
+        $sendableCount++;
+      }
+
+      $visits[] = [
+        'no_rawat' => $noRawat,
+        'tgl_registrasi' => $tglReg,
+        'nm_pasien' => $nmPasien,
+        'nm_poli' => $nmPoli,
+        'status' => $planStatus,
+        'note' => $note,
+        'steps' => $steps,
+      ];
+
+      if ($singleTest && $sendableCount >= 1) {
+        break;
+      }
+    }
+
+    $logId = 0;
+    if ($mode === 'run' && $sendableCount > 0 && $this->_ensureAutoSendLogTable()) {
+      try {
+        $pdo = $this->core->db()->pdo();
+        $stmt = $pdo->prepare(
+          "INSERT INTO `mlite_satu_sehat_auto_log`
+           (`started_at`, `mode`, `triggered_by`, `lookback`, `max_visits`, `status`)
+           VALUES (?, 'run', 'web-manual', ?, ?, 'running')"
+        );
+        $stmt->execute([date('Y-m-d H:i:s'), $lookback, $singleTest ? 1 : $max]);
+        $logId = (int) $pdo->lastInsertId();
+      } catch (\Throwable $e) {
+        $logId = 0;
+      }
+    }
+
+    $this->_jsonResponse([
+      'status' => 'ok',
+      'mode' => $mode,
+      'single_test' => $singleTest,
+      'lookback' => $lookback,
+      'max' => $max,
+      'offset' => $offset,
+      'total_candidates' => $totalCandidates,
+      'batch_candidates' => count($rows),
+      'sendable_visits' => $sendableCount,
+      'not_closed' => $notClosed,
+      'log_id' => $logId,
+      'visits' => $visits,
+    ]);
+  }
+
+  /**
+   * Eksekusi 1 langkah pengiriman SATUSEHAT untuk AJAX live runner.
+   */
+  public function postAutoSendAjaxStep()
+  {
+    $this->_requireAdminJson();
+
+    $stepType = trim((string) ($_POST['type'] ?? ''));
+    $relUrl = trim((string) ($_POST['url'] ?? ''));
+    $noRawat = trim((string) ($_POST['no_rawat'] ?? ''));
+    $baseUrl = rtrim(trim((string) $this->settings('satu_sehat.auto_baseurl')), '/');
+
+    if ($baseUrl === '') {
+      $this->_jsonResponse(['status' => 'fail', 'http' => 0, 'message' => 'Base URL Aplikasi kosong.', 'type' => $stepType, 'no_rawat' => $noRawat], 400);
+    }
+    if (strpos($relUrl, '/satu-sehat/') !== 0 || strpos($relUrl, '..') !== false) {
+      $this->_jsonResponse(['status' => 'fail', 'http' => 400, 'message' => 'Path endpoint tidak valid.', 'type' => $stepType, 'no_rawat' => $noRawat], 400);
+    }
+
+    $fullUrl = $baseUrl . $relUrl;
+    $ch = curl_init($fullUrl);
+    curl_setopt_array($ch, [
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_FOLLOWLOCATION => false,
+      CURLOPT_CONNECTTIMEOUT => 10,
+      CURLOPT_TIMEOUT => 120,
+      CURLOPT_HTTPHEADER => ['Accept: application/json'],
+    ]);
+    $body = curl_exec($ch);
+    $httpCode = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlErr = curl_error($ch);
+    curl_close($ch);
+
+    $eval = self::evaluateAutoSendStepResponse($stepType, $httpCode, $curlErr, is_string($body) ? $body : '');
+    $eval['type'] = $stepType;
+    $eval['no_rawat'] = $noRawat;
+    $this->_jsonResponse($eval);
+  }
+
+  /**
+   * Tutup log eksekusi Web Live Runner & perbarui offset bila mode batch.
+   */
+  public function postAutoSendAjaxFinish()
+  {
+    $this->_requireAdminJson();
+
+    $logId = (int) ($_POST['log_id'] ?? 0);
+    $candidates = max(0, (int) ($_POST['candidates'] ?? 0));
+    $visitsCount = max(0, (int) ($_POST['visits_count'] ?? 0));
+    $stepsCount = max(0, (int) ($_POST['steps_count'] ?? 0));
+    $okCount = max(0, (int) ($_POST['ok_count'] ?? 0));
+    $failCount = max(0, (int) ($_POST['fail_count'] ?? 0));
+    $notClosed = max(0, (int) ($_POST['not_closed'] ?? 0));
+    $offset = max(0, (int) ($_POST['offset'] ?? 0));
+    $max = max(1, (int) ($_POST['max'] ?? 5));
+    $advanceOffset = isset($_POST['advance_offset']) && $_POST['advance_offset'] === '1';
+    $detailsRaw = isset($_POST['details']) ? (string) $_POST['details'] : '{}';
+    $detailsDecoded = json_decode($detailsRaw, true);
+    if (!is_array($detailsDecoded)) {
+      $detailsDecoded = ['offset' => $offset, 'visits' => [], 'failures' => []];
+    }
+
+    if ($advanceOffset) {
+      $nextOffset = $candidates < $max ? 0 : ($offset + $candidates);
+      $tmpDir = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp';
+      if (!is_dir($tmpDir)) {
+        @mkdir($tmpDir, 0775, true);
+      }
+      @file_put_contents($tmpDir . DIRECTORY_SEPARATOR . 'satusehat_auto.offset', (string) $nextOffset);
+    }
+
+    if ($logId > 0) {
+      try {
+        $logStatus = $failCount > 0 ? 'failed' : 'success';
+        $logSummary = "Kunjungan diproses: {$visitsCount}, langkah: {$stepsCount}, berhasil: {$okCount}, gagal: {$failCount}";
+        if ($notClosed > 0) {
+          $logSummary .= ", belum closing: {$notClosed}";
+        }
+        $logDetails = json_encode(
+          $detailsDecoded,
+          JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
+        );
+        $stmt = $this->core->db()->pdo()->prepare(
+          "UPDATE `mlite_satu_sehat_auto_log`
+           SET `finished_at`=?, `candidates`=?, `visits`=?, `steps`=?, `ok_count`=?,
+               `fail_count`=?, `status`=?, `summary`=?, `details`=?
+           WHERE `id`=?"
+        );
+        $stmt->execute([
+          date('Y-m-d H:i:s'),
+          $candidates,
+          $visitsCount,
+          $stepsCount,
+          $okCount,
+          $failCount,
+          $logStatus,
+          $logSummary,
+          $logDetails,
+          $logId,
+        ]);
+      } catch (\Throwable $e) {
+      }
+    }
+
+    $this->_jsonResponse(['status' => 'ok']);
+  }
+
+  public function postAutoSendResetOffset()
+  {
+    $this->_requireAdminJson();
+
+    $tmpDir = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp';
+    if (!is_dir($tmpDir)) {
+      @mkdir($tmpDir, 0775, true);
+    }
+    $ok = @file_put_contents($tmpDir . DIRECTORY_SEPARATOR . 'satusehat_auto.offset', '0') !== false;
+    $this->_jsonResponse([
+      'status' => $ok ? 'ok' : 'error',
+      'offset' => 0,
+      'message' => $ok ? 'Offset antrean direset ke 0 (kunjungan terbaru).' : 'Gagal menulis file tmp/satusehat_auto.offset (cek izin folder tmp/).',
+    ], $ok ? 200 : 500);
+  }
+
+  public function postAutoSendTailLog()
+  {
+    $this->_requireAdminJson();
+
+    $logFile = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'satusehat_auto.log';
+    if (!is_file($logFile)) {
+      $this->_jsonResponse([
+        'status' => 'ok',
+        'exists' => false,
+        'message' => 'File tmp/satusehat_auto.log belum ada (cron belum pernah menulis log).',
+        'content' => '',
+      ]);
+    }
+
+    $size = @filesize($logFile);
+    $mtime = @filemtime($logFile);
+    $readBytes = 65536;
+    $fp = @fopen($logFile, 'rb');
+    $chunk = '';
+    if (is_resource($fp)) {
+      if ($size !== false && $size > $readBytes) {
+        @fseek($fp, -$readBytes, SEEK_END);
+      }
+      $chunk = (string) @stream_get_contents($fp);
+      @fclose($fp);
+    }
+    $lines = preg_split('/\r\n|\r|\n/', trim($chunk));
+    $tail = array_slice((array) $lines, -200);
+
+    $this->_jsonResponse([
+      'status' => 'ok',
+      'exists' => true,
+      'size_kb' => $size !== false ? round($size / 1024, 1) : 0,
+      'updated_at' => $mtime ? date('d/m/Y H:i:s', $mtime) : '-',
+      'content' => implode("\n", $tail),
+    ]);
+  }
+
+  /**
+   * Ambil rincian kunjungan & kegagalan dari satu ID riwayat auto-send.
+   */
+  public function postAutoSendRunDetail()
+  {
+    $this->_requireAdminJson();
+
+    $id = (int) ($_POST['id'] ?? 0);
+    if ($id <= 0) {
+      $this->_jsonResponse(['status' => 'error', 'message' => 'ID eksekusi tidak valid.'], 400);
+    }
+
+    $run = $this->db('mlite_satu_sehat_auto_log')->where('id', $id)->oneArray();
+    if (!is_array($run) || empty($run)) {
+      $this->_jsonResponse(['status' => 'error', 'message' => 'Riwayat tidak ditemukan.'], 404);
+    }
+
+    $decoded = json_decode((string) ($run['details'] ?? ''), true);
+    $visits = [];
+    if (is_array($decoded) && isset($decoded['visits']) && is_array($decoded['visits'])) {
+      foreach ($decoded['visits'] as $v) {
+        $nr = (string) ($v['no_rawat'] ?? '');
+        $noRm = $nr !== '' ? (string) $this->core->getRegPeriksaInfo('no_rkm_medis', $nr) : '';
+        $nmPasien = $noRm !== '' ? (string) $this->core->getPasienInfo('nm_pasien', $noRm) : '-';
+        $visits[] = [
+          'no_rawat' => $nr,
+          'nm_pasien' => $nmPasien,
+          'status' => (string) ($v['status'] ?? ''),
+          'steps' => (int) ($v['steps'] ?? 0),
+          'ok' => (int) ($v['ok'] ?? 0),
+          'fail' => (int) ($v['fail'] ?? 0),
+          'note' => (string) ($v['note'] ?? ''),
+          'response_url' => $this->_buildDataResponseLink($nr),
+        ];
+      }
+    }
+
+    $failures = [];
+    if (is_array($decoded) && isset($decoded['failures']) && is_array($decoded['failures'])) {
+      foreach ($decoded['failures'] as $f) {
+        $nr = (string) ($f['no_rawat'] ?? '');
+        $failures[] = [
+          'no_rawat' => $nr,
+          'type' => (string) ($f['type'] ?? ''),
+          'http' => (int) ($f['http'] ?? 0),
+          'message' => (string) ($f['message'] ?? ''),
+          'response_url' => $this->_buildDataResponseLink($nr),
+        ];
+      }
+    }
+
+    $this->_jsonResponse([
+      'status' => 'ok',
+      'run' => [
+        'id' => (int) $run['id'],
+        'started_fmt' => $this->_autoSendDate($run['started_at'] ?? ''),
+        'finished_fmt' => $this->_autoSendDate($run['finished_at'] ?? ''),
+        'mode' => (string) ($run['mode'] ?? ''),
+        'triggered_by' => (string) ($run['triggered_by'] ?? ''),
+        'summary' => (string) ($run['summary'] ?? ''),
+      ],
+      'visits' => $visits,
+      'failures' => $failures,
+    ]);
+  }
+
+  private function _extractDateFromNoRawat($noRawat)
+  {
+    $nr = trim((string) $noRawat);
+    if (preg_match('#^(\d{4})/(\d{2})/(\d{2})/#', $nr, $m)) {
+      return $m[1] . '-' . $m[2] . '-' . $m[3];
+    }
+    if ($nr !== '') {
+      $tgl = (string) $this->core->getRegPeriksaInfo('tgl_registrasi', $nr);
+      if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl)) {
+        return $tgl;
+      }
+    }
+    return '';
+  }
+
+  private function _buildDataResponseLink($noRawat, $tgl = '')
+  {
+    $base = (string) url([ADMIN, 'satu_sehat', 'response']);
+    $sep = (strpos($base, '?') !== false) ? '&' : '?';
+    if ($tgl === '') {
+      $tgl = $this->_extractDateFromNoRawat($noRawat);
+    }
+    $params = [];
+    if ($tgl !== '') {
+      $params['tanggal_awal'] = $tgl;
+      $params['tanggal_akhir'] = $tgl;
+    }
+    if ($noRawat !== '') {
+      $params['search'] = $noRawat;
+    }
+    return !empty($params) ? ($base . $sep . http_build_query($params)) : $base;
+  }
+
+  private function _ensureAutoSendLogTable()
+  {
+    try {
+      $pdo = $this->core->db()->pdo();
+      $exists = $pdo->query("SHOW TABLES LIKE 'mlite_satu_sehat_auto_log'")->fetchColumn();
+      if ($exists) {
+        return true;
+      }
+      $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `mlite_satu_sehat_auto_log` (
+            `id` int(11) NOT NULL AUTO_INCREMENT,
+            `started_at` datetime NOT NULL,
+            `finished_at` datetime DEFAULT NULL,
+            `mode` varchar(20) NOT NULL DEFAULT 'run',
+            `triggered_by` varchar(50) DEFAULT NULL,
+            `lookback` int(11) NOT NULL DEFAULT 0,
+            `max_visits` int(11) NOT NULL DEFAULT 0,
+            `candidates` int(11) NOT NULL DEFAULT 0,
+            `visits` int(11) NOT NULL DEFAULT 0,
+            `steps` int(11) NOT NULL DEFAULT 0,
+            `ok_count` int(11) NOT NULL DEFAULT 0,
+            `fail_count` int(11) NOT NULL DEFAULT 0,
+            `status` varchar(20) NOT NULL DEFAULT 'running',
+            `summary` text DEFAULT NULL,
+            `details` longtext DEFAULT NULL,
+            PRIMARY KEY (`id`),
+            KEY `started_at` (`started_at`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+      );
+      return true;
+    } catch (\Throwable $e) {
+      return false;
+    }
+  }
+
+  private function _autoSendCandidatesUnionSql()
+  {
+    return "(SELECT DISTINCT r.`no_rawat`, r.`tgl_registrasi` FROM `reg_periksa` r
+              JOIN `mlite_billing` b ON b.`no_rawat` = r.`no_rawat`
+              WHERE r.`tgl_registrasi` >= :cutoff1 AND r.`stts` != 'Batal'
+                AND b.`tgl_billing` IS NOT NULL AND b.`tgl_billing` != '0000-00-00')
+            UNION
+            (SELECT DISTINCT r.`no_rawat`, r.`tgl_registrasi` FROM `reg_periksa` r
+              JOIN `kamar_inap` ki ON ki.`no_rawat` = r.`no_rawat`
+              WHERE r.`tgl_registrasi` >= :cutoff2 AND r.`stts` != 'Batal'
+                AND ki.`tgl_keluar` IS NOT NULL AND ki.`tgl_keluar` != '0000-00-00')
+            UNION
+            (SELECT DISTINCT r.`no_rawat`, r.`tgl_registrasi` FROM `reg_periksa` r
+              JOIN `pemeriksaan_ralan` pr ON pr.`no_rawat` = r.`no_rawat`
+              WHERE r.`tgl_registrasi` >= :cutoff3 AND r.`stts` != 'Batal'
+                AND r.`status_lanjut` = 'Ralan'
+                AND pr.`tgl_perawatan` IS NOT NULL AND pr.`tgl_perawatan` != '0000-00-00')";
+  }
+
+  public function countAutoSendCandidates($lookback)
+  {
+    $lookback = max(1, (int) $lookback);
+    $cutoff = date('Y-m-d', strtotime('-' . ($lookback - 1) . ' days'));
+    try {
+      $sql = "SELECT COUNT(*) FROM (" . $this->_autoSendCandidatesUnionSql() . ") AS u";
+      $stmt = $this->core->db()->pdo()->prepare($sql);
+      $stmt->execute([':cutoff1' => $cutoff, ':cutoff2' => $cutoff, ':cutoff3' => $cutoff]);
+      return (int) $stmt->fetchColumn();
+    } catch (\Throwable $e) {
+      return 0;
+    }
+  }
+
+  public function countAutoSendEncounterSent($lookback)
+  {
+    $lookback = max(1, (int) $lookback);
+    $cutoff = date('Y-m-d', strtotime('-' . ($lookback - 1) . ' days'));
+    try {
+      $sql = "SELECT COUNT(*) FROM (" . $this->_autoSendCandidatesUnionSql() . ") AS u
+              JOIN `mlite_satu_sehat_response` sr ON sr.`no_rawat` = u.`no_rawat`
+              WHERE sr.`id_encounter` IS NOT NULL AND sr.`id_encounter` != ''";
+      $stmt = $this->core->db()->pdo()->prepare($sql);
+      $stmt->execute([':cutoff1' => $cutoff, ':cutoff2' => $cutoff, ':cutoff3' => $cutoff]);
+      return (int) $stmt->fetchColumn();
+    } catch (\Throwable $e) {
+      return 0;
+    }
+  }
+
+  /**
+   * Ambil daftar kandidat no_rawat yang sudah punya sinyal closing dalam rentang lookback.
+   * Dipakai bersama oleh cron CLI dan Dry-Run di halaman monitoring agar urut & filternya seragam.
+   *
+   * @return array<int, array<string, mixed>>
+   */
+  public function getAutoSendCandidates($lookback, $max, &$offsetUsed = 0)
+  {
+    $lookback = max(1, (int) $lookback);
+    $max = max(1, (int) $max);
+    $cutoff = date('Y-m-d', strtotime('-' . ($lookback - 1) . ' days'));
+
+    $offset = 0;
+    $offsetFile = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'satusehat_auto.offset';
+    if (is_file($offsetFile)) {
+      $offset = max(0, (int) @file_get_contents($offsetFile));
+    }
+
+    $unionSql = $this->_autoSendCandidatesUnionSql();
+    $runQuery = function ($queryOffset) use ($cutoff, $max, $unionSql) {
+      $sql = "SELECT u.`no_rawat`, u.`tgl_registrasi` FROM (" . $unionSql . ") AS u
+              ORDER BY u.`tgl_registrasi` DESC, u.`no_rawat` DESC
+              LIMIT " . (int) $queryOffset . ", " . $max;
+
+      $stmt = $this->core->db()->pdo()->prepare($sql);
+      $stmt->execute([':cutoff1' => $cutoff, ':cutoff2' => $cutoff, ':cutoff3' => $cutoff]);
+      $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+      return is_array($rows) ? $rows : [];
+    };
+
+    $rows = $runQuery($offset);
+    if (count($rows) === 0 && $offset > 0) {
+      $offset = 0;
+      $rows = $runQuery(0);
+    }
+    $offsetUsed = $offset;
+    return $rows;
+  }
+
+  private function _getAutoSendCandidates($lookback, $max)
+  {
+    $offsetUsed = 0;
+    return $this->getAutoSendCandidates($lookback, $max, $offsetUsed);
+  }
+
+  private function _isAutoSendLockActive()
+  {
+    $lockFile = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'satusehat_auto.lock';
+    if (!is_file($lockFile)) {
+      return false;
+    }
+    $lh = @fopen($lockFile, 'c');
+    if ($lh === false) {
+      return false;
+    }
+    $locked = false;
+    if (!@flock($lh, LOCK_EX | LOCK_NB)) {
+      $locked = true;
+    } else {
+      @flock($lh, LOCK_UN);
+    }
+    @fclose($lh);
+    return $locked;
+  }
+
+  private function _buildAutoSendDiagnostics($auto, $tableReady, $runs, $cronRun, $isStale, $phpCliExists)
+  {
+    $lookback = (int) $auto['auto_lookback'];
+    $interval = (int) $auto['auto_interval'];
+
+    $credOk = ($this->organizationid != '' && $this->clientid != '' && $this->secretkey != '' && $this->authurl != '' && $this->fhirurl != '');
+    $praktisiCount = 0;
+    $lokasiCount = 0;
+    try {
+      $pdo = $this->core->db()->pdo();
+      $praktisiCount = (int) $pdo->query("SELECT COUNT(*) FROM `mlite_satu_sehat_mapping_praktisi` WHERE `practitioner_id` IS NOT NULL AND `practitioner_id` != ''")->fetchColumn();
+      $lokasiCount = (int) $pdo->query("SELECT COUNT(*) FROM `mlite_satu_sehat_lokasi` WHERE `id_lokasi_satusehat` IS NOT NULL AND `id_lokasi_satusehat` != ''")->fetchColumn();
+    } catch (\Throwable $e) {
+    }
+
+    $step1Status = (!$credOk || $praktisiCount === 0 || $lokasiCount === 0) ? ($credOk ? 'warn' : 'fail') : 'ok';
+    $step1Note = !$credOk
+      ? 'Organization ID, Client ID, Secret Key, Auth URL, atau FHIR URL masih kosong.'
+      : "Kredensial terisi · {$praktisiCount} praktisi & {$lokasiCount} lokasi terpetakan.";
+
+    $baseUrl = trim((string) $auto['auto_baseurl']);
+    $baseValid = $baseUrl !== '' && filter_var($baseUrl, FILTER_VALIDATE_URL) !== false;
+    $step2Status = $baseValid ? 'ok' : 'fail';
+    $step2Note = $baseValid
+      ? 'Base URL terpasang. Klik "Tes Koneksi & Token" untuk pastikan tidak redirect/terblokir.'
+      : 'Base URL Aplikasi belum diisi atau format URL tidak valid.';
+
+    $tmpDir = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp';
+    $tmpWritable = is_dir($tmpDir) && @is_writable($tmpDir);
+    $offsetFile = $tmpDir . DIRECTORY_SEPARATOR . 'satusehat_auto.offset';
+    $offsetVal = is_file($offsetFile) ? max(0, (int) @file_get_contents($offsetFile)) : 0;
+    $totalCandidates = $this->countAutoSendCandidates($lookback);
+    $sentCandidates = $this->countAutoSendEncounterSent($lookback);
+    $pendingCandidates = max(0, $totalCandidates - $sentCandidates);
+    $lockActive = $this->_isAutoSendLockActive();
+    $shellExecOk = DIRECTORY_SEPARATOR === '\\' ? function_exists('popen') : function_exists('exec');
+
+    $step3Status = ($tableReady && $tmpWritable) ? 'ok' : 'fail';
+    $step3Note = ($tableReady ? 'Tabel log OK' : 'Tabel log belum ada')
+      . ' · ' . ($tmpWritable ? 'tmp/ writable' : 'tmp/ belum bisa ditulis')
+      . " · Antrean: {$totalCandidates} kunjungan (offset {$offsetVal})"
+      . ($lockActive ? ' · Lock sedang aktif' : '');
+
+    $hasTestRun = false;
+    $hasSuccessRun = false;
+    foreach ((array) $runs as $r) {
+      if (isset($r['status']) && in_array($r['status'], ['success', 'failed', 'dry-run'], true)) {
+        $hasTestRun = true;
+      }
+      if (isset($r['status']) && $r['status'] === 'success' && (int) ($r['ok_count'] ?? 0) > 0) {
+        $hasSuccessRun = true;
+      }
+    }
+    $step4Status = $hasSuccessRun ? 'ok' : ($hasTestRun ? 'warn' : 'pending');
+    $step4Note = $hasSuccessRun
+      ? 'Sudah teruji mengirim ke SATUSEHAT.'
+      : ($hasTestRun ? 'Sudah pernah dijalankan; pastikan ada kunjungan berhasil (+ OK).' : 'Belum pernah uji kirim. Klik "Cek Antrean" lalu "Uji 1 Kunjungan".');
+
+    $cronActive = !empty($cronRun);
+    $cronRunningNow = $cronActive && isset($cronRun['status']) && $cronRun['status'] === 'running' && $lockActive;
+    $autoEnabled = $auto['auto_send'] === '1';
+    if ($autoEnabled && $cronRunningNow) {
+      $step5Status = 'ok';
+      $step5Note = 'Cron sedang aktif bekerja sejak ' . $cronRun['started_fmt'] . '.';
+    } elseif ($autoEnabled && $cronActive && $isStale !== '1') {
+      $step5Status = 'ok';
+      $step5Note = 'Berjalan otomatis oleh Cron (terakhir ' . $cronRun['started_fmt'] . ').';
+    } elseif ($autoEnabled && $cronActive && $isStale === '1') {
+      $step5Status = 'warn';
+      $step5Note = 'Cron pernah jalan (' . $cronRun['started_fmt'] . '), namun terlambat > ' . ($interval * 2) . ' menit.';
+    } elseif ($autoEnabled) {
+      $step5Status = 'warn';
+      $step5Note = 'Auto-Send aktif, menunggu jadwal Cron SLEMP berjalan pertama kali.';
+    } else {
+      $step5Status = 'pending';
+      $step5Note = 'Auto-Send masih Nonaktif. Aktifkan di Pengaturan & pasang Cron SLEMP setelah uji 1 kunjungan berhasil.';
+    }
+
+    $nextActionTitle = 'Semua Tahap Siap & Berjalan Otomatis';
+    $nextActionBody = 'Cron otomatis aktif dan melaporkan eksekusi terbaru sesuai interval. Pantau daftar kegagalan secara berkala.';
+    $nextActionType = 'success';
+    if ($step1Status !== 'ok') {
+      $nextActionTitle = 'Langkah Berikutnya: Lengkapi Kredensial & Mapping SATUSEHAT';
+      $nextActionBody = $step1Note;
+      $nextActionType = 'danger';
+    } elseif ($step2Status !== 'ok') {
+      $nextActionTitle = 'Langkah Berikutnya: Isi Base URL Aplikasi di Pengaturan';
+      $nextActionBody = $step2Note;
+      $nextActionType = 'danger';
+    } elseif ($step3Status !== 'ok') {
+      $nextActionTitle = 'Langkah Berikutnya: Perbaiki Izin Folder tmp/ & Tabel Log';
+      $nextActionBody = $step3Note;
+      $nextActionType = 'warning';
+    } elseif (!$hasSuccessRun && !$cronActive) {
+      $nextActionTitle = 'Langkah Berikutnya: Tes Koneksi & Uji Kirim 1 Kunjungan';
+      $nextActionBody = 'Klik "Tes Koneksi & Token", lalu klik "Cek Antrean" dan "Uji Kirim 1 Kunjungan" langsung dari halaman ini.';
+      $nextActionType = 'info';
+    } elseif (!$autoEnabled) {
+      $nextActionTitle = 'Langkah Berikutnya: Aktifkan Auto-Send di Pengaturan';
+      $nextActionBody = 'Ubah "Kirim Otomatis (Auto-Send)" menjadi Aktif agar cron SLEMP tidak berhenti saat jadwal berjalan.';
+      $nextActionType = 'warning';
+    } elseif (!$cronActive) {
+      $nextActionTitle = 'Langkah Berikutnya: Pasang Cron di SLEMP Panel';
+      $nextActionBody = 'Salin perintah Cron SLEMP di bawah, pasang sebagai Shell Script tiap ' . $interval . ' menit, lalu tunggu 1 siklus atau klik Execute di SLEMP.';
+      $nextActionType = 'warning';
+    } elseif ($cronRunningNow) {
+      $nextActionTitle = 'Semua Tahap Siap & Cron Sedang Berjalan';
+      $nextActionBody = 'Batch cron SLEMP sejak ' . $cronRun['started_fmt'] . ' sedang memproses antrean di latar belakang (Lock aktif). Jadwal berikutnya otomatis lanjut setelah batch ini selesai.';
+      $nextActionType = 'success';
+    } elseif ($isStale === '1') {
+      $nextActionTitle = 'Perhatian: Jadwal Cron Terlambat';
+      $nextActionBody = $step5Note . ' Periksa menu Cron di SLEMP Panel dan cek isi log lewat tombol "Lihat Log Cron".';
+      $nextActionType = 'danger';
+    }
+
+    return [
+      'total_candidates' => $totalCandidates,
+      'sent_candidates' => $sentCandidates,
+      'pending_candidates' => $pendingCandidates,
+      'offset' => $offsetVal,
+      'tmp_writable' => $tmpWritable ? '1' : '0',
+      'lock_active' => $lockActive ? '1' : '0',
+      'shell_exec_ok' => ($shellExecOk && $phpCliExists) ? '1' : '0',
+      'next_action_title' => $nextActionTitle,
+      'next_action_body' => $nextActionBody,
+      'next_action_type' => $nextActionType,
+      'steps' => [
+        ['no' => 1, 'title' => 'Kredensial & Mapping', 'status' => $step1Status, 'note' => $step1Note],
+        ['no' => 2, 'title' => 'Base URL & Koneksi', 'status' => $step2Status, 'note' => $step2Note],
+        ['no' => 3, 'title' => 'Izin tmp/ & Antrean', 'status' => $step3Status, 'note' => $step3Note],
+        ['no' => 4, 'title' => 'Uji Pengiriman', 'status' => $step4Status, 'note' => $step4Note],
+        ['no' => 5, 'title' => 'Cron Otomatis SLEMP', 'status' => $step5Status, 'note' => $step5Note],
+      ],
+    ];
+  }
+
+  private function _buildAutoSendPreview($lookback, $max)
+  {
+    $rows = $this->_getAutoSendCandidates($lookback, $max);
+    $visits = [];
+
+    foreach ($rows as $reg) {
+      $noRawat = isset($reg['no_rawat']) ? $reg['no_rawat'] : '';
+      if ($noRawat === '') {
+        continue;
+      }
+      $plan = $this->getAutoSendPlan($noRawat);
+      if (!is_array($plan)) {
+        continue;
+      }
+      $planStatus = isset($plan['status']) ? (string) $plan['status'] : '';
+      $stepList = isset($plan['steps']) && is_array($plan['steps']) ? $plan['steps'] : [];
+      $steps = count($stepList);
+      $stepLabels = implode(', ', array_map(function ($s) {
+        return isset($s['type']) ? (string) $s['type'] : '';
+      }, $stepList));
+      $noRm = (string) $this->core->getRegPeriksaInfo('no_rkm_medis', $noRawat);
+      $kdPoli = (string) $this->core->getRegPeriksaInfo('kd_poli', $noRawat);
+      $nmPasien = $noRm !== '' ? (string) $this->core->getPasienInfo('nm_pasien', $noRm) : '-';
+      $nmPoli = $kdPoli !== '' ? (string) $this->core->getPoliklinikInfo('nm_poli', $kdPoli) : '-';
+      $note = $steps > 0 ? 'Siap dikirim bertahap' : 'Tidak ada langkah yang siap';
+      if ($planStatus === 'not_closed') {
+        $note = 'Belum closing/billing';
+      } elseif ($steps === 0 && !empty($plan['blockers']) && is_array($plan['blockers'])) {
+        $note = implode('; ', $plan['blockers']);
+      } elseif ($steps > 0 && $planStatus === 'blocked' && !empty($plan['blockers']) && is_array($plan['blockers'])) {
+        $note = 'Sebagian tertahan: ' . implode('; ', $plan['blockers']);
+      }
+      $visits[] = [
+        'no_rawat' => $noRawat,
+        'nm_pasien' => $nmPasien,
+        'nm_poli' => $nmPoli,
+        'status' => $planStatus,
+        'steps' => $steps,
+        'step_labels' => $stepLabels !== '' ? $stepLabels : '-',
+        'note' => $note,
+      ];
+    }
+
+    return [
+      'lookback' => (int) $lookback,
+      'candidates' => count($rows),
+      'visits' => $visits,
+    ];
+  }
+
+  private function _autoSendStatusMeta($status)
+  {
+    switch ((string) $status) {
+      case 'success':
+        return ['label' => 'Sukses', 'class' => 'success'];
+      case 'failed':
+        return ['label' => 'Ada Gagal', 'class' => 'danger'];
+      case 'dry-run':
+        return ['label' => 'Dry-Run', 'class' => 'info'];
+      case 'running':
+        return ['label' => 'Berjalan', 'class' => 'warning'];
+      default:
+        return ['label' => $status !== '' ? ucfirst((string) $status) : '-', 'class' => 'default'];
+    }
+  }
+
+  private function _autoSendDate($value)
+  {
+    if ($value === null || $value === '' || $value === '0000-00-00 00:00:00') {
+      return '-';
+    }
+    $ts = strtotime((string) $value);
+    return $ts ? date('d/m/Y H:i', $ts) : '-';
+  }
+
+  private function _isEmptyTtvValue($rawVal, $numericOnly = false)
+  {
+    if ($rawVal === null) {
+      return true;
+    }
+    $s = trim((string) $rawVal);
+    if ($s === '') {
+      return true;
+    }
+    $low = strtolower($s);
+    if (in_array($low, ['-', '--', '---', '_', 'tak', 't.a.k', 'tdk', 'tidak', 'tidak ada', 'null', 'n/a', 'na'], true)) {
+      return true;
+    }
+    if ($numericOnly) {
+      $norm = str_replace(',', '.', $s);
+      if (!preg_match('/^-?\d+(?:\.\d+)?/', $norm)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private function _parseTtvNumericValue($rawVal)
+  {
+    $norm = str_replace(',', '.', trim((string) $rawVal));
+    if (preg_match('/^-?\d+(?:\.\d+)?/', $norm, $m)) {
+      return (strpos($m[0], '.') !== false) ? (float) $m[0] : (int) $m[0];
+    }
+    return intval($rawVal);
+  }
+
+  private function _resolvePhpCliBinary()
+  {
+    $binName = DIRECTORY_SEPARATOR === '\\' ? 'php.exe' : 'php';
+    $candidates = [];
+    if (defined('PHP_BINDIR') && PHP_BINDIR) {
+      $candidates[] = PHP_BINDIR . DIRECTORY_SEPARATOR . $binName;
+    }
+    if (defined('PHP_BINARY') && PHP_BINARY) {
+      $base = strtolower(basename(PHP_BINARY));
+      if (strpos($base, 'php') === 0 && strpos($base, 'fpm') === false && strpos($base, 'cgi') === false) {
+        $candidates[] = PHP_BINARY;
+      }
+      $candidates[] = dirname(PHP_BINARY) . DIRECTORY_SEPARATOR . $binName;
+      // Pada PHP-FPM panel Linux (mis. SLEMP / aaPanel), binary berada di .../sbin/php-fpm sedangkan CLI di .../bin/php.
+      if (strtolower(basename(dirname(PHP_BINARY))) === 'sbin') {
+        $candidates[] = dirname(dirname(PHP_BINARY)) . DIRECTORY_SEPARATOR . 'bin' . DIRECTORY_SEPARATOR . $binName;
+      }
+    }
+    foreach ($candidates as $candidate) {
+      if (@is_file($candidate)) {
+        return $candidate;
+      }
+    }
+    return '';
+  }
+
+  /**
    * Hitung status per item/resource Satu Sehat untuk satu baris (satu kunjungan).
    * Status yang mungkin: done (terkirim), pending (belum terkirim & data siap),
    * partial (sebagian item detail terkirim), empty (tidak ada data sumber),
@@ -9345,23 +10645,23 @@ class Admin extends AdminModule
 
     // Vital signs (Observation)
     $ttvMap = [
-      'obs_tensi'     => ['id_observation_ttvtensi', 'tensi'],
-      'obs_nadi'      => ['id_observation_ttvnadi', 'nadi'],
-      'obs_rr'        => ['id_observation_ttvrespirasi', 'respirasi'],
-      'obs_suhu'      => ['id_observation_ttvsuhu', 'suhu_tubuh'],
-      'obs_spo2'      => ['id_observation_ttvspo2', 'spo2'],
-      'obs_gcs'       => ['id_observation_ttvgcs', 'gcs'],
-      'obs_tinggi'    => ['id_observation_ttvtinggi', 'tinggi'],
-      'obs_berat'     => ['id_observation_ttvberat', 'berat'],
-      'obs_perut'     => ['id_observation_ttvperut', 'lingkar_perut'],
-      'obs_kesadaran' => ['id_observation_ttvkesadaran', 'kesadaran'],
+      'obs_tensi'     => ['id_observation_ttvtensi', 'tensi', false],
+      'obs_nadi'      => ['id_observation_ttvnadi', 'nadi', true],
+      'obs_rr'        => ['id_observation_ttvrespirasi', 'respirasi', true],
+      'obs_suhu'      => ['id_observation_ttvsuhu', 'suhu_tubuh', true],
+      'obs_spo2'      => ['id_observation_ttvspo2', 'spo2', true],
+      'obs_gcs'       => ['id_observation_ttvgcs', 'gcs', false],
+      'obs_tinggi'    => ['id_observation_ttvtinggi', 'tinggi', true],
+      'obs_berat'     => ['id_observation_ttvberat', 'berat', true],
+      'obs_perut'     => ['id_observation_ttvperut', 'lingkar_perut', true],
+      'obs_kesadaran' => ['id_observation_ttvkesadaran', 'kesadaran', false],
     ];
     foreach ($ttvMap as $key => $cfg) {
       $idVal = isset_or($row[$cfg[0]], '');
       $srcVal = array_key_exists($cfg[1], $p) ? $p[$cfg[1]] : null;
       if ($idVal !== '') {
         $s[$key] = 'done';
-      } elseif ($srcVal === null || trim((string) $srcVal) === '' || trim((string) $srcVal) === '-') {
+      } elseif ($this->_isEmptyTtvValue($srcVal, $cfg[2])) {
         $s[$key] = 'empty';
       } else {
         $s[$key] = 'ready';
@@ -11522,6 +12822,612 @@ class Admin extends AdminModule
       'catatan' => $catatan,
     ]);
     exit();
+  }
+
+  /**
+   * Susun status kelengkapan satu kunjungan (mirip satu baris Data Response).
+   * Dipakai oleh auto-send agar tidak menduplikasi logika status di cron.
+   *
+   * @return array|null
+   */
+  public function buildVisitState($no_rawat)
+  {
+    $no_rawat = trim((string) $no_rawat);
+    if (strpos($no_rawat, '/') === false) {
+      $no_rawat = revertNoRawat($no_rawat);
+    }
+    $reg = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
+    if (!is_array($reg) || empty($reg)) {
+      return null;
+    }
+
+    $row = $reg;
+    $row['no_rawat'] = $no_rawat;
+    $row['no_rawat_converted'] = convertNoRawat($no_rawat);
+
+    $praktisi = $this->db('mlite_satu_sehat_mapping_praktisi')->where('kd_dokter', $row['kd_dokter'])->oneArray();
+    $row['praktisi_id'] = isset_or($praktisi['practitioner_id'], '');
+
+    $orig_kd_poli = $row['kd_poli'];
+    $mlite_billing = $this->db('mlite_billing')->where('no_rawat', $no_rawat)->oneArray();
+    $pemeriksaan_resolved = $this->resolvePemeriksaanPasien($no_rawat, $row['status_lanjut'], $orig_kd_poli);
+    $row['tgl_pulang'] = isset_or($mlite_billing['tgl_billing'], isset_or($pemeriksaan_resolved['tgl_perawatan'], ''));
+
+    if ($row['status_lanjut'] == 'Ranap') {
+      $row['kd_kamar'] = $this->core->getKamarInapInfo('kd_kamar', $no_rawat);
+      $row['kd_poli'] = $this->core->getKamarInfo('kd_bangsal', $row['kd_kamar']);
+      $kamar_inap = $this->db('kamar_inap')->where('no_rawat', $no_rawat)->desc('tgl_keluar')->oneArray();
+      if ($kamar_inap && !empty($kamar_inap['tgl_keluar']) && $kamar_inap['tgl_keluar'] != '0000-00-00') {
+        $row['tgl_pulang'] = $kamar_inap['tgl_keluar'];
+      }
+    }
+
+    if ($row['tgl_pulang'] === '0000-00-00') {
+      $row['tgl_pulang'] = '';
+    }
+
+    $lokasi = $this->db('mlite_satu_sehat_lokasi')->where('kode', $row['kd_poli'])->oneArray();
+    if (!$lokasi && $row['status_lanjut'] == 'Ranap') {
+      $lokasi = $this->db('mlite_satu_sehat_lokasi')->where('kode', 'RANAP')->oneArray();
+    }
+    $row['id_organisasi'] = isset_or($lokasi['id_organisasi_satusehat'], '');
+    $row['id_lokasi'] = isset_or($lokasi['id_lokasi_satusehat'], '');
+    $row['pemeriksaan'] = is_array($pemeriksaan_resolved) ? $pemeriksaan_resolved : [];
+
+    $row['diagnosa_pasien'] = $this->db('diagnosa_pasien')
+      ->join('penyakit', 'penyakit.kd_penyakit=diagnosa_pasien.kd_penyakit')
+      ->where('no_rawat', $no_rawat)
+      ->where('diagnosa_pasien.status', $row['status_lanjut'])
+      ->where('prioritas', '1')
+      ->oneArray();
+    if (!$row['diagnosa_pasien']) {
+      $row['diagnosa_pasien'] = $this->db('diagnosa_pasien')
+        ->join('penyakit', 'penyakit.kd_penyakit=diagnosa_pasien.kd_penyakit')
+        ->where('no_rawat', $no_rawat)
+        ->oneArray();
+    }
+
+    $row['prosedur_pasien'] = $this->db('prosedur_pasien')
+      ->join('icd9', 'icd9.kode=prosedur_pasien.kode')
+      ->where('no_rawat', $no_rawat)
+      ->where('prosedur_pasien.status', $row['status_lanjut'])
+      ->where('prioritas', '1')
+      ->oneArray();
+    if (!$row['prosedur_pasien']) {
+      $row['prosedur_pasien'] = $this->db('prosedur_pasien')
+        ->join('icd9', 'icd9.kode=prosedur_pasien.kode')
+        ->where('no_rawat', $no_rawat)
+        ->oneArray();
+    }
+
+    $row['adime_gizi'] = $this->db('catatan_adime_gizi')->where('no_rawat', $no_rawat)->oneArray();
+
+    $row['immunization'] = $this->db('resep_obat')
+      ->join('resep_dokter', 'resep_dokter.no_resep=resep_obat.no_resep')
+      ->join('mlite_satu_sehat_mapping_obat', 'mlite_satu_sehat_mapping_obat.kode_brng=resep_dokter.kode_brng')
+      ->where('mlite_satu_sehat_mapping_obat.type', 'vaksin')
+      ->where('no_rawat', $no_rawat)->oneArray();
+
+    $row['clinical_impression'] = isset_or($row['pemeriksaan']['penilaian'], '');
+
+    $row['medications'] = $this->db('resep_obat')
+      ->join('resep_dokter', 'resep_dokter.no_resep=resep_obat.no_resep')
+      ->where('no_rawat', $no_rawat)->oneArray();
+    $row['medication_request'] = isset_or($row['medications']['tgl_peresepan'], '');
+    $row['medication_dispense'] = isset_or($row['medications']['tgl_perawatan'], '');
+    // Penyerahan obat dicek dari seluruh resep (tiap resep bisa beda tanggal serah).
+    $penyerahan_list = $this->db('resep_obat')->where('no_rawat', $no_rawat)->toArray();
+    $penyerahan_terakhir = '';
+    foreach ((array) $penyerahan_list as $pr) {
+      $tp = trim((string) isset_or($pr['tgl_penyerahan'], ''));
+      if ($tp !== '' && $tp !== '0000-00-00' && $tp > $penyerahan_terakhir) {
+        $penyerahan_terakhir = $tp;
+      }
+    }
+    $row['medication_statement'] = $penyerahan_terakhir;
+
+    $row['permintaan_radiologi'] = $this->db('permintaan_radiologi')->where('no_rawat', $no_rawat)->oneArray();
+    // Ambil baris hasil yang benar-benar terisi (bisa ada beberapa pemeriksaan).
+    $row['hasil_radiologi'] = $this->db('hasil_radiologi')->where('no_rawat', $no_rawat)->oneArray();
+    $hasil_rad_all = $this->db('hasil_radiologi')->where('no_rawat', $no_rawat)->toArray();
+    foreach ((array) $hasil_rad_all as $hr) {
+      if (trim((string) isset_or($hr['hasil'], '')) !== '') {
+        $row['hasil_radiologi'] = $hr;
+        break;
+      }
+    }
+    $row['imaging_study_radiologi'] = null;
+    try {
+      $pacs_study = $this->db('mlite_mini_pacs_study')->where('no_rawat', $no_rawat)->oneArray();
+      $row['imaging_study_radiologi'] = isset($pacs_study['id']) ? $pacs_study['id'] : null;
+    } catch (\Throwable $e) {
+      $row['imaging_study_radiologi'] = null;
+    }
+
+    $row['permintaan_lab'] = $this->db('permintaan_lab')->where('no_rawat', $no_rawat)->oneArray();
+
+    $row['care_plan'] = isset_or($row['pemeriksaan']['rtl'], '');
+    $row['questionnaire'] = $this->db('catatan_perawatan')->where('no_rawat', $no_rawat)->where('catatan', 'KPS')->oneArray();
+
+    // Allergy mengikuti aturan halaman Data Response.
+    $allergy_list = [
+      ['deskripsi' => 'Allergy to food', 'snomed_ct' => '414285001', 'icd_10' => 'T78.1', 'category' => 'food'],
+      ['deskripsi' => 'Allergy to drug', 'snomed_ct' => '416098002', 'icd_10' => 'T88.7', 'category' => 'medication'],
+      ['deskripsi' => 'Allergy to nutraceutical', 'snomed_ct' => '300910009', 'icd_10' => 'J30.1', 'category' => 'environment'],
+      ['deskripsi' => 'Allergy to dust', 'snomed_ct' => '232350006', 'icd_10' => 'J30.8', 'category' => 'environment'],
+      ['deskripsi' => 'Allergic disposition', 'snomed_ct' => '609328004', 'icd_10' => 'T78.4', 'category' => 'environment'],
+    ];
+    $allergy_map = array_column($allergy_list, null, 'icd_10');
+    $row['allergy'] = [];
+    $allergy_all = $this->db('diagnosa_pasien')
+      ->join('penyakit', 'penyakit.kd_penyakit = diagnosa_pasien.kd_penyakit')
+      ->where('no_rawat', $no_rawat)
+      ->where('diagnosa_pasien.status', $row['status_lanjut'])
+      ->in('diagnosa_pasien.kd_penyakit', array_column($allergy_list, 'icd_10'))
+      ->toArray();
+    foreach ((array) $allergy_all as $ar) {
+      $ar = (array) $ar;
+      if (!empty($ar) && isset($allergy_map[$ar['kd_penyakit']])) {
+        $row['allergy'][] = $allergy_map[$ar['kd_penyakit']];
+      }
+    }
+
+    $resp = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
+    $idFields = [
+      'id_encounter', 'id_condition', 'id_clinical_impression',
+      'id_observation_ttvtensi', 'id_observation_ttvnadi', 'id_observation_ttvrespirasi',
+      'id_observation_ttvsuhu', 'id_observation_ttvspo2', 'id_observation_ttvgcs',
+      'id_observation_ttvtinggi', 'id_observation_ttvberat', 'id_observation_ttvperut',
+      'id_observation_ttvkesadaran', 'id_procedure', 'id_composition', 'id_composition_gizi',
+      'id_medication_request', 'id_medication_dispense', 'id_medication_statement',
+      'id_rad_request', 'id_rad_specimen', 'id_rad_observation', 'id_rad_diagnostic',
+      'id_imaging_study', 'id_lab_pk_request', 'id_lab_pk_specimen', 'id_lab_pk_observation',
+      'id_lab_pk_diagnostic', 'id_careplan', 'id_allergy', 'id_questionnaire', 'id_immunization',
+    ];
+    foreach ($idFields as $f) {
+      $row[$f] = isset_or($resp[$f], '');
+    }
+
+    // Detail item lab / obat / radiologi / gigi
+    $row['lab_items'] = [];
+    $row['lab_total'] = 0;
+    try {
+      $row['lab_items'] = $this->db('mlite_satu_sehat_lab_response')->where('no_rawat', $no_rawat)->asc('kd_jenis_prw')->toArray();
+      if (!is_array($row['lab_items'])) {
+        $row['lab_items'] = [];
+      }
+      if (!empty($row['permintaan_lab']['noorder'])) {
+        $row['lab_total'] = (int) $this->db('permintaan_pemeriksaan_lab')->where('noorder', $row['permintaan_lab']['noorder'])->count();
+      }
+    } catch (\Throwable $e) {
+      $row['lab_items'] = [];
+    }
+
+    $row['med_items'] = [];
+    $row['med_total'] = 0;
+    try {
+      $row['med_items'] = $this->db('mlite_satu_sehat_med_response')->where('no_rawat', $no_rawat)->asc('kode_brng')->toArray();
+      if (!is_array($row['med_items'])) {
+        $row['med_items'] = [];
+      }
+      $med_src = $this->db('resep_obat')
+        ->join('resep_dokter', 'resep_dokter.no_resep = resep_obat.no_resep')
+        ->leftJoin('mlite_satu_sehat_mapping_obat', 'mlite_satu_sehat_mapping_obat.kode_brng = resep_dokter.kode_brng')
+        ->where('resep_obat.no_rawat', $no_rawat)
+        ->select(['no_resep' => 'resep_obat.no_resep', 'kode_brng' => 'resep_dokter.kode_brng', 'type' => 'mlite_satu_sehat_mapping_obat.type'])
+        ->toArray();
+      $count_med = 0;
+      foreach ((array) $med_src as $ms) {
+        if (isset($ms['type']) && $ms['type'] === 'vaksin') {
+          continue;
+        }
+        $count_med++;
+      }
+      $row['med_total'] = $count_med;
+    } catch (\Throwable $e) {
+      $row['med_items'] = [];
+    }
+
+    $row['rad_items'] = [];
+    $row['rad_total'] = 0;
+    try {
+      $row['rad_items'] = $this->db('mlite_satu_sehat_rad_response')->where('no_rawat', $no_rawat)->asc('kd_jenis_prw')->toArray();
+      if (!is_array($row['rad_items'])) {
+        $row['rad_items'] = [];
+      }
+      if (!empty($row['permintaan_radiologi']['noorder'])) {
+        $row['rad_total'] = (int) $this->db('permintaan_pemeriksaan_radiologi')->where('noorder', $row['permintaan_radiologi']['noorder'])->count();
+      }
+    } catch (\Throwable $e) {
+      $row['rad_items'] = [];
+    }
+
+    $row['od_items'] = [];
+    try {
+      $row['od_items'] = $this->db('mlite_satu_sehat_gigi_response')->where('no_rawat', $no_rawat)->asc('item')->toArray();
+      if (!is_array($row['od_items'])) {
+        $row['od_items'] = [];
+      }
+    } catch (\Throwable $e) {
+      $row['od_items'] = [];
+    }
+
+    // Deteksi kesiapan sumber untuk Obat, Lab, Radiologi, Odontogram, & OHIS
+    // ketika tabel detail mlite_satu_sehat_*_response belum ter-seed pada kunjungan baru.
+    $row['auto_med_mapped_ready'] = false;
+    if ($row['med_total'] > 0) {
+      try {
+        $mappedMed = $this->db('resep_obat')
+          ->join('resep_dokter', 'resep_dokter.no_resep = resep_obat.no_resep')
+          ->join('mlite_satu_sehat_mapping_obat', 'mlite_satu_sehat_mapping_obat.kode_brng = resep_dokter.kode_brng')
+          ->where('resep_obat.no_rawat', $no_rawat)
+          ->where('mlite_satu_sehat_mapping_obat.id_medication', '!=', '')
+          ->select(['kode_brng' => 'resep_dokter.kode_brng', 'type' => 'mlite_satu_sehat_mapping_obat.type'])
+          ->toArray();
+        foreach ((array) $mappedMed as $mm) {
+          if (!(isset($mm['type']) && $mm['type'] === 'vaksin')) {
+            $row['auto_med_mapped_ready'] = true;
+            break;
+          }
+        }
+      } catch (\Throwable $e) {
+      }
+    }
+
+    $row['auto_lab_mapped_ready'] = false;
+    $row['auto_lab_has_nilai'] = false;
+    if (!empty($row['permintaan_lab']['noorder'])) {
+      try {
+        $mappedLab = $this->db('permintaan_pemeriksaan_lab')
+          ->join('mlite_satu_sehat_mapping_lab', 'mlite_satu_sehat_mapping_lab.kd_jenis_prw = permintaan_pemeriksaan_lab.kd_jenis_prw')
+          ->where('permintaan_pemeriksaan_lab.noorder', $row['permintaan_lab']['noorder'])
+          ->where('mlite_satu_sehat_mapping_lab.code', '!=', '')
+          ->limit(1)
+          ->oneArray();
+        $row['auto_lab_mapped_ready'] = !empty($mappedLab);
+      } catch (\Throwable $e) {
+      }
+      $tglHasilLab = trim((string) isset_or($row['permintaan_lab']['tgl_hasil'], ''));
+      $jamHasilLab = trim((string) isset_or($row['permintaan_lab']['jam_hasil'], ''));
+      if ($tglHasilLab !== '' && $tglHasilLab !== '0000-00-00') {
+        try {
+          $detLabQ = $this->db('detail_periksa_lab')
+            ->where('no_rawat', $no_rawat)
+            ->where('tgl_periksa', $tglHasilLab);
+          if ($jamHasilLab !== '' && $jamHasilLab !== '00:00:00') {
+            $detLabQ->where('jam', $jamHasilLab);
+          }
+          foreach ((array) $detLabQ->toArray() as $dl) {
+            if (trim((string) isset_or($dl['nilai'], '')) !== '') {
+              $row['auto_lab_has_nilai'] = true;
+              break;
+            }
+          }
+        } catch (\Throwable $e) {
+        }
+      }
+    }
+
+    $row['auto_rad_mapped_ready'] = false;
+    $row['auto_rad_specimen_ready'] = false;
+    if (!empty($row['permintaan_radiologi']['noorder'])) {
+      try {
+        $mappedRadRows = $this->db('permintaan_pemeriksaan_radiologi')
+          ->join('mlite_satu_sehat_mapping_rad', 'mlite_satu_sehat_mapping_rad.kd_jenis_prw = permintaan_pemeriksaan_radiologi.kd_jenis_prw')
+          ->where('permintaan_pemeriksaan_radiologi.noorder', $row['permintaan_radiologi']['noorder'])
+          ->toArray();
+        foreach ((array) $mappedRadRows as $mrr) {
+          if (trim((string) isset_or($mrr['code'], '')) !== '') {
+            $row['auto_rad_mapped_ready'] = true;
+          }
+          if (trim((string) isset_or($mrr['sampel_code'], '')) !== '') {
+            $row['auto_rad_specimen_ready'] = true;
+          }
+        }
+      } catch (\Throwable $e) {
+      }
+    }
+
+    $sentGigiItems = [];
+    foreach ((array) $row['od_items'] as $gi) {
+      if (trim((string) isset_or($gi['id_observation'], '')) !== '' && !empty($gi['item'])) {
+        $sentGigiItems[(string) $gi['item']] = true;
+      }
+    }
+    $row['auto_odontogram_ready'] = false;
+    if (empty($row['id_odontogram'])) {
+      try {
+        $odSrc = $this->db('mlite_odontogram')->where('no_rawat', $no_rawat)->toArray();
+        if (empty($odSrc) && !empty($row['no_rkm_medis']) && !empty($row['tgl_registrasi'])) {
+          $odSrc = $this->db('mlite_odontogram')
+            ->where('no_rkm_medis', $row['no_rkm_medis'])
+            ->where('tgl_input', $row['tgl_registrasi'])
+            ->toArray();
+        }
+        $fdiMap = $this->_dentalFdiMap();
+        foreach ((array) $odSrc as $odr) {
+          $pem = isset($odr['pemeriksaan']) ? trim((string) $odr['pemeriksaan']) : '';
+          $kon = isset($odr['kondisi']) ? trim((string) $odr['kondisi']) : '';
+          if ($kon === '' || strtolower($kon) === 'non') {
+            continue;
+          }
+          if (preg_match('/^gg_(\d{2})(?:_[a-zA-Z0-9_]+)?$/i', $pem, $gm) && isset($fdiMap[$gm[1]])) {
+            $l5 = $this->_dentalKondisiToL5($kon);
+            $itemKey = ($l5 !== null) ? ('gg_' . $gm[1]) : 'other';
+            if (!isset($sentGigiItems[$itemKey])) {
+              $row['auto_odontogram_ready'] = true;
+              break;
+            }
+          }
+        }
+      } catch (\Throwable $e) {
+      }
+    }
+
+    $row['auto_ohis_ready'] = false;
+    if (empty($row['id_ohis_total']) && !isset($sentGigiItems['ohis_total'])) {
+      try {
+        $ohisSrc = $this->db('mlite_ohis')->where('no_rawat', $no_rawat)->limit(1)->desc('tgl_input')->oneArray();
+        if (!$ohisSrc && !empty($row['no_rkm_medis']) && !empty($row['tgl_registrasi'])) {
+          $ohisSrc = $this->db('mlite_ohis')
+            ->where('no_rkm_medis', $row['no_rkm_medis'])
+            ->where('tgl_input', $row['tgl_registrasi'])
+            ->limit(1)
+            ->desc('tgl_input')
+            ->oneArray();
+        }
+        if (is_array($ohisSrc) && !empty($ohisSrc)) {
+          $row['auto_ohis_ready'] = true;
+        }
+      } catch (\Throwable $e) {
+      }
+    }
+
+    // Status keseluruhan + blocker (sama dengan Data Response)
+    if ($row['tgl_pulang'] == '' || $row['tgl_pulang'] === null) {
+      $status = 'not_closed';
+    } elseif ($row['id_encounter'] != '') {
+      $status = ($row['id_condition'] != '') ? 'sent' : 'partial';
+    } elseif (empty($row['diagnosa_pasien']) || $row['praktisi_id'] == '' || $row['id_lokasi'] == '' || $row['id_organisasi'] == '') {
+      $status = 'blocked';
+    } else {
+      $status = 'ready';
+    }
+
+    $blockers = [];
+    if ($row['tgl_pulang'] == '' || $row['tgl_pulang'] === null) {
+      $blockers[] = 'Pasien belum closing: tgl. pulang / billing belum diinput.';
+    }
+    if (empty($row['diagnosa_pasien'])) {
+      $blockers[] = 'Diagnosa utama (prioritas 1) belum diinput.';
+    }
+    if ($row['praktisi_id'] == '') {
+      $blockers[] = 'Dokter belum di-mapping ke Satu Sehat (menu Mapping Praktisi).';
+    }
+    if ($row['id_lokasi'] == '') {
+      $blockers[] = 'Unit/Poli belum di-mapping lokasi Satu Sehat (menu Mapping Lokasi).';
+    }
+    if ($row['id_organisasi'] == '') {
+      $blockers[] = 'Unit/Poli belum di-mapping organisasi Satu Sehat (menu Mapping Lokasi).';
+    }
+
+    $row['status'] = $status;
+    $row['blockers'] = $blockers;
+    $row['item_state'] = $this->_computeItemStates($row);
+    $row['item_category_state'] = $this->_computeCategoryStates($row['item_state']);
+
+    return $row;
+  }
+
+  /**
+   * Rencana pengiriman otomatis untuk satu kunjungan.
+   * Hanya mengembalikan resource berstatus siap/partial dan sudah melewati gate kelengkapan.
+   *
+   * @return array [no_rawat, status, blockers?, steps[]]
+   */
+  public function getAutoSendPlan($no_rawat)
+  {
+    $row = $this->buildVisitState($no_rawat);
+    if ($row === null) {
+      return ['no_rawat' => (string) $no_rawat, 'status' => 'not_found', 'steps' => []];
+    }
+
+    $conv = $row['no_rawat_converted'];
+    $st = $row['item_state'];
+    $steps = [];
+
+    $pick = function ($type, $state) use (&$steps, $conv) {
+      if (in_array($state, ['ready', 'partial'], true)) {
+        $steps[] = ['type' => $type, 'state' => $state];
+      }
+    };
+
+    // Gate utama: kunjungan harus sudah closing/billing.
+    if ($row['status'] === 'not_closed') {
+      return ['no_rawat' => $row['no_rawat'], 'status' => 'not_closed', 'blockers' => $row['blockers'], 'steps' => []];
+    }
+
+    // Gate prasyarat Encounter: bila Encounter belum terkirim dan masih blocked
+    // (mis. praktisi/lokasi/organisasi belum di-mapping), jangan antrekan resource turunan.
+    $enc_state = isset_or($st['encounter'], 'empty');
+    $enc_siap = in_array($enc_state, ['ready', 'partial'], true);
+    $hasEncounter = (($row['id_encounter'] ?? '') !== '') || $enc_siap;
+    if (!$hasEncounter) {
+      return ['no_rawat' => $row['no_rawat'], 'status' => $row['status'], 'blockers' => $row['blockers'], 'steps' => []];
+    }
+
+    // Inti
+    $pick('encounter', $enc_state);
+    $cond_state = isset_or($st['condition'], 'empty');
+    $cond_siap = in_array($cond_state, ['ready', 'partial'], true);
+    $hasCondition = (($row['id_condition'] ?? '') !== '') || $cond_siap;
+    $pick('condition', $cond_state);
+    if ($hasCondition) {
+      $pick('clinical_impression', isset_or($st['clinical_impression'], 'empty'));
+    }
+
+    // Resume Medis (Composition) belum dilacak item_state; kirim setelah Encounter ada.
+    if ($hasEncounter && ($row['id_composition'] ?? '') === '') {
+      $steps[] = ['type' => 'composition_resume', 'state' => 'ready'];
+    }
+
+    $ttv = [
+      'obs_tensi' => 'tensi', 'obs_nadi' => 'nadi', 'obs_rr' => 'respirasi',
+      'obs_suhu' => 'suhu', 'obs_spo2' => 'spo2', 'obs_gcs' => 'gcs',
+      'obs_tinggi' => 'tinggi', 'obs_berat' => 'berat', 'obs_perut' => 'perut',
+      'obs_kesadaran' => 'kesadaran',
+    ];
+    foreach ($ttv as $key => $slug) {
+      $pick('observation_' . $slug, isset_or($st[$key], 'empty'));
+    }
+
+    $pick('procedure', isset_or($st['procedure'], 'empty'));
+    $pick('diet_gizi', isset_or($st['composition'], 'empty'));
+    $pick('vaksin', isset_or($st['vaksin'], 'empty'));
+    $pick('care_plan', isset_or($st['careplan'], 'empty'));
+    $pick('allergy', isset_or($st['allergy'], 'empty'));
+    $pick('questionnaire', isset_or($st['questionnaire'], 'empty'));
+
+    // Apotek: request boleh kapan saja; dispense & statement menunggu penyerahan dan MedicationRequest.
+    // Bila tabel detail belum pernah di-seed pada kunjungan baru, pakai deteksi mapping KFA dari buildVisitState.
+    $medItemsEmpty = empty($row['med_items']);
+    $medReqState = isset_or($st['med_req'], 'empty');
+    if ($medItemsEmpty && !empty($row['auto_med_mapped_ready'])) {
+      $medReqState = 'ready';
+    }
+    $medDispState = isset_or($st['med_disp'], 'empty');
+    if ($medItemsEmpty && !empty($row['auto_med_mapped_ready'])) {
+      $medDispState = 'ready';
+    }
+    $medStmtState = isset_or($st['med_stmt'], 'empty');
+    if ($medItemsEmpty && !empty($row['auto_med_mapped_ready'])) {
+      $medStmtState = 'ready';
+    }
+    $hasMedRequest = ($medReqState === 'done' || $medReqState === 'partial' || $medReqState === 'ready' || ($row['id_medication_request'] ?? '') !== '');
+    $tgl_penyerahan = trim((string) ($row['medication_statement'] ?? ''));
+    $penyerahan_ok = $tgl_penyerahan !== '' && $tgl_penyerahan !== '0000-00-00';
+    $pick('medication_request', $medReqState);
+    if ($penyerahan_ok && $hasMedRequest) {
+      $pick('medication_dispense', $medDispState);
+      $pick('medication_statement', $medStmtState);
+    }
+
+    // Laboratorium: request/specimen lebih dulu; hasil menunggu tgl_hasil + nilai terisi.
+    $labItemsEmpty = empty($row['lab_items']);
+    $labReqState = isset_or($st['lab_req'], 'empty');
+    $labSpecState = isset_or($st['lab_spec'], 'empty');
+    $labObsState = isset_or($st['lab_obs'], 'empty');
+    $labDiagState = isset_or($st['lab_diag'], 'empty');
+    if ($labItemsEmpty && !empty($row['auto_lab_mapped_ready'])) {
+      $labReqState = 'ready';
+      $labSpecState = 'ready';
+      $labObsState = 'ready';
+      $labDiagState = 'ready';
+    }
+    $hasLabReq = in_array($labReqState, ['done', 'partial', 'ready'], true);
+    $hasLabSpec = in_array($labSpecState, ['done', 'partial', 'ready'], true);
+    $tgl_hasil_lab = trim((string) isset_or($row['permintaan_lab']['tgl_hasil'], ''));
+    $lab_hasil_ok = $tgl_hasil_lab !== '' && $tgl_hasil_lab !== '0000-00-00' && !empty($row['auto_lab_has_nilai']);
+    $pick('lab_request', $labReqState);
+    if ($hasLabReq) {
+      $pick('lab_specimen', $labSpecState);
+    }
+    if ($lab_hasil_ok && $hasLabReq && $hasLabSpec) {
+      $pick('lab_observation', $labObsState);
+      $pick('lab_diagnostic', $labDiagState);
+    }
+
+    // Radiologi: request/specimen/image lebih dulu; hasil menunggu tgl_hasil + isi hasil.
+    $radItemsEmpty = empty($row['rad_items']);
+    $radReqState = isset_or($st['rad_req'], 'empty');
+    $radSpecState = isset_or($st['rad_spec'], 'empty');
+    $radObsState = isset_or($st['rad_obs'], 'empty');
+    $radDiagState = isset_or($st['rad_diag'], 'empty');
+    if ($radItemsEmpty && !empty($row['auto_rad_mapped_ready'])) {
+      $radReqState = 'ready';
+      $radObsState = 'ready';
+      $radDiagState = 'ready';
+      if (!empty($row['auto_rad_specimen_ready'])) {
+        $radSpecState = 'ready';
+      }
+    }
+    $hasRadReq = in_array($radReqState, ['done', 'partial', 'ready'], true);
+    $tgl_hasil_rad = trim((string) isset_or($row['permintaan_radiologi']['tgl_hasil'], ''));
+    $rad_hasil_ok = $tgl_hasil_rad !== '' && $tgl_hasil_rad !== '0000-00-00'
+      && is_array($row['hasil_radiologi'])
+      && trim((string) isset_or($row['hasil_radiologi']['hasil'], '')) !== '';
+    $pick('rad_request', $radReqState);
+    if ($hasRadReq && !empty($row['auto_rad_specimen_ready'])) {
+      $pick('rad_specimen', $radSpecState);
+    }
+    if ($hasRadReq) {
+      $pick('rad_image', isset_or($st['imaging'], 'empty'));
+    }
+    if ($rad_hasil_ok && $hasRadReq) {
+      $pick('rad_observation', $radObsState);
+      $pick('rad_diagnostic', $radDiagState);
+    }
+
+    // Odontogram & OHIS (fallback cek sumber bila mlite_satu_sehat_gigi_response belum terisi)
+    $odState = isset_or($st['odontogram'], 'empty');
+    if ($odState === 'empty' && !empty($row['auto_odontogram_ready'])) {
+      $odState = 'ready';
+    }
+    $ohisState = isset_or($st['ohis'], 'empty');
+    if ($ohisState === 'empty' && !empty($row['auto_ohis_ready'])) {
+      $ohisState = 'ready';
+    }
+    $pick('odontogram', $odState);
+    $pick('ohis', $ohisState);
+
+    // Petakan tipe ke URL endpoint Site (memakai no_rawat tanpa slash).
+    $urlMap = [
+      'encounter' => '/satu-sehat/encounter/' . $conv,
+      'condition' => '/satu-sehat/condition/' . $conv,
+      'clinical_impression' => '/satu-sehat/clinical-impression/' . $conv,
+      'composition_resume' => '/satu-sehat/composition/' . $conv,
+      'procedure' => '/satu-sehat/procedure/' . $conv,
+      'diet_gizi' => '/satu-sehat/diet-gizi/' . $conv,
+      'vaksin' => '/satu-sehat/vaksin/' . $conv,
+      'care_plan' => '/satu-sehat/care-plan/' . $conv,
+      'allergy' => '/satu-sehat/allergy/' . $conv,
+      'questionnaire' => '/satu-sehat/questionnaire/' . $conv,
+      'medication_request' => '/satu-sehat/medication/' . $conv . '/request',
+      'medication_dispense' => '/satu-sehat/medication/' . $conv . '/dispense',
+      'medication_statement' => '/satu-sehat/medication/' . $conv . '/statement',
+      'lab_request' => '/satu-sehat/laboratory/' . $conv . '/request',
+      'lab_specimen' => '/satu-sehat/laboratory/' . $conv . '/specimen',
+      'lab_observation' => '/satu-sehat/laboratory/' . $conv . '/observation',
+      'lab_diagnostic' => '/satu-sehat/laboratory/' . $conv . '/diagnostic',
+      'rad_request' => '/satu-sehat/radiology/' . $conv . '/request',
+      'rad_specimen' => '/satu-sehat/radiology/' . $conv . '/specimen',
+      'rad_observation' => '/satu-sehat/radiology/' . $conv . '/observation',
+      'rad_image' => '/satu-sehat/radiology/' . $conv . '/image',
+      'rad_diagnostic' => '/satu-sehat/radiology/' . $conv . '/diagnostic',
+      'odontogram' => '/satu-sehat/odontogram/' . $conv,
+      'ohis' => '/satu-sehat/ohis/' . $conv,
+    ];
+    foreach ($ttv as $key => $slug) {
+      $urlMap['observation_' . $slug] = '/satu-sehat/observation/' . $conv . '/' . $slug;
+    }
+
+    $resolved = [];
+    foreach ($steps as $s) {
+      if (isset($urlMap[$s['type']])) {
+        $resolved[] = [
+          'type' => $s['type'],
+          'state' => $s['state'],
+          'url' => $urlMap[$s['type']],
+        ];
+      }
+    }
+
+    return [
+      'no_rawat' => $row['no_rawat'],
+      'no_rawat_converted' => $conv,
+      'status' => $row['status'],
+      'steps' => $resolved,
+    ];
   }
 
   private function _addHeaderFiles()

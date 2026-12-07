@@ -705,6 +705,7 @@
         const urlParams = new URLSearchParams(window.location.search);
         const tanggal_awal = urlParams.get('tanggal_awal') || '';
         const tanggal_akhir = urlParams.get('tanggal_akhir') || '';
+        const searchQuery = urlParams.get('search') || '';
         // Inisialisasi datepicker dengan menghormati nilai input yang sudah ada
         // (mis. tanggal lampau dari query string), agar tidak selalu jatuh ke hari ini.
         $('.tanggal').each(function () {
@@ -940,6 +941,18 @@
             if (itemFilter && itemState) url += '&item_filter=' + encodeURIComponent(itemFilter) + '&item_state=' + encodeURIComponent(itemState);
             return url;
         }
+        function isTtvPresent(val, numericOnly) {
+            const s = String(val || '').trim();
+            if (!s) return false;
+            const low = s.toLowerCase();
+            if (['-', '--', '---', '_', 'tak', 't.a.k', 'tdk', 'tidak', 'tidak ada', 'null', 'n/a', 'na'].includes(low)) {
+                return false;
+            }
+            if (numericOnly) {
+                return /^-?\d+(?:[.,]\d+)?/.test(s);
+            }
+            return true;
+        }
         var urlapi = buildApiUrl();
         table = $('.display').DataTable({
             processing: true,
@@ -1010,6 +1023,7 @@
                     console.error('DataTables AJAX error:', error, thrown, xhr.responseText);
                 }
             },
+            "search": { "search": searchQuery },
             "language": { "search": "", "searchPlaceholder": "Search..." },
             columns: [
                 { data: 'tgl_registrasi' },
@@ -1119,10 +1133,10 @@
                 {
                     data: 'id_observation_ttvrespirasi',
                     render: function (data, type, row) {
-                        const respirasi = String(row.pemeriksaan?.respirasi || '').trim();
-                        if (row.id_observation_ttvrespirasi == '' && respirasi !== '') {
+                        const ok = isTtvPresent(row.pemeriksaan?.respirasi, true);
+                        if (row.id_observation_ttvrespirasi == '' && ok) {
                             return `<a href="" class="btn btn-xs btn-info" data-id="${row.no_rawat_converted}" data-tipe="observation" data-ttv="respirasi" data-toggle="modal" data-target="#asuransiModal" id="clearModalBtn"><i class="fa fa-check"></i></a>`;
-                        } else if (row.id_observation_ttvrespirasi == '' && respirasi === '') {
+                        } else if (row.id_observation_ttvrespirasi == '' && !ok) {
                             return badgeError('Respirasi Kosong', 'Data respirasi (RR) belum diinput di menu Pemeriksaan → Pemeriksaan Ralan.');
                         } else { return `<span class="uuid">${data}</span>` }
                     }
@@ -1130,10 +1144,10 @@
                 {
                     data: 'id_observation_ttvsuhu',
                     render: function (data, type, row) {
-                        const suhu_tubuh = String(row.pemeriksaan?.suhu_tubuh || '').trim();
-                        if (row.id_observation_ttvsuhu == '' && suhu_tubuh != '') {
+                        const ok = isTtvPresent(row.pemeriksaan?.suhu_tubuh, true);
+                        if (row.id_observation_ttvsuhu == '' && ok) {
                             return `<a href="" class="btn btn-xs btn-info" data-id="${row.no_rawat_converted}" data-tipe="observation" data-ttv="suhu" data-toggle="modal" data-target="#asuransiModal" id="clearModalBtn"><i class="fa fa-check"></i></a>`;
-                        } else if (row.id_observation_ttvsuhu == '' && suhu_tubuh == '') {
+                        } else if (row.id_observation_ttvsuhu == '' && !ok) {
                             return badgeError('Suhu Kosong', 'Data suhu tubuh belum diinput di menu Pemeriksaan → Pemeriksaan Ralan.');
                         } else { return `<span class="uuid">${data}</span>` }
                     }
@@ -1141,10 +1155,10 @@
                 {
                     data: 'id_observation_ttvspo2',
                     render: function (data, type, row) {
-                        const spo2 = String(row.pemeriksaan?.spo2 || '').trim();
-                        if (row.id_observation_ttvspo2 == '' && spo2 != '') {
+                        const ok = isTtvPresent(row.pemeriksaan?.spo2, true);
+                        if (row.id_observation_ttvspo2 == '' && ok) {
                             return `<a href="" class="btn btn-xs btn-info" data-id="${row.no_rawat_converted}" data-tipe="observation" data-ttv="spo2" data-toggle="modal" data-target="#asuransiModal" id="clearModalBtn"><i class="fa fa-check"></i></a>`;
-                        } else if (row.id_observation_ttvspo2 == '' && spo2 == '') {
+                        } else if (row.id_observation_ttvspo2 == '' && !ok) {
                             return badgeError('SPO2 Kosong', 'Data SPO2 belum diinput di menu Pemeriksaan → Pemeriksaan Ralan.');
                         } else { return `<span class="uuid">${data}</span>` }
                     }
@@ -1152,10 +1166,10 @@
                 {
                     data: 'id_observation_ttvgcs',
                     render: function (data, type, row) {
-                        const gcs = String(row.pemeriksaan?.gcs || '').trim();
-                        if (row.id_observation_ttvgcs == '' && gcs != '') {
+                        const ok = isTtvPresent(row.pemeriksaan?.gcs, false);
+                        if (row.id_observation_ttvgcs == '' && ok) {
                             return `<a href="" class="btn btn-xs btn-info" data-id="${row.no_rawat_converted}" data-tipe="observation" data-ttv="gcs" data-toggle="modal" data-target="#asuransiModal" id="clearModalBtn"><i class="fa fa-check"></i></a>`;
-                        } else if (row.id_observation_ttvgcs == '' && gcs == '') {
+                        } else if (row.id_observation_ttvgcs == '' && !ok) {
                             return badgeError('GCS Kosong', 'Data GCS belum diinput di menu Pemeriksaan → Pemeriksaan Ralan.');
                         } else { return `<span class="uuid">${data}</span>` }
                     }
@@ -1163,10 +1177,10 @@
                 {
                     data: 'id_observation_ttvtinggi',
                     render: function (data, type, row) {
-                        const tinggi = String(row.pemeriksaan?.tinggi || '').trim();
-                        if (row.id_observation_ttvtinggi == '' && tinggi != '') {
+                        const ok = isTtvPresent(row.pemeriksaan?.tinggi, true);
+                        if (row.id_observation_ttvtinggi == '' && ok) {
                             return `<a href="" class="btn btn-xs btn-info" data-id="${row.no_rawat_converted}" data-tipe="observation" data-ttv="tinggi" data-toggle="modal" data-target="#asuransiModal" id="clearModalBtn"><i class="fa fa-check"></i></a>`;
-                        } else if (row.id_observation_ttvtinggi == '' && tinggi == '') {
+                        } else if (row.id_observation_ttvtinggi == '' && !ok) {
                             return badgeError('Tinggi Kosong', 'Data tinggi badan belum diinput di menu Pemeriksaan → Pemeriksaan Ralan.');
                         } else { return `<span class="uuid">${data}</span>` }
                     }
@@ -1174,10 +1188,10 @@
                 {
                     data: 'id_observation_ttvberat',
                     render: function (data, type, row) {
-                        const berat = String(row.pemeriksaan?.berat || '').trim();
-                        if (row.id_observation_ttvberat == '' && berat != '') {
+                        const ok = isTtvPresent(row.pemeriksaan?.berat, true);
+                        if (row.id_observation_ttvberat == '' && ok) {
                             return `<a href="" class="btn btn-xs btn-info" data-id="${row.no_rawat_converted}" data-tipe="observation" data-ttv="berat" data-toggle="modal" data-target="#asuransiModal" id="clearModalBtn"><i class="fa fa-check"></i></a>`;
-                        } else if (row.id_observation_ttvberat == '' && berat == '') {
+                        } else if (row.id_observation_ttvberat == '' && !ok) {
                             return badgeError('Berat Kosong', 'Data berat badan belum diinput di menu Pemeriksaan → Pemeriksaan Ralan.');
                         } else { return `<span class="uuid">${data}</span>` }
                     }
@@ -1185,10 +1199,10 @@
                 {
                     data: 'id_observation_ttvperut',
                     render: function (data, type, row) {
-                        const lingkar_perut = String(row.pemeriksaan?.lingkar_perut || '').trim();
-                        if (row.id_observation_ttvperut == '' && lingkar_perut != '') {
+                        const ok = isTtvPresent(row.pemeriksaan?.lingkar_perut, true);
+                        if (row.id_observation_ttvperut == '' && ok) {
                             return `<a href="" class="btn btn-xs btn-info" data-id="${row.no_rawat_converted}" data-tipe="observation" data-ttv="perut" data-toggle="modal" data-target="#asuransiModal" id="clearModalBtn"><i class="fa fa-check"></i></a>`;
-                        } else if (row.id_observation_ttvperut == '' && lingkar_perut == '') {
+                        } else if (row.id_observation_ttvperut == '' && !ok) {
                             return badgeError('Lingkar Perut Kosong', 'Data lingkar perut belum diinput di menu Pemeriksaan → Pemeriksaan Ralan.');
                         } else { return `<span class="uuid">${data}</span>` }
                     }

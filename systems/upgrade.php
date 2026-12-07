@@ -2191,6 +2191,52 @@ switch ($version) {
             $this->core->db()->pdo()->exec("UPDATE `mlite_satu_sehat_rad_response` rr JOIN `mlite_satu_sehat_response` sr ON sr.`no_rawat` = rr.`no_rawat` SET rr.`id_imaging_study` = sr.`id_imaging_study` WHERE (sr.`id_imaging_study` IS NOT NULL AND sr.`id_imaging_study` <> '') AND (rr.`id_imaging_study` IS NULL OR rr.`id_imaging_study` = '')");
         } catch (\Throwable $e) {}
 
+        // Pengaturan auto-send SATUSEHAT (idempoten: hanya menambah bila belum ada).
+        $auto_settings = [
+            'auto_send' => '0',
+            'auto_interval' => '15',
+            'auto_lookback' => '7',
+            'auto_baseurl' => '',
+        ];
+        foreach ($auto_settings as $field => $value) {
+            try {
+                $this->core->db()->pdo()->exec(
+                    "INSERT INTO `mlite_settings` (`module`, `field`, `value`)
+                     SELECT 'satu_sehat', " . $this->core->db()->pdo()->quote($field) . ", " . $this->core->db()->pdo()->quote($value) . "
+                     FROM DUAL
+                     WHERE NOT EXISTS (
+                         SELECT 1 FROM `mlite_settings`
+                         WHERE `module` = 'satu_sehat' AND `field` = " . $this->core->db()->pdo()->quote($field) . "
+                     )"
+                );
+            } catch (\Throwable $e) {}
+        }
+
+        // Log eksekusi auto-send SATUSEHAT untuk halaman monitoring.
+        try {
+            $this->core->db()->pdo()->exec(
+                "CREATE TABLE IF NOT EXISTS `mlite_satu_sehat_auto_log` (
+                    `id` int(11) NOT NULL AUTO_INCREMENT,
+                    `started_at` datetime NOT NULL,
+                    `finished_at` datetime DEFAULT NULL,
+                    `mode` varchar(20) NOT NULL DEFAULT 'run',
+                    `triggered_by` varchar(50) DEFAULT NULL,
+                    `lookback` int(11) NOT NULL DEFAULT 0,
+                    `max_visits` int(11) NOT NULL DEFAULT 0,
+                    `candidates` int(11) NOT NULL DEFAULT 0,
+                    `visits` int(11) NOT NULL DEFAULT 0,
+                    `steps` int(11) NOT NULL DEFAULT 0,
+                    `ok_count` int(11) NOT NULL DEFAULT 0,
+                    `fail_count` int(11) NOT NULL DEFAULT 0,
+                    `status` varchar(20) NOT NULL DEFAULT 'running',
+                    `summary` text DEFAULT NULL,
+                    `details` longtext DEFAULT NULL,
+                    PRIMARY KEY (`id`),
+                    KEY `started_at` (`started_at`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4"
+            );
+        } catch (\Throwable $e) {}
+
     if (!isset($return) || !$return) {
         $return = '6.7.0';
     }

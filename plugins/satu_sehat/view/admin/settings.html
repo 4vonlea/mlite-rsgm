@@ -130,9 +130,35 @@
                             <label>API Key Open AI</label>
                             <input type="text" name="satu_sehat[api_openai]" class="form-control" value="{?=isset_or($satu_sehat.api_openai)?}" />
                         </div>
+                        <div class="form-group">
+                            <label>Kirim Otomatis (Auto-Send)</label>
+                            <select name="satu_sehat[auto_send]" class="form-control">
+                                <option value="0" {if: isset_or($satu_sehat.auto_send) != '1'}selected{/if}>Nonaktif</option>
+                                <option value="1" {if: isset_or($satu_sehat.auto_send) == '1'}selected{/if}>Aktif</option>
+                            </select>
+                            <p class="help-block">Aktifkan agar cron mengirim data kunjungan yang sudah closing/billing secara otomatis.</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Interval Cron (menit)</label>
+                            <input type="number" min="1" name="satu_sehat[auto_interval]" class="form-control" value="{?=isset_or($satu_sehat.auto_interval)?}" />
+                        </div>
+                        <div class="form-group">
+                            <label>Lookback Kunjungan (hari)</label>
+                            <input type="number" min="1" name="satu_sehat[auto_lookback]" class="form-control" value="{?=isset_or($satu_sehat.auto_lookback)?}" />
+                            <p class="help-block">Kunjungan dalam rentang hari terakhir yang diperiksa ulang, termasuk hasil lab/radiologi/penyerahan obat yang menyusul.</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Base URL Aplikasi</label>
+                            <button type="button" id="btnUseCurrentUrl" class="btn btn-xs btn-default pull-right" style="margin-bottom: 4px;">Gunakan URL Saat Ini</button>
+                            <input type="text" name="satu_sehat[auto_baseurl]" id="auto_baseurl" class="form-control" value="{?=isset_or($satu_sehat.auto_baseurl)?}" placeholder="http://localhost/mlite-rsgm" />
+                            <p class="help-block">Dipakai cron CLI &amp; Live Runner untuk memanggil endpoint internal. Isi URL final server tanpa redirect, mis. https://rsgm.example.com</p>
+                        </div>
                     </div>
                     <div class="col-md-12">
                         <input type="submit" name="save" class="btn btn-primary" value="Simpan" />
+                        <a href="{?=url(ADMIN.'/satu_sehat/monitoringautosend')?}" class="btn btn-default" style="margin-left: 6px;">
+                            <i class="fa fa-clock-o"></i> Buka Monitoring Auto-Send
+                        </a>
                     </div>
                 </div>
             </div>
@@ -164,6 +190,10 @@
     </div>
 </div>
 <script>
+    $('#btnUseCurrentUrl').on('click', function(){
+        $('#auto_baseurl').val("{?=rtrim(url(), '/')?}");
+    });
+
     $('#latitude').keyup(function(){
         var coordinate = $('#latitude').val();
         var latitude = coordinate.substring(0, coordinate.indexOf(","));

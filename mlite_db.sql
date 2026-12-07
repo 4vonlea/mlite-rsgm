@@ -2692,6 +2692,26 @@ CREATE TABLE `mlite_satu_sehat_lab_response` (
   PRIMARY KEY (`no_rawat`,`noorder`,`kd_jenis_prw`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
 
+CREATE TABLE `mlite_satu_sehat_auto_log` (
+  `id` int(11) NOT NULL AUTO_INCREMENT,
+  `started_at` datetime NOT NULL,
+  `finished_at` datetime DEFAULT NULL,
+  `mode` varchar(20) NOT NULL DEFAULT 'run',
+  `triggered_by` varchar(50) DEFAULT NULL,
+  `lookback` int(11) NOT NULL DEFAULT 0,
+  `max_visits` int(11) NOT NULL DEFAULT 0,
+  `candidates` int(11) NOT NULL DEFAULT 0,
+  `visits` int(11) NOT NULL DEFAULT 0,
+  `steps` int(11) NOT NULL DEFAULT 0,
+  `ok_count` int(11) NOT NULL DEFAULT 0,
+  `fail_count` int(11) NOT NULL DEFAULT 0,
+  `status` varchar(20) NOT NULL DEFAULT 'running',
+  `summary` text DEFAULT NULL,
+  `details` longtext DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `started_at` (`started_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 
 CREATE TABLE `mlite_set_nomor_surat` (
   `nomor_surat` varchar(10) NOT NULL

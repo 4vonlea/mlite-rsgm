@@ -1,0 +1,1121 @@
+<style>
+    .auto-mon .am-card {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 14px 16px;
+        margin-bottom: 16px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, .05);
+    }
+    .auto-mon .am-card .am-label {
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: .5px;
+        text-transform: uppercase;
+        color: #718096;
+        margin-bottom: 6px;
+    }
+    .auto-mon .am-card .am-value {
+        font-size: 20px;
+        font-weight: 700;
+        color: #1a202c;
+        line-height: 1.25;
+    }
+    .auto-mon .am-card .am-sub {
+        font-size: 11px;
+        color: #718096;
+        margin-top: 4px;
+    }
+    .auto-mon .am-panel {
+        background: #fff;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, .05);
+        margin-bottom: 18px;
+    }
+    .auto-mon .am-panel .am-panel-head {
+        padding: 12px 16px;
+        border-bottom: 1px solid #edf2f7;
+        font-weight: 700;
+        color: #2d3748;
+    }
+    .auto-mon .am-panel .am-panel-body {
+        padding: 14px 16px;
+    }
+    .auto-mon .am-steps {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .auto-mon .am-step {
+        flex: 1 1 180px;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        padding: 10px 12px;
+        background: #f8fafc;
+    }
+    .auto-mon .am-step.st-ok { border-left: 4px solid #28a745; background: #f3fbf5; }
+    .auto-mon .am-step.st-warn { border-left: 4px solid #f0ad4e; background: #fffbf2; }
+    .auto-mon .am-step.st-fail { border-left: 4px solid #d9534f; background: #fff5f5; }
+    .auto-mon .am-step.st-pending { border-left: 4px solid #5bc0de; background: #f4fbfe; }
+    .auto-mon .am-step-title {
+        font-weight: 700;
+        font-size: 12px;
+        color: #1a202c;
+        margin-bottom: 4px;
+    }
+    .auto-mon .am-step-note {
+        font-size: 11px;
+        color: #4a5568;
+        line-height: 1.4;
+    }
+    .auto-mon .table > tbody > tr > td,
+    .auto-mon .table > thead > tr > th {
+        vertical-align: middle;
+        font-size: 12px;
+    }
+    .am-mono {
+        font-family: Consolas, Monaco, monospace;
+        font-size: 11px;
+    }
+    .am-nowrap {
+        white-space: nowrap;
+    }
+    .am-msg {
+        max-width: 520px;
+        white-space: normal;
+        word-break: break-word;
+    }
+    .am-console {
+        background: #0f172a;
+        color: #cbd5e1;
+        font-family: Consolas, Monaco, 'Courier New', monospace;
+        font-size: 12px;
+        line-height: 1.55;
+        padding: 12px 14px;
+        border-radius: 8px;
+        border: 1px solid #1e293b;
+        max-height: 280px;
+        overflow-y: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+    }
+    .am-log-line { display: block; }
+    .am-log-ok { color: #4ade80; }
+    .am-log-fail { color: #f87171; background: rgba(248, 113, 113, 0.12); border-radius: 3px; padding: 1px 4px; }
+    .am-log-warn { color: #fbbf24; }
+    .am-log-visit { color: #38bdf8; font-weight: 700; margin-top: 8px; padding-top: 6px; border-top: 1px dashed #334155; }
+    .am-log-visit a { color: #7dd3fc; font-weight: 400; font-size: 11px; margin-left: 6px; text-decoration: underline; }
+    .am-log-head { color: #93c5fd; font-weight: 700; }
+    .am-log-muted { color: #64748b; }
+    .auto-mon .am-code-box {
+        background: #f7fafc;
+        border: 1px solid #cbd5e0;
+        border-radius: 6px;
+        padding: 8px 10px;
+        font-family: Consolas, Monaco, monospace;
+        font-size: 11px;
+        word-break: break-all;
+    }
+    .auto-mon .am-chip {
+        display: inline-block;
+        padding: 1px 6px;
+        margin: 1px 2px;
+        border-radius: 4px;
+        background: #edf2f7;
+        color: #2d3748;
+        font-size: 10px;
+        font-family: Consolas, Monaco, monospace;
+    }
+</style>
+
+<div class="auto-mon">
+    <div class="page-header clearfix" style="margin-top: 0;">
+        <div class="pull-right" style="margin-top: 4px;">
+            <label style="font-weight: 400; font-size: 12px; margin-right: 10px; cursor: pointer;">
+                <input type="checkbox" id="amAutoRefresh"> Auto-refresh (15 dtk)
+            </label>
+            <button type="button" class="btn btn-default btn-xs" onclick="window.location.reload();">
+                <i class="fa fa-refresh"></i> Muat Ulang
+            </button>
+            <a href="{?=url(ADMIN.'/satu_sehat/response')?}" class="btn btn-default btn-xs">
+                <i class="fa fa-list"></i> Data Response
+            </a>
+            <a href="{?=url(ADMIN.'/satu_sehat/settings')?}" class="btn btn-default btn-xs">
+                <i class="fa fa-cog"></i> Pengaturan
+            </a>
+        </div>
+        <h4 style="margin-top: 0; margin-bottom: 4px;">Monitoring Auto-Send SATUSEHAT</h4>
+        <p class="text-muted" style="margin-bottom: 0; font-size: 12px;">
+            Alur kesiapan sistem, tes koneksi, pengiriman live dari browser (kompatibel SLEMP Panel), dan pemantauan jadwal cron otomatis.
+        </p>
+    </div>
+
+    {if: ($auto_table_ready != '1')}
+    <div class="alert alert-warning">
+        <strong>Tabel log belum tersedia.</strong>
+        Jalankan upgrade mLITE atau buat tabel <code>mlite_satu_sehat_auto_log</code> agar riwayat monitoring tampil.
+    </div>
+    {/if}
+
+    <div class="alert alert-{$auto_diag.next_action_type}" style="margin-bottom: 16px;">
+        <strong>{$auto_diag.next_action_title}</strong><br>
+        <span style="font-size: 12px;">{$auto_diag.next_action_body}</span>
+    </div>
+
+    <div class="am-panel">
+        <div class="am-panel-head">
+            <i class="fa fa-check-square-o"></i> Checklist Alur Setup &amp; Kesiapan Sistem
+        </div>
+        <div class="am-panel-body">
+            <div class="am-steps">
+                {loop: $auto_diag.steps}
+                <div class="am-step st-{$value.status}">
+                    <div class="am-step-title">
+                        {$value.no}. {$value.title}
+                        {if: ($value.status == 'ok')}<span class="label label-success pull-right">Siap</span>{/if}
+                        {if: ($value.status == 'warn')}<span class="label label-warning pull-right">Cek</span>{/if}
+                        {if: ($value.status == 'fail')}<span class="label label-danger pull-right">Belum</span>{/if}
+                        {if: ($value.status == 'pending')}<span class="label label-info pull-right">Menunggu</span>{/if}
+                    </div>
+                    <div class="am-step-note">{$value.note|e}</div>
+                </div>
+                {/loop}
+            </div>
+        </div>
+    </div>
+
+    <div class="row">
+        <div class="col-md-3 col-sm-6">
+            <div class="am-card">
+                <div class="am-label">Status Auto-Send</div>
+                <div class="am-value">
+                    {if: ($auto_settings.auto_send == '1')}
+                    <span class="label label-success" style="font-size: 13px;">Aktif</span>
+                    {else}
+                    <span class="label label-default" style="font-size: 13px;">Nonaktif</span>
+                    {/if}
+                </div>
+                <div class="am-sub">Interval {$auto_settings.auto_interval} menit · Lookback {$auto_settings.auto_lookback} hari</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="am-card">
+                <div class="am-label">Antrean Lookback</div>
+                <div class="am-value">{$auto_diag.total_candidates} <span style="font-size: 13px; font-weight: 400;">kunjungan</span></div>
+                <div class="am-sub">
+                    Sudah Encounter: <strong class="text-success">{$auto_diag.sent_candidates}</strong> · Belum: <strong class="text-warning">{$auto_diag.pending_candidates}</strong><br>
+                    Offset: <strong id="amOffsetVal">{$auto_diag.offset}</strong> · Lock: {if: ($auto_diag.lock_active == '1')}<span class="text-warning">Aktif</span>{else}Bebas{/if}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="am-card">
+                <div class="am-label">Cron Otomatis Terakhir</div>
+                <div class="am-value" style="font-size: 15px;">
+                    {if: !empty($auto_cron_run)}
+                    {$auto_cron_run.started_fmt}
+                    {else}
+                    Belum pernah
+                    {/if}
+                </div>
+                <div class="am-sub">
+                    {if: !empty($auto_cron_run)}
+                    Status: {$auto_cron_run.status_label} (OK {$auto_cron_run.ok_count}, Gagal {$auto_cron_run.fail_count})
+                    {else}
+                    Eksekusi manual/web belum dihitung sebagai cron
+                    {/if}
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="am-card">
+                <div class="am-label">Jadwal Cron Berikutnya</div>
+                <div class="am-value" style="font-size: 15px;">{$auto_next_run}</div>
+                <div class="am-sub">
+                    {if: ($auto_is_stale == '1')}
+                    <span class="text-danger"><i class="fa fa-exclamation-triangle"></i> Terlambat dari jadwal</span>
+                    {else}
+                    {if: !empty($auto_cron_run)}Mengikuti interval {$auto_settings.auto_interval} menit{else}Menunggu cron pertama kali jalan{/if}
+                    {/if}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="am-panel">
+        <div class="am-panel-head">
+            <i class="fa fa-play-circle"></i> Kontrol Tes &amp; Kirim Live (Berjalan di Browser — Tidak Butuh <code>exec()</code>)
+        </div>
+        <div class="am-panel-body">
+            <p style="margin-bottom: 10px; font-size: 12px;">
+                <strong>Base URL Aplikasi:</strong>
+                {if: ($auto_settings.auto_baseurl != '')}
+                <span class="am-mono">{$auto_settings.auto_baseurl|e}</span>
+                {else}
+                <span class="text-danger">Belum diisi</span>
+                <span class="text-muted">(URL terdeteksi browser: <code>{$auto_detected_url|e}</code> — atur di Pengaturan)</span>
+                {/if}
+            </p>
+
+            {if: ($auto_is_admin == '1')}
+            <div style="margin-bottom: 12px;">
+                <button type="button" id="btnAmCheckConn" class="btn btn-default btn-sm">
+                    <i class="fa fa-plug"></i> 1. Tes Koneksi &amp; Token
+                </button>
+                <button type="button" id="btnAmDryRun" class="btn btn-info btn-sm">
+                    <i class="fa fa-search"></i> 2. Cek Antrean &amp; Blocker (Dry-Run)
+                </button>
+                <button type="button" id="btnAmSendOne" class="btn btn-warning btn-sm">
+                    <i class="fa fa-flask"></i> 3. Uji Kirim 1 Kunjungan
+                </button>
+                <button type="button" id="btnAmSendBatch" class="btn btn-primary btn-sm">
+                    <i class="fa fa-paper-plane"></i> 4. Kirim Batch Live (5)
+                </button>
+                <button type="button" id="btnAmResetOffset" class="btn btn-default btn-sm">
+                    <i class="fa fa-step-backward"></i> Reset Offset ke 0
+                </button>
+                <button type="button" id="btnAmTailLog" class="btn btn-default btn-sm">
+                    <i class="fa fa-file-text-o"></i> Lihat Log Cron
+                </button>
+            </div>
+
+            <div id="amConnResult" style="display: none; margin-bottom: 12px;"></div>
+
+            <div id="amLiveBox" style="display: none; margin-top: 12px;">
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px;">
+                    <strong id="amLiveTitle">Menyiapkan antrean...</strong>
+                    <span id="amLiveStats" class="text-muted">0 / 0 langkah</span>
+                </div>
+                <div class="progress" style="margin-bottom: 8px; height: 18px;">
+                    <div id="amLiveProgress" class="progress-bar progress-bar-striped active" role="progressbar" style="width: 0%; min-width: 2em;">0%</div>
+                </div>
+                <div id="amLiveConsole" class="am-console"></div>
+                <div id="amLiveDoneActions" style="display: none; margin-top: 8px;">
+                    <button type="button" class="btn btn-success btn-xs" onclick="window.location.reload();">
+                        <i class="fa fa-refresh"></i> Muat Ulang Halaman untuk Update Riwayat
+                    </button>
+                </div>
+            </div>
+            {else}
+            <span class="text-muted" style="font-size: 12px;">Kontrol eksekusi hanya tersedia untuk Admin.</span>
+            {/if}
+        </div>
+    </div>
+
+    <div id="amAjaxPreviewPanel" class="am-panel" style="display: none;">
+        <div class="am-panel-head">
+            Hasil Simulasi Antrean &amp; Blocker (Tidak Mengirim Data)
+            <span id="amAjaxPreviewMeta" class="text-muted" style="font-weight: 400; font-size: 12px; margin-left: 8px;"></span>
+        </div>
+        <div class="am-panel-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th>No. Rawat</th>
+                            <th>Pasien / Poli</th>
+                            <th>Status</th>
+                            <th>Langkah Siap</th>
+                            <th>Resource &amp; Blocker</th>
+                        </tr>
+                    </thead>
+                    <tbody id="amAjaxPreviewBody"></tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    {if: !empty($auto_preview)}
+    <div class="am-panel">
+        <div class="am-panel-head">Hasil Dry-Run (lookback {$auto_preview.lookback} hari)</div>
+        <div class="am-panel-body">
+            <p class="text-muted" style="margin-bottom: 10px;">
+                Kandidat ditemukan: <strong>{$auto_preview.candidates}</strong> kunjungan (maksimal 5 per dry-run). Tidak ada data yang dikirim.
+            </p>
+            <div class="table-responsive">
+                <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th>No. Rawat</th>
+                            <th>Pasien / Poli</th>
+                            <th>Status</th>
+                            <th>Langkah Siap</th>
+                            <th>Keterangan &amp; Resource</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {loop: $auto_preview.visits}
+                        <tr>
+                            <td class="am-mono am-nowrap">
+                                <a href="{$value.response_url}" target="_blank" title="Cek kunjungan ini di Data Response">{$value.no_rawat} <i class="fa fa-external-link"></i></a>
+                            </td>
+                            <td>{$value.nm_pasien}<br><span class="text-muted" style="font-size:11px;">{$value.nm_poli}</span></td>
+                            <td>{$value.status}</td>
+                            <td class="text-center">{$value.steps}</td>
+                            <td>
+                                <div>{$value.note}</div>
+                                <div class="am-mono text-muted" style="font-size:10px;">{$value.step_labels}</div>
+                            </td>
+                        </tr>
+                        {/loop}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {/if}
+
+    {if: ($auto_is_admin == '1')}
+    <div class="am-panel">
+        <div class="am-panel-head">
+            <i class="fa fa-terminal"></i> Setup Jadwal Otomatis di SLEMP Panel (Cron)
+        </div>
+        <div class="am-panel-body">
+            <p style="font-size: 12px; margin-bottom: 8px;">
+                Setelah <strong>1. Tes Koneksi</strong> &amp; <strong>3. Uji Kirim 1 Kunjungan</strong> berhasil serta <strong>Auto-Send = Aktif</strong> di Pengaturan, pasang jadwal otomatis berikut di <strong>SLEMP Panel &rarr; Cron</strong>:
+            </p>
+            <ol style="font-size: 12px; padding-left: 18px; margin-bottom: 10px;">
+                <li>Pilih <strong>Type of Task</strong>: <code>Shell Script</code></li>
+                <li>Pilih <strong>Period</strong>: <code>Every N Minutes</code> &rarr; isi <strong>{$auto_settings.auto_interval}</strong> menit</li>
+                <li>Tempel perintah di bawah ke <strong>Script Content</strong> lalu simpan &amp; klik <strong>Execute</strong> sekali untuk memverifikasi:</li>
+            </ol>
+            <div class="am-code-box" id="amCronCmdText">{$auto_cron_command|e}</div>
+            <div style="margin-top: 8px;">
+                <button type="button" class="btn btn-default btn-xs" id="btnCopyCronCmd">
+                    <i class="fa fa-copy"></i> Salin Perintah Cron SLEMP
+                </button>
+                <span id="amCopyFeedback" class="text-success" style="font-size: 11px; margin-left: 6px; display: none;">Tersalin!</span>
+                <span class="text-muted" style="font-size: 11px; margin-left: 10px;">
+                    Path terdeteksi: PHP <code>{$auto_php_cli|e}</code> · Webroot <code>{$auto_base_dir|e}</code>
+                </span>
+            </div>
+        </div>
+    </div>
+    {/if}
+
+    <div class="am-panel">
+        <div class="am-panel-head">Ringkasan Run Terakhir (Semua Pemicu)</div>
+        <div class="am-panel-body">
+            {if: !empty($auto_latest_run)}
+            <p style="margin-bottom: 10px;">
+                <strong>{$auto_latest_run.started_fmt}</strong>
+                &middot; {$auto_latest_run.mode_label}
+                &middot; <span class="label label-default">{$auto_latest_run.trigger_label}</span>
+                &middot;
+                {if: ($auto_latest_run.status_class == 'success')}<span class="label label-success">{$auto_latest_run.status_label}</span>{/if}
+                {if: ($auto_latest_run.status_class == 'danger')}<span class="label label-danger">{$auto_latest_run.status_label}</span>{/if}
+                {if: ($auto_latest_run.status_class == 'info')}<span class="label label-info">{$auto_latest_run.status_label}</span>{/if}
+                {if: ($auto_latest_run.status_class == 'warning')}<span class="label label-warning">{$auto_latest_run.status_label}</span>{/if}
+                {if: ($auto_latest_run.status_class == 'default')}<span class="label label-default">{$auto_latest_run.status_label}</span>{/if}
+            </p>
+            <div class="row" style="margin-bottom: 10px;">
+                <div class="col-sm-2 col-xs-6"><strong>Kandidat</strong><br>{$auto_latest_run.candidates}</div>
+                <div class="col-sm-2 col-xs-6"><strong>Kunjungan</strong><br>{$auto_latest_run.visits}</div>
+                <div class="col-sm-2 col-xs-6"><strong>Langkah</strong><br>{$auto_latest_run.steps}</div>
+                <div class="col-sm-2 col-xs-6"><strong>Berhasil</strong><br><span class="text-success">{$auto_latest_run.ok_count}</span></div>
+                <div class="col-sm-2 col-xs-6"><strong>Gagal</strong><br><span class="text-danger">{$auto_latest_run.fail_count}</span></div>
+                <div class="col-sm-2 col-xs-6"><strong>Selesai</strong><br>{$auto_latest_run.finished_fmt}</div>
+            </div>
+            <p class="text-muted" style="margin-bottom: 0;">{$auto_latest_run.summary_safe}</p>
+            {else}
+            <p class="text-muted" style="margin-bottom: 0;">Belum ada eksekusi yang tercatat. Gunakan tombol <strong>3. Uji Kirim 1 Kunjungan</strong> di atas untuk memulai.</p>
+            {/if}
+        </div>
+    </div>
+
+    {if: !empty($auto_latest_visits)}
+    <div class="am-panel">
+        <div class="am-panel-head">Kunjungan pada Run Terakhir</div>
+        <div class="am-panel-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th>No. Rawat</th>
+                            <th>Status</th>
+                            <th>Langkah</th>
+                            <th>Berhasil</th>
+                            <th>Gagal</th>
+                            <th>Keterangan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {loop: $auto_latest_visits}
+                        <tr>
+                            <td class="am-mono am-nowrap">
+                                <a href="{$value.response_url}" target="_blank" title="Buka kunjungan ini di Data Response">{$value.no_rawat} <i class="fa fa-external-link"></i></a>
+                            </td>
+                            <td>{$value.status}</td>
+                            <td class="text-center">{$value.steps}</td>
+                            <td class="text-center text-success">{$value.ok}</td>
+                            <td class="text-center text-danger">{$value.fail}</td>
+                            <td>{$value.note}</td>
+                        </tr>
+                        {/loop}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {/if}
+
+    {if: !empty($auto_latest_failures)}
+    <div class="am-panel">
+        <div class="am-panel-head">Kegagalan pada Run Terakhir</div>
+        <div class="am-panel-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th>No. Rawat</th>
+                            <th>Resource</th>
+                            <th>HTTP</th>
+                            <th>Pesan</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {loop: $auto_latest_failures}
+                        <tr>
+                            <td class="am-mono am-nowrap">
+                                <a href="{$value.response_url}" target="_blank" title="Buka kunjungan ini di Data Response">{$value.no_rawat} <i class="fa fa-external-link"></i></a>
+                            </td>
+                            <td class="am-nowrap">{$value.type}</td>
+                            <td class="text-center">{$value.http}</td>
+                            <td class="am-msg am-mono">{$value.message}</td>
+                        </tr>
+                        {/loop}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+    {/if}
+
+    <div class="am-panel">
+        <div class="am-panel-head">Riwayat Eksekusi (20 terakhir)</div>
+        <div class="am-panel-body" style="padding: 0;">
+            <div class="table-responsive">
+                <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                    <thead>
+                        <tr>
+                            <th>Mulai</th>
+                            <th>Mode</th>
+                            <th>Pemicu</th>
+                            <th>Status</th>
+                            <th>Kandidat</th>
+                            <th>Kunjungan</th>
+                            <th>Langkah</th>
+                            <th>OK</th>
+                            <th>Gagal</th>
+                            <th>No. Rawat Diproses (Klik untuk Cek Data Response)</th>
+                            <th>Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {loop: $auto_runs}
+                        <tr>
+                            <td class="am-nowrap">{$value.started_fmt}</td>
+                            <td>{$value.mode_label}</td>
+                            <td>{$value.trigger_label}</td>
+                            <td class="am-nowrap">
+                                {if: ($value.status_class == 'success')}<span class="label label-success">{$value.status_label}</span>{/if}
+                                {if: ($value.status_class == 'danger')}<span class="label label-danger">{$value.status_label}</span>{/if}
+                                {if: ($value.status_class == 'info')}<span class="label label-info">{$value.status_label}</span>{/if}
+                                {if: ($value.status_class == 'warning')}<span class="label label-warning">{$value.status_label}</span>{/if}
+                                {if: ($value.status_class == 'default')}<span class="label label-default">{$value.status_label}</span>{/if}
+                            </td>
+                            <td class="text-center">{$value.candidates}</td>
+                            <td class="text-center">{$value.visits}</td>
+                            <td class="text-center">{$value.steps}</td>
+                            <td class="text-center text-success">{$value.ok_count}</td>
+                            <td class="text-center text-danger">{$value.fail_count}</td>
+                            <td class="am-msg">
+                                {loop: $value.visit_chips as $chip}
+                                <a href="{$chip.response_url}" target="_blank" class="am-chip" title="Cek No. Rawat ini di Data Response (OK {$chip.ok}, Gagal {$chip.fail})">{$chip.no_rawat} ({$chip.ok}✓{if: ($chip.fail > 0)}/{$chip.fail}✗{/if})</a>
+                                {/loop}
+                                {if: ($value.visit_extra > 0)}<span class="text-muted" style="font-size:11px;">+{$value.visit_extra} lainnya</span>{/if}
+                                {if: empty($value.visit_chips)}<span class="text-muted">{$value.summary_safe}</span>{/if}
+                            </td>
+                            <td class="am-nowrap text-center">
+                                {if: ($value.has_detail == '1')}
+                                <button type="button" class="btn btn-default btn-xs btn-am-run-detail" data-run-id="{$value.id}">
+                                    <i class="fa fa-list"></i> Detail ({$value.visit_total})
+                                </button>
+                                {else}
+                                <span class="text-muted">-</span>
+                                {/if}
+                            </td>
+                        </tr>
+                        {/loop}
+                        {if: empty($auto_runs)}
+                        <tr>
+                            <td colspan="11" class="text-center text-muted">Belum ada riwayat eksekusi.</td>
+                        </tr>
+                        {/if}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="amRunDetailModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+                <h4 class="modal-title">Detail Kunjungan Eksekusi Auto-Send</h4>
+            </div>
+            <div class="modal-body">
+                <p id="amRunDetailMeta" class="text-muted" style="font-size: 12px;"></p>
+                <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 10px;">
+                        <thead>
+                            <tr>
+                                <th>No. Rawat</th>
+                                <th>Pasien</th>
+                                <th>Status</th>
+                                <th>Langkah</th>
+                                <th>OK</th>
+                                <th>Gagal</th>
+                                <th>Cek Data Response</th>
+                            </tr>
+                        </thead>
+                        <tbody id="amRunDetailVisits"></tbody>
+                    </table>
+                </div>
+                <div id="amRunDetailFailWrap" style="display: none;">
+                    <strong class="text-danger" style="font-size: 12px;">Daftar Kegagalan:</strong>
+                    <div class="table-responsive" style="margin-top: 6px; max-height: 220px; overflow-y: auto;">
+                        <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                            <thead>
+                                <tr>
+                                    <th>No. Rawat</th>
+                                    <th>Resource</th>
+                                    <th>HTTP</th>
+                                    <th>Pesan</th>
+                                </tr>
+                            </thead>
+                            <tbody id="amRunDetailFails"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary btn-sm" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="amLogModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" style="width: 92%; max-width: 980px;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+                <h4 class="modal-title"><i class="fa fa-terminal"></i> Log Cron CLI (<code>tmp/satusehat_auto.log</code>)</h4>
+            </div>
+            <div class="modal-body">
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px;">
+                    <span id="amLogMeta" class="text-muted" style="font-size: 12px;">Memuat metadata...</span>
+                    <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px;">
+                        <div class="btn-group btn-group-xs" id="amLogFilterGroup" role="group">
+                            <button type="button" class="btn btn-primary active" data-filter="all">Semua</button>
+                            <button type="button" class="btn btn-default" data-filter="summary">Kunjungan &amp; Error</button>
+                            <button type="button" class="btn btn-default" data-filter="fail">Hanya Error</button>
+                        </div>
+                        <label style="font-weight: 400; margin: 0; cursor: pointer;">
+                            <input type="checkbox" id="amLogAutoPoll" style="margin: 0 4px 0 0; vertical-align: middle;"> Auto-update (5 dtk)
+                        </label>
+                    </div>
+                </div>
+                <div id="amLogContent" class="am-console" style="max-height: 460px; min-height: 220px;">Memuat...</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default btn-sm pull-left" id="btnAmCopyLog"><i class="fa fa-copy"></i> Salin Log</button>
+                <button type="button" class="btn btn-default btn-sm" id="btnAmRefreshLog"><i class="fa fa-refresh"></i> Segarkan</button>
+                <button type="button" class="btn btn-primary btn-sm" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function() {
+    var urls = {
+        check: "{?=url([ADMIN, 'satu_sehat', 'autosendcheck'])?}",
+        plan: "{?=url([ADMIN, 'satu_sehat', 'autosendajaxplan'])?}",
+        step: "{?=url([ADMIN, 'satu_sehat', 'autosendajaxstep'])?}",
+        finish: "{?=url([ADMIN, 'satu_sehat', 'autosendajaxfinish'])?}",
+        resetOffset: "{?=url([ADMIN, 'satu_sehat', 'autosendresetoffset'])?}",
+        tailLog: "{?=url([ADMIN, 'satu_sehat', 'autosendtaillog'])?}",
+        runDetail: "{?=url([ADMIN, 'satu_sehat', 'autosendrundetail'])?}",
+        dataResponse: "{?=url([ADMIN, 'satu_sehat', 'response'])?}"
+    };
+
+    function buildResponseUrl(noRawat, tglReg) {
+        var u = new URL(urls.dataResponse, window.location.origin);
+        var d = String(tglReg || '').trim();
+        if (!d) {
+            var m = String(noRawat || '').match(/^(\d{4})\/(\d{2})\/(\d{2})\//);
+            if (m) d = m[1] + '-' + m[2] + '-' + m[3];
+        }
+        if (d) {
+            u.searchParams.set('tanggal_awal', d);
+            u.searchParams.set('tanggal_akhir', d);
+        }
+        if (noRawat) {
+            u.searchParams.set('search', noRawat);
+        }
+        return u.toString();
+    }
+
+    var depMap = {
+        clinical_impression: ['condition'],
+        medication_dispense: ['medication_request'],
+        medication_statement: ['medication_request'],
+        lab_specimen: ['lab_request'],
+        lab_observation: ['lab_request', 'lab_specimen'],
+        lab_diagnostic: ['lab_request', 'lab_specimen'],
+        rad_specimen: ['rad_request'],
+        rad_observation: ['rad_request'],
+        rad_diagnostic: ['rad_request']
+    };
+
+    var isBusy = false;
+    var autoRefreshTimer = null;
+
+    function escHtml(s) {
+        return String(s == null ? '' : s)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+    }
+
+    function setBusy(busy) {
+        isBusy = busy;
+        $('#btnAmCheckConn, #btnAmDryRun, #btnAmSendOne, #btnAmSendBatch, #btnAmResetOffset').prop('disabled', busy);
+    }
+
+    function appendLog(line) {
+        var el = document.getElementById('amLiveConsole');
+        if (!el) return;
+        el.textContent += (el.textContent ? '\n' : '') + line;
+        el.scrollTop = el.scrollHeight;
+    }
+
+    function statusBadge(st) {
+        if (st === 'ready') return '<span class="label label-success">ready</span>';
+        if (st === 'partial') return '<span class="label label-warning">partial</span>';
+        if (st === 'sent') return '<span class="label label-info">sent</span>';
+        if (st === 'blocked') return '<span class="label label-danger">blocked</span>';
+        return '<span class="label label-default">' + escHtml(st || '-') + '</span>';
+    }
+
+    $('#amAutoRefresh').on('change', function() {
+        if (this.checked) {
+            autoRefreshTimer = setInterval(function() {
+                if (!isBusy) window.location.reload();
+            }, 15000);
+        } else if (autoRefreshTimer) {
+            clearInterval(autoRefreshTimer);
+            autoRefreshTimer = null;
+        }
+    });
+
+    $('#btnCopyCronCmd').on('click', function() {
+        var txt = $('#amCronCmdText').text();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(txt).then(function() {
+                $('#amCopyFeedback').fadeIn(100).delay(1500).fadeOut(300);
+            });
+        } else {
+            var ta = document.createElement('textarea');
+            ta.value = txt;
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand('copy');
+            document.body.removeChild(ta);
+            $('#amCopyFeedback').fadeIn(100).delay(1500).fadeOut(300);
+        }
+    });
+
+    $('#btnAmCheckConn').on('click', function() {
+        if (isBusy) return;
+        var box = $('#amConnResult');
+        box.show().html('<div class="alert alert-info" style="margin-bottom:0;">Sedang menguji koneksi loopback server &amp; token OAuth SATUSEHAT...</div>');
+        setBusy(true);
+        $.post(urls.check, {}, function(res) {
+            setBusy(false);
+            var lb = res.loopback || {};
+            var au = res.auth || {};
+            var cls = (lb.ok && au.ok) ? 'alert-success' : 'alert-warning';
+            var html = '<div class="alert ' + cls + '" style="margin-bottom:0; font-size:12px;">'
+                + '<div><strong>1) Loopback Base URL:</strong> ' + (lb.ok ? '<span class="label label-success">OK</span> ' : '<span class="label label-danger">GAGAL</span> ') + escHtml(lb.message) + '</div>'
+                + '<div style="margin-top:4px;"><strong>2) Auth Token Kemenkes:</strong> ' + (au.ok ? '<span class="label label-success">OK</span> ' : '<span class="label label-danger">GAGAL</span> ') + escHtml(au.message) + '</div>'
+                + '</div>';
+            box.html(html);
+        }, 'json').fail(function(xhr) {
+            setBusy(false);
+            box.html('<div class="alert alert-danger" style="margin-bottom:0;">Gagal memeriksa koneksi (HTTP ' + xhr.status + ').</div>');
+        });
+    });
+
+    $('#btnAmDryRun').on('click', function() {
+        if (isBusy) return;
+        setBusy(true);
+        $.post(urls.plan, { mode: 'dry-run', max: 5 }, function(res) {
+            setBusy(false);
+            var visits = res.visits || [];
+            var tbody = $('#amAjaxPreviewBody').empty();
+            $('#amAjaxPreviewMeta').text('Offset ' + (res.offset || 0) + ' · Total antrean: ' + (res.total_candidates || 0) + ' · Lookback ' + (res.lookback || 7) + ' hari');
+            if (!visits.length) {
+                tbody.append('<tr><td colspan="5" class="text-center text-muted">Tidak ada kandidat kunjungan closing dalam rentang lookback.</td></tr>');
+            } else {
+                visits.forEach(function(v) {
+                    var chips = (v.steps || []).map(function(s) {
+                        return '<span class="am-chip">' + escHtml(s.type) + '</span>';
+                    }).join('');
+                    var respHref = buildResponseUrl(v.no_rawat, v.tgl_registrasi);
+                    tbody.append(
+                        '<tr>'
+                        + '<td class="am-mono am-nowrap"><a href="' + escHtml(respHref) + '" target="_blank" title="Cek di Data Response">' + escHtml(v.no_rawat) + ' <i class="fa fa-external-link"></i></a><br><span class="text-muted" style="font-size:10px;">' + escHtml(v.tgl_registrasi) + '</span></td>'
+                        + '<td>' + escHtml(v.nm_pasien) + '<br><span class="text-muted" style="font-size:11px;">' + escHtml(v.nm_poli) + '</span></td>'
+                        + '<td>' + statusBadge(v.status) + '</td>'
+                        + '<td class="text-center"><strong>' + ((v.steps || []).length) + '</strong></td>'
+                        + '<td><div>' + escHtml(v.note) + '</div><div>' + (chips || '<span class="text-muted">-</span>') + '</div></td>'
+                        + '</tr>'
+                    );
+                });
+            }
+            $('#amAjaxPreviewPanel').slideDown(150);
+        }, 'json').fail(function(xhr) {
+            setBusy(false);
+            alert('Gagal mengambil preview antrean (HTTP ' + xhr.status + ').');
+        });
+    });
+
+    async function runLiveSend(maxVisits, singleTest) {
+        if (isBusy) return;
+        var label = singleTest ? '1 kunjungan siap uji' : ('maksimal ' + maxVisits + ' kunjungan');
+        if (!confirm('Kirim data SATUSEHAT untuk ' + label + ' sekarang?')) return;
+
+        setBusy(true);
+        $('#amLiveBox').show();
+        $('#amLiveDoneActions').hide();
+        $('#amLiveConsole').text('');
+        $('#amLiveProgress').css('width', '5%').text('Memuat...');
+        $('#amLiveTitle').text('Menyiapkan rencana pengiriman...');
+        $('#amLiveStats').text('0 / 0 langkah');
+        appendLog('[INFO] Mengambil antrean (' + (singleTest ? 'uji 1 kunjungan' : 'batch ' + maxVisits) + ')...');
+
+        try {
+            var plan = await $.post(urls.plan, {
+                mode: 'run',
+                max: maxVisits,
+                single_test: singleTest ? '1' : '0'
+            }, null, 'json');
+
+            var allVisits = plan.visits || [];
+            var runnable = allVisits.filter(function(v) { return (v.steps || []).length > 0; });
+            var totalSteps = runnable.reduce(function(acc, v) { return acc + v.steps.length; }, 0);
+
+            if (!runnable.length || totalSteps === 0) {
+                appendLog('[INFO] Tidak ada langkah siap kirim pada batch ini (kunjungan sudah lengkap atau masih terblokir).');
+                $('#amLiveProgress').removeClass('active').css('width', '100%').text('Selesai');
+                $('#amLiveTitle').text('Tidak ada data untuk dikirim');
+                if (plan.log_id) {
+                    await $.post(urls.finish, {
+                        log_id: plan.log_id,
+                        candidates: plan.batch_candidates || 0,
+                        visits_count: 0,
+                        steps_count: 0,
+                        ok_count: 0,
+                        fail_count: 0,
+                        not_closed: plan.not_closed || 0,
+                        offset: plan.offset || 0,
+                        max: maxVisits,
+                        advance_offset: singleTest ? '0' : '1',
+                        details: JSON.stringify({ offset: plan.offset || 0, visits: [], failures: [] })
+                    });
+                }
+                $('#amLiveDoneActions').show();
+                setBusy(false);
+                return;
+            }
+
+            appendLog('[INFO] Menemukan ' + runnable.length + ' kunjungan (' + totalSteps + ' langkah). Log #' + (plan.log_id || '-'));
+            var doneSteps = 0, okCount = 0, failCount = 0, stepExecuted = 0;
+            var logVisits = [], logFailures = [];
+
+            for (var vi = 0; vi < runnable.length; vi++) {
+                var v = runnable[vi];
+                var vLog = { no_rawat: v.no_rawat, status: v.status, steps: v.steps.length, ok: 0, fail: 0, note: 'Web Live' };
+                var failedSteps = {};
+                appendLog('\n[' + (vi + 1) + '/' + runnable.length + '] ' + v.no_rawat + ' — ' + v.nm_pasien + ' (' + v.steps.length + ' langkah)');
+
+                for (var si = 0; si < v.steps.length; si++) {
+                    var s = v.steps[si];
+                    var blockedBy = null;
+                    if (depMap[s.type]) {
+                        for (var di = 0; di < depMap[s.type].length; di++) {
+                            if (failedSteps[depMap[s.type][di]]) {
+                                blockedBy = depMap[s.type][di];
+                                break;
+                            }
+                        }
+                    }
+
+                    doneSteps++;
+                    var pct = Math.max(5, Math.round((doneSteps / totalSteps) * 100));
+                    $('#amLiveTitle').text('Mengirim ' + v.no_rawat + ': ' + s.type);
+                    $('#amLiveStats').text(doneSteps + ' / ' + totalSteps + ' langkah · OK ' + okCount + ' · Gagal ' + failCount);
+                    $('#amLiveProgress').css('width', pct + '%').text(pct + '%');
+
+                    if (blockedBy) {
+                        appendLog('    ~ SKIP ' + s.type + ' (prasyarat ' + blockedBy + ' gagal)');
+                        continue;
+                    }
+
+                    stepExecuted++;
+                    var res;
+                    try {
+                        res = await $.post(urls.step, { no_rawat: v.no_rawat, type: s.type, url: s.url }, null, 'json');
+                    } catch (err) {
+                        res = { status: 'fail', http: err.status || 0, message: 'HTTP error ' + (err.status || '') };
+                    }
+
+                    if (res.status === 'wait') {
+                        appendLog('    ~ WAIT ' + s.type + ' (' + res.message + ')');
+                    } else if (res.status === 'ok') {
+                        okCount++;
+                        vLog.ok++;
+                        appendLog('    + OK   ' + s.type + ' (HTTP ' + res.http + ') ' + (res.message || ''));
+                    } else {
+                        failCount++;
+                        vLog.fail++;
+                        failedSteps[s.type] = true;
+                        appendLog('    - FAIL ' + s.type + ' (HTTP ' + res.http + ') ' + (res.message || ''));
+                        logFailures.push({ no_rawat: v.no_rawat, type: s.type, http: res.http, message: res.message });
+                        if (s.type === 'encounter') {
+                            appendLog('    ! STOP ' + v.no_rawat + ': Encounter gagal, langkah lanjutan dilewati.');
+                            doneSteps += (v.steps.length - si - 1);
+                            break;
+                        }
+                    }
+                }
+                logVisits.push(vLog);
+            }
+
+            await $.post(urls.finish, {
+                log_id: plan.log_id || 0,
+                candidates: plan.batch_candidates || runnable.length,
+                visits_count: runnable.length,
+                steps_count: stepExecuted,
+                ok_count: okCount,
+                fail_count: failCount,
+                not_closed: plan.not_closed || 0,
+                offset: plan.offset || 0,
+                max: maxVisits,
+                advance_offset: singleTest ? '0' : '1',
+                details: JSON.stringify({ offset: plan.offset || 0, visits: logVisits, failures: logFailures })
+            });
+
+            $('#amLiveProgress').removeClass('active').css('width', '100%').text('Selesai');
+            $('#amLiveTitle').text('Pengiriman selesai: OK ' + okCount + ', Gagal ' + failCount);
+            $('#amLiveStats').text(totalSteps + ' / ' + totalSteps + ' langkah · OK ' + okCount + ' · Gagal ' + failCount);
+            appendLog('\n[SELESAI] Kunjungan: ' + runnable.length + ', OK: ' + okCount + ', Gagal: ' + failCount);
+            $('#amLiveDoneActions').show();
+        } catch (e) {
+            var msg = (e && e.responseJSON && e.responseJSON.message) ? e.responseJSON.message : ('HTTP ' + (e && e.status ? e.status : 'error'));
+            appendLog('[ERROR] ' + msg);
+            $('#amLiveProgress').removeClass('active');
+            $('#amLiveTitle').text('Terhenti: ' + msg);
+        } finally {
+            setBusy(false);
+        }
+    }
+
+    $('#btnAmSendOne').on('click', function() { runLiveSend(1, true); });
+    $('#btnAmSendBatch').on('click', function() { runLiveSend(5, false); });
+
+    $('#btnAmResetOffset').on('click', function() {
+        if (isBusy) return;
+        setBusy(true);
+        $.post(urls.resetOffset, {}, function(res) {
+            setBusy(false);
+            $('#amOffsetVal').text('0');
+            alert(res.message || 'Offset direset ke 0.');
+        }, 'json').fail(function(xhr) {
+            setBusy(false);
+            alert('Gagal mereset offset (HTTP ' + xhr.status + ').');
+        });
+    });
+
+    var rawCronLogText = '';
+    var logModalTimer = null;
+    var currentLogFilter = 'all';
+
+    function renderCronLog() {
+        var box = $('#amLogContent');
+        var filter = currentLogFilter || 'all';
+        if (!rawCronLogText) {
+            box.text('(kosong)');
+            return;
+        }
+        var lines = rawCronLogText.split(/\r\n|\r|\n/);
+        var html = [];
+        lines.forEach(function(line) {
+            var tr = line.trim();
+            var isZipWarn = /Module\s+"zip"\s+is already loaded/i.test(tr);
+            var isDivider = /^[=\-]{10,}$/.test(tr);
+            var isVisit = /^\[\d+\]\s+\d{4}\/\d{2}\/\d{2}\/\S+/.test(tr);
+            var isOk = /^\+\s+OK\b/.test(tr);
+            var isFail = /^-\s+FAIL\b|^!\s+STOP\b|\[GAGAL\]|Fatal error/i.test(tr);
+            var isWarn = /^~\s+(WAIT|SKIP)\b|Proses lain sedang berjalan/i.test(tr);
+            var isHead = /^(mLITE - AUTO SEND|Waktu Eksekusi|Mode\s*:|Lookback\s*:|Offset\s*:|Kandidat\s*:|Base URL\s*:|Laporan Akhir|Kunjungan |Langkah |Berhasil\s*:|Gagal\s*:|Offset berikutnya)/i.test(tr);
+
+            if (isZipWarn && filter !== 'all') return;
+            if (filter === 'fail' && !isFail && !isVisit && !isHead) return;
+            if (filter === 'summary' && isOk) return;
+
+            var cls = 'am-log-line';
+            if (isFail) cls += ' am-log-fail';
+            else if (isWarn) cls += ' am-log-warn';
+            else if (isOk) cls += ' am-log-ok';
+            else if (isVisit) cls += ' am-log-visit';
+            else if (isHead) cls += ' am-log-head';
+            else if (isDivider || isZipWarn) cls += ' am-log-muted';
+
+            var rendered = escHtml(line === '' ? ' ' : line);
+            if (isVisit) {
+                var vm = tr.match(/^\[\d+\]\s+(\d{4}\/\d{2}\/\d{2}\/\S+)/);
+                if (vm) {
+                    rendered += ' <a href="' + escHtml(buildResponseUrl(vm[1], '')) + '" target="_blank">[Cek Data Response]</a>';
+                }
+            }
+            html.push('<span class="' + cls + '">' + rendered + '</span>');
+        });
+        box.html(html.length ? html.join('') : '<span class="am-log-muted">(tidak ada baris sesuai filter)</span>');
+        var domBox = box.get(0);
+        if (domBox) {
+            domBox.scrollTop = domBox.scrollHeight;
+        }
+    }
+
+    function loadCronLog() {
+        if (!rawCronLogText) {
+            $('#amLogContent').text('Memuat log...');
+            $('#amLogMeta').text('Memuat metadata...');
+        }
+        $.post(urls.tailLog, {}, function(res) {
+            if (!res.exists) {
+                rawCronLogText = '';
+                $('#amLogMeta').text(res.message || 'Belum ada file log.');
+                $('#amLogContent').text('(kosong)');
+            } else {
+                rawCronLogText = res.content || '';
+                $('#amLogMeta').text('Update terakhir: ' + res.updated_at + ' · Ukuran: ' + res.size_kb + ' KB (200 baris terakhir)');
+                renderCronLog();
+            }
+        }, 'json').fail(function(xhr) {
+            $('#amLogContent').text('Gagal membaca log (HTTP ' + xhr.status + ').');
+        });
+    }
+
+    $('#amLogFilterGroup').on('click', 'button', function() {
+        var $btn = $(this);
+        $('#amLogFilterGroup button').removeClass('btn-primary active').addClass('btn-default');
+        $btn.removeClass('btn-default').addClass('btn-primary active');
+        currentLogFilter = $btn.data('filter') || 'all';
+        renderCronLog();
+    });
+    $('#btnAmCopyLog').on('click', function() {
+        if (!rawCronLogText) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(rawCronLogText);
+        }
+    });
+    $('#amLogAutoPoll').on('change', function() {
+        if (logModalTimer) {
+            clearInterval(logModalTimer);
+            logModalTimer = null;
+        }
+        if (this.checked && $('#amLogModal').hasClass('in')) {
+            logModalTimer = setInterval(loadCronLog, 5000);
+        }
+    });
+    $('#amLogModal').on('hidden.bs.modal', function() {
+        $('#amLogAutoPoll').prop('checked', false);
+        if (logModalTimer) {
+            clearInterval(logModalTimer);
+            logModalTimer = null;
+        }
+    });
+
+    $('#btnAmTailLog').on('click', function() {
+        $('#amLogModal').modal('show');
+        loadCronLog();
+    });
+    $('#btnAmRefreshLog').on('click', loadCronLog);
+
+    $(document).on('click', '.btn-am-run-detail', function() {
+        var runId = $(this).data('run-id');
+        $('#amRunDetailVisits').html('<tr><td colspan="7" class="text-center text-muted">Memuat rincian...</td></tr>');
+        $('#amRunDetailFails').empty();
+        $('#amRunDetailFailWrap').hide();
+        $('#amRunDetailMeta').text('');
+        $('#amRunDetailModal').modal('show');
+
+        $.post(urls.runDetail, { id: runId }, function(res) {
+            if (!res || res.status !== 'ok') {
+                $('#amRunDetailVisits').html('<tr><td colspan="7" class="text-center text-danger">Gagal memuat detail.</td></tr>');
+                return;
+            }
+            var r = res.run || {};
+            $('#amRunDetailMeta').text('Mulai: ' + (r.started_fmt || '-') + ' · Selesai: ' + (r.finished_fmt || '-') + ' · ' + (r.summary || ''));
+            var vb = $('#amRunDetailVisits').empty();
+            var visits = res.visits || [];
+            if (!visits.length) {
+                vb.append('<tr><td colspan="7" class="text-center text-muted">Tidak ada detail kunjungan.</td></tr>');
+            } else {
+                visits.forEach(function(v) {
+                    var href = v.response_url || buildResponseUrl(v.no_rawat, '');
+                    vb.append(
+                        '<tr>'
+                        + '<td class="am-mono am-nowrap">' + escHtml(v.no_rawat) + '</td>'
+                        + '<td>' + escHtml(v.nm_pasien || '-') + '</td>'
+                        + '<td>' + statusBadge(v.status) + '</td>'
+                        + '<td class="text-center">' + escHtml(v.steps) + '</td>'
+                        + '<td class="text-center text-success">' + escHtml(v.ok) + '</td>'
+                        + '<td class="text-center text-danger">' + escHtml(v.fail) + '</td>'
+                        + '<td class="text-center am-nowrap"><a href="' + escHtml(href) + '" target="_blank" class="btn btn-info btn-xs"><i class="fa fa-external-link"></i> Cek Data Response</a></td>'
+                        + '</tr>'
+                    );
+                });
+            }
+            var fails = res.failures || [];
+            if (fails.length) {
+                var fb = $('#amRunDetailFails').empty();
+                fails.forEach(function(f) {
+                    var href = f.response_url || buildResponseUrl(f.no_rawat, '');
+                    fb.append(
+                        '<tr>'
+                        + '<td class="am-mono am-nowrap"><a href="' + escHtml(href) + '" target="_blank">' + escHtml(f.no_rawat) + '</a></td>'
+                        + '<td class="am-nowrap">' + escHtml(f.type) + '</td>'
+                        + '<td class="text-center">' + escHtml(f.http) + '</td>'
+                        + '<td class="am-msg am-mono">' + escHtml(f.message) + '</td>'
+                        + '</tr>'
+                    );
+                });
+                $('#amRunDetailFailWrap').show();
+            }
+        }, 'json').fail(function(xhr) {
+            $('#amRunDetailVisits').html('<tr><td colspan="7" class="text-center text-danger">Error HTTP ' + xhr.status + '</td></tr>');
+        });
+    });
+})();
+</script>
