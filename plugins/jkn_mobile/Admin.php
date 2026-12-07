@@ -1472,7 +1472,6 @@ class Admin extends AdminModule
         }
 
         $now_time = date('H:i:s');
-        $start_time = date('H:i:s', strtotime('-3 minutes'));
 
         // Cek apakah sudah ada di reg_periksa
         $reg = $this->db('reg_periksa')
@@ -1560,14 +1559,14 @@ class Admin extends AdminModule
             $no_reg = $reg['no_reg'];
         }
 
-        // Catat kehadiran di mlite_antrian_loket dengan type Poli
+        // Catat kehadiran di mlite_antrian_loket dengan type Poli (tanpa timestamp mundur sintetis)
         $cekLok = $this->db('mlite_antrian_loket')->where('no_rkm_medis', $norm)->where('postdate', $tanggal)->oneArray();
         if (!$cekLok) {
             $this->db('mlite_antrian_loket')->save([
                 'type' => 'Poli',
                 'noantrian' => $no_reg,
                 'postdate' => $tanggal,
-                'start_time' => $start_time,
+                'start_time' => $now_time,
                 'end_time' => $now_time,
                 'no_rkm_medis' => $norm,
                 'status' => 2
@@ -1579,30 +1578,9 @@ class Admin extends AdminModule
             ]);
         }
 
-        // Simpan Task ID 1, 2, 3 jika ada kodebooking
+        // Simpan Task ID 3 (waktu check-in riil) jika ada kodebooking — tanpa rekayasa Task 1/2
         if (!empty($kodebooking)) {
             $nowMs = time() * 1000;
-            $startMs = (time() - 180) * 1000;
-            if (!$this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kodebooking)->where('taskid', 1)->oneArray()) {
-                $this->db('mlite_antrian_referensi_taskid')->save([
-                    'tanggal_periksa' => $tanggal,
-                    'nomor_referensi' => $kodebooking,
-                    'taskid' => 1,
-                    'waktu' => $startMs,
-                    'status' => 'Belum',
-                    'keterangan' => ''
-                ]);
-            }
-            if (!$this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kodebooking)->where('taskid', 2)->oneArray()) {
-                $this->db('mlite_antrian_referensi_taskid')->save([
-                    'tanggal_periksa' => $tanggal,
-                    'nomor_referensi' => $kodebooking,
-                    'taskid' => 2,
-                    'waktu' => $nowMs,
-                    'status' => 'Belum',
-                    'keterangan' => ''
-                ]);
-            }
             if (!$this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kodebooking)->where('taskid', 3)->oneArray()) {
                 $this->db('mlite_antrian_referensi_taskid')->save([
                     'tanggal_periksa' => $tanggal,
@@ -1610,7 +1588,7 @@ class Admin extends AdminModule
                     'taskid' => 3,
                     'waktu' => $nowMs,
                     'status' => 'Belum',
-                    'keterangan' => ''
+                    'keterangan' => 'Check-In Hadir HFIS'
                 ]);
             }
         }
@@ -1835,16 +1813,18 @@ class Admin extends AdminModule
                 $mutasi_berkas = !empty($no_rawat) ? $this->db('mutasi_berkas')->select('dikirim')->where('no_rawat', $no_rawat)->where('dikirim', '>', '1970-01-01 00:00:00')->oneArray() : null;
                 $mutasi_berkas2 = !empty($no_rawat) ? $this->db('mutasi_berkas')->select('diterima')->where('no_rawat', $no_rawat)->where('diterima', '>', '1970-01-01 00:00:00')->oneArray() : null;
                 $pemeriksaan_ralan = !empty($no_rawat) ? $this->db('pemeriksaan_ralan')->select(['datajam' => 'concat(tgl_perawatan," ",jam_rawat)'])->where('no_rawat', $no_rawat)->oneArray() : null;
-                $resep_obat = !empty($no_rawat) ? $this->db('resep_obat')->select(['datajam' => 'concat(tgl_perawatan," ",jam)'])->where('no_rawat', $no_rawat)->oneArray() : null;
-                $resep_obat2 = !empty($no_rawat) ? $this->db('resep_obat')->select(['datajam' => 'concat(tgl_peresepan," ",jam_peresepan)'])->where('no_rawat', $no_rawat)->where('concat(tgl_perawatan," ",jam)', '<>', 'concat(tgl_peresepan," ",jam_peresepan)')->oneArray() : null;
+                $resep_obat_validasi = !empty($no_rawat) ? $this->db('resep_obat')->select(['datajam' => 'concat(tgl_perawatan," ",jam)'])->where('no_rawat', $no_rawat)->where('tgl_perawatan', '>', '1970-01-01')->oneArray() : null;
+                $resep_obat_serah = !empty($no_rawat) ? $this->db('resep_obat')->select(['datajam' => 'concat(tgl_penyerahan," ",jam_penyerahan)'])->where('no_rawat', $no_rawat)->where('tgl_penyerahan', '>', '1970-01-01')->oneArray() : null;
 
                 $mlite_antrian_loket = !empty($q['no_rkm_medis']) ? $this->db('mlite_antrian_loket')->where('postdate', $date)->where('type', 'Loket')->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray() : null;
                 $task1 = '';
                 $task2 = '';
-                if (!empty($mlite_antrian_loket['start_time'])) {
+                if (
+                    !empty($mlite_antrian_loket['start_time']) && $mlite_antrian_loket['start_time'] !== '00:00:00'
+                    && !empty($mlite_antrian_loket['end_time']) && $mlite_antrian_loket['end_time'] !== '00:00:00'
+                    && $mlite_antrian_loket['start_time'] < $mlite_antrian_loket['end_time']
+                ) {
                     $task1 = $mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['start_time'];
-                }
-                if (!empty($mlite_antrian_loket['end_time'])) {
                     $task2 = $mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['end_time'];
                 }
 
@@ -1899,48 +1879,21 @@ class Admin extends AdminModule
                     $q['task5'] = !empty($pemeriksaan_ralan['datajam']) ? $pemeriksaan_ralan['datajam'] : '';
                 }
                 if (empty($q['task3'])) {
-                    if (!empty($mutasi_berkas['dikirim'])) {
-                        $q['task3'] = $mutasi_berkas['dikirim'];
-                    } elseif (!empty($q['task4'])) {
-                        $q['task3'] = date('Y-m-d H:i:s', strtotime($q['task4']) - 300);
-                    } elseif (!empty($q['task5'])) {
-                        $q['task3'] = date('Y-m-d H:i:s', strtotime($q['task5']) - 600);
-                    } else {
-                        $q['task3'] = '';
-                    }
-                }
-                if (empty($q['task4']) && !empty($q['task5'])) {
-                    $q['task4'] = date('Y-m-d H:i:s', strtotime($q['task5']) - 300);
-                }
-                if (!empty($q['task3']) && !empty($q['task4']) && strtotime($q['task3']) >= strtotime($q['task4'])) {
-                    $q['task3'] = date('Y-m-d H:i:s', strtotime($q['task4']) - 300);
+                    $q['task3'] = !empty($mutasi_berkas['dikirim']) ? $mutasi_berkas['dikirim'] : '';
                 }
 
-                if (empty($q['task1']) || empty($q['task2'])) {
-                    if (!empty($task1) && !empty($task2)) {
-                        if (empty($q['task1']))
-                            $q['task1'] = $task1;
-                        if (empty($q['task2']))
-                            $q['task2'] = $task2;
-                    } elseif (!empty($q['task3'])) {
-                        $t3_time = strtotime($q['task3']);
-                        if (empty($q['task2']))
-                            $q['task2'] = date('Y-m-d H:i:s', $t3_time - 180);
-                        if (empty($q['task1']))
-                            $q['task1'] = date('Y-m-d H:i:s', $t3_time - 600);
-                    } else {
-                        if (empty($q['task1']))
-                            $q['task1'] = '';
-                        if (empty($q['task2']))
-                            $q['task2'] = '';
-                    }
+                if (empty($q['task1']) && !empty($task1)) {
+                    $q['task1'] = $task1;
+                }
+                if (empty($q['task2']) && !empty($task2)) {
+                    $q['task2'] = $task2;
                 }
 
                 if (empty($q['task6'])) {
-                    $q['task6'] = !empty($resep_obat2['datajam']) ? $resep_obat2['datajam'] : '';
+                    $q['task6'] = !empty($resep_obat_validasi['datajam']) ? $resep_obat_validasi['datajam'] : '';
                 }
                 if (empty($q['task7'])) {
-                    $q['task7'] = !empty($resep_obat['datajam']) ? $resep_obat['datajam'] : '';
+                    $q['task7'] = !empty($resep_obat_serah['datajam']) ? $resep_obat_serah['datajam'] : '';
                 }
                 if (empty($q['task99'])) {
                     $q['task99'] = $batal;
@@ -2044,10 +1997,11 @@ class Admin extends AdminModule
             $berkas_dikirim = !empty($pasien['no_rawat']) ? $this->db('mutasi_berkas')->select('dikirim')->where('no_rawat', $pasien['no_rawat'])->where('dikirim', '>', '1970-01-01 00:00:00')->oneArray() : null;
             $berkas_diterima = !empty($pasien['no_rawat']) ? $this->db('mutasi_berkas')->select('diterima')->where('no_rawat', $pasien['no_rawat'])->where('diterima', '>', '1970-01-01 00:00:00')->oneArray() : null;
             $pemeriksaan_ralan = !empty($pasien['no_rawat']) ? $this->db('pemeriksaan_ralan')->select(['datajam' => 'concat(tgl_perawatan," ",jam_rawat)'])->where('no_rawat', $pasien['no_rawat'])->oneArray() : null;
-            $resep_obat = !empty($pasien['no_rawat']) ? $this->db('resep_obat')->select(['datajam' => 'concat(tgl_peresepan," ",jam_peresepan)', 'datajam2' => 'concat(tgl_perawatan," ",jam)', 'no_resep' => 'no_resep'])->where('no_rawat', $pasien['no_rawat'])->oneArray() : null;
+            $resep_obat = !empty($pasien['no_rawat']) ? $this->db('resep_obat')->select(['jam_validasi' => 'concat(tgl_perawatan," ",jam)', 'jam_penyerahan' => 'concat(tgl_penyerahan," ",jam_penyerahan)', 'no_resep' => 'no_resep'])->where('no_rawat', $pasien['no_rawat'])->oneArray() : null;
 
-            $jenisresep = 'Non racikan';
+            $jenisresep = 'Tidak ada';
             if ($resep_obat && !empty($resep_obat['no_resep'])) {
+                $jenisresep = 'Non racikan';
                 $resep_dokter_racikan = $this->db('resep_dokter_racikan')->where('no_resep', $resep_obat['no_resep'])->oneArray();
                 if (!empty($resep_dokter_racikan)) {
                     $jenisresep = 'Racikan';
@@ -2061,55 +2015,29 @@ class Admin extends AdminModule
                 $taskid['5'] = !empty($pemeriksaan_ralan['datajam']) ? $pemeriksaan_ralan['datajam'] : '';
             }
             if (empty($taskid['3'])) {
-                if (!empty($berkas_dikirim['dikirim'])) {
-                    $taskid['3'] = $berkas_dikirim['dikirim'];
-                } elseif (!empty($taskid['4'])) {
-                    // Jika berkas sudah diterima di poli tapi RM belum klik kirim, otomatis 5 menit sebelum diterima
-                    $taskid['3'] = date('Y-m-d H:i:s', strtotime($taskid['4']) - 300);
-                } elseif (!empty($taskid['5'])) {
-                    // Jika dokter sudah mulai periksa, otomatis 10 menit sebelum periksa
-                    $taskid['3'] = date('Y-m-d H:i:s', strtotime($taskid['5']) - 600);
-                } else {
-                    $taskid['3'] = '';
-                }
-            }
-            if (empty($taskid['4']) && !empty($taskid['5'])) {
-                $taskid['4'] = date('Y-m-d H:i:s', strtotime($taskid['5']) - 300);
-            }
-            if (!empty($taskid['3']) && !empty($taskid['4']) && strtotime($taskid['3']) >= strtotime($taskid['4'])) {
-                $taskid['3'] = date('Y-m-d H:i:s', strtotime($taskid['4']) - 300);
+                $taskid['3'] = !empty($berkas_dikirim['dikirim']) ? $berkas_dikirim['dikirim'] : '';
             }
 
-            if (empty($taskid['1']) || empty($taskid['2'])) {
-                if (!empty($mlite_antrian_loket['start_time']) && !empty($mlite_antrian_loket['end_time'])) {
-                    if (empty($taskid['1'])) {
-                        $taskid['1'] = $mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['start_time'];
-                    }
-                    if (empty($taskid['2'])) {
-                        $taskid['2'] = $mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['end_time'];
-                    }
-                } elseif (!empty($taskid['3'])) {
-                    $t3_time = strtotime($taskid['3']);
-                    if (empty($taskid['2'])) {
-                        $taskid['2'] = date('Y-m-d H:i:s', $t3_time - 180);
-                    }
-                    if (empty($taskid['1'])) {
-                        $taskid['1'] = date('Y-m-d H:i:s', $t3_time - 600);
-                    }
-                } else {
-                    if (empty($taskid['1'])) {
-                        $taskid['1'] = '';
-                    }
-                    if (empty($taskid['2'])) {
-                        $taskid['2'] = '';
-                    }
+            $loket_valid = (
+                !empty($mlite_antrian_loket)
+                && (($mlite_antrian_loket['type'] ?? '') !== 'Poli')
+                && !empty($mlite_antrian_loket['start_time']) && $mlite_antrian_loket['start_time'] !== '00:00:00'
+                && !empty($mlite_antrian_loket['end_time']) && $mlite_antrian_loket['end_time'] !== '00:00:00'
+                && $mlite_antrian_loket['start_time'] < $mlite_antrian_loket['end_time']
+            );
+            if ($loket_valid) {
+                if (empty($taskid['1'])) {
+                    $taskid['1'] = $mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['start_time'];
+                }
+                if (empty($taskid['2'])) {
+                    $taskid['2'] = $mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['end_time'];
                 }
             }
             if (empty($taskid['6'])) {
-                $taskid['6'] = !empty($resep_obat['datajam']) ? $resep_obat['datajam'] : '';
+                $taskid['6'] = (!empty($resep_obat['jam_validasi']) && $resep_obat['jam_validasi'] > '1970-01-01 00:00:00') ? $resep_obat['jam_validasi'] : '';
             }
             if (empty($taskid['7'])) {
-                $taskid['7'] = !empty($resep_obat['datajam2']) ? $resep_obat['datajam2'] : '';
+                $taskid['7'] = (!empty($resep_obat['jam_penyerahan']) && $resep_obat['jam_penyerahan'] > '1970-01-01 00:00:00') ? $resep_obat['jam_penyerahan'] : '';
             }
             if (empty($taskid['99'])) {
                 $taskid['99'] = '';
@@ -2602,12 +2530,15 @@ class Admin extends AdminModule
             redirect(url([ADMIN, 'jkn_mobile', 'taskid']));
         }
 
-        $resep_obat = $this->db('resep_obat')->select(['datajam' => 'concat(tgl_peresepan," ",jam_peresepan)', 'no_resep' => 'no_resep'])->where('no_rawat', $reg_periksa['no_rawat'])->oneArray();
-        $jenisresep = 'Non racikan';
-        if ($resep_obat) {
-            $resep_dokter_racikan = $this->db('resep_dokter_racikan')->where('no_resep', $resep_obat['no_resep'])->oneArray();
-            if (!empty($resep_dokter_racikan)) {
-                $jenisresep = 'Racikan';
+        $resep_obat = $this->db('resep_obat')->select(['no_resep' => 'no_resep'])->where('no_rawat', $reg_periksa['no_rawat'])->toArray();
+        $jenisresep = 'Tidak ada';
+        if (!empty($resep_obat)) {
+            $jenisresep = 'Non racikan';
+            foreach ($resep_obat as $roItem) {
+                if (!empty($roItem['no_resep']) && $this->db('resep_dokter_racikan')->where('no_resep', $roItem['no_resep'])->oneArray()) {
+                    $jenisresep = 'Racikan';
+                    break;
+                }
             }
         }
 
@@ -2647,298 +2578,311 @@ class Admin extends AdminModule
         $taskid99 = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $kode_booking)->where('taskid', '99')->where('status', 'Belum')->oneArray();
 
         if ($versi == 'batal') {
-            $data1 = [
-                'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                'taskid' => 99,
-                'waktu' => $taskid99['waktu']
-            ];
-            $data1 = json_encode($data1);
-            echo 'Request:<br>';
-            echo $data1;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output1 = BpjsService::post($url, $data1, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json1 = $this->_decodeBpjsResponse($output1);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json1));
-            if (($json1['metadata']['code'] ?? null) == 200) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 99)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json1['metadata']['message']
-                    ]);
+            if (!empty($taskid99) && !empty($taskid99['waktu'])) {
+                $data1 = [
+                    'kodebooking' => $mlite_antrian_referensi['kodebooking'],
+                    'taskid' => 99,
+                    'waktu' => $taskid99['waktu']
+                ];
+                $data1 = json_encode($data1);
+                echo 'Request:<br>';
+                echo $data1;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output1 = BpjsService::post($url, $data1, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json1 = $this->_decodeBpjsResponse($output1);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json1));
+                if (($json1['metadata']['code'] ?? null) == 200) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 99)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json1['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 99)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json1['metadata']['code'] ?? '500') . ' : ' . ($json1['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
             } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 99)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => $json1['metadata']['code'] . ' : ' . $json1['metadata']['message']
-                    ]);
+                echo 'Task ID 99 tidak memiliki waktu tercatat di SIMRS (dilewati).<br>';
             }
         } else {
 
-            echo 'Menjalankan WS taskid (1) mulai tunggu admisi<br>';
-            echo '-------------------------------------<br>';
-            $data = [];
-            $data1 = [
-                'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                'taskid' => 1,
-                'waktu' => $taskid1['waktu'],
-            ];
-            $data1 = json_encode($data1);
-            echo 'Request:<br>';
-            echo $data1;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output1 = BpjsService::post($url, $data1, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json1 = $this->_decodeBpjsResponse($output1);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json1));
-            if (($json1['metadata']['code'] ?? null) == 200 || ($json1['metadata']['code'] ?? null) == 208) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 1)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json1['metadata']['message']
-                    ]);
-            } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 1)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => ($json1['metadata']['code'] ?? '500') . ' : ' . ($json1['metadata']['message'] ?? 'Gagal')
-                    ]);
-            }
-            echo '<br>-------------------------------------<br><br>';
-
-            echo 'Menjalankan WS taskid (2) mulai pelayanan admisi<br>';
-            echo '-------------------------------------<br>';
-            $data = [];
-            $data2 = [
-                'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                'taskid' => 2,
-                'waktu' => $taskid2['waktu'],
-            ];
-            $data2 = json_encode($data2);
-            echo 'Request:<br>';
-            echo $data2;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output2 = BpjsService::post($url, $data2, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json2 = $this->_decodeBpjsResponse($output2);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json2));
-            if (($json2['metadata']['code'] ?? null) == 200 || ($json2['metadata']['code'] ?? null) == 208) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 2)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json2['metadata']['message']
-                    ]);
-            } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 2)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => ($json2['metadata']['code'] ?? '500') . ' : ' . ($json2['metadata']['message'] ?? 'Gagal')
-                    ]);
-            }
-            echo '<br>-------------------------------------<br><br>';
-
-            echo 'Menjalankan WS taskid (3) mulai tunggu poli<br>';
-            echo '-------------------------------------<br>';
-            $data = [];
-            $data3 = [
-                'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                'taskid' => 3,
-                'waktu' => $taskid3['waktu'],
-            ];
-            $data3 = json_encode($data3);
-            echo 'Request:<br>';
-            echo $data3;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output3 = BpjsService::post($url, $data3, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json3 = $this->_decodeBpjsResponse($output3);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json3));
-            if (($json3['metadata']['code'] ?? null) == 200 || ($json3['metadata']['code'] ?? null) == 208) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 3)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json3['metadata']['message']
-                    ]);
-            } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 3)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => ($json3['metadata']['code'] ?? '500') . ' : ' . ($json3['metadata']['message'] ?? 'Gagal')
-                    ]);
-            }
-            echo '<br>-------------------------------------<br><br>';
-
-            echo 'Menjalankan WS taskid (4) mulai pelayanan poli<br>';
-            echo '-------------------------------------<br>';
-            $data = [];
-            $data4 = [
-                'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                'taskid' => 4,
-                'waktu' => $taskid4['waktu'],
-            ];
-            $data4 = json_encode($data4);
-            echo 'Request:<br>';
-            echo $data4;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output4 = BpjsService::post($url, $data4, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json4 = $this->_decodeBpjsResponse($output4);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json4));
-            if (($json4['metadata']['code'] ?? null) == 200 || ($json4['metadata']['code'] ?? null) == 208) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 4)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json4['metadata']['message']
-                    ]);
-            } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 4)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => ($json4['metadata']['code'] ?? '500') . ' : ' . ($json4['metadata']['message'] ?? 'Gagal')
-                    ]);
-            }
-            echo '<br>-------------------------------------<br><br>';
-
-            echo 'Menjalankan WS taskid (5) selesai pelayanan poli<br>';
-            echo '-------------------------------------<br>';
-            $data = [];
-            if ($versi == 'v2') {
-                $data5 = [
+            if (!empty($taskid1) && !empty($taskid1['waktu'])) {
+                echo 'Menjalankan WS taskid (1) mulai tunggu admisi<br>';
+                echo '-------------------------------------<br>';
+                $data1 = [
                     'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                    'taskid' => 5,
-                    'waktu' => $taskid5['waktu']
+                    'taskid' => 1,
+                    'waktu' => $taskid1['waktu'],
                 ];
+                $data1 = json_encode($data1);
+                echo 'Request:<br>';
+                echo $data1;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output1 = BpjsService::post($url, $data1, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json1 = $this->_decodeBpjsResponse($output1);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json1));
+                if (($json1['metadata']['code'] ?? null) == 200 || ($json1['metadata']['code'] ?? null) == 208) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 1)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json1['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 1)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json1['metadata']['code'] ?? '500') . ' : ' . ($json1['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
+                echo '<br>-------------------------------------<br><br>';
             }
-            if ($versi == 'v3') {
-                $data5 = [
+
+            if (!empty($taskid2) && !empty($taskid2['waktu'])) {
+                echo 'Menjalankan WS taskid (2) mulai pelayanan admisi<br>';
+                echo '-------------------------------------<br>';
+                $data2 = [
                     'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                    'taskid' => 5,
-                    'waktu' => $taskid5['waktu'],
-                    'jenisresep' => $jenisresep
+                    'taskid' => 2,
+                    'waktu' => $taskid2['waktu'],
                 ];
+                $data2 = json_encode($data2);
+                echo 'Request:<br>';
+                echo $data2;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output2 = BpjsService::post($url, $data2, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json2 = $this->_decodeBpjsResponse($output2);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json2));
+                if (($json2['metadata']['code'] ?? null) == 200 || ($json2['metadata']['code'] ?? null) == 208) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 2)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json2['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 2)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json2['metadata']['code'] ?? '500') . ' : ' . ($json2['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
+                echo '<br>-------------------------------------<br><br>';
             }
-            $data5 = json_encode($data5);
-            echo 'Request:<br>';
-            echo $data5;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output5 = BpjsService::post($url, $data5, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json5 = $this->_decodeBpjsResponse($output5);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json5));
-            if (($json5['metadata']['code'] ?? null) == 200 || ($json5['metadata']['code'] ?? null) == 208) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 5)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json5['metadata']['message']
-                    ]);
-            } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 5)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => ($json5['metadata']['code'] ?? '500') . ' : ' . ($json5['metadata']['message'] ?? 'Gagal')
-                    ]);
-            }
-            echo '<br>-------------------------------------<br><br>';
 
-            echo 'Menjalankan WS taskid (6) permintaan resep apotek<br>';
-            echo '-------------------------------------<br>';
-            $data = [];
-            $data6 = [
-                'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                'taskid' => 6,
-                'waktu' => $taskid6['waktu'],
-            ];
-            $data6 = json_encode($data6);
-            echo 'Request:<br>';
-            echo $data6;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output6 = BpjsService::post($url, $data6, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json6 = $this->_decodeBpjsResponse($output6);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json6));
-            if (($json6['metadata']['code'] ?? null) == 200 || ($json6['metadata']['code'] ?? null) == 208) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 6)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json6['metadata']['message']
-                    ]);
-            } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 6)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => ($json6['metadata']['code'] ?? '500') . ' : ' . ($json6['metadata']['message'] ?? 'Gagal')
-                    ]);
+            if (!empty($taskid3) && !empty($taskid3['waktu'])) {
+                echo 'Menjalankan WS taskid (3) mulai tunggu poli<br>';
+                echo '-------------------------------------<br>';
+                $data3 = [
+                    'kodebooking' => $mlite_antrian_referensi['kodebooking'],
+                    'taskid' => 3,
+                    'waktu' => $taskid3['waktu'],
+                ];
+                $data3 = json_encode($data3);
+                echo 'Request:<br>';
+                echo $data3;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output3 = BpjsService::post($url, $data3, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json3 = $this->_decodeBpjsResponse($output3);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json3));
+                if (($json3['metadata']['code'] ?? null) == 200 || ($json3['metadata']['code'] ?? null) == 208) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 3)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json3['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 3)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json3['metadata']['code'] ?? '500') . ' : ' . ($json3['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
+                echo '<br>-------------------------------------<br><br>';
             }
-            echo '<br>-------------------------------------<br><br>';
 
-            echo 'Menjalankan WS taskid (7) selesai pelayanan apotek<br>';
-            echo '-------------------------------------<br>';
-            $data = [];
-            $data7 = [
-                'kodebooking' => $mlite_antrian_referensi['kodebooking'],
-                'taskid' => 7,
-                'waktu' => $taskid7['waktu'],
-            ];
-            $data7 = json_encode($data7);
-            echo 'Request:<br>';
-            echo $data7;
-            echo '<br>';
-            $url = $this->bpjsurl . 'antrean/updatewaktu';
-            $output7 = BpjsService::post($url, $data7, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $json7 = $this->_decodeBpjsResponse($output7);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($json7));
-            if (($json7['metadata']['code'] ?? null) == 200 || ($json7['metadata']['code'] ?? null) == 208) {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 7)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => $json7['metadata']['message']
-                    ]);
-            } else {
-                $this->db('mlite_antrian_referensi_taskid')
-                    ->where('nomor_referensi', $kode_booking)
-                    ->where('taskid', 7)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => ($json7['metadata']['code'] ?? '500') . ' : ' . ($json7['metadata']['message'] ?? 'Gagal')
-                    ]);
+            if (!empty($taskid4) && !empty($taskid4['waktu'])) {
+                echo 'Menjalankan WS taskid (4) mulai pelayanan poli<br>';
+                echo '-------------------------------------<br>';
+                $data4 = [
+                    'kodebooking' => $mlite_antrian_referensi['kodebooking'],
+                    'taskid' => 4,
+                    'waktu' => $taskid4['waktu'],
+                ];
+                $data4 = json_encode($data4);
+                echo 'Request:<br>';
+                echo $data4;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output4 = BpjsService::post($url, $data4, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json4 = $this->_decodeBpjsResponse($output4);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json4));
+                if (($json4['metadata']['code'] ?? null) == 200 || ($json4['metadata']['code'] ?? null) == 208) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 4)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json4['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 4)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json4['metadata']['code'] ?? '500') . ' : ' . ($json4['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
+                echo '<br>-------------------------------------<br><br>';
+            }
+
+            if (!empty($taskid5) && !empty($taskid5['waktu'])) {
+                echo 'Menjalankan WS taskid (5) selesai pelayanan poli<br>';
+                echo '-------------------------------------<br>';
+                $data5 = [];
+                if ($versi == 'v2') {
+                    $data5 = [
+                        'kodebooking' => $mlite_antrian_referensi['kodebooking'],
+                        'taskid' => 5,
+                        'waktu' => $taskid5['waktu']
+                    ];
+                }
+                if ($versi == 'v3') {
+                    $data5 = [
+                        'kodebooking' => $mlite_antrian_referensi['kodebooking'],
+                        'taskid' => 5,
+                        'waktu' => $taskid5['waktu'],
+                        'jenisresep' => $jenisresep
+                    ];
+                }
+                $data5 = json_encode($data5);
+                echo 'Request:<br>';
+                echo $data5;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output5 = BpjsService::post($url, $data5, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json5 = $this->_decodeBpjsResponse($output5);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json5));
+                if (($json5['metadata']['code'] ?? null) == 200 || ($json5['metadata']['code'] ?? null) == 208) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 5)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json5['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 5)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json5['metadata']['code'] ?? '500') . ' : ' . ($json5['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
+                echo '<br>-------------------------------------<br><br>';
+            }
+
+            if (!empty($taskid6) && !empty($taskid6['waktu'])) {
+                echo 'Menjalankan WS taskid (6) permintaan resep apotek<br>';
+                echo '-------------------------------------<br>';
+                $data6 = [
+                    'kodebooking' => $mlite_antrian_referensi['kodebooking'],
+                    'taskid' => 6,
+                    'waktu' => $taskid6['waktu'],
+                ];
+                $data6 = json_encode($data6);
+                echo 'Request:<br>';
+                echo $data6;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output6 = BpjsService::post($url, $data6, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json6 = $this->_decodeBpjsResponse($output6);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json6));
+                if (($json6['metadata']['code'] ?? null) == 200 || ($json6['metadata']['code'] ?? null) == 208) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 6)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json6['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 6)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json6['metadata']['code'] ?? '500') . ' : ' . ($json6['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
+                echo '<br>-------------------------------------<br><br>';
+            }
+
+            if (!empty($taskid7) && !empty($taskid7['waktu'])) {
+                echo 'Menjalankan WS taskid (7) selesai pelayanan apotek<br>';
+                echo '-------------------------------------<br>';
+                $data7 = [
+                    'kodebooking' => $mlite_antrian_referensi['kodebooking'],
+                    'taskid' => 7,
+                    'waktu' => $taskid7['waktu'],
+                ];
+                $data7 = json_encode($data7);
+                echo 'Request:<br>';
+                echo $data7;
+                echo '<br>';
+                $url = $this->bpjsurl . 'antrean/updatewaktu';
+                $output7 = BpjsService::post($url, $data7, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $json7 = $this->_decodeBpjsResponse($output7);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($json7));
+                if (($json7['metadata']['code'] ?? null) == 200 || ($json7['metadata']['code'] ?? null) == 208) {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 7)
+                        ->save([
+                            'status' => 'Sudah',
+                            'keterangan' => $json7['metadata']['message']
+                        ]);
+                } else {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kode_booking)
+                        ->where('taskid', 7)
+                        ->save([
+                            'status' => 'Gagal',
+                            'keterangan' => ($json7['metadata']['code'] ?? '500') . ' : ' . ($json7['metadata']['message'] ?? 'Gagal')
+                        ]);
+                }
+                echo '<br>-------------------------------------<br><br>';
             }
             echo '<br>-------------------------------------<br><br>';
         }
@@ -3564,7 +3508,7 @@ class Admin extends AdminModule
                 }
 
                 try {
-                    $ro_stmt = $this->db()->pdo()->prepare("SELECT no_rawat, concat(tgl_peresepan,' ',jam_peresepan) as datajam, concat(tgl_perawatan,' ',jam) as datajam2 FROM resep_obat WHERE no_rawat IN ($ph)");
+                    $ro_stmt = $this->db()->pdo()->prepare("SELECT no_rawat, MIN(CASE WHEN tgl_perawatan > '1970-01-01' THEN concat(tgl_perawatan,' ',jam) END) AS jam_validasi, MAX(CASE WHEN tgl_penyerahan > '1970-01-01' THEN concat(tgl_penyerahan,' ',jam_penyerahan) END) AS jam_penyerahan FROM resep_obat WHERE no_rawat IN ($ph) GROUP BY no_rawat");
                     $ro_stmt->execute($cnr);
                     foreach ($ro_stmt->fetchAll(\PDO::FETCH_ASSOC) as $ro) {
                         $op_cache['resep_obat'][$ro['no_rawat']] = $ro;
@@ -3579,7 +3523,7 @@ class Admin extends AdminModule
             foreach ($chunks_rm as $crm) {
                 $ph = implode(',', array_fill(0, count($crm), '?'));
                 try {
-                    $lk_stmt = $this->db()->pdo()->prepare("SELECT no_rkm_medis, postdate, start_time, end_time FROM mlite_antrian_loket WHERE no_rkm_medis IN ($ph)");
+                    $lk_stmt = $this->db()->pdo()->prepare("SELECT no_rkm_medis, postdate, start_time, end_time, type FROM mlite_antrian_loket WHERE no_rkm_medis IN ($ph)");
                     $lk_stmt->execute($crm);
                     foreach ($lk_stmt->fetchAll(\PDO::FETCH_ASSOC) as $lk) {
                         $key = $lk['no_rkm_medis'] . '_' . $lk['postdate'];
@@ -3989,38 +3933,34 @@ class Admin extends AdminModule
             }
         }
 
-        // Tentukan jenis resep jika ada
-        $jenisresep = 'Non racikan';
+        // Tentukan jenis resep jika ada ('Tidak ada', 'Non racikan', atau 'Racikan' sesuai Juknis BPJS v3)
+        $jenisresep = 'Tidak ada';
         if (!empty($no_rawat)) {
-            $resep = $this->db('resep_obat')->where('no_rawat', $no_rawat)->oneArray();
-            if ($resep) {
-                $racikan = $this->db('resep_dokter_racikan')->where('no_resep', $resep['no_resep'])->oneArray();
-                if ($racikan)
-                    $jenisresep = 'Racikan';
+            $resep_list = $this->db('resep_obat')->where('no_rawat', $no_rawat)->toArray();
+            if (!empty($resep_list)) {
+                $jenisresep = 'Non racikan';
+                foreach ($resep_list as $rItem) {
+                    if (!empty($rItem['no_resep'])) {
+                        $racikan = $this->db('resep_dokter_racikan')->where('no_resep', $rItem['no_resep'])->oneArray();
+                        if ($racikan) {
+                            $jenisresep = 'Racikan';
+                            break;
+                        }
+                    }
+                }
             }
         }
 
         // Task yang akan dikirim:
-        // v2: 1, 2, 3, 4, 5
-        // v3: 1, 2, 3, 4, 5, 6, 7
-        $tasks_to_send = ($versi === 'v3') ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
-
-        // Pengaman Kronologis: Pastikan waktu Task N >= Task (N-1) + 60s
-        $last_valid_millis = null;
-        foreach ($tasks_to_send as $tid) {
-            $stid = (string) $tid;
-            if (isset($existing_tasks[$stid]) && !empty($existing_tasks[$stid]['waktu'])) {
-                $cur_millis = is_numeric($existing_tasks[$stid]['waktu']) ? (int) $existing_tasks[$stid]['waktu'] : strtotime($existing_tasks[$stid]['waktu']) * 1000;
-                if ($last_valid_millis !== null && $cur_millis <= $last_valid_millis) {
-                    $cur_millis = $last_valid_millis + 60000; // geser 1 menit ke depan
-                    $existing_tasks[$stid]['waktu'] = $cur_millis;
-                    $this->db('mlite_antrian_referensi_taskid')
-                        ->where('nomor_referensi', $kodebooking)
-                        ->where('taskid', (int) $tid)
-                        ->save(['waktu' => $cur_millis]);
-                }
-                $last_valid_millis = $cur_millis;
-            }
+        // v2: 1..5 (atau mulai Task 3 jika pasien online / tanpa loket admisi 1 & 2)
+        // v3: 1..7 (atau 3..7 jika pasien online), namun jika jenisresep = 'Tidak ada' cukup s/d Task 5
+        $has_t1_t2 = !empty($existing_tasks['1']['waktu']) || !empty($existing_tasks['2']['waktu']);
+        $has_t3 = !empty($existing_tasks['3']['waktu']);
+        $need_pharmacy = ($versi === 'v3' && $jenisresep !== 'Tidak ada');
+        if (!$has_t1_t2 && $has_t3) {
+            $tasks_to_send = $need_pharmacy ? [3, 4, 5, 6, 7] : [3, 4, 5];
+        } else {
+            $tasks_to_send = $need_pharmacy ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5];
         }
 
         $results = [];
@@ -4030,28 +3970,7 @@ class Admin extends AdminModule
 
         $url = $this->bpjsurl . 'antrean/updatewaktu';
 
-        // Helper Cascade Forward Waktu: dorong task-task sesudahnya jika <= waktu task saat ini
-        $cascadeForward = function ($from_tid, $current_millis) use (&$existing_tasks, $kodebooking) {
-            $prev_m = $current_millis;
-            for ($k = $from_tid + 1; $k <= 7; $k++) {
-                $sk = (string) $k;
-                if (isset($existing_tasks[$sk]) && !empty($existing_tasks[$sk]['waktu'])) {
-                    $cur_k_millis = is_numeric($existing_tasks[$sk]['waktu']) ? (int) $existing_tasks[$sk]['waktu'] : strtotime($existing_tasks[$sk]['waktu']) * 1000;
-                    if ($cur_k_millis <= $prev_m) {
-                        $gap = ($k == 5) ? 300000 : (($k == 7) ? 180000 : 120000);
-                        $cur_k_millis = $prev_m + $gap;
-                        $existing_tasks[$sk]['waktu'] = $cur_k_millis;
-                        $this->db('mlite_antrian_referensi_taskid')
-                            ->where('nomor_referensi', $kodebooking)
-                            ->where('taskid', $k)
-                            ->save(['waktu' => $cur_k_millis]);
-                    }
-                    $prev_m = $cur_k_millis;
-                }
-            }
-        };
-
-        // Helper Kirim Task ke BPJS
+        // Helper Kirim Task ke BPJS (kirim waktu riil apa adanya sesuai kepatuhan BPJS)
         $sendTaskBpjs = function ($t_id, $m_millis) use ($url, $kodebooking, $versi, $jenisresep) {
             $p = [
                 'kodebooking' => $kodebooking,
@@ -4107,149 +4026,21 @@ class Admin extends AdminModule
 
             $waktu_millis = is_numeric($tData['waktu']) ? (int) $tData['waktu'] : strtotime($tData['waktu']) * 1000;
 
-            // Kirim request ke BPJS
+            // Kirim request ke BPJS dengan timestamp riil tanpa manipulasi/pergeseran waktu
             $res = $sendTaskBpjs($tid, $waktu_millis);
             $code = $res['metadata']['code'] ?? 500;
             $msg = $res['metadata']['message'] ?? 'Tidak ada balasan dari server BPJS';
 
-            // =========================================================================
-            // AUTO-HEALING ENGINE (Menangani ketidakselarasan waktu & kronologi BPJS)
-            // =========================================================================
-
-            // KASUS 1: Waktu Task sebelumnya di server BPJS lebih besar dari Task saat ini
-            // Contoh: "201 : Waktu TaskId=1 (2026-11-19 10:30:55 WIB) lebih besar dari pada TaskId=2 (2026-11-19 10:10:54 WIB)"
-            if (($code == 201 || $code == 400) && preg_match('/TaskId=(\d+)\s*\(([^)]+)\)\s*lebih besar/i', $msg, $m)) {
-                $ref_tid = (int) $m[1];
-                $ref_time_str = trim($m[2]);
-                $clean_time = trim(preg_replace('/\b(WIB|WITA|WIT)\b/i', '', $ref_time_str));
-                $bpjs_timestamp = strtotime($clean_time . ' +0700');
-
-                if ($bpjs_timestamp !== false && $bpjs_timestamp > 0) {
-                    $bpjs_millis = $bpjs_timestamp * 1000;
-                    $new_waktu_millis = ($bpjs_timestamp + 60) * 1000; // Majukan 1 menit setelah waktu BPJS
-
-                    // Selaraskan Task acuan BPJS di database lokal
-                    $this->db('mlite_antrian_referensi_taskid')
-                        ->where('nomor_referensi', $kodebooking)
-                        ->where('taskid', $ref_tid)
-                        ->save([
-                            'waktu' => $bpjs_millis,
-                            'status' => 'Sudah',
-                            'keterangan' => 'Sesuai Waktu Server BPJS'
-                        ]);
-                    if (isset($existing_tasks[(string) $ref_tid])) {
-                        $existing_tasks[(string) $ref_tid]['waktu'] = $bpjs_millis;
-                        $existing_tasks[(string) $ref_tid]['status'] = 'Sudah';
-                    }
-
-                    // Update waktu Task saat ini di database lokal
-                    $this->db('mlite_antrian_referensi_taskid')
-                        ->where('nomor_referensi', $kodebooking)
-                        ->where('taskid', $tid)
-                        ->save([
-                            'waktu' => $new_waktu_millis,
-                            'keterangan' => 'Diselaraskan setelah Task ' . $ref_tid . ' BPJS'
-                        ]);
-                    $existing_tasks[$stid]['waktu'] = $new_waktu_millis;
-
-                    // Cascade forward seluruh task berikutnya agar tidak ada bentrok waktu
-                    $cascadeForward($tid, $new_waktu_millis);
-
-                    // Retry kirim ulang task saat ini
-                    $retry_res = $sendTaskBpjs($tid, $new_waktu_millis);
-                    $retry_code = $retry_res['metadata']['code'] ?? 500;
-                    $retry_msg = $retry_res['metadata']['message'] ?? '';
-                    if ($retry_code == 200 || $retry_code == 208) {
-                        $code = $retry_code;
-                        $msg = $retry_msg . ' (Otomatis diselaraskan kronologis setelah Task ' . $ref_tid . ')';
-                        $res = $retry_res;
-                    }
-                }
-            }
-
-            // KASUS 2: Waktu tidak boleh kurang atau sama dengan waktu sebelumnya
-            // Contoh: "Waktu (2026-11-20 07:40:46 WIB) tidak boleh kurang atau sama dengan waktu sebelumnya"
-            if (($code == 201 || $code == 400) && preg_match('/Waktu\s*\(([^)]+)\)\s*tidak boleh kurang/i', $msg, $m2)) {
-                $ref_time_str = trim($m2[1]);
-                $clean_time = trim(preg_replace('/\b(WIB|WITA|WIT)\b/i', '', $ref_time_str));
-                $bpjs_timestamp = strtotime($clean_time . ' +0700');
-
-                if ($bpjs_timestamp !== false && $bpjs_timestamp > 0) {
-                    $new_waktu_millis = ($bpjs_timestamp + 120) * 1000; // Majukan 2 menit
-
-                    $this->db('mlite_antrian_referensi_taskid')
-                        ->where('nomor_referensi', $kodebooking)
-                        ->where('taskid', $tid)
-                        ->save([
-                            'waktu' => $new_waktu_millis,
-                            'keterangan' => 'Dimajukan otomatis (+2m) menghindari waktu kurang'
-                        ]);
-                    $existing_tasks[$stid]['waktu'] = $new_waktu_millis;
-
-                    // Cascade forward task sesudahnya
-                    $cascadeForward($tid, $new_waktu_millis);
-
-                    // Retry kirim
-                    $retry_res = $sendTaskBpjs($tid, $new_waktu_millis);
-                    $retry_code = $retry_res['metadata']['code'] ?? 500;
-                    $retry_msg = $retry_res['metadata']['message'] ?? '';
-                    if ($retry_code == 200 || $retry_code == 208) {
-                        $code = $retry_code;
-                        $msg = $retry_msg . ' (Otomatis diselaraskan kronologis)';
-                        $res = $retry_res;
-                    }
-                }
-            }
-
-            // KASUS 3: Task sebelumnya belum ada di server BPJS
-            // Contoh: "201 : Task=1 ada. TaskId=2 belum ada" atau "201 : TaskId=4 belum ada"
+            // Jika BPJS menyatakan task sebelumnya belum ada, reset status lokal task tersebut agar dapat diperiksa/dikirim ulang (tanpa memalsukan waktu)
             if (($code == 201 || $code == 400) && preg_match('/TaskId=(\d+)\s*belum ada/i', $msg, $m3)) {
                 $missing_tid = (int) $m3[1];
-                if ($missing_tid < $tid && isset($existing_tasks[(string) $missing_tid])) {
-                    $missing_st = (string) $missing_tid;
-                    $m_time = $existing_tasks[$missing_st]['waktu'] ?? 0;
-                    $m_time_millis = is_numeric($m_time) ? (int) $m_time : strtotime($m_time) * 1000;
-
-                    if ($m_time_millis <= 0 && $tid > 1) {
-                        $m_time_millis = $waktu_millis - 120000;
-                    }
-
-                    // Kirim missing task terlebih dahulu
-                    $m_res = $sendTaskBpjs($missing_tid, $m_time_millis);
-                    $m_code = $m_res['metadata']['code'] ?? 500;
-                    $m_msg = $m_res['metadata']['message'] ?? '';
-
-                    if ($m_code == 200 || $m_code == 208) {
-                        $this->db('mlite_antrian_referensi_taskid')
-                            ->where('nomor_referensi', $kodebooking)
-                            ->where('taskid', $missing_tid)
-                            ->save([
-                                'status' => 'Sudah',
-                                'keterangan' => $m_msg . ' (Tersinkron perbaikan otomatis)'
-                            ]);
-                        $existing_tasks[$missing_st]['status'] = 'Sudah';
-
-                        // Pastikan task saat ini waktunya lebih besar dari missing task
-                        if ($waktu_millis <= $m_time_millis) {
-                            $waktu_millis = $m_time_millis + 120000;
-                            $this->db('mlite_antrian_referensi_taskid')
-                                ->where('nomor_referensi', $kodebooking)
-                                ->where('taskid', $tid)
-                                ->save(['waktu' => $waktu_millis]);
-                            $existing_tasks[$stid]['waktu'] = $waktu_millis;
-                            $cascadeForward($tid, $waktu_millis);
-                        }
-
-                        // Retry kirim task saat ini
-                        $retry_res = $sendTaskBpjs($tid, $waktu_millis);
-                        $retry_code = $retry_res['metadata']['code'] ?? 500;
-                        $retry_msg = $retry_res['metadata']['message'] ?? '';
-                        if ($retry_code == 200 || $retry_code == 208) {
-                            $code = $retry_code;
-                            $msg = $retry_msg . ' (Terkirim setelah melengkapi Task ' . $missing_tid . ')';
-                            $res = $retry_res;
-                        }
-                    }
+                $missing_st = (string) $missing_tid;
+                if ($missing_tid < $tid && isset($existing_tasks[$missing_st]) && ($existing_tasks[$missing_st]['status'] ?? '') === 'Sudah') {
+                    $this->db('mlite_antrian_referensi_taskid')
+                        ->where('nomor_referensi', $kodebooking)
+                        ->where('taskid', $missing_tid)
+                        ->save(['status' => 'Belum']);
+                    $existing_tasks[$missing_st]['status'] = 'Belum';
                 }
             }
 
@@ -5202,15 +4993,19 @@ class Admin extends AdminModule
             }
             $jam_periksa = !empty($pemeriksaan['datajam']) ? $pemeriksaan['datajam'] : '';
 
-            // Resep Obat (resep_obat) -> Task 6 & 7
-            $resep = null;
+            // Resep Obat (resep_obat) -> Task 6 (Validasi/Skrining) & Task 7 (Penyerahan Obat)
+            $jam_validasi_farmasi = '';
+            $jam_penyerahan_farmasi = '';
             if ($op_cache !== null && isset($op_cache['resep_obat'][$no_rawat])) {
                 $resep = $op_cache['resep_obat'][$no_rawat];
+                $jam_validasi_farmasi = (!empty($resep['jam_validasi']) && $resep['jam_validasi'] > '1970-01-01 00:00:00') ? $resep['jam_validasi'] : '';
+                $jam_penyerahan_farmasi = (!empty($resep['jam_penyerahan']) && $resep['jam_penyerahan'] > '1970-01-01 00:00:00') ? $resep['jam_penyerahan'] : '';
             } else {
-                $resep = $this->db('resep_obat')->select(['datajam' => 'concat(tgl_peresepan," ",jam_peresepan)', 'datajam2' => 'concat(tgl_perawatan," ",jam)'])->where('no_rawat', $no_rawat)->oneArray();
+                $resep_val = $this->db('resep_obat')->select(['jam_validasi' => 'concat(tgl_perawatan," ",jam)'])->where('no_rawat', $no_rawat)->where('tgl_perawatan', '>', '1970-01-01')->oneArray();
+                $resep_ser = $this->db('resep_obat')->select(['jam_penyerahan' => 'concat(tgl_penyerahan," ",jam_penyerahan)'])->where('no_rawat', $no_rawat)->where('tgl_penyerahan', '>', '1970-01-01')->oneArray();
+                $jam_validasi_farmasi = (!empty($resep_val['jam_validasi']) && $resep_val['jam_validasi'] > '1970-01-01 00:00:00') ? $resep_val['jam_validasi'] : '';
+                $jam_penyerahan_farmasi = (!empty($resep_ser['jam_penyerahan']) && $resep_ser['jam_penyerahan'] > '1970-01-01 00:00:00') ? $resep_ser['jam_penyerahan'] : '';
             }
-            $jam_resep = !empty($resep['datajam']) ? $resep['datajam'] : '';
-            $jam_obat_selesai = (!empty($resep['datajam2']) && $resep['datajam2'] > '1970-01-01 00:00:00') ? $resep['datajam2'] : '';
 
             // Antrean Loket -> Task 1 & 2
             $loket = null;
@@ -5229,67 +5024,43 @@ class Admin extends AdminModule
                 $tasks['5']['source'] = 'Pemeriksaan Poli';
             }
 
-            // Task 4: Dipanggil Masuk Poli
-            if (empty($tasks['4']['waktu'])) {
-                if (!empty($berkas_diterima)) {
-                    $tasks['4']['waktu'] = $berkas_diterima;
-                    $tasks['4']['source'] = 'Berkas Diterima Poli';
-                } elseif (!empty($tasks['5']['waktu'])) {
-                    $tasks['4']['waktu'] = date('Y-m-d H:i:s', strtotime($tasks['5']['waktu']) - 300);
-                    $tasks['4']['source'] = 'Estimasi Masuk Poli';
+            // Task 4: Dipanggil Masuk Poli (hanya dari mutasi_berkas.diterima riil)
+            if (empty($tasks['4']['waktu']) && !empty($berkas_diterima)) {
+                $tasks['4']['waktu'] = $berkas_diterima;
+                $tasks['4']['source'] = 'Berkas Diterima Poli';
+            }
+
+            // Task 3: Selesai Admisi / Tunggu Poli (hanya dari mutasi_berkas.dikirim riil)
+            if (empty($tasks['3']['waktu']) && !empty($berkas_dikirim)) {
+                $tasks['3']['waktu'] = $berkas_dikirim;
+                $tasks['3']['source'] = 'Berkas Dikirim RM';
+            }
+
+            // Task 1 & 2: Mulai & Selesai Admisi Loket (hanya dari loket admisi non-Poli dengan start_time < end_time)
+            if (
+                !empty($loket)
+                && (($loket['type'] ?? '') !== 'Poli')
+                && !empty($loket['start_time']) && $loket['start_time'] !== '00:00:00'
+                && !empty($loket['end_time']) && $loket['end_time'] !== '00:00:00'
+                && $loket['start_time'] < $loket['end_time']
+            ) {
+                if (empty($tasks['1']['waktu'])) {
+                    $tasks['1']['waktu'] = $loket['postdate'] . ' ' . $loket['start_time'];
+                    $tasks['1']['source'] = 'Loket Mulai';
+                }
+                if (empty($tasks['2']['waktu'])) {
+                    $tasks['2']['waktu'] = $loket['postdate'] . ' ' . $loket['end_time'];
+                    $tasks['2']['source'] = 'Loket Selesai';
                 }
             }
 
-            // Task 3: Selesai Admisi / Tunggu Poli
-            if (empty($tasks['3']['waktu'])) {
-                if (!empty($berkas_dikirim)) {
-                    $tasks['3']['waktu'] = $berkas_dikirim;
-                    $tasks['3']['source'] = 'Berkas Dikirim RM';
-                } elseif (!empty($tasks['4']['waktu'])) {
-                    $tasks['3']['waktu'] = date('Y-m-d H:i:s', strtotime($tasks['4']['waktu']) - 300);
-                    $tasks['3']['source'] = 'Estimasi Tunggu Poli';
-                } elseif (!empty($tasks['5']['waktu'])) {
-                    $tasks['3']['waktu'] = date('Y-m-d H:i:s', strtotime($tasks['5']['waktu']) - 600);
-                    $tasks['3']['source'] = 'Estimasi Tunggu Poli';
-                }
+            // Task 6 & 7: Farmasi (Validasi/Skrining & Penyerahan Obat)
+            if (empty($tasks['6']['waktu']) && !empty($jam_validasi_farmasi)) {
+                $tasks['6']['waktu'] = $jam_validasi_farmasi;
+                $tasks['6']['source'] = 'Validasi / Skrining Farmasi';
             }
-
-            // Koreksi jika Task 3 >= Task 4
-            if (!empty($tasks['3']['waktu']) && !empty($tasks['4']['waktu']) && strtotime($tasks['3']['waktu']) >= strtotime($tasks['4']['waktu'])) {
-                $tasks['3']['waktu'] = date('Y-m-d H:i:s', strtotime($tasks['4']['waktu']) - 300);
-            }
-
-            // Task 1 & 2: Mulai & Selesai Admisi Loket
-            if (empty($tasks['1']['waktu']) || empty($tasks['2']['waktu'])) {
-                if (!empty($loket['start_time']) && !empty($loket['end_time'])) {
-                    if (empty($tasks['1']['waktu'])) {
-                        $tasks['1']['waktu'] = $loket['postdate'] . ' ' . $loket['start_time'];
-                        $tasks['1']['source'] = 'Loket Mulai';
-                    }
-                    if (empty($tasks['2']['waktu'])) {
-                        $tasks['2']['waktu'] = $loket['postdate'] . ' ' . $loket['end_time'];
-                        $tasks['2']['source'] = 'Loket Selesai';
-                    }
-                } elseif (!empty($tasks['3']['waktu'])) {
-                    $t3_time = strtotime($tasks['3']['waktu']);
-                    if (empty($tasks['2']['waktu'])) {
-                        $tasks['2']['waktu'] = date('Y-m-d H:i:s', $t3_time - 180);
-                        $tasks['2']['source'] = 'Estimasi Dilayani Admisi';
-                    }
-                    if (empty($tasks['1']['waktu'])) {
-                        $tasks['1']['waktu'] = date('Y-m-d H:i:s', $t3_time - 600);
-                        $tasks['1']['source'] = 'Estimasi Tunggu Admisi';
-                    }
-                }
-            }
-
-            // Task 6 & 7: Farmasi
-            if (empty($tasks['6']['waktu']) && !empty($jam_resep)) {
-                $tasks['6']['waktu'] = $jam_resep;
-                $tasks['6']['source'] = 'Resep Diterima Farmasi';
-            }
-            if (empty($tasks['7']['waktu']) && !empty($jam_obat_selesai)) {
-                $tasks['7']['waktu'] = $jam_obat_selesai;
+            if (empty($tasks['7']['waktu']) && !empty($jam_penyerahan_farmasi)) {
+                $tasks['7']['waktu'] = $jam_penyerahan_farmasi;
                 $tasks['7']['source'] = 'Obat Diserahkan Farmasi';
             }
         }

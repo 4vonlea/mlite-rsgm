@@ -1483,6 +1483,48 @@ class Admin extends AdminModule
           if(!empty($save_reg)) {
               $this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->save($save_reg);
           }
+
+          // Catat Task ID 5 BPJS Antrean (Selesai pelayanan dokter poli sesuai waktu riil simpan SOAP)
+          if (!empty($_POST['no_rawat'])) {
+            try {
+              $reg_p = $this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->oneArray();
+              if ($reg_p && !empty($reg_p['no_rkm_medis'])) {
+                $tglReg = $reg_p['tgl_registrasi'] ?? date('Y-m-d');
+                $antrol = $this->db('mlite_antrian_referensi')
+                  ->where('tanggal_periksa', $tglReg)
+                  ->where('no_rkm_medis', $reg_p['no_rkm_medis'])
+                  ->oneArray();
+                if (!$antrol) {
+                  $pas = $this->db('pasien')->where('no_rkm_medis', $reg_p['no_rkm_medis'])->oneArray();
+                  if ($pas && !empty($pas['no_peserta'])) {
+                    $antrol = $this->db('mlite_antrian_referensi')
+                      ->where('tanggal_periksa', $tglReg)
+                      ->where('nomor_kartu', $pas['no_peserta'])
+                      ->oneArray();
+                  }
+                }
+                if ($antrol && !empty($antrol['kodebooking'])) {
+                  $kb = $antrol['kodebooking'];
+                  $t5 = $this->db('mlite_antrian_referensi_taskid')
+                    ->where('nomor_referensi', $kb)
+                    ->where('taskid', '5')
+                    ->oneArray();
+                  if (!$t5) {
+                    $this->db('mlite_antrian_referensi_taskid')->save([
+                      'tanggal_periksa' => $tglReg,
+                      'nomor_referensi' => $kb,
+                      'taskid' => 5,
+                      'waktu' => time() * 1000,
+                      'status' => 'Belum',
+                      'keterangan' => 'Selesai pelayanan dokter poli'
+                    ]);
+                  }
+                }
+              }
+            } catch (\Throwable $e) {
+              // Jangan ganggu respons JSON SOAP jika pencatatan Task ID terkendala
+            }
+          }
       }
 
       header('Content-Type: application/json; charset=utf-8');
