@@ -70,11 +70,12 @@
             </div>
             <div class="col-md-12">
                 <div id="info_kuota_form_kontrol" style="display:none; margin-bottom:10px;"></div>
+                <div id="info_penjamin_kontrol" style="display:none; margin-bottom:10px;"></div>
             </div>
-            <div class="col-md-12">
+            <div class="col-md-12" id="box_opsi_antrean_bpjs">
                 <div class="well well-sm" style="background:#f8fafc; border:1px solid #cbd5e1; margin-bottom:10px; padding:10px 12px;">
                   <label style="font-weight:700; display:block; margin-bottom:6px; font-size:12.5px;">
-                    <i class="fa fa-check-square-o text-primary"></i> Opsi Pendaftaran Antrean BPJS (Khusus tombol Kontrol BPJS):
+                    <i class="fa fa-check-square-o text-primary"></i> Opsi Pendaftaran Antrean BPJS (Khusus Terbitkan Surat Kontrol BPJS):
                   </label>
                   <label class="radio-inline" style="margin-right:16px;">
                     <input type="radio" name="mode_antrean_kontrol" value="otomatis" checked> Otomatis Daftarkan Antrean (Langsung Muncul di M-JKN)
@@ -87,9 +88,9 @@
         </div>
         <div class="row clearfix">
             <div class="col-md-12">
-                <button type="button" class="btn btn-primary" id="simpan_kontrol">Simpan</button>
+                <button type="button" class="btn btn-primary" id="simpan_kontrol"><i class="fa fa-save"></i> Simpan Kontrol Internal (Non-BPJS)</button>
                 <button type="button" class="btn btn-danger" id="selesai_kontrol">Selesai</button>
-                <button type="button" class="btn btn-warning pull-right" id="simpan_kontrol_bpjs">Kontrol BPJS</button>
+                <button type="button" class="btn btn-warning pull-right" id="simpan_kontrol_bpjs"><i class="fa fa-cloud-upload"></i> Terbitkan Surat Kontrol BPJS</button>
             </div>
         </div>
       </div>

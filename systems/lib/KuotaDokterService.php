@@ -1782,14 +1782,36 @@ class KuotaDokterService
     {
         $noRawat = trim($noRawat);
         $out = [
-            'diagnosa' => '',
-            'terapi'   => '',
-            'rtl1'     => '',
-            'alasan1'  => '',
-            'sources'  => [],
+            'diagnosa'  => '',
+            'terapi'    => '',
+            'rtl1'      => '',
+            'alasan1'   => '',
+            'sources'   => [],
+            'kd_pj'     => '',
+            'png_jawab' => '',
+            'is_bpjs'   => false,
         ];
         if ($noRawat === '') {
             return $out;
+        }
+
+        // Deteksi penjamin kunjungan (BPJS vs Non-BPJS) untuk memandu tombol aksi form kontrol
+        try {
+            $stPj = $pdo->prepare(
+                "SELECT r.kd_pj, COALESCE(pj.png_jawab, '') AS png_jawab
+                 FROM reg_periksa r
+                 LEFT JOIN penjab pj ON pj.kd_pj = r.kd_pj
+                 WHERE r.no_rawat = ?
+                 LIMIT 1"
+            );
+            $stPj->execute([$noRawat]);
+            $pjRow = $stPj->fetch(\PDO::FETCH_ASSOC);
+            if ($pjRow) {
+                $out['kd_pj'] = trim((string)($pjRow['kd_pj'] ?? ''));
+                $out['png_jawab'] = trim((string)($pjRow['png_jawab'] ?? ''));
+                $out['is_bpjs'] = (strtoupper($out['kd_pj']) === 'BPJ' || stripos($out['png_jawab'], 'BPJS') !== false);
+            }
+        } catch (\Throwable $e) {
         }
 
         $clean = static function ($text): string {
@@ -1953,6 +1975,56 @@ class KuotaDokterService
         }
 
         return $out;
+    }
+
+    /**
+     * Simpan / perbarui catatan kontrol internal ke tabel skdp_bpjs secara idempoten (anti-dobel)
+     * agar penerbitan Surat Kontrol BPJS otomatis tampil di tabel Rincian Kontrol juga.
+     */
+    public static function simpanSkdpInternalIdempoten(\PDO $pdo, array $data): void
+    {
+        $noRm = trim((string)($data['no_rkm_medis'] ?? ''));
+        $tglDatang = trim((string)($data['tanggal_datang'] ?? ''));
+        $kdDokter = trim((string)($data['kd_dokter'] ?? ''));
+        if ($noRm === '' || $tglDatang === '') {
+            return;
+        }
+
+        $diagnosa = mb_substr(trim((string)($data['diagnosa'] ?? '-')) ?: '-', 0, 50, 'UTF-8');
+        $terapi = mb_substr(trim((string)($data['terapi'] ?? '-')) ?: '-', 0, 50, 'UTF-8');
+        $alasan1 = mb_substr(trim((string)($data['alasan1'] ?? '-')) ?: '-', 0, 50, 'UTF-8');
+        $rtl1 = mb_substr(trim((string)($data['rtl1'] ?? '-')) ?: '-', 0, 50, 'UTF-8');
+        $tglRujukan = trim((string)($data['tanggal_rujukan'] ?? date('Y-m-d'))) ?: date('Y-m-d');
+        $noAntrian = trim((string)($data['no_antrian'] ?? '000001')) ?: '000001';
+        $tahun = date('Y', strtotime($tglDatang) ?: time());
+
+        try {
+            $stChk = $pdo->prepare(
+                "SELECT no_antrian FROM skdp_bpjs
+                 WHERE no_rkm_medis = ? AND DATE(tanggal_datang) = ? AND kd_dokter = ? AND status = 'Menunggu'
+                 LIMIT 1"
+            );
+            $stChk->execute([$noRm, $tglDatang, $kdDokter]);
+            $existingNo = $stChk->fetchColumn();
+
+            if ($existingNo !== false) {
+                $stUpd = $pdo->prepare(
+                    "UPDATE skdp_bpjs
+                     SET diagnosa = ?, terapi = ?, alasan1 = ?, rtl1 = ?, tanggal_rujukan = ?
+                     WHERE no_rkm_medis = ? AND DATE(tanggal_datang) = ? AND kd_dokter = ? AND status = 'Menunggu'"
+                );
+                $stUpd->execute([$diagnosa, $terapi, $alasan1, $rtl1, $tglRujukan, $noRm, $tglDatang, $kdDokter]);
+            } else {
+                $stIns = $pdo->prepare(
+                    "INSERT INTO skdp_bpjs
+                        (tahun, no_rkm_medis, diagnosa, terapi, alasan1, alasan2, rtl1, rtl2, tanggal_datang, tanggal_rujukan, no_antrian, kd_dokter, status)
+                     VALUES (?, ?, ?, ?, ?, '', ?, '', ?, ?, ?, ?, 'Menunggu')"
+                );
+                $stIns->execute([$tahun, $noRm, $diagnosa, $terapi, $alasan1, $rtl1, $tglDatang, $tglRujukan, $noAntrian, $kdDokter]);
+            }
+        } catch (\Throwable $e) {
+            error_log('[KuotaDokterService::simpanSkdpInternalIdempoten] ' . $e->getMessage());
+        }
     }
 
     /**

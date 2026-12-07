@@ -1001,6 +1001,27 @@ function autofillFormKontrolOd(forceOverwrite) {
         st.html('<i class="fa fa-info-circle text-muted"></i> Belum ada data Diagnosa/Tindakan/SOAP pada kunjungan ini — silakan isi manual bila perlu.');
       }
     }
+    var pjBox = $('#info_penjamin_kontrol');
+    if (data.is_bpjs) {
+      $('#form_kontrol #simpan_kontrol').hide();
+      $('#form_kontrol #simpan_kontrol_bpjs').show();
+      $('#form_kontrol #box_opsi_antrean_bpjs').show();
+      if (pjBox.length) {
+        pjBox.html('<div class="alert alert-success" style="margin-bottom:0; padding:8px 12px; font-size:12px;"><i class="fa fa-shield"></i> <strong>Pasien Penjamin BPJS:</strong> Klik <strong>Terbitkan Surat Kontrol BPJS</strong> agar langsung terbit di <b>Server VClaim BPJS</b> sekaligus tersimpan di <b>Rincian Kontrol</b> internal.</div>').show();
+      }
+    } else if (data.kd_pj) {
+      $('#form_kontrol #simpan_kontrol').show();
+      $('#form_kontrol #simpan_kontrol_bpjs').hide();
+      $('#form_kontrol #box_opsi_antrean_bpjs').hide();
+      if (pjBox.length) {
+        pjBox.html('<div class="alert alert-info" style="margin-bottom:0; padding:8px 12px; font-size:12px;"><i class="fa fa-info-circle"></i> <strong>Pasien Non-BPJS (' + $('<div>').text(data.png_jawab || data.kd_pj).html() + '):</strong> Gunakan tombol <strong>Simpan Kontrol Internal (Non-BPJS)</strong>.</div>').show();
+      }
+    } else {
+      $('#form_kontrol #simpan_kontrol').show();
+      $('#form_kontrol #simpan_kontrol_bpjs').show();
+      $('#form_kontrol #box_opsi_antrean_bpjs').show();
+      if (pjBox.length) pjBox.hide();
+    }
   });
 }
 

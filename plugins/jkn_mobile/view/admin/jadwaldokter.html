@@ -221,7 +221,7 @@
       </div>
       <div class="modal-body" style="padding: 20px;">
         <div class="alert alert-warning" style="font-size:12px; margin-bottom:15px;">
-          <i class="fa fa-exclamation-triangle"></i> Pembatalan ini akan membatalkan status antrean pasien di <b>SIMRS</b>, mengirim pembatalan ke <b>Server BPJS Antrean Mobile JKN</b>, serta menghapus <b>Surat Kontrol BPJS / SKDP</b> terkait (jika ada) agar slot kuota dokter otomatis terbuka kembali.
+          <i class="fa fa-info-circle"></i> Pembatalan ini <b>hanya</b> membatalkan status antrean pasien di <b>SIMRS</b> dan mengirim pembatalan ke <b>Server BPJS Antrean Mobile JKN</b> agar slot kuota dokter terbuka kembali. <b>Surat Kontrol BPJS tidak ikut dihapus.</b>
         </div>
         <div class="form-group">
           <label style="font-weight:600; color:#334155;">Data Pasien:</label>
@@ -817,7 +817,7 @@ function bukaModalPasien(index) {
       if (p.status === 'Batal') {
         btnAksi = '<span class="text-danger" style="font-size:11px; font-weight:600;"><i class="fa fa-ban"></i> Batal</span>';
       } else if (p.tipe === 'Surat Kontrol (Mandiri M-JKN)') {
-        btnAksi = '<button type="button" class="btn btn-xs btn-danger" onclick="konfirmasiBatalModalPasien(\'\', \'' + (p.no_rkm_medis || '') + '\', \'' + safeNm + '\', ' + index + ', \'' + safeNoSurat + '\')" title="Batalkan / Hapus Surat Kontrol BPJS pasien ini"><i class="fa fa-times"></i> Batal</button>';
+        btnAksi = '<span class="text-muted" style="font-size:11px;" title="Surat Kontrol hanya dikelola di menu VClaim (tidak dihapus dari HFIS)">Kelola di VClaim</span>';
       } else {
         btnAksi = '<div class="btn-group" role="group" style="white-space:nowrap;">' +
           '<button type="button" class="btn btn-xs btn-success" onclick="tandaiPasienHadir(\'\', \'' + (p.no_rkm_medis || '') + '\', \'' + (p.no_reg || '1') + '\', \'' + (item.kd_dokter_rs || '') + '\', \'' + (item.kd_poli_rs || currentPoliCode) + '\', ' + index + ', this)" title="Tandai pasien ini hadir / daftarkan ke poli"><i class="fa fa-check"></i> Hadir</button>' +

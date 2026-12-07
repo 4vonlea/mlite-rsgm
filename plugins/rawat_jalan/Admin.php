@@ -2041,6 +2041,19 @@ class Admin extends AdminModule
             'nm_poli_bpjs' => $maping_poli_bpjs['nm_poli_bpjs']
           ]);
 
+          $noRmSkdpRj = trim((string)($_POST['no_rkm_medis'] ?? $this->core->getRegPeriksaInfo('no_rkm_medis', $_POST['no_rawat'])));
+          KuotaDokterService::simpanSkdpInternalIdempoten($this->db()->pdo(), [
+            'no_rkm_medis'    => $noRmSkdpRj,
+            'tanggal_datang'  => $tanggal_datang,
+            'tanggal_rujukan' => $_POST['tanggal_rujukan'] ?? date('Y-m-d'),
+            'kd_dokter'       => $kd_dokter_reg,
+            'diagnosa'        => $_POST['diagnosa'] ?? '-',
+            'terapi'          => $_POST['terapi'] ?? '-',
+            'alasan1'         => $_POST['alasan1'] ?? '-',
+            'rtl1'            => $_POST['rtl1'] ?? '-',
+            'no_antrian'      => $this->core->setNoSKDP(),
+          ]);
+
           $modeAntreanRj = strtolower(trim((string)($_POST['mode_antrean'] ?? 'mandiri')));
           $msgRj = 'Data surat kontrol BPJS telah disimpan: ' . $spri['noSuratKontrol'];
           $antreanResRj = null;

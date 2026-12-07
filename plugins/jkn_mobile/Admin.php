@@ -1713,32 +1713,14 @@ class Admin extends AdminModule
                 ->update(['stts' => 'Batal']);
         }
 
-        // e) Batalkan & hapus juga Surat Kontrol BPJS / SKDP terkait agar slot kuota langsung terbuka
-        $userNamaHapus = $this->core->getUserInfo('fullname', null, true) ?: 'Admin';
-        $kontrolCancelRes = KuotaDokterService::batalkanKontrolTerkaitPasien(
-            $this->db()->pdo(),
-            $this->settings,
-            $norm,
-            $tanggal,
-            $kodebooking,
-            $no_surat,
-            (string)$userNamaHapus
-        );
-
+        // e) Surat Kontrol BPJS TIDAK dihapus saat pembatalan antrean (pengelolaan/hapus Surat Kontrol hanya lewat menu VClaim)
         $finalMsg = 'Antrean berhasil dibatalkan di SIMRS';
         if ($bpjs_success) {
             $finalMsg .= ' dan Server BPJS Mobile JKN';
         } elseif (!empty($bpjs_notif)) {
             $finalMsg .= ' (' . $bpjs_notif . ')';
         }
-        if (!empty($kontrolCancelRes['deleted_surkon'])) {
-            $finalMsg .= '. Surat Kontrol BPJS (' . implode(', ', $kontrolCancelRes['deleted_surkon']) . ') ikut dihapus sehingga kuota kembali terbuka.';
-        } elseif (!empty($kontrolCancelRes['cancelled_skdp'])) {
-            $finalMsg .= '. SKDP kontrol internal ikut dibatalkan sehingga kuota kembali terbuka.';
-        }
-        if (!empty($kontrolCancelRes['warnings'])) {
-            $finalMsg .= ' Catatan: ' . implode('; ', $kontrolCancelRes['warnings']);
-        }
+        $finalMsg .= '. Surat Kontrol BPJS tidak ikut dihapus.';
 
         echo json_encode([
             'status' => 'success',
