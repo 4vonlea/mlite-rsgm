@@ -1997,7 +1997,7 @@ $(document).on('click', '.btn-tte', function(e) {
                                 $('.' + qrClass).qrcode({
                                     width: 76,
                                     height: 76,
-                                    text: res.hash
+                                    text: res.qr_payload || res.hash
                                 });
                             } else {
                                 $("#display").load(baseURL + '/rawat_jalan/display?t=' + mlite.token);

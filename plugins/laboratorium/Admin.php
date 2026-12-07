@@ -1444,20 +1444,19 @@ class Admin extends AdminModule
       $sk_respons_time = $respons_hitung;
     }
 
-    // QR Code untuk TTD Expertise jika sudah tervalidasi
+    // QR Code untuk TTD Expertise jika sudah tervalidasi (isi teks metadata TTE)
     $qrCodeExpertise = '';
     if (!empty($signature_expertise['signature_hash'])) {
-      $verifyUrl = url() . '/esignature/verify/' . $signature_expertise['signature_hash'];
-      $qrExp = \Systems\Lib\QRCode::getMinimumQRCode($verifyUrl, QR_ERROR_CORRECT_LEVEL_L);
-      $imExp = $qrExp->createImage(4, 4);
+      $instansiLab = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+      $qrPayloadLab = \Systems\Lib\TteQrHelper::buildMetadataPayload($signature_expertise, $instansiLab);
       $qrDir = BASE_DIR . '/' . ADMIN . '/tmp';
       if (!is_dir($qrDir)) {
         @mkdir($qrDir, 0755, true);
       }
       $qrPathExp = $qrDir . '/qrcode_lab_' . str_replace('/', '', $no_rawat) . '.png';
-      imagepng($imExp, $qrPathExp);
-      imagedestroy($imExp);
-      $qrCodeExpertise = url() . '/' . ADMIN . '/tmp/qrcode_lab_' . str_replace('/', '', $no_rawat) . '.png?t=' . time();
+      if (\Systems\Lib\TteQrHelper::buildQrPngFile($qrPayloadLab, $qrPathExp, 4, 4)) {
+        $qrCodeExpertise = url() . '/' . ADMIN . '/tmp/qrcode_lab_' . str_replace('/', '', $no_rawat) . '.png?t=' . time();
+      }
     }
 
     // Simpan permanen ke detail_cetak_lab

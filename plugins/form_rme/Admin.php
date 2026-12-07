@@ -1,10 +1,85 @@
 <?php
 namespace Plugins\Form_Rme;
 
+require_once __DIR__ . '/CetakSignService.php';
+
 use Systems\AdminModule;
 
 class Admin extends AdminModule
 {
+    protected bool $capturePdfMode = false;
+    protected string $capturedPdfBytes = '';
+
+    protected function finishMpdfOutput(\Mpdf\Mpdf $mpdf, string $filename, string $dest = 'I'): bool
+    {
+        if ($this->capturePdfMode) {
+            $this->capturedPdfBytes = $mpdf->Output('', 'S');
+            return true;
+        }
+        $mpdf->Output($filename, $dest);
+        exit();
+    }
+
+    public function renderOfficialPdfBytes(string $routeCetak, string $noRawat, string $rowId = ''): string
+    {
+        $map = $this->getRmeFormMap();
+        if (!isset($map[$routeCetak])) {
+            return '';
+        }
+        $backupGet = $_GET;
+        $backupPost = $_POST;
+        $backupReq = $_REQUEST;
+        $backupMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+        $this->capturePdfMode = true;
+        $this->capturedPdfBytes = '';
+
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_POST = [];
+        $_GET = ['pdf' => '1', 'no_rawat' => $noRawat];
+        if ($rowId !== '' && $rowId !== '0') {
+            $_GET['id'] = $rowId;
+            $_GET['id_triase'] = $rowId;
+        }
+        $_REQUEST = $_GET;
+
+        $obLevel = ob_get_level();
+        ob_start();
+        try {
+            $getMethod = 'get' . ucfirst($routeCetak);
+            $anyMethod = 'any' . ucfirst($routeCetak);
+            $arg = ($rowId !== '' && $rowId !== '0') ? $rowId : null;
+            if (method_exists($this, $getMethod)) {
+                $this->$getMethod($arg);
+            } elseif (method_exists($this, $anyMethod)) {
+                $this->$anyMethod($arg);
+            } else {
+                $this->capturedPdfBytes = $this->renderLiveCetakPreview($routeCetak, $_GET, true);
+            }
+        } catch (\Throwable $e) {
+            error_log('Form_Rme renderOfficialPdfBytes (' . $routeCetak . ') error: ' . $e->getMessage());
+        } finally {
+            while (ob_get_level() > $obLevel) {
+                @ob_end_clean();
+            }
+            $_GET = $backupGet;
+            $_POST = $backupPost;
+            $_REQUEST = $backupReq;
+            $_SERVER['REQUEST_METHOD'] = $backupMethod;
+            $this->capturePdfMode = false;
+        }
+
+        if ($this->capturedPdfBytes === '') {
+            try {
+                $fallback = $this->renderLiveCetakPreview($routeCetak, ['no_rawat' => $noRawat, 'id' => $rowId, 'id_triase' => $rowId], true);
+                if (is_string($fallback) && substr($fallback, 0, 4) === '%PDF') {
+                    return $fallback;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        return $this->capturedPdfBytes;
+    }
 
     public function init()
     {
@@ -195,20 +270,27 @@ class Admin extends AdminModule
             if ($rowId <= 0 && empty($_POST)) {
                 $fallbackNr = trim((string)($row['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? '')));
                 if ($fallbackNr !== '') {
-                    $dbByNr = $this->db($rajalTable)->where('no_rawat', $fallbackNr)->desc('id')->oneArray();
-                    if (is_array($dbByNr) && !empty($dbByNr['id'])) {
-                        $rowId = (int)$dbByNr['id'];
-                        $row = array_merge($dbByNr, $row);
+                    try {
+                        $dbByNr = $this->db($rajalTable)->where('no_rawat', $fallbackNr)->desc('id')->oneArray();
+                        if (is_array($dbByNr) && !empty($dbByNr['id'])) {
+                            $rowId = (int)$dbByNr['id'];
+                            $row = array_merge($dbByNr, $row);
+                        }
+                    } catch (\Throwable $e) {
+                        // Sebagian tabel RME (mis. AKGMU) memakai no_rawat sebagai PK tanpa kolom id
                     }
                 }
             }
             if ($rowId > 0 && empty($_POST)) {
-                $dbRow = $this->db($rajalTable)->where('id', $rowId)->oneArray();
-                if (is_array($dbRow)) {
-                    $row = array_merge($dbRow, $row);
+                try {
+                    $dbRow = $this->db($rajalTable)->where('id', $rowId)->oneArray();
+                    if (is_array($dbRow)) {
+                        $row = array_merge($dbRow, $row);
+                    }
+                    $rajalCetakMeta = \Systems\Lib\RmeFormRevision::enrichSingleRow($this->core, $rajalTable, $row);
+                    $variables['revision_meta'] = $rajalCetakMeta;
+                } catch (\Throwable $e) {
                 }
-                $rajalCetakMeta = \Systems\Lib\RmeFormRevision::enrichSingleRow($this->core, $rajalTable, $row);
-                $variables['revision_meta'] = $rajalCetakMeta;
             }
         }
 
@@ -265,6 +347,110 @@ class Admin extends AdminModule
                 . '});'
                 . '</script>';
             $rendered = $banner . $rendered;
+        }
+
+        $isCetakTemplate = (strpos((string)$file, 'cetak.html') !== false);
+        if ($isCetakTemplate && is_string($rendered) && $rendered !== '') {
+            // Konversi tag <barcode code=".../esignature/verify/{hash}" type="QR" .../> menjadi QR metadata teks murni
+            $rendered = preg_replace_callback(
+                '/<barcode\b[^>]*\bcode=["\'][^"\']*\/esignature\/verify\/([a-f0-9]{64})[^"\']*["\'][^>]*\/?>/i',
+                function ($m) {
+                    $uri = $this->buildTteQrDataUri($m[1]);
+                    if ($uri !== '') {
+                        return '<img src="' . $uri . '" alt="QR TTE" style="width:46px; height:46px; display:inline-block; vertical-align:middle;">';
+                    }
+                    return $m[0];
+                },
+                $rendered
+            );
+            // Konversi placeholder <div class="qr-tte-html" data-url=".../esignature/verify/{hash}" ...></div> menjadi QR metadata teks murni
+            $rendered = preg_replace_callback(
+                '/<div\b[^>]*\bclass=["\'][^"\']*\bqr-tte-html\b[^"\']*["\'][^>]*\bdata-url=["\'][^"\']*\/esignature\/verify\/([a-f0-9]{64})[^"\']*["\'][^>]*>\s*<\/div>/i',
+                function ($m) {
+                    $uri = $this->buildTteQrDataUri($m[1]);
+                    if ($uri !== '') {
+                        return '<img src="' . $uri . '" alt="QR TTE" style="width:48px; height:48px; display:inline-block; vertical-align:middle;">';
+                    }
+                    return $m[0];
+                },
+                $rendered
+            );
+        }
+
+        $isMpdfRender = !empty($variables['is_mpdf']) || (!empty($_GET['pdf']) && $_GET['pdf'] == '1') || $this->capturePdfMode;
+        if ($isMpdfRender && is_string($rendered) && $rendered !== '') {
+            // mPDF mengartikan CSS "@page { size: A4; }" sebagai box 0x0 (bukan sheet-size) sehingga margin melonjak >110mm
+            // dan memicu pecah halaman hingga ribuan lembar. Konversi ke sintaks native mPDF "sheet-size".
+            $rendered = preg_replace_callback('/@page\s*\{[^}]*\}/is', function ($m) {
+                $block = $m[0];
+                $block = preg_replace('/\bsize\s*:\s*A4\s+landscape\s*;?/i', 'sheet-size: A4-L;', $block);
+                $block = preg_replace('/\bsize\s*:\s*A4(?:\s+portrait)?\s*;?/i', 'sheet-size: A4;', $block);
+                $block = preg_replace('/\bsize\s*:\s*landscape\s*;?/i', 'sheet-size: A4-L;', $block);
+                $block = preg_replace('/\bsize\s*:\s*portrait\s*;?/i', 'sheet-size: A4;', $block);
+                return $block;
+            }, $rendered);
+
+            // Saat kompilasi bundel klaim VeDiKa, pakai kop surat JPEG teroptimasi agar ukuran 1 PDF gabungan tetap ringan
+            if ($this->capturePdfMode && defined('BASE_DIR')) {
+                $rawKop = BASE_DIR . '/assets/img/KOP-SURAT.png';
+                $optKop = BASE_DIR . '/tmp/kop_surat_klaim_opt.jpg';
+                if (is_file($optKop)) {
+                    $rendered = str_replace($rawKop, $optKop, $rendered);
+                }
+            }
+        } elseif ($isCetakTemplate && !$isMpdfRender && !$this->capturePdfMode && !empty($_SESSION['mlite_user']) && is_string($rendered) && $rendered !== '') {
+            // Injeksi bar & modal TTE Petugas + TTD Pasien (Tablet Canvas) di halaman pratinjau output A4 (*cetak)
+            $signCfg = CetakSignService::getConfigByTemplate((string)$file);
+            if ($signCfg !== null) {
+                $srcData = (isset($variables['data']) && is_array($variables['data']) && !isset($variables['data'][0]))
+                    ? $variables['data']
+                    : ((isset($variables['d']) && is_array($variables['d'])) ? $variables['d'] : []);
+                $pkCol = $signCfg['pk_col'];
+                $recId = (string)($srcData[$pkCol] ?? ($_REQUEST[$pkCol] ?? ($_REQUEST['id'] ?? '')));
+                $recNr = trim((string)($srcData['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? '')));
+                $targetRow = CetakSignService::findTargetRow($this->db()->pdo(), $signCfg, $recId, $recNr);
+                $eval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $signCfg, $targetRow, $recId, $recNr);
+
+                $tok = $_SESSION['token'] ?? '';
+                $tteEp = url([ADMIN, 'form_rme', 'cetakttesave']);
+                $cvEp  = url([ADMIN, 'form_rme', 'cetakttdpasiensave']);
+                $reloadUrl = url([ADMIN, 'form_rme', $signCfg['route_cetak']]);
+                if ($tok !== '') {
+                    $tteEp     .= (strpos($tteEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                    $cvEp      .= (strpos($cvEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                    $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                }
+                if (!empty($eval['record_id'])) {
+                    $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . urlencode($pkCol) . '=' . urlencode($eval['record_id']);
+                    if ($pkCol !== 'id') {
+                        $reloadUrl .= '&id=' . urlencode($eval['record_id']);
+                    }
+                }
+                if (!empty($eval['no_rawat'])) {
+                    $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 'no_rawat=' . urlencode($eval['no_rawat']);
+                }
+
+                $curUser = (string)($this->core->getUserInfo('fullname') ?: ($this->core->getUserInfo('username') ?: 'Petugas RS'));
+                $patName = (string)($srcData['nm_pasien'] ?? ($srcData['nama_pasien'] ?? ($variables['p']['nm_pasien'] ?? '')));
+                $patRm   = (string)($srcData['no_rkm_medis'] ?? ($variables['p']['no_rkm_medis'] ?? ''));
+
+                $overlayHtml = CetakSignService::buildOverlayHtml(
+                    (string)$file,
+                    $signCfg,
+                    $eval,
+                    $tteEp,
+                    $cvEp,
+                    $reloadUrl,
+                    $curUser,
+                    $patName,
+                    $patRm
+                );
+                if (stripos($rendered, '</body>') !== false) {
+                    $rendered = preg_replace('/<\/body>/i', $overlayHtml . "\n</body>", $rendered, 1);
+                } else {
+                    $rendered .= $overlayHtml;
+                }
+            }
         }
 
         return $rendered;
@@ -3145,6 +3331,82 @@ public function getJs()
             });
         });
 
+        // ============================================================
+        // 6. PINDAHKAN AKSI TANDA TANGAN (TTE & TTD PASIEN) KE HALAMAN OUTPUT CETAK
+        // ============================================================
+        // Khusus halaman pengisian Form RME (*form): sembunyikan tombol tanda tangan dari form input,
+        // pertahankan hidden input & pratinjau QR/TTD tersimpan, lalu arahkan ke halaman output A4 (*cetak).
+        (function relocateFormRmeSignaturesToOutput() {
+            if (!$form || !$form.length) return;
+            if (rmeRoute === 'cpptform' || rmeRoute === 'cppt') return;
+
+            var $signBtns = $form.find('.btn-tte-rme, .btn-tte, .btn-buka-ttd-pasien, [data-toggle="ttd-pasien"], [id^="btn_tte_"]');
+            var $inlineCanvases = $form.find('canvas[id*="ttd"], canvas[id*="sign"], canvas.signature-pad').not('#canvas_ttd_fullscreen_pasien');
+            if (!$signBtns.length && !$inlineCanvases.length) return;
+
+            function openOutputForSigning() {
+                var openTarget = function() {
+                    var idVal = $.trim($form.find('input[name="id"], input[name="id_triase"]').first().val() || '');
+                    var nrVal = $.trim($form.find('input[name="no_rawat"], input#no_rawat').first().val() || '');
+                    if (cetakUrl && (idVal || nrVal)) {
+                        var target = cetakUrl;
+                        var sep = target.indexOf('?') !== -1 ? '&' : '?';
+                        if (idVal) {
+                            target += sep + 'id=' + encodeURIComponent(idVal) + '&id_triase=' + encodeURIComponent(idVal);
+                            sep = '&';
+                        }
+                        if (nrVal) {
+                            target += sep + 'no_rawat=' + encodeURIComponent(nrVal);
+                        }
+                        window.open(target, '_blank');
+                    } else {
+                        $('.btn-trigger-rme-preview').first().trigger('click');
+                    }
+                };
+
+                if (!isPreviewMode && !isReadOnlyLocked && (isDirty || !hasExistingRecordId)) {
+                    performSave(false, function(ok) {
+                        if (ok) {
+                            openTarget();
+                        }
+                    });
+                } else {
+                    openTarget();
+                }
+            }
+
+            // Ganti teks tombol preview pada sticky bar agar jelas bahwa tanda tangan dilakukan di sana
+            $('.btn-rme-sticky-preview').html('<i class="fa fa-print"></i> Output Cetak &amp; Tanda Tangan');
+
+            var hintPlaced = false;
+            $signBtns.each(function() {
+                var $b = $(this);
+                $b.hide();
+                if (!hintPlaced) {
+                    hintPlaced = true;
+                    var $hint = $('<div class="rsgm-sign-moved-notice" style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:11.5px;line-height:1.45;"></div>');
+                    var $txt = $('<div></div>').text('Tanda tangan (TTE Petugas & TTD Pasien) kini dilakukan langsung pada halaman Output Cetak A4.');
+                    var $go = $('<button type="button" class="btn btn-xs btn-primary" style="margin-top:6px;font-weight:700;border-radius:6px;"><i class="fa fa-external-link"></i> Buka Output Cetak &amp; Tanda Tangan</button>');
+                    $go.on('click', function(ev) {
+                        ev.preventDefault();
+                        openOutputForSigning();
+                    });
+                    $hint.append($txt).append($go);
+                    $b.after($hint);
+                }
+            });
+
+            $inlineCanvases.each(function() {
+                var $cv = $(this);
+                var $wrap = $cv.closest('.signature-pad-wrap, .ttd-pad-box, .canvas-wrapper');
+                if ($wrap.length) {
+                    $wrap.hide();
+                } else {
+                    $cv.hide();
+                }
+            });
+        })();
+
         // Peringatan jika tab ditutup saat ada perubahan belum tersimpan
         window.addEventListener('beforeunload', function(e) {
             if (isDirty) {
@@ -3353,7 +3615,7 @@ public function getPatientContext($no_rawat)
             }
 
             $signedAt = date('Y-m-d H:i:s');
-            $this->db('mlite_esignatures')->save([
+            $sigRecord = [
                 'ref_type'       => $ref_type,
                 'ref_id'         => $ref_id ?: (string)time(),
                 'signer_role'    => $signerRole,
@@ -3372,8 +3634,12 @@ public function getPatientContext($no_rawat)
                     'ref_type'   => $ref_type,
                     'ref_id'     => $ref_id
                 ])
-            ]);
+            ];
+            $this->db('mlite_esignatures')->save($sigRecord);
 
+            $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload($sigRecord, $instansi);
+            $qrDataUri = \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 4, 4);
             $verifyUrl = url(['esignature', 'verify', $hash]);
 
             echo json_encode([
@@ -3384,6 +3650,8 @@ public function getPatientContext($no_rawat)
                 'signed_at'      => $signedAt,
                 'signed_at_indo' => date('d-m-Y H:i', strtotime($signedAt)) . ' WITA',
                 'verify_url'     => $verifyUrl,
+                'qr_payload'     => $qrPayload,
+                'qr_data_uri'    => $qrDataUri,
                 'message'        => 'Tanda tangan elektronik (TTE) berhasil diverifikasi dan disimpan.'
             ]);
             exit();
@@ -3393,6 +3661,87 @@ public function getPatientContext($no_rawat)
                 'status'  => 'error',
                 'message' => $e->getMessage()
             ]);
+            exit();
+        }
+    }
+
+    /**
+     * Endpoint simpan TTE Petugas langsung dari halaman pratinjau output A4 (*cetak) Form RME.
+     */
+    public function anyCetakttesave()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $userId = $_SESSION['mlite_user'] ?? null;
+            if (!$userId) {
+                throw new \RuntimeException('Sesi login tidak valid. Silakan login ulang.');
+            }
+            $user = $this->db('mlite_users')->where('id', $userId)->oneArray();
+            if (!is_array($user) || empty($user)) {
+                throw new \RuntimeException('Pengguna tidak ditemukan.');
+            }
+            $templateKey = trim((string)($_POST['template_key'] ?? ''));
+            $slotKey     = trim((string)($_POST['slot_key'] ?? ''));
+            $recordId    = trim((string)($_POST['record_id'] ?? ''));
+            $noRawat     = trim((string)($_POST['no_rawat'] ?? ''));
+            $passphrase  = trim((string)($_POST['passphrase'] ?? ''));
+            $instansi    = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+
+            $res = CetakSignService::saveTteSlot(
+                $this->db()->pdo(),
+                $user,
+                $instansi,
+                $templateKey,
+                $slotKey,
+                $recordId,
+                $noRawat,
+                $passphrase
+            );
+            echo json_encode($res);
+            exit();
+        } catch (\Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+            exit();
+        }
+    }
+
+    /**
+     * Endpoint simpan tanda tangan goresan Pasien/Wali (Tablet Canvas) langsung dari halaman output A4 (*cetak) Form RME.
+     */
+    public function anyCetakttdpasiensave()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $userId = $_SESSION['mlite_user'] ?? null;
+            if (!$userId) {
+                throw new \RuntimeException('Sesi login tidak valid. Silakan login ulang.');
+            }
+            $templateKey = trim((string)($_POST['template_key'] ?? ''));
+            $slotKey     = trim((string)($_POST['slot_key'] ?? ''));
+            $recordId    = trim((string)($_POST['record_id'] ?? ''));
+            $noRawat     = trim((string)($_POST['no_rawat'] ?? ''));
+            $sigData     = (string)($_POST['signature_data'] ?? '');
+
+            $res = CetakSignService::saveCanvasSlot(
+                $this->db()->pdo(),
+                $templateKey,
+                $slotKey,
+                $recordId,
+                $noRawat,
+                $sigData
+            );
+            echo json_encode($res);
+            exit();
+        } catch (\Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
             exit();
         }
     }
@@ -4555,26 +4904,29 @@ public function getPatientContext($no_rawat)
         exit();
     }
 
-    public function renderLiveCetakPreview($routeCetak)
+    public function renderLiveCetakPreview($routeCetak, ?array $customParams = null, bool $returnPdfBytes = false)
     {
         @ini_set('display_errors', '0');
 
         $map = $this->getRmeFormMap();
         if (!isset($map[$routeCetak])) {
-            echo "Formulir RME '$routeCetak' tidak ditemukan.";
+            if ($returnPdfBytes) {
+                return '';
+            }
+            echo "Formulir RME '" . htmlspecialchars((string)$routeCetak, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "' tidak ditemukan.";
             exit();
         }
 
         $info = $map[$routeCetak];
         $template = $info['template'];
         
-        $data = !empty($_POST) ? $_POST : $_GET;
+        $data = is_array($customParams) ? $customParams : (!empty($_POST) ? $_POST : $_GET);
         $no_rawat = trim($data['no_rawat'] ?? ($_GET['no_rawat'] ?? ''));
 
         // Load saved DB row if id is provided (or latest PRMRJ row by no_rawat when live-previewing by URL)
         $pkCol = (!empty($info['table']) && $info['table'] === 'mlite_triase_igd') ? 'id_triase' : 'id';
-        $reqId = trim((string)($data['id'] ?? ($data['id_triase'] ?? ($_GET['id'] ?? ''))));
-        if (!empty($reqId) && !empty($info['table'])) {
+        $reqId = trim((string)($data['id'] ?? ($data['id_triase'] ?? ($customParams === null ? ($_GET['id'] ?? '') : ''))));
+        if (!empty($reqId) && !empty($info['table']) && $info['table'] !== 'rm_asesmen_keperawatan_gigi_ugd' && $info['table'] !== 'pemeriksaan_ranap') {
             $savedRow = $this->db($info['table'])->where($pkCol, $reqId)->oneArray();
             if ($savedRow) {
                 $data = array_merge($savedRow, array_filter($data, function ($v) {
@@ -4583,6 +4935,13 @@ public function getPatientContext($no_rawat)
                 if (empty($no_rawat) && !empty($savedRow['no_rawat'])) {
                     $no_rawat = $savedRow['no_rawat'];
                 }
+            }
+        } elseif ($returnPdfBytes && empty($reqId) && !empty($no_rawat) && !empty($info['table']) && $info['table'] !== 'pemeriksaan_ranap') {
+            $savedRow = $this->db($info['table'])->where('no_rawat', $no_rawat)->oneArray();
+            if ($savedRow) {
+                $data = array_merge($savedRow, array_filter($data, function ($v) {
+                    return $v !== '' && $v !== null;
+                }));
             }
         } elseif ($routeCetak === 'prmrjcetak' && empty($_POST) && empty($reqId) && !empty($no_rawat)) {
             $savedRow = $this->db('rm_lampiran_profil_ringkas_medis_rajal')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
@@ -4632,7 +4991,7 @@ public function getPatientContext($no_rawat)
             }
         }
 
-        $is_mpdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
+        $is_mpdf = $returnPdfBytes || (!empty($_GET['pdf']) && $_GET['pdf'] == '1');
         $isUgd = $this->resolveIsUgd($no_rawat);
 
         // CPPT data handler
@@ -5074,20 +5433,23 @@ public function getPatientContext($no_rawat)
         if ($is_mpdf) {
             @ini_set('display_errors', '0');
             error_reporting(0);
-            while (ob_get_level()) {
-                ob_end_clean();
-            }
+            $tempDir = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/tmp';
             if ($routeCetak === 'ans5cetak') {
-                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4-L', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5];
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4-L', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5, 'tempDir' => $tempDir];
             } elseif ($routeCetak === 'ewscetak' || $routeCetak === 'ewsanakcetak') {
-                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'P', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5];
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'P', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5, 'tempDir' => $tempDir];
             } else {
-                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10];
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10, 'tempDir' => $tempDir];
             }
             $mpdf = new \Mpdf\Mpdf($mpdfConfig);
             $mpdf->WriteHTML($html);
-            $mpdf->Output($info['kode'] . '_' . ($prepData['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($returnPdfBytes) {
+                return $mpdf->Output('', 'S');
+            }
+            while (ob_get_level()) {
+                ob_end_clean();
+            }
+            if ($this->finishMpdfOutput($mpdf, $info['kode'] . '_' . ($prepData['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -6667,8 +7029,7 @@ public function getPatientContext($no_rawat)
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('AMU_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'AMU_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -6954,8 +7315,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -7227,8 +7587,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -7590,8 +7949,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -7880,8 +8238,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -8169,8 +8526,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -8450,8 +8806,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -8742,8 +9097,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Penilaian_ILO_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Penilaian_ILO_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9035,8 +9389,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Penilaian_ISK_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Penilaian_ISK_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9291,8 +9644,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Surat_Pernyataan_Bersedia_Menunggu_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Surat_Pernyataan_Bersedia_Menunggu_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9626,8 +9978,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Informasi_Penundaan_Kelambatan_Pelayanan_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Informasi_Penundaan_Kelambatan_Pelayanan_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9904,8 +10255,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Persetujuan_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Persetujuan_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -10313,8 +10663,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('VCT_Pra_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'VCT_Pra_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -10657,8 +11006,7 @@ return [];
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('EDUKASI_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'EDUKASI_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
             }
             echo $html;
             exit();
@@ -11000,8 +11348,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_GD4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -11283,8 +11630,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -11530,8 +11876,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -11886,8 +12231,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS3_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS3_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12222,8 +12566,7 @@ if (ob_get_length()) {
                 'margin_bottom' => 6
             ]);
             $mpdf->WriteHTML($html);
-            $mpdf->Output('ANS4_Evaluasi_Pra_Anestesi_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS4_Evaluasi_Pra_Anestesi_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12531,8 +12874,7 @@ if (ob_get_length()) {
             if (ob_get_length()) {
                 ob_clean();
             }
-            $mpdf->Output('ANS6_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS6_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12781,8 +13123,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS7_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS7_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12914,8 +13255,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BM1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BM1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13061,8 +13401,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BM2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BM2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13194,8 +13533,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BM4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BM4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13341,8 +13679,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BMI1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BMI1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13474,8 +13811,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BMI4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BMI4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13606,8 +13942,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BMI5_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BMI5_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13786,8 +14121,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RI01B_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RI01B_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13980,8 +14314,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $safeRm = preg_replace('/[^A-Za-z0-9_-]/', '_', (string)($d['no_rkm_medis'] ?? 'dokumen')) ?: 'dokumen';
-            $mpdf->Output($pdfPrefix . '_' . $safeRm . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, $pdfPrefix . '_' . $safeRm . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -15655,8 +15988,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ02A_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ02A_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -15936,8 +16268,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ07_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ07_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16154,8 +16485,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ10_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ10_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16403,8 +16733,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ11_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ11_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16579,8 +16908,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('PULANGAPS_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'PULANGAPS_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16929,8 +17257,7 @@ if (ob_get_length()) {
                 if (ob_get_length()) {
                     ob_clean();
                 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -17574,8 +17901,7 @@ if (ob_get_length()) {
                 if (ob_get_length()) {
                     ob_clean();
                 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to html view
             }
@@ -17846,8 +18172,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_cairan_infus/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Lampiran_Cairan_Infus_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18106,8 +18431,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_form_a_mpp/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Lampiran_Form_A_MPP_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18407,8 +18731,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_asesmen_ulang_status_fungsional/cetak.html', ['p' => $p, 'rows' => $rows, 'katRows' => $katRows, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Lampiran_Asesmen_Ulang_Status_Fungsional_' . str_replace('/', '_', $p['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18631,8 +18954,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_form_b_mpp/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_B_Catatan_Implementasi_MPP_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18874,8 +19196,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_kebutuhan_privasi_pasien/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_Identifikasi_Kebutuhan_Privasi_Pasien_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19125,8 +19446,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_meninggalkan_rs_tertentu/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_Meninggalkan_RS_Tertentu_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19361,8 +19681,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_penghentian_pengobatan/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_Penghentian_Pengobatan_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19727,8 +20046,7 @@ if (ob_get_length()) {
                 $html = $this->draw('lampiran_prmrj/cetak.html', ['data' => $data, 'kop_img' => $data['kop_img'], 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'PRMRJ_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19983,8 +20301,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_skrining_luar_rs/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Skrining_Luar_RS_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -20251,8 +20568,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_stabilisasi_pasien/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Stabilisasi_Pasien_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -20533,8 +20849,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_intervensi_pengkajian_nyeri/cetak.html', ['data' => $data, 'skala_nyeri_img' => $this->getSkalaNyeriImgSrc(true), 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Pengkajian_Ulang_Nyeri_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -20767,8 +21082,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_permintaan_second_opinion/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Surat_Permintaan_Second_Opinion_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -21553,32 +21867,28 @@ if (ob_get_length()) {
     /**
      * Hasilkan PNG Data-URI QR verifikasi TTE agar tampil identik di HTML preview & mPDF.
      */
-    private function buildTteQrDataUri($hash)
+    private function buildTteQrDataUri($hash, ?array $meta = null)
     {
         $cleanHash = $this->sanitizeSignatureValue($hash, true);
         if (empty($cleanHash) || strlen($cleanHash) !== 64) {
             return '';
         }
         try {
-            $verifyUrl = url(['esignature', 'verify', $cleanHash]);
-            $qr = \Systems\Lib\QRCode::getMinimumQRCode($verifyUrl, QR_ERROR_CORRECT_LEVEL_L);
-            $qrImage = $qr->createImage(4, 4);
-            if ($qrImage) {
-                ob_start();
-                imagepng($qrImage);
-                $pngData = ob_get_clean();
-                imagedestroy($qrImage);
-                if (!empty($pngData)) {
-                    return 'data:image/png;base64,' . base64_encode($pngData);
-                }
+            $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            if (is_array($meta) && !empty($meta['signer_name'])) {
+                $meta['signature_hash'] = $cleanHash;
+                $payload = \Systems\Lib\TteQrHelper::buildMetadataPayload($meta, $instansi);
+            } else {
+                $payload = \Systems\Lib\TteQrHelper::buildPayloadByHash($this->db()->pdo(), $cleanHash, $instansi, is_array($meta) ? $meta : []);
             }
+            return \Systems\Lib\TteQrHelper::buildQrDataUri($payload, 4, 4);
         } catch (\Throwable $e) {
         }
         return '';
     }
 
     /**
-     * Cari dan kembalikan metadata TTE terverifikasi + QR Data URI dari mlite_esignatures.
+     * Cari dan kembalikan metadata TTE terverifikasi + QR Data URI (isi metadata teks) dari mlite_esignatures.
      */
     private function resolveEsignature($refType, array $refIds, $signerRole = null, $storedHash = '')
     {
@@ -21587,13 +21897,23 @@ if (ob_get_length()) {
             $esig = $this->db('mlite_esignatures')
                 ->where('signature_hash', $cleanStored)
                 ->oneArray();
+            $meta = is_array($esig) ? $esig : [
+                'ref_type' => (string)$refType,
+                'ref_id' => (string)($refIds[0] ?? '-'),
+                'signer_role' => (string)($signerRole ?? 'Petugas'),
+                'signer_name' => '',
+                'signature_hash' => $cleanStored,
+            ];
+            $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload($meta, $instansi);
             return [
                 'hash' => $cleanStored,
                 'signer_name' => $esig['signer_name'] ?? '',
                 'signer_role' => $esig['signer_role'] ?? ($signerRole ?? ''),
                 'signed_at' => $esig['signed_at'] ?? '',
                 'verify_url' => url(['esignature', 'verify', $cleanStored]),
-                'qr_data_uri' => $this->buildTteQrDataUri($cleanStored),
+                'qr_payload' => $qrPayload,
+                'qr_data_uri' => \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 4, 4),
                 'image_data_uri' => '',
             ];
         }
@@ -21604,6 +21924,7 @@ if (ob_get_length()) {
                 'signer_role' => $signerRole ?? '',
                 'signed_at' => '',
                 'verify_url' => '',
+                'qr_payload' => '',
                 'qr_data_uri' => '',
                 'image_data_uri' => $cleanStored,
             ];
@@ -21639,13 +21960,17 @@ if (ob_get_length()) {
             return null;
         }
 
+        $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+        $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload($esig, $instansi);
+
         return [
             'hash' => $hash,
             'signer_name' => $esig['signer_name'] ?? '',
             'signer_role' => $esig['signer_role'] ?? ($signerRole ?? ''),
             'signed_at' => $esig['signed_at'] ?? '',
             'verify_url' => url(['esignature', 'verify', $hash]),
-            'qr_data_uri' => $this->buildTteQrDataUri($hash),
+            'qr_payload' => $qrPayload,
+            'qr_data_uri' => \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 4, 4),
             'image_data_uri' => '',
         ];
     }
@@ -22266,9 +22591,8 @@ if (ob_get_length()) {
                 while (ob_get_level()) {
                     ob_end_clean();
                 }
-                $mpdf->Output($filename, 'I');
                 error_reporting($oldErr);
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to HTML
             }
@@ -22756,8 +23080,7 @@ if (ob_get_length()) {
                     ob_end_clean();
                 }
 
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Exception $e) {
                 error_reporting($oldErr);
                 echo "Gagal mengenerate PDF: " . htmlspecialchars($e->getMessage());
@@ -23130,8 +23453,7 @@ if (ob_get_length()) {
                     ob_end_clean();
                 }
 
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Exception $e) {
                 error_reporting($oldErr);
                 echo "Gagal mengenerate PDF: " . htmlspecialchars($e->getMessage());
@@ -23465,9 +23787,8 @@ if (ob_get_length()) {
                 while (ob_get_level()) {
                     ob_end_clean();
                 }
-                $mpdf->Output($filename, 'I');
                 error_reporting($oldErr);
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to HTML
             }
@@ -23996,8 +24317,7 @@ if (ob_get_length()) {
                     ob_end_clean();
                 }
 
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Exception $e) {
                 error_reporting($oldErr);
                 echo "Gagal mengenerate PDF: " . htmlspecialchars($e->getMessage());
@@ -24567,8 +24887,7 @@ if (ob_get_length()) {
             while (ob_get_level()) {
                 ob_end_clean();
             }
-            $mpdf->Output('RM_GD_03_Lembar_Triase_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD_03_Lembar_Triase_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I')) return;
         }
 
         echo $this->draw('rmgd3_triase/cetak.html', $viewParams);
@@ -25168,8 +25487,7 @@ if (ob_get_length()) {
             while (ob_get_level()) {
                 ob_end_clean();
             }
-            $mpdf->Output('RM_GD_05_Asesmen_Medis_Gigi_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD_05_Asesmen_Medis_Gigi_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I')) return;
         }
 
         echo $this->draw('rmgd5_medis_gigi/cetak.html', $viewParams);
@@ -25798,8 +26116,7 @@ if (ob_get_length()) {
             while (ob_get_level()) {
                 ob_end_clean();
             }
-            $mpdf->Output('RM_GD_06_Asesmen_Medis_Umum_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD_06_Asesmen_Medis_Umum_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I')) return;
         }
 
         echo $this->draw('rmgd6_medis_umum/cetak.html', $viewParams);
@@ -26216,8 +26533,7 @@ if (ob_get_length()) {
                 ob_end_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $pasien['no_rawat']);
-            $mpdf->Output('CPPT_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'CPPT_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -26454,8 +26770,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Surat_Pengantar_Ranap_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Surat_Pengantar_Ranap_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27023,8 +27338,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Kriteria_Masuk_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Masuk_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27368,8 +27682,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('General_Consent_Ranap_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'General_Consent_Ranap_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27660,8 +27973,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Surat_Jaminan_Pembiayaan_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Surat_Jaminan_Pembiayaan_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27920,8 +28232,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_04_Asesmen_Keperawatan_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_04_Asesmen_Keperawatan_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28153,8 +28464,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_05A_Asesmen_Medis_Gigi_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_05A_Asesmen_Medis_Gigi_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28381,8 +28691,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("Asesmen_Jatuh_Nyeri_Anak_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "Asesmen_Jatuh_Nyeri_Anak_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28607,8 +28916,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_06A_Asesmen_Jatuh_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_06A_Asesmen_Jatuh_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28824,8 +29132,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_07_Observasi_Pasien_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_07_Observasi_Pasien_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29032,8 +29339,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_05C_Form_DPJP_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_05C_Form_DPJP_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29279,8 +29585,7 @@ if (ob_get_length()) {
             $mpdf = new \Mpdf\Mpdf(["mode" => "utf-8", "format" => "A4", "margin_left" => 8, "margin_right" => 8, "margin_top" => 8, "margin_bottom" => 8]);
             $mpdf->WriteHTML($html);
             if (ob_get_length()) { ob_clean(); }
-            $mpdf->Output("RINGKASAN_RIWAYAT_KLINIK_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RINGKASAN_RIWAYAT_KLINIK_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29527,8 +29832,7 @@ if (ob_get_length()) {
             $mpdf = new \Mpdf\Mpdf(["mode" => "utf-8", "format" => "A4", "margin_left" => 6, "margin_right" => 6, "margin_top" => 6, "margin_bottom" => 6]);
             $mpdf->WriteHTML($html);
             if (ob_get_length()) { ob_clean(); }
-            $mpdf->Output("FORMULIR_RUJUKAN_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "FORMULIR_RUJUKAN_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29946,8 +30250,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $safeNr = preg_replace('/[^A-Za-z0-9_-]/', '_', $raw['no_rawat'] ?? 'kosongan');
-            $mpdf->Output('RM_RJ_02_General_Consent_' . ($safeNr ?: 'kosongan') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ_02_General_Consent_' . ($safeNr ?: 'kosongan') . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -30644,8 +30947,7 @@ if (ob_get_length()) {
                 ob_end_clean();
             }
             $suffix = $data['no_rawat'] !== '' ? preg_replace('/[^A-Za-z0-9_-]/', '_', $data['no_rawat']) : 'Kosongan';
-            $mpdf->Output($pdfPrefix . '_' . $suffix . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, $pdfPrefix . '_' . $suffix . '.pdf', 'I')) return;
         }
 
         echo $this->draw($type . '/cetak.html', $viewParams);

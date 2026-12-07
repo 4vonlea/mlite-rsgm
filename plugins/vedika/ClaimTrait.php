@@ -1416,8 +1416,31 @@ trait ClaimTrait
         ]);
     }
 
+    protected function getClaimBundleService(): ClaimBundleService
+    {
+        return new ClaimBundleService($this->core, $this);
+    }
+
+    protected function streamPdfResponse(string $pdfBytes, string $filename, bool $inline = false): void
+    {
+        $safeFilename = preg_replace('/[^A-Za-z0-9._-]/', '_', $filename);
+        if (substr(strtolower($safeFilename), -4) !== '.pdf') {
+            $safeFilename .= '.pdf';
+        }
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/pdf');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store, max-age=0');
+        header('Content-Length: ' . strlen($pdfBytes));
+        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . $safeFilename . '"');
+        echo $pdfBytes;
+        exit();
+    }
+
     /**
-     * Sub-Menu 8: Manajemen Dokumen Klaim Digital
+     * Sub-Menu 8: Manajemen Dokumen Klaim Digital (Per SEP)
      */
     public function anyDokumen()
     {
@@ -1426,11 +1449,22 @@ trait ClaimTrait
         $tgl_awal = $dateRange['tgl_awal'];
         $tgl_akhir = $dateRange['tgl_akhir'];
         $periode = $dateRange['periode'];
-        $search = $_GET['search'] ?? '';
+
+        $search = trim((string) ($_GET['search'] ?? ''));
+        $jenis = strtolower(trim((string) ($_GET['jenis'] ?? 'semua')));
+        if (!in_array($jenis, ['semua', 'ralan', 'igd', 'ranap'], true)) {
+            $jenis = 'semua';
+        }
+        $penjamin = strtolower(trim((string) ($_GET['penjamin'] ?? 'bpjs')));
+        if (!in_array($penjamin, ['bpjs', 'semua'], true)) {
+            $penjamin = 'bpjs';
+        }
 
         $sql = "
-            SELECT reg_periksa.no_rawat, reg_periksa.no_rkm_medis, reg_periksa.tgl_registrasi, reg_periksa.status_lanjut,
-                   pasien.nm_pasien, poliklinik.nm_poli, dokter.nm_dokter,
+            SELECT reg_periksa.no_rawat, reg_periksa.no_rkm_medis, reg_periksa.tgl_registrasi, reg_periksa.jam_reg,
+                   reg_periksa.status_lanjut, reg_periksa.kd_poli,
+                   pasien.nm_pasien, pasien.no_peserta,
+                   poliklinik.nm_poli, dokter.nm_dokter, penjab.png_jawab,
                    COALESCE(s.no_sep, si.no_sep) AS no_sep
             FROM reg_periksa
             JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
@@ -1440,40 +1474,220 @@ trait ClaimTrait
             LEFT JOIN bridging_sep s ON reg_periksa.no_rawat = s.no_rawat
             LEFT JOIN bridging_sep_internal si ON reg_periksa.no_rawat = si.no_rawat
             WHERE reg_periksa.tgl_registrasi BETWEEN ? AND ?
-            AND penjab.png_jawab LIKE '%BPJS%'
         ";
         $params = [$tgl_awal, $tgl_akhir];
 
-        if (!empty($search)) {
-            $sql .= " AND (reg_periksa.no_rawat LIKE ? OR reg_periksa.no_rkm_medis LIKE ? OR pasien.nm_pasien LIKE ?)";
-            $params[] = "%$search%";
-            $params[] = "%$search%";
-            $params[] = "%$search%";
+        if ($penjamin === 'bpjs') {
+            $sql .= " AND penjab.png_jawab LIKE ?";
+            $params[] = '%BPJS%';
         }
 
-        $sql .= " ORDER BY reg_periksa.tgl_registrasi DESC, reg_periksa.jam_reg DESC LIMIT 250";
+        if ($jenis === 'ranap') {
+            $sql .= " AND reg_periksa.status_lanjut = ?";
+            $params[] = 'Ranap';
+        } elseif ($jenis === 'igd') {
+            $sql .= " AND reg_periksa.status_lanjut = ? AND (reg_periksa.kd_poli = ? OR poliklinik.nm_poli LIKE ?)";
+            $params[] = 'Ralan';
+            $params[] = 'UGD';
+            $params[] = '%IGD%';
+        } elseif ($jenis === 'ralan') {
+            $sql .= " AND reg_periksa.status_lanjut = ? AND reg_periksa.kd_poli != ?";
+            $params[] = 'Ralan';
+            $params[] = 'UGD';
+        }
+
+        if ($search !== '') {
+            $sql .= " AND (reg_periksa.no_rawat LIKE ? OR reg_periksa.no_rkm_medis LIKE ? OR pasien.nm_pasien LIKE ? OR s.no_sep LIKE ? OR si.no_sep LIKE ?)";
+            $like = '%' . $search . '%';
+            array_push($params, $like, $like, $like, $like, $like);
+        }
+
+        $sql .= " ORDER BY (COALESCE(s.no_sep, si.no_sep) IS NOT NULL) DESC, reg_periksa.tgl_registrasi DESC, reg_periksa.jam_reg DESC LIMIT 250";
         $stmt = $this->db()->pdo()->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
+        $noRawats = array_column($rows, 'no_rawat');
+        $quickFlags = $this->getClaimBundleService()->getQuickFlagsForVisits($noRawats);
+
         foreach ($rows as $k => $row) {
-            $bStmt = $this->db()->pdo()->prepare("
-                SELECT berkas_digital_perawatan.*, master_berkas_digital.nama 
-                FROM berkas_digital_perawatan 
-                JOIN master_berkas_digital ON master_berkas_digital.kode = berkas_digital_perawatan.kode 
-                WHERE berkas_digital_perawatan.no_rawat = ?
-            ");
-            $bStmt->execute([$row['no_rawat']]);
-            $rows[$k]['berkas'] = $bStmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            $nr = $row['no_rawat'];
+            $rows[$k]['no_rawat_clean'] = $this->convertNorawat($nr);
+            $rows[$k]['flags'] = $quickFlags[$nr] ?? [
+                'cppt' => 0, 'lab' => 0, 'rad' => 0, 'apotek' => 0,
+                'operasi' => 0, 'billing' => 0, 'scan' => 0, 'rme' => 0,
+            ];
+            $rows[$k]['sep_display'] = !empty($row['no_sep'])
+                ? $row['no_sep']
+                : ('SEP-' . preg_replace('/[^A-Za-z0-9]/', '', $nr));
         }
 
         return $this->draw('dokumen.html', [
-            'rows' => $rows,
-            'tgl_awal' => $tgl_awal,
-            'tgl_akhir' => $tgl_akhir,
-            'periode' => $periode,
-            'search' => $search
+            'rows' => htmlspecialchars_array($rows),
+            'tgl_awal' => htmlspecialchars($tgl_awal, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'tgl_akhir' => htmlspecialchars($tgl_akhir, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'periode' => htmlspecialchars($periode, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'search' => htmlspecialchars($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'jenis' => htmlspecialchars($jenis, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'penjamin' => htmlspecialchars($penjamin, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         ]);
+    }
+
+    /**
+     * Endpoint JSON: daftar manifest dokumen tersedia beserta centang default untuk 1 SEP / kunjungan.
+     */
+    public function anyDokumenmanifest($id = null)
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+
+        $username = $this->core->getUserInfo('username', null, true);
+        if (!$username || !$this->core->checkPermission($username, 'can_read', 'vedika')) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Akses ditolak']);
+            exit();
+        }
+
+        $rawNr = trim((string) ($id ?: ($_REQUEST['no_rawat'] ?? '')));
+        if ($rawNr !== '' && strpos($rawNr, '/') === false) {
+            $rawNr = $this->revertNorawat($rawNr);
+        }
+        if ($rawNr === '' || !preg_match('/^[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[0-9]{6}$/', $rawNr)) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => 'Nomor rawat tidak valid']);
+            exit();
+        }
+
+        $manifest = $this->getClaimBundleService()->getVisitManifest($rawNr);
+        if (!$manifest) {
+            http_response_code(404);
+            echo json_encode(['status' => 'error', 'message' => 'Data kunjungan tidak ditemukan']);
+            exit();
+        }
+
+        echo json_encode([
+            'status' => 'success',
+            'visit' => $manifest['visit'],
+            'documents' => $manifest['documents'],
+        ]);
+        exit();
+    }
+
+    /**
+     * Endpoint Unduh / Preview PDF Satuan per Dokumen (1 file PDF per jenis dokumen).
+     */
+    public function anyUnduhsatuan()
+    {
+        $username = $this->core->getUserInfo('username', null, true);
+        if (!$username || !$this->core->checkPermission($username, 'can_read', 'vedika')) {
+            http_response_code(403);
+            exit('Akses ditolak');
+        }
+
+        $rawNr = trim((string) ($_REQUEST['no_rawat'] ?? ''));
+        if ($rawNr !== '' && strpos($rawNr, '/') === false) {
+            $rawNr = $this->revertNorawat($rawNr);
+        }
+        $docKey = trim((string) ($_REQUEST['doc'] ?? ''));
+        $inline = (($_REQUEST['mode'] ?? 'download') === 'inline');
+
+        if ($rawNr === '' || !preg_match('/^[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[0-9]{6}$/', $rawNr) || !preg_match('/^[A-Za-z0-9:_-]{1,80}$/', $docKey)) {
+            http_response_code(400);
+            exit('Parameter dokumen tidak valid.');
+        }
+
+        $pdf = $this->getClaimBundleService()->buildSingleDocumentPdf($rawNr, $docKey);
+        if (!$pdf || empty($pdf['bytes'])) {
+            http_response_code(404);
+            exit('Dokumen tidak tersedia atau belum terisi pada kunjungan ini.');
+        }
+
+        $this->streamPdfResponse($pdf['bytes'], $pdf['filename'], $inline);
+    }
+
+    /**
+     * Endpoint Unduh / Preview Gelondongan 1 SEP (menggabungkan semua dokumen tercentang menjadi 1 PDF).
+     */
+    public function anyUnduhbundle($id = null)
+    {
+        $username = $this->core->getUserInfo('username', null, true);
+        if (!$username || !$this->core->checkPermission($username, 'can_read', 'vedika')) {
+            http_response_code(403);
+            exit('Akses ditolak');
+        }
+
+        $rawNr = trim((string) ($id ?: ($_REQUEST['no_rawat'] ?? '')));
+        if ($rawNr !== '' && strpos($rawNr, '/') === false) {
+            $rawNr = $this->revertNorawat($rawNr);
+        }
+        if ($rawNr === '' || !preg_match('/^[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[0-9]{6}$/', $rawNr)) {
+            http_response_code(400);
+            exit('Nomor rawat tidak valid.');
+        }
+
+        $selectedKeys = null;
+        if (isset($_REQUEST['docs'])) {
+            $rawDocs = is_array($_REQUEST['docs']) ? $_REQUEST['docs'] : explode(',', (string) $_REQUEST['docs']);
+            $selectedKeys = [];
+            foreach ($rawDocs as $dk) {
+                $dk = trim((string) $dk);
+                if ($dk !== '' && preg_match('/^[A-Za-z0-9:_-]{1,80}$/', $dk)) {
+                    $selectedKeys[] = $dk;
+                }
+            }
+        }
+
+        $inline = (($_REQUEST['mode'] ?? 'download') === 'inline');
+        $pdf = $this->getClaimBundleService()->buildMergedVisitPdf($rawNr, $selectedKeys);
+        if (!$pdf || empty($pdf['bytes'])) {
+            http_response_code(404);
+            exit('Tidak ada dokumen yang dapat dikompilasi menjadi PDF.');
+        }
+
+        $this->streamPdfResponse($pdf['bytes'], $pdf['filename'], $inline);
+    }
+
+    /**
+     * Endpoint Unduh Gelondongan Banyak SEP sekaligus menjadi 1 File PDF Gabungan Utuh.
+     */
+    public function postUnduhgelondongan()
+    {
+        $username = $this->core->getUserInfo('username', null, true);
+        if (!$username || !$this->core->checkPermission($username, 'can_read', 'vedika')) {
+            http_response_code(403);
+            exit('Akses ditolak');
+        }
+
+        $selected = $_POST['selected_rawat'] ?? [];
+        if (!is_array($selected) || empty($selected)) {
+            http_response_code(400);
+            exit('Pilih minimal satu kunjungan / SEP terlebih dahulu.');
+        }
+
+        $validRawats = [];
+        foreach (array_slice($selected, 0, 100) as $nr) {
+            $nr = trim((string) $nr);
+            if ($nr !== '' && strpos($nr, '/') === false) {
+                $nr = $this->revertNorawat($nr);
+            }
+            if (preg_match('/^[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[0-9]{6}$/', $nr)) {
+                $validRawats[] = $nr;
+            }
+        }
+
+        if (empty($validRawats)) {
+            http_response_code(400);
+            exit('Daftar nomor rawat tidak valid.');
+        }
+
+        $inline = (($_POST['mode'] ?? 'download') === 'inline');
+        $pdf = $this->getClaimBundleService()->buildBulkCombinedPdf($validRawats);
+        if (!$pdf || empty($pdf['bytes'])) {
+            http_response_code(404);
+            exit('Gagal menggabungkan dokumen klaim terpilih.');
+        }
+
+        $this->streamPdfResponse($pdf['bytes'], $pdf['filename'], $inline);
     }
 
     /**

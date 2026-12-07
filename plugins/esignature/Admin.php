@@ -124,7 +124,8 @@ class Admin extends AdminModule
             // Perbaikan: gunakan hash acak unik alih-alih hash dari file gambar yang identik
             $hash = hash('sha256', uniqid('', true) . bin2hex(random_bytes(16)));
 
-            $save = $this->db('mlite_esignatures')->save([
+            $signedAt = date('Y-m-d H:i:s');
+            $sigRecord = [
                 'ref_type' => $ref_type,
                 'ref_id' => $ref_id,
                 'signer_role' => $user['role'] ?? 'unknown',
@@ -132,7 +133,7 @@ class Admin extends AdminModule
                 'signer_name' => $user['fullname'] ?? 'unknown',
                 'signature_path' => $filename,
                 'signature_hash' => $hash,
-                'signed_at' => date('Y-m-d H:i:s'),
+                'signed_at' => $signedAt,
                 'ip_address' => $_SERVER['REMOTE_ADDR'] ?? 'unknown',
                 'user_agent' => $_SERVER['HTTP_USER_AGENT'] ?? 'unknown',
                 'legal_basis' => 'UU ITE No 11 Tahun 2008',
@@ -140,13 +141,23 @@ class Admin extends AdminModule
                     'server' => $_SERVER,
                     'headers' => function_exists('apache_request_headers') ? apache_request_headers() : []
                 ])
-            ]);
+            ];
+            $save = $this->db('mlite_esignatures')->save($sigRecord);
             
             if (!$save) {
                  throw new \Exception("Database save failed");
             }
 
-            echo json_encode(['status' => 'success', 'hash' => $hash]);
+            $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload($sigRecord, $instansi);
+
+            echo json_encode([
+                'status' => 'success',
+                'hash' => $hash,
+                'qr_payload' => $qrPayload,
+                'signer_name' => $sigRecord['signer_name'],
+                'signed_at' => $signedAt
+            ]);
 
         } catch (\Throwable $e) {
             http_response_code(500);

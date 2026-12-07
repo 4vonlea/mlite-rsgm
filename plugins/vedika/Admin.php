@@ -7,6 +7,7 @@ use Systems\Lib\BpjsService;
 use LZCompressor\LZString;
 
 require_once __DIR__ . '/ClaimReadinessEngine.php';
+require_once __DIR__ . '/ClaimBundleService.php';
 require_once __DIR__ . '/ClaimTrait.php';
 
 class Admin extends AdminModule

@@ -293,8 +293,8 @@ class ClaimReadinessEngine
         $is_odontogram_valid = true;
         if ($isDentalPoli) {
             $mandatoryCount++;
-            $odontoStmt = $this->db->pdo()->prepare("SELECT COUNT(*) FROM mlite_odontogram WHERE no_rawat = ? OR no_rkm_medis = ?");
-            $odontoStmt->execute([$no_rawat, $pasien['no_rkm_medis']]);
+            $odontoStmt = $this->db->pdo()->prepare("SELECT COUNT(*) FROM mlite_odontogram WHERE no_rkm_medis = ?");
+            $odontoStmt->execute([$pasien['no_rkm_medis']]);
             $odontoCount = (int)$odontoStmt->fetchColumn();
 
             $is_odontogram_valid = ($odontoCount > 0);

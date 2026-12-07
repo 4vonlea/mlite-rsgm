@@ -3056,12 +3056,16 @@ class Admin extends AdminModule
             if ($sig) {
                 $row['is_signed'] = true;
                 $row['signature_hash'] = $sig['signature_hash'];
+                $instansiSoap = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+                $row['tte_qr_payload'] = \Systems\Lib\TteQrHelper::buildMetadataPayload($sig, $instansiSoap);
             } else {
                 $row['is_signed'] = false;
+                $row['tte_qr_payload'] = '';
             }
         } catch (\Throwable $e) {
             // Tabel mlite_esignatures belum ada (modul esignature belum diinstall)
             $row['is_signed'] = false;
+            $row['tte_qr_payload'] = '';
         }
 
         $result[] = $row;
@@ -3085,12 +3089,16 @@ class Admin extends AdminModule
             if ($sig) {
                 $row['is_signed'] = true;
                 $row['signature_hash'] = $sig['signature_hash'];
+                $instansiSoap = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+                $row['tte_qr_payload'] = \Systems\Lib\TteQrHelper::buildMetadataPayload($sig, $instansiSoap);
             } else {
                 $row['is_signed'] = false;
+                $row['tte_qr_payload'] = '';
             }
         } catch (\Throwable $e) {
             // Tabel mlite_esignatures belum ada (modul esignature belum diinstall)
             $row['is_signed'] = false;
+            $row['tte_qr_payload'] = '';
         }
 
         $result_ranap[] = $row;
