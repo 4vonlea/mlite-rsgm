@@ -15,8 +15,26 @@ class Admin extends AdminModule
 
     public function getManage()
     {
+        $pdo = $this->db()->pdo();
+        \Systems\Lib\SignedDocumentVault::ensureSchema($pdo);
+        $esign = new \Systems\Lib\EsignService($pdo, $this->settings);
+
         $signatures = $this->db('mlite_esignatures')->desc('id')->limit(50)->toArray();
-        return $this->draw('manage.html', ['signatures' => htmlspecialchars_array($signatures)]);
+        $vaultDocs = [];
+        $bsreLogs = [];
+        try {
+            $vaultDocs = $pdo->query("SELECT * FROM mlite_signed_documents ORDER BY id DESC LIMIT 60")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            $bsreLogs  = $pdo->query("SELECT * FROM mlite_bsre_logs ORDER BY id DESC LIMIT 60")->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+        } catch (\Throwable $e) {
+        }
+
+        return $this->draw('manage.html', [
+            'signatures' => htmlspecialchars_array($signatures),
+            'vault_docs' => htmlspecialchars_array($vaultDocs),
+            'bsre_logs' => htmlspecialchars_array($bsreLogs),
+            'esign_mode_label' => htmlspecialchars($esign->getModeLabel(), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+            'esign_mode' => htmlspecialchars($esign->getConfig()['mode'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+        ]);
     }
 
     public function getSettings()
@@ -25,8 +43,34 @@ class Admin extends AdminModule
             $this->notify('failure', 'Anda tidak memiliki hak akses untuk halaman ini.');
             redirect(url([ADMIN, 'esignature', 'manage']));
         }
+        $pdo = $this->db()->pdo();
+        \Systems\Lib\SignedDocumentVault::ensureSchema($pdo);
+        $esign = new \Systems\Lib\EsignService($pdo, $this->settings);
+        $cfg = $esign->getConfig();
         $master_berkas_digital = $this->db('master_berkas_digital')->toArray();
-        return $this->draw('settings.html', ['settings' => $this->settings('esignature'), 'master_berkas_digital' => htmlspecialchars_array($master_berkas_digital)]);
+
+        $totalPegawai = 0;
+        $readyNik = 0;
+        try {
+            $totalPegawai = (int)$pdo->query("SELECT COUNT(*) FROM pegawai")->fetchColumn();
+            $readyNik = (int)$pdo->query("SELECT COUNT(*) FROM pegawai WHERE CHAR_LENGTH(TRIM(no_ktp)) = 16")->fetchColumn();
+        } catch (\Throwable $e) {
+        }
+
+        $userId = $_SESSION['mlite_user'] ?? null;
+        $curUser = $userId ? ($this->db('mlite_users')->where('id', $userId)->oneArray() ?: []) : [];
+        $myNik = $esign->resolveSignerNik($curUser);
+
+        return $this->draw('settings.html', [
+            'settings' => $this->settings('esignature'),
+            'cfg' => $cfg,
+            'has_bsre_password' => ($cfg['bsre_password'] !== ''),
+            'master_berkas_digital' => htmlspecialchars_array($master_berkas_digital),
+            'total_pegawai' => $totalPegawai,
+            'ready_nik' => $readyNik,
+            'my_nik_masked' => \Systems\Lib\EsignService::maskNik($myNik),
+            'my_nik_ready' => (strlen($myNik) === 16),
+        ]);
     }
 
     public function postSettings()
@@ -35,11 +79,140 @@ class Admin extends AdminModule
             $this->notify('failure', 'Anda tidak memiliki hak akses untuk halaman ini.');
             redirect(url([ADMIN, 'esignature', 'manage']));
         }
-        foreach ($_POST['esignature'] as $key => $val) {
-            $this->settings('esignature', $key, $val);
+
+        $allowed = [
+            'kode_berkasdigital',
+            'mode',
+            'bsre_base_url',
+            'bsre_auth_type',
+            'bsre_username',
+            'bsre_password',
+            'bsre_tampilan',
+            'bsre_timeout',
+            'bsre_fallback_internal',
+            'bsre_verify_ssl',
+        ];
+
+        $input = isset($_POST['esignature']) && is_array($_POST['esignature']) ? $_POST['esignature'] : [];
+        foreach ($allowed as $key) {
+            if (!array_key_exists($key, $input)) {
+                if (in_array($key, ['bsre_fallback_internal', 'bsre_verify_ssl'], true)) {
+                    $this->saveEsignSetting($key, '0');
+                }
+                continue;
+            }
+            $val = trim((string)$input[$key]);
+            if ($key === 'bsre_password' && $val === '') {
+                // Kosongkan berarti pertahankan secret tersimpan
+                continue;
+            }
+            if ($key === 'mode' && !in_array($val, ['internal', 'bsre_sandbox', 'bsre'], true)) {
+                $val = 'internal';
+            }
+            if ($key === 'bsre_tampilan' && !in_array($val, ['invisible', 'visible'], true)) {
+                $val = 'invisible';
+            }
+            if ($key === 'bsre_auth_type' && !in_array($val, ['basic', 'bearer'], true)) {
+                $val = 'basic';
+            }
+            if ($key === 'bsre_timeout') {
+                $t = (int)$val;
+                $val = (string)max(5, min(60, $t ?: 20));
+            }
+            $this->saveEsignSetting($key, $val);
         }
-        $this->notify('success', 'Pengaturan telah disimpan');
+
+        $this->notify('success', 'Pengaturan E-Signature & BSrE berhasil disimpan.');
         redirect(url([ADMIN, 'esignature', 'settings']));
+    }
+
+    private function saveEsignSetting(string $field, string $value): void
+    {
+        $pdo = $this->db()->pdo();
+        $chk = $pdo->prepare("SELECT COUNT(*) FROM mlite_settings WHERE module = 'esignature' AND field = ?");
+        $chk->execute([$field]);
+        if ((int)$chk->fetchColumn() > 0) {
+            $upd = $pdo->prepare("UPDATE mlite_settings SET value = ? WHERE module = 'esignature' AND field = ?");
+            $upd->execute([$value, $field]);
+        } else {
+            $ins = $pdo->prepare("INSERT INTO mlite_settings (module, field, value) VALUES ('esignature', ?, ?)");
+            $ins->execute([$field, $value]);
+        }
+    }
+
+    /**
+     * Endpoint AJAX: Cek status sertifikat elektronik BSrE untuk akun yang sedang login (atau NIK uji khusus admin).
+     */
+    public function anyCheckbsrestatus()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $userId = $_SESSION['mlite_user'] ?? null;
+            if (!$userId) {
+                throw new \RuntimeException('Sesi login tidak valid.');
+            }
+            $user = $this->db('mlite_users')->where('id', $userId)->oneArray();
+            if (!is_array($user) || empty($user)) {
+                throw new \RuntimeException('Pengguna tidak ditemukan.');
+            }
+            $esign = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+            $nik = '';
+            if (($user['role'] ?? '') === 'admin' && !empty($_REQUEST['nik'])) {
+                $nik = preg_replace('/[^0-9]/', '', (string)$_REQUEST['nik']);
+            }
+            if ($nik === '') {
+                $nik = $esign->resolveSignerNik($user);
+            }
+            $res = $esign->checkUserCertStatus($nik, (int)$user['id'], (string)$user['username']);
+            echo json_encode($res);
+            exit();
+        } catch (\Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+            exit();
+        }
+    }
+
+    /**
+     * Endpoint terproteksi untuk mengunduh/melihat file PDF tersertifikasi dari Signed Document Vault.
+     */
+    public function anyDownloadvault($id = null)
+    {
+        $userId = $_SESSION['mlite_user'] ?? null;
+        if (!$userId) {
+            http_response_code(403);
+            exit('Akses ditolak.');
+        }
+        $docId = (int)($id ?: ($_GET['id'] ?? 0));
+        if ($docId <= 0) {
+            http_response_code(400);
+            exit('ID dokumen tidak valid.');
+        }
+        $doc = \Systems\Lib\SignedDocumentVault::getDocumentById($this->db()->pdo(), $docId);
+        if (!$doc) {
+            http_response_code(404);
+            exit('Arsip PDF tersertifikasi tidak ditemukan.');
+        }
+        $bytes = @file_get_contents($doc['absolute_path']);
+        if ($bytes === false || substr($bytes, 0, 4) !== '%PDF') {
+            http_response_code(500);
+            exit('Berkas PDF tidak dapat dibaca.');
+        }
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        $inline = (($_GET['mode'] ?? 'inline') !== 'download');
+        $fname = preg_replace('/[^A-Za-z0-9._-]/', '_', ($doc['doc_type'] . '_' . $doc['doc_id'] . '_v' . $doc['version'] . '.pdf'));
+        header('Content-Type: application/pdf');
+        header('X-Content-Type-Options: nosniff');
+        header('Cache-Control: private, no-store, max-age=0');
+        header('Content-Length: ' . strlen($bytes));
+        header('Content-Disposition: ' . ($inline ? 'inline' : 'attachment') . '; filename="' . $fname . '"');
+        echo $bytes;
+        exit();
     }
 
     public function getSign($ref_type, $ref_id)

@@ -622,6 +622,28 @@
           </div>
         </div>
 
+        <div id="manifest_vault_banner" style="display:none; margin-bottom:10px; padding:9px 12px; border-radius:9px; background:#ecfdf5; border:1px solid #6ee7b7; color:#065f46; font-size:12px; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+          <div id="manifest_vault_text" style="font-weight:700;"></div>
+          <a id="manifest_vault_link" href="#" target="_blank" rel="noopener" class="btn rsgm-klaim-btn rsgm-klaim-btn-xs" style="background:#059669; color:#fff; border-color:#059669;">
+            <i class="fa fa-download"></i> Unduh PDF Tersertifikasi
+          </a>
+        </div>
+
+        <div id="manifest_tte_panel" style="display:none; margin-bottom:10px; padding:12px 14px; border-radius:10px; background:#eff6ff; border:1px solid #93c5fd;">
+          <div style="font-size:12.5px; font-weight:800; color:#1e3a8a; margin-bottom:4px;">
+            <i class="fa fa-shield"></i> TTE Bundel Klaim 1 PDF (<span id="manifest_tte_mode_lbl">TTE Internal RS</span>)
+          </div>
+          <div id="manifest_tte_hint" style="font-size:11.5px; color:#334155; margin-bottom:8px;"></div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="password" id="manifest_tte_passphrase" class="form-control input-sm" style="max-width:280px; border-radius:7px;" placeholder="Masukkan Passphrase / Kata Sandi" autocomplete="current-password">
+            <button type="button" class="btn rsgm-klaim-btn rsgm-klaim-btn-xs rsgm-klaim-btn-primary" id="btn_manifest_tte_confirm">
+              <i class="fa fa-lock"></i> Proses TTE &amp; Arsipkan
+            </button>
+            <button type="button" class="btn rsgm-klaim-btn rsgm-klaim-btn-xs rsgm-klaim-btn-outline" id="btn_manifest_tte_cancel">Batal</button>
+          </div>
+          <div id="manifest_tte_err" style="display:none; margin-top:7px; font-size:11.5px; font-weight:700; color:#b91c1c;"></div>
+        </div>
+
         <div id="manifest_notice_box" class="alert alert-danger" style="display:none; border-radius:8px !important; margin-bottom:10px;"></div>
 
         <div class="rsgm-klaim-modal-list" id="manifest_doc_container"></div>
@@ -633,6 +655,9 @@
         </span>
         <div class="rsgm-klaim-modal-footer-btns">
           <button type="button" class="btn rsgm-klaim-btn rsgm-klaim-btn-outline" data-dismiss="modal">Tutup</button>
+          <button type="button" class="btn rsgm-klaim-btn" id="btn_modal_tte_bundle" style="background:#0f766e; color:#fff; border-color:#0f766e;">
+            <i class="fa fa-shield"></i> TTE Bundel 1 PDF
+          </button>
           <button type="button" class="btn rsgm-klaim-btn rsgm-klaim-btn-primary" id="btn_modal_preview_bundle">
             <i class="fa fa-eye"></i> Preview 1 PDF
           </button>
@@ -966,6 +991,11 @@
         success: function(res) {
           if (res && res.status === 'success') {
             renderManifestList(res.visit, res.documents);
+            activeEsignMode = res.esign_mode || 'internal';
+            activeEsignLabel = res.esign_mode_label || 'TTE Internal RS';
+            renderVaultBanner(res.vault_bundle || null);
+            $('#manifest_tte_panel').hide();
+            $('#manifest_tte_err').hide();
           } else {
             container.replaceChildren();
             noticeBox.textContent = (res && res.message) ? res.message : 'Gagal memuat daftar dokumen.';
@@ -1032,6 +1062,95 @@
 
     $('#btn_modal_download_bundle').on('click', function() {
       submitSingleBundle('download');
+    });
+
+    var activeEsignMode = 'internal';
+    var activeEsignLabel = 'TTE Internal RS';
+
+    function renderVaultBanner(vault) {
+      var banner = document.getElementById('manifest_vault_banner');
+      var txt = document.getElementById('manifest_vault_text');
+      var lnk = document.getElementById('manifest_vault_link');
+      if (vault && vault.download_url) {
+        txt.textContent = '✓ Bundel Tersertifikasi (v' + (vault.version || 1) + ' • ' + String(vault.provider || '').toUpperCase() + ') — ' + (vault.last_signer_name || '') + ' (' + (vault.last_signed_at || '') + ')';
+        lnk.href = vault.download_url;
+        banner.style.display = 'flex';
+      } else {
+        banner.style.display = 'none';
+      }
+    }
+
+    $('#btn_modal_tte_bundle').on('click', function() {
+      if ($('.manifest-doc-checkbox:checked').length === 0 || !activeManifestNoRawat) {
+        return;
+      }
+      document.getElementById('manifest_tte_mode_lbl').textContent = activeEsignLabel;
+      document.getElementById('manifest_tte_hint').textContent = (activeEsignMode === 'bsre')
+        ? 'Masukkan Passphrase BSrE Anda (tidak disimpan). Seluruh dokumen tercentang akan digabung menjadi 1 PDF, ditandatangani BSrE (PAdES), lalu diarsipkan di Signed PDF Vault.'
+        : 'Masukkan kata sandi akun MLITE Anda untuk membubuhkan TTE pada bundel 1 PDF klaim ini dan mengarsipkannya di Signed PDF Vault.';
+      $('#manifest_tte_passphrase').val('');
+      $('#manifest_tte_err').hide();
+      $('#manifest_tte_panel').slideDown(150, function() {
+        $('#manifest_tte_passphrase').focus();
+      });
+    });
+
+    $('#btn_manifest_tte_cancel').on('click', function() {
+      $('#manifest_tte_panel').slideUp(120);
+    });
+
+    $('#btn_manifest_tte_confirm').on('click', function() {
+      var $btn = $(this);
+      var $err = $('#manifest_tte_err');
+      var pwd = $.trim($('#manifest_tte_passphrase').val() || '');
+      if (!pwd) {
+        $err.text('Passphrase / kata sandi wajib diisi.').show();
+        $('#manifest_tte_passphrase').focus();
+        return;
+      }
+      var docs = [];
+      $('.manifest-doc-checkbox:checked').each(function() { docs.push(this.value); });
+      if (!docs.length || !activeManifestNoRawat) return;
+
+      $err.hide();
+      $btn.prop('disabled', true).text('Memproses TTE...');
+
+      var postUrl = baseAdminUrl.indexOf('?') !== -1
+        ? baseAdminUrl.replace('/vedika?', '/vedika/ttebundel?')
+        : (baseAdminUrl.replace(/\/+$/, '') + '/ttebundel');
+
+      $.ajax({
+        url: postUrl,
+        type: 'POST',
+        dataType: 'json',
+        data: {
+          no_rawat: activeManifestNoRawat,
+          passphrase: pwd,
+          docs: docs,
+          t: "{?=$_SESSION['token']?}"
+        },
+        success: function(res) {
+          $btn.prop('disabled', false).html('<i class="fa fa-lock"></i> Proses TTE &amp; Arsipkan');
+          if (res && res.status === 'success') {
+            $('#manifest_tte_panel').slideUp(120);
+            renderVaultBanner({
+              version: res.vault ? res.vault.version : 1,
+              provider: res.provider || activeEsignMode,
+              last_signer_name: res.vault ? res.vault.last_signer_name : '',
+              last_signed_at: res.vault ? res.vault.last_signed_at : '',
+              download_url: res.download_url || ''
+            });
+          } else {
+            $err.text((res && res.message) ? res.message : 'Gagal menandatangani bundel klaim.').show();
+          }
+        },
+        error: function(xhr) {
+          $btn.prop('disabled', false).html('<i class="fa fa-lock"></i> Proses TTE &amp; Arsipkan');
+          var msg = 'Gagal memproses TTE bundel klaim.';
+          try { var j = JSON.parse(xhr.responseText || '{}'); if (j.message) msg = j.message; } catch(e) {}
+          $err.text(msg).show();
+        }
+      });
     });
   });
 </script>

@@ -1565,12 +1565,105 @@ trait ClaimTrait
             exit();
         }
 
+        $esign = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+        $vaultBundle = null;
+        $vd = \Systems\Lib\SignedDocumentVault::getActiveDocument($this->db()->pdo(), 'vedika_bundle', $rawNr);
+        if ($vd) {
+            $dlUrl = url([ADMIN, 'esignature', 'downloadvault', $vd['id']]);
+            $dlUrl .= (strpos($dlUrl, '?') !== false ? '&' : '?') . 'mode=download';
+            $vaultBundle = [
+                'id' => (int)$vd['id'],
+                'version' => (int)$vd['version'],
+                'provider' => (string)$vd['provider'],
+                'last_signer_name' => (string)$vd['last_signer_name'],
+                'last_signed_at' => (string)$vd['last_signed_at'],
+                'download_url' => $dlUrl,
+            ];
+        }
+
         echo json_encode([
             'status' => 'success',
             'visit' => $manifest['visit'],
             'documents' => $manifest['documents'],
+            'esign_mode' => $esign->getConfig()['mode'],
+            'esign_mode_label' => $esign->getModeLabel(),
+            'vault_bundle' => $vaultBundle,
         ]);
         exit();
+    }
+
+    /**
+     * Endpoint TTE (Internal / BSrE Sandbox / BSrE Produksi) untuk 1 PDF Gabungan Klaim per-SEP
+     * lalu menyimpannya permanen di SignedDocumentVault.
+     */
+    public function postTtebundel()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        header('X-Content-Type-Options: nosniff');
+
+        try {
+            $username = $this->core->getUserInfo('username', null, true);
+            $userId = $_SESSION['mlite_user'] ?? null;
+            if (!$username || !$userId || !$this->core->checkPermission($username, 'can_read', 'vedika')) {
+                http_response_code(403);
+                echo json_encode(['status' => 'error', 'message' => 'Akses ditolak.']);
+                exit();
+            }
+
+            $rawNr = trim((string)($_POST['no_rawat'] ?? ''));
+            if ($rawNr !== '' && strpos($rawNr, '/') === false) {
+                $rawNr = $this->revertNorawat($rawNr);
+            }
+            if ($rawNr === '' || !preg_match('/^[0-9]{4}\/[0-9]{2}\/[0-9]{2}\/[0-9]{6}$/', $rawNr)) {
+                throw new \InvalidArgumentException('Nomor rawat tidak valid.');
+            }
+
+            $passphrase = trim((string)($_POST['passphrase'] ?? ''));
+            if ($passphrase === '') {
+                throw new \InvalidArgumentException('Passphrase / kata sandi verifikasi TTE wajib diisi.');
+            }
+
+            $docs = isset($_POST['docs']) && is_array($_POST['docs']) ? $_POST['docs'] : null;
+            $pdf = $this->getClaimBundleService()->buildMergedVisitPdf($rawNr, $docs);
+            if (!$pdf || empty($pdf['bytes'])) {
+                throw new \RuntimeException('Gagal mengompilasi 1 PDF gabungan klaim untuk ditandatangani.');
+            }
+
+            $user = $this->db('mlite_users')->where('id', $userId)->oneArray();
+            if (!is_array($user) || empty($user)) {
+                throw new \RuntimeException('Data pengguna tidak ditemukan.');
+            }
+
+            $esign = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+            $signRes = $esign->signPdf($pdf['bytes'], $user, $passphrase, [
+                'doc_type' => 'vedika_bundle',
+                'doc_id' => $rawNr,
+                'no_rawat' => $rawNr,
+            ]);
+
+            $vault = $signRes['vault'] ?? null;
+            $dlUrl = '';
+            if ($vault && !empty($vault['id'])) {
+                $dlUrl = url([ADMIN, 'esignature', 'downloadvault', $vault['id']]);
+                $dlUrl .= (strpos($dlUrl, '?') !== false ? '&' : '?') . 'mode=download';
+            }
+
+            echo json_encode([
+                'status' => 'success',
+                'provider' => $signRes['provider'] ?? 'internal',
+                'message' => $signRes['message'] ?? 'Bundel klaim 1 PDF berhasil di-TTE dan diarsipkan.',
+                'vault' => $vault,
+                'download_url' => $dlUrl,
+            ]);
+            exit();
+        } catch (\Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+            exit();
+        }
     }
 
     /**

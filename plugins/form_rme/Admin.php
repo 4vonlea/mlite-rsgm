@@ -434,6 +434,25 @@ class Admin extends AdminModule
                 $patName = (string)($srcData['nm_pasien'] ?? ($srcData['nama_pasien'] ?? ($variables['p']['nm_pasien'] ?? '')));
                 $patRm   = (string)($srcData['no_rkm_medis'] ?? ($variables['p']['no_rkm_medis'] ?? ''));
 
+                $esignSvc = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+                $vaultDoc = null;
+                if (!empty($eval['record_id'])) {
+                    $vd = \Systems\Lib\SignedDocumentVault::getActiveDocument($this->db()->pdo(), $signCfg['route_cetak'], $eval['record_id']);
+                    if ($vd) {
+                        $dlUrl = url([ADMIN, 'esignature', 'downloadvault', $vd['id']]);
+                        $dlUrl .= (strpos($dlUrl, '?') !== false ? '&' : '?') . 'mode=download';
+                        if ($tok !== '' && strpos($dlUrl, 't=') === false) {
+                            $dlUrl .= '&t=' . urlencode($tok);
+                        }
+                        $vaultDoc = [
+                            'id' => (int)$vd['id'],
+                            'version' => (int)$vd['version'],
+                            'provider' => (string)$vd['provider'],
+                            'download_url' => $dlUrl,
+                        ];
+                    }
+                }
+
                 $overlayHtml = CetakSignService::buildOverlayHtml(
                     (string)$file,
                     $signCfg,
@@ -443,7 +462,12 @@ class Admin extends AdminModule
                     $reloadUrl,
                     $curUser,
                     $patName,
-                    $patRm
+                    $patRm,
+                    [
+                        'mode' => $esignSvc->getConfig()['mode'],
+                        'mode_label' => $esignSvc->getModeLabel(),
+                        'vault_doc' => $vaultDoc,
+                    ]
                 );
                 if (stripos($rendered, '</body>') !== false) {
                     $rendered = preg_replace('/<\/body>/i', $overlayHtml . "\n</body>", $rendered, 1);
@@ -3690,6 +3714,11 @@ public function getPatientContext($no_rawat)
             $passphrase  = trim((string)($_POST['passphrase'] ?? ''));
             $instansi    = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
 
+            $esignSvc = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+            $pdfRenderer = function (string $routeCetak, string $nr, string $pk): string {
+                return $this->renderOfficialPdfBytes($routeCetak, $nr, $pk);
+            };
+
             $res = CetakSignService::saveTteSlot(
                 $this->db()->pdo(),
                 $user,
@@ -3698,7 +3727,9 @@ public function getPatientContext($no_rawat)
                 $slotKey,
                 $recordId,
                 $noRawat,
-                $passphrase
+                $passphrase,
+                $esignSvc,
+                $pdfRenderer
             );
             echo json_encode($res);
             exit();

@@ -357,7 +357,8 @@ class CetakSignService
     }
 
     /**
-     * Simpan TTE Petugas dari halaman output *cetak (verifikasi password, simpan mlite_esignatures, update kolom/JSON RME).
+     * Simpan TTE Petugas dari halaman output *cetak.
+     * Mendukung mode Internal RS, BSrE Sandbox, dan BSrE Produksi + arsip permanen di SignedDocumentVault.
      */
     public static function saveTteSlot(
         \PDO $pdo,
@@ -367,16 +368,20 @@ class CetakSignService
         string $slotKey,
         string $recordId,
         string $noRawat,
-        string $passphrase
+        string $passphrase,
+        ?\Systems\Lib\EsignService $esignService = null,
+        ?callable $pdfRenderer = null
     ): array {
         $cfg = self::getConfigByTemplate($templateFile);
         if (!$cfg || !isset($cfg['slots'][$slotKey]) || $cfg['slots'][$slotKey]['kind'] !== 'tte') {
             throw new \InvalidArgumentException('Slot TTE formulir tidak dikenali.');
         }
         if ($passphrase === '') {
-            throw new \InvalidArgumentException('Kata sandi akun wajib diisi untuk verifikasi TTE.');
+            throw new \InvalidArgumentException('Passphrase / kata sandi verifikasi TTE wajib diisi.');
         }
-        if (!password_verify($passphrase, (string)($user['password'] ?? ''))) {
+
+        $esignMode = $esignService ? ($esignService->getConfig()['mode'] ?? 'internal') : 'internal';
+        if ($esignMode === 'internal' && !password_verify($passphrase, (string)($user['password'] ?? ''))) {
             throw new \InvalidArgumentException('Kata sandi login tidak sesuai.');
         }
 
@@ -389,6 +394,7 @@ class CetakSignService
         $table = $cfg['table'];
         $pkCol = $cfg['pk_col'];
         $pkVal = (string)($row[$pkCol] ?? '');
+        $resolvedNoRawat = (string)($row['no_rawat'] ?? $noRawat);
         if ($pkVal === '') {
             throw new \RuntimeException('Identitas baris formulir tidak valid.');
         }
@@ -401,6 +407,10 @@ class CetakSignService
         $signedAt = date('Y-m-d H:i:s');
         $hash = hash('sha256', uniqid('tte_', true) . bin2hex(random_bytes(16)) . $refType . $refId . $signerId);
         $filename = 'tte_' . time() . '_' . substr($hash, 0, 10) . '.png';
+
+        // Backup nilai lama untuk rollback bersih jika pemanggilan API BSrE gagal
+        $prevColVal = !empty($slot['db_col']) ? ($row[$slot['db_col']] ?? null) : null;
+        $prevFormData = !empty($slot['json_key']) ? ($row['form_data'] ?? null) : null;
 
         $ins = $pdo->prepare("
             INSERT INTO mlite_esignatures
@@ -422,13 +432,15 @@ class CetakSignService
             'UU ITE No 11 Tahun 2008 & Permenkes RME No 24 Tahun 2022',
             json_encode([
                 'source' => 'cetak_output',
+                'provider_mode' => $esignMode,
                 'template' => $templateFile,
                 'slot_key' => $slotKey,
                 'record_id' => $pkVal,
-                'no_rawat' => $row['no_rawat'] ?? $noRawat,
+                'no_rawat' => $resolvedNoRawat,
                 'signed_at' => $signedAt,
             ], JSON_UNESCAPED_UNICODE),
         ]);
+        $insertedEsigId = (int)$pdo->lastInsertId();
 
         // Sinkronkan hash TTE ke kolom langsung atau JSON form_data pada tabel formulir
         if (!empty($slot['db_col'])) {
@@ -448,6 +460,55 @@ class CetakSignService
             $upd->execute([json_encode($fd, JSON_UNESCAPED_UNICODE), $pkVal]);
         }
 
+        // Proses penandatanganan PDF final + penyimpanan ke SignedDocumentVault (BSrE / Sandbox / Internal)
+        $vaultInfo = null;
+        $providerUsed = $esignMode;
+        if ($esignService !== null && $pdfRenderer !== null) {
+            try {
+                // Untuk multi-sign BSrE berantai: pakai active signed.pdf sebelumnya jika sudah bertipe BSrE agar signature sebelumnya tidak putus
+                $existingVault = \Systems\Lib\SignedDocumentVault::getActiveDocument($pdo, $cfg['route_cetak'], $pkVal);
+                $pdfBytes = '';
+                if ($existingVault && in_array($existingVault['provider'], ['bsre', 'bsre_sandbox'], true) && in_array($esignMode, ['bsre', 'bsre_sandbox'], true)) {
+                    $existingBytes = \Systems\Lib\SignedDocumentVault::getActivePdfBytes($pdo, $cfg['route_cetak'], $pkVal);
+                    if (is_string($existingBytes) && substr($existingBytes, 0, 4) === '%PDF') {
+                        $pdfBytes = $existingBytes;
+                    }
+                }
+                if ($pdfBytes === '') {
+                    $pdfBytes = (string)$pdfRenderer($cfg['route_cetak'], $resolvedNoRawat, $pkVal);
+                }
+
+                if ($pdfBytes !== '' && substr($pdfBytes, 0, 4) === '%PDF') {
+                    $signRes = $esignService->signPdf($pdfBytes, $user, $passphrase, [
+                        'doc_type' => $cfg['route_cetak'],
+                        'doc_id' => $pkVal,
+                        'no_rawat' => $resolvedNoRawat,
+                        'tag_koordinat' => '[TTE_' . strtoupper($slotKey) . ']',
+                    ]);
+                    $vaultInfo = $signRes['vault'] ?? null;
+                    $providerUsed = (string)($signRes['provider'] ?? $esignMode);
+                }
+            } catch (\Throwable $e) {
+                // Rollback pencatatan hash & esignature jika verifikasi/penandatanganan BSrE gagal
+                try {
+                    if ($insertedEsigId > 0) {
+                        $del = $pdo->prepare("DELETE FROM mlite_esignatures WHERE id = ?");
+                        $del->execute([$insertedEsigId]);
+                    }
+                    if (!empty($slot['db_col'])) {
+                        $col = $slot['db_col'];
+                        $rev = $pdo->prepare("UPDATE `{$table}` SET `{$col}` = ? WHERE `{$pkCol}` = ?");
+                        $rev->execute([$prevColVal, $pkVal]);
+                    } elseif (!empty($slot['json_key'])) {
+                        $rev = $pdo->prepare("UPDATE `{$table}` SET `form_data` = ? WHERE `{$pkCol}` = ?");
+                        $rev->execute([$prevFormData, $pkVal]);
+                    }
+                } catch (\Throwable $re) {
+                }
+                throw $e;
+            }
+        }
+
         $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload([
             'ref_type' => $refType,
             'ref_id' => $refId,
@@ -460,13 +521,15 @@ class CetakSignService
 
         return [
             'status' => 'success',
+            'provider' => $providerUsed,
+            'vault' => $vaultInfo,
             'hash' => $hash,
             'signer_name' => $signerName,
             'signer_role' => $signerRole,
             'signed_at' => $signedAt,
             'qr_payload' => $qrPayload,
             'qr_data_uri' => \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 4, 4),
-            'message' => 'TTE berhasil dibubuhkan ke dokumen.',
+            'message' => 'TTE berhasil dibubuhkan ke dokumen (' . strtoupper($providerUsed) . ').',
         ];
     }
 
@@ -539,7 +602,8 @@ class CetakSignService
         string $reloadUrl,
         string $currentUserName,
         string $patientName,
-        string $patientRm
+        string $patientRm,
+        array $esignMeta = []
     ): string {
         $payload = [
             'template' => $templateFile,
@@ -554,6 +618,9 @@ class CetakSignService
             'user_name' => $currentUserName,
             'patient_name' => $patientName !== '' ? $patientName : 'Pasien RSGM',
             'patient_rm' => $patientRm !== '' ? $patientRm : '-',
+            'esign_mode' => (string)($esignMeta['mode'] ?? 'internal'),
+            'esign_mode_label' => (string)($esignMeta['mode_label'] ?? 'TTE Internal RS'),
+            'vault_doc' => $esignMeta['vault_doc'] ?? null,
         ];
         $jsonCfg = json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP);
 
@@ -658,12 +725,22 @@ class CetakSignService
   left.appendChild(titleSpan);
   var subSpan = document.createElement('span');
   subSpan.className = 'rsgm-csb-sub';
-  subSpan.textContent = '• ' + (cfg.doc_title || 'Form RME');
+  subSpan.textContent = '• ' + (cfg.doc_title || 'Form RME') + ' • Mode: ' + (cfg.esign_mode_label || 'TTE Internal RS');
   left.appendChild(subSpan);
   bar.appendChild(left);
 
   var actions = document.createElement('div');
   actions.className = 'rsgm-csb-actions';
+
+  if (cfg.vault_doc && cfg.vault_doc.download_url) {
+    var vLink = document.createElement('a');
+    vLink.href = cfg.vault_doc.download_url;
+    vLink.target = '_blank';
+    vLink.className = 'rsgm-csb-btn';
+    vLink.style.cssText = 'background:#16a34a;color:#fff;border-color:#22c55e;text-decoration:none;';
+    vLink.textContent = '📄 Unduh PDF Tersertifikasi (v' + (cfg.vault_doc.version || 1) + ')';
+    actions.appendChild(vLink);
+  }
 
   if (!cfg.has_saved_row) {
     var warn = document.createElement('div');
@@ -761,14 +838,17 @@ class CetakSignService
     activeTteSlot = slot;
     tteErr.style.display = 'none';
     tteInput.value = '';
+    tteInput.placeholder = (cfg.esign_mode === 'bsre') ? 'Masukkan Passphrase BSrE Anda' : 'Masukkan Kata Sandi Akun MLITE';
     tteInfo.textContent = '';
     var p1 = document.createElement('div');
     p1.textContent = 'Slot: ' + slot.label + (slot.signer_role ? ' (' + slot.signer_role + ')' : '');
     p1.style.fontWeight = '700';
     var p2 = document.createElement('div');
-    p2.textContent = 'Penandatangan: ' + (cfg.user_name || 'Petugas RS');
+    p2.textContent = 'Penandatangan: ' + (cfg.user_name || 'Petugas RS') + ' • Mode: ' + (cfg.esign_mode_label || 'TTE Internal RS');
     var p3 = document.createElement('div');
-    p3.textContent = 'Pastikan isi pratinjau dokumen A4 di belakang sudah benar sebelum membubuhkan TTE.';
+    p3.textContent = (cfg.esign_mode === 'bsre')
+      ? 'Masukkan Passphrase BSrE Anda (tidak disimpan di server). PDF akan ditandatangani tersertifikasi PAdES & diarsipkan permanen.'
+      : 'Pastikan isi pratinjau dokumen A4 di belakang sudah benar sebelum membubuhkan TTE.';
     p3.style.cssText = 'color:#b91c1c;margin-top:4px;font-size:11.5px;font-weight:600;';
     tteInfo.appendChild(p1);
     tteInfo.appendChild(p2);
