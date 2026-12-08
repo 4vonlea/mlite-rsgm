@@ -1926,8 +1926,10 @@ class Site extends SiteModule
                     'nm_pasien'       => 'pasien.nm_pasien',
                     'nm_dokter'       => 'dokter.nm_dokter'
                 ])
+                ->desc('resep_obat.tgl_peresepan')
                 ->desc('resep_obat.jam_peresepan')
-                ->limit(60)
+                ->desc('resep_obat.no_resep')
+                ->limit(100)
                 ->toArray();
         } catch (\Throwable $e) {
             $reseps = [];
@@ -2014,6 +2016,7 @@ class Site extends SiteModule
                 'status_layanan' => $r['status_layanan'],
                 'nm_poli'        => $r['nm_poli'],
                 'nm_dokter'      => $r['nm_dokter'],
+                'tgl_peresepan'  => $r['tgl_peresepan'],
                 'jam_peresepan'  => $r['jam_peresepan']
             ];
         }
@@ -3651,7 +3654,13 @@ class Site extends SiteModule
         break;
         // FOR DISPLAY
         case "apotek-display":
-          $rows = $this->_resultDisplayAntrianApotek();  
+          $rows = $this->_resultDisplayAntrianApotek();
+          $callNomor   = (string) ($this->settings->get('anjungan.panggil_apotek_nomor') ?: '');
+          $callNoResep = (string) ($this->settings->get('anjungan.panggil_apotek_no_resep') ?: '');
+          $callNoRawat = (string) ($this->settings->get('anjungan.panggil_apotek_no_rawat') ?: '');
+          $callWaktu   = intval($this->settings->get('anjungan.panggil_apotek_waktu') ?: 0);
+          $isCallActive = (!empty($callNomor) && (time() - $callWaktu <= 120));
+
           if (empty($rows)) {
             echo '<li style="padding: 30px; text-align: center; color: rgba(255,255,255,0.7); font-size: 18px;">'
                . '<i class="fa fa-info-circle fa-2x" style="display:block; margin-bottom:12px; color:#38bdf8;"></i>'
@@ -3668,47 +3677,74 @@ class Site extends SiteModule
                 $badgeBg = '#f59e0b'; // kuning
                 $badgeText = 'Sedang Disiapkan';
               }
-              
+
+              $isBeingCalled = false;
+              if ($isCallActive) {
+                if ($callNoResep !== '' && !empty($row['no_resep']) && $row['no_resep'] === $callNoResep) {
+                  $isBeingCalled = true;
+                } elseif ($callNoResep === '' && $callNoRawat !== '' && !empty($row['no_rawat']) && $row['no_rawat'] === $callNoRawat && $row['noantrian'] === $callNomor) {
+                  $isBeingCalled = true;
+                } elseif ($callNoResep === '' && $callNoRawat === '' && $row['noantrian'] === $callNomor) {
+                  $isBeingCalled = true;
+                }
+              }
+
+              $rowBg     = $isBeingCalled ? 'rgba(250,204,21,0.16)' : 'rgba(255,255,255,0.08)';
+              $borderCol = $isBeingCalled ? '#facc15' : $badgeBg;
+              $numBg     = $isBeingCalled ? '#facc15' : $badgeBg;
+              $numCol    = $isBeingCalled ? '#0f172a' : '#ffffff';
+              $callTag   = $isBeingCalled
+                ? '<span style="background:#facc15; color:#0f172a; font-size:12px; font-weight:800; padding:3px 10px; border-radius:12px; margin-right:6px; display:inline-block;"><i class="fa fa-volume-up"></i> Dipanggil</span>'
+                : '';
+
               $jenisBadge = ($row['jenis_resep'] == 'Racikan') 
                 ? '<span style="background:rgba(236,72,153,0.3); border:1px solid #f472b6; color:#fbcfe8; padding:2px 8px; border-radius:12px; font-size:12px; font-weight:700; margin-left:8px;"><i class="fa fa-flask"></i> Racikan</span>' 
                 : '<span style="background:rgba(59,130,246,0.3); border:1px solid #60a5fa; color:#bfdbfe; padding:2px 8px; border-radius:12px; font-size:12px; font-weight:700; margin-left:8px;"><i class="fa fa-medkit"></i> Non-Racik</span>';
               
               $asal = !empty($row['nm_poli']) ? $row['nm_poli'] : (!empty($row['status_layanan']) && $row['status_layanan'] == 'ranap' ? 'Rawat Inap' : 'Poliklinik');
+              $jamResepHtml = (!empty($row['jam_peresepan']) && $row['jam_peresepan'] != '00:00:00')
+                ? ' &bull; ' . htmlspecialchars(substr((string)$row['jam_peresepan'], 0, 5), ENT_QUOTES, 'UTF-8')
+                : '';
 
-              echo '<li class="apotek-item-row" style="padding:14px 18px; margin-bottom:10px; border-radius:10px; background:rgba(255,255,255,0.08); border-left:5px solid ' . $badgeBg . '; display:flex; align-items:center; justify-content:space-between; box-shadow:0 2px 8px rgba(0,0,0,0.25);">'
+              echo '<li class="apotek-item-row" style="padding:14px 18px; margin-bottom:10px; border-radius:10px; background:' . $rowBg . '; border-left:5px solid ' . $borderCol . '; display:flex; align-items:center; justify-content:space-between; box-shadow:0 2px 8px rgba(0,0,0,0.25);">'
                  . '<div style="display:flex; align-items:center; gap:16px;">'
-                 . '  <span style="background:' . $badgeBg . '; color:#fff; font-size:24px; font-weight:800; padding:6px 16px; border-radius:8px; min-width:70px; text-align:center; box-shadow:0 3px 8px rgba(0,0,0,0.3);">' . htmlspecialchars($row['noantrian'], ENT_QUOTES, 'UTF-8') . '</span>'
+                 . '  <span style="background:' . $numBg . '; color:' . $numCol . '; font-size:24px; font-weight:800; padding:6px 16px; border-radius:8px; min-width:70px; text-align:center; box-shadow:0 3px 8px rgba(0,0,0,0.3);">' . htmlspecialchars($row['noantrian'], ENT_QUOTES, 'UTF-8') . '</span>'
                  . '  <div>'
                  . '    <div style="font-size:19px; font-weight:700; color:#ffffff; letter-spacing:0.3px;">' . htmlspecialchars($row['nm_pasien'], ENT_QUOTES, 'UTF-8') . ' <span style="font-size:14px; font-weight:normal; color:#94a3b8;">(' . htmlspecialchars($row['no_rkm_medis'], ENT_QUOTES, 'UTF-8') . ')</span>' . $jenisBadge . '</div>'
                  . '    <div style="font-size:13px; color:#cbd5e1; margin-top:4px;"><i class="fa fa-hospital-o"></i> ' . htmlspecialchars($asal, ENT_QUOTES, 'UTF-8') . (!empty($row['nm_dokter']) && $row['nm_dokter'] != '-' ? ' &bull; <i class="fa fa-user-md"></i> ' . htmlspecialchars($row['nm_dokter'], ENT_QUOTES, 'UTF-8') : '') . '</div>'
                  . '  </div>'
                  . '</div>'
                  . '<div style="text-align:right;">'
-                 . '  <span style="background:' . $badgeBg . '; color:#fff; font-size:14px; font-weight:700; padding:6px 14px; border-radius:20px; display:inline-block; letter-spacing:0.5px; box-shadow:0 2px 8px rgba(0,0,0,0.2);">' . $badgeText . '</span>'
-                 . (!empty($row['no_resep']) && $row['no_resep'] != '-' ? '  <div style="font-size:12px; color:#94a3b8; margin-top:4px;">No. Resep: ' . htmlspecialchars($row['no_resep'], ENT_QUOTES, 'UTF-8') . '</div>' : '')
+                 . '  <div>' . $callTag . '<span style="background:' . $badgeBg . '; color:#fff; font-size:14px; font-weight:700; padding:6px 14px; border-radius:20px; display:inline-block; letter-spacing:0.5px; box-shadow:0 2px 8px rgba(0,0,0,0.2);">' . $badgeText . '</span></div>'
+                 . (!empty($row['no_resep']) && $row['no_resep'] != '-' ? '  <div style="font-size:12px; color:#94a3b8; margin-top:4px;">No. Resep: ' . htmlspecialchars($row['no_resep'], ENT_QUOTES, 'UTF-8') . $jamResepHtml . '</div>' : '')
                  . '</div>'
                  . '</li>';
             }
           }
         break;
         case "apotek-panggil-status":
-          $set_nomor  = $this->settings->get('anjungan.panggil_apotek_nomor') ?: '';
-          $set_nama   = $this->settings->get('anjungan.panggil_apotek_nama') ?: '';
-          $set_unit   = $this->settings->get('anjungan.panggil_apotek_unit') ?: 'Apotek';
-          $set_lokasi = $this->settings->get('anjungan.panggil_apotek_lokasi') ?: '';
-          $set_waktu  = intval($this->settings->get('anjungan.panggil_apotek_waktu') ?: 0);
+          $set_nomor    = $this->settings->get('anjungan.panggil_apotek_nomor') ?: '';
+          $set_nama     = $this->settings->get('anjungan.panggil_apotek_nama') ?: '';
+          $set_unit     = $this->settings->get('anjungan.panggil_apotek_unit') ?: 'Apotek';
+          $set_lokasi   = $this->settings->get('anjungan.panggil_apotek_lokasi') ?: '';
+          $set_no_resep = $this->settings->get('anjungan.panggil_apotek_no_resep') ?: '';
+          $set_no_rawat = $this->settings->get('anjungan.panggil_apotek_no_rawat') ?: '';
+          $set_waktu    = intval($this->settings->get('anjungan.panggil_apotek_waktu') ?: 0);
           
           // Aktif jika baru dipanggil dalam 120 detik terakhir
           $is_active = (!empty($set_nama) && (time() - $set_waktu <= 120));
           
           header('Content-Type: application/json');
           echo json_encode([
-            'status' => $is_active,
-            'nomor'  => $set_nomor,
-            'nama'   => $set_nama,
-            'unit'   => $set_unit,
-            'lokasi' => $set_lokasi,
-            'waktu'  => $set_waktu
+            'status'   => $is_active,
+            'has_call' => !empty($set_nama),
+            'nomor'    => $set_nomor,
+            'nama'     => $set_nama,
+            'unit'     => $set_unit,
+            'lokasi'   => $set_lokasi,
+            'no_resep' => $set_no_resep,
+            'no_rawat' => $set_no_rawat,
+            'waktu'    => $set_waktu
           ]);
           exit();
         break;

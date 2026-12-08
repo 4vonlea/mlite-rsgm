@@ -107,6 +107,27 @@ class Admin extends AdminModule
     exit();
   }
 
+  private function _extractNomorAntrianResep($no_resep)
+  {
+    $no_resep = trim((string) $no_resep);
+    if ($no_resep === '' || $no_resep === '-') {
+      return '';
+    }
+    if (strlen($no_resep) >= 9 && is_numeric($no_resep)) {
+      $seq = (int) substr($no_resep, 8);
+      if ($seq > 0) {
+        return sprintf('%03d', $seq);
+      }
+    }
+    if (preg_match('/(\d{1,4})$/', $no_resep, $m)) {
+      $seq = (int) $m[1];
+      if ($seq > 0) {
+        return sprintf('%03d', $seq);
+      }
+    }
+    return '';
+  }
+
   public function _Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa = '')
   {
     $this->_addHeaderFiles();
@@ -148,39 +169,53 @@ class Admin extends AdminModule
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
 
-    // Penghitung order apotek harian: tiap resep yang masuk dihitung 1, 2, 3, ...
-    // Lintas poliklinik, reset tiap hari, dan tidak terkait no_reg/JKN maupun karcis loket.
-    $apotek_order_no = [];
-    try {
-      $sql_order = "SELECT no_resep, no_rawat, DATE(tgl_peresepan) AS tgl_order
-                          FROM resep_obat
-                          WHERE status = 'ralan' AND tgl_peresepan BETWEEN ? AND ?
-                          ORDER BY tgl_order ASC, tgl_peresepan ASC, jam_peresepan ASC, no_resep ASC";
-      $stmt_order = $this->db()->pdo()->prepare($sql_order);
-      $stmt_order->execute([$tgl_kunjungan, $tgl_kunjungan_akhir]);
-      $counter_per_tgl = [];
-      foreach ($stmt_order->fetchAll(\PDO::FETCH_ASSOC) as $orow) {
-        $tgl_order = substr((string) ($orow['tgl_order'] ?? ''), 0, 10);
-        if ($tgl_order === '') {
-          continue;
-        }
-        if (!isset($counter_per_tgl[$tgl_order])) {
-          $counter_per_tgl[$tgl_order] = 0;
-        }
-        $counter_per_tgl[$tgl_order]++;
-        $kunci = $tgl_order . '|' . $orow['no_rawat'];
-        if (!isset($apotek_order_no[$kunci])) {
-          $apotek_order_no[$kunci] = [];
-        }
-        $apotek_order_no[$kunci][] = $counter_per_tgl[$tgl_order];
-      }
-    } catch (\Throwable $e) {
-      error_log('[apotek_ralan] hitung order harian gagal: ' . $e->getMessage());
-    }
-
     $no_rawats = [];
     foreach ($rows as $row) {
       $no_rawats[] = $row['no_rawat'];
+    }
+    $no_rawats = array_values(array_unique($no_rawats));
+
+    // Sinkronkan nomor order apotek harian dengan Display TV Apotek (anjungan/Site.php):
+    // Gunakan nomor urut harian permanen pada no_resep (001, 002, ...) agar tidak bergeser antar tampilan.
+    $apotek_orders_map = [];
+    if (!empty($no_rawats)) {
+      try {
+        $placeholdersOrder = implode(',', array_fill(0, count($no_rawats), '?'));
+        $sql_order = "SELECT no_resep, no_rawat, tgl_peresepan, jam_peresepan, tgl_perawatan, jam, tgl_penyerahan, jam_penyerahan
+                      FROM resep_obat
+                      WHERE status = 'ralan' AND no_rawat IN ($placeholdersOrder)
+                      ORDER BY tgl_peresepan ASC, jam_peresepan ASC, no_resep ASC";
+        $stmt_order = $this->db()->pdo()->prepare($sql_order);
+        $stmt_order->execute($no_rawats);
+        foreach ($stmt_order->fetchAll(\PDO::FETCH_ASSOC) as $orow) {
+          $nomor = $this->_extractNomorAntrianResep($orow['no_resep'] ?? '');
+          $tglPerawatan = (string) ($orow['tgl_perawatan'] ?? '');
+          $jamPerawatan = (string) ($orow['jam'] ?? '');
+          $tglPenyerahan = (string) ($orow['tgl_penyerahan'] ?? '');
+          $jamPenyerahan = (string) ($orow['jam_penyerahan'] ?? '');
+
+          $stLabel = 'Order Masuk';
+          $stWarna = 'danger';
+          if ($tglPenyerahan !== '' && $tglPenyerahan !== '0000-00-00' && (int) substr($tglPenyerahan, 0, 4) >= 1970 && $jamPenyerahan !== '00:00:00') {
+            $stLabel = 'Selesai Dilayani';
+            $stWarna = 'success';
+          } elseif ($tglPerawatan !== '' && $tglPerawatan !== '0000-00-00' && (int) substr($tglPerawatan, 0, 4) >= 1970 && $jamPerawatan !== '00:00:00') {
+            $stLabel = 'Sedang Disiapkan';
+            $stWarna = 'warning';
+          }
+
+          $apotek_orders_map[$orow['no_rawat']][] = [
+            'no_resep'      => (string) ($orow['no_resep'] ?? ''),
+            'nomor'         => $nomor,
+            'tgl_peresepan' => (string) ($orow['tgl_peresepan'] ?? ''),
+            'jam_peresepan' => (string) ($orow['jam_peresepan'] ?? ''),
+            'status'        => $stLabel,
+            'warna'         => $stWarna,
+          ];
+        }
+      } catch (\Throwable $e) {
+        error_log('[apotek_ralan] hitung order harian gagal: ' . $e->getMessage());
+      }
     }
 
     // Status apotek per no_rawat:
@@ -221,9 +256,11 @@ class Admin extends AdminModule
       $row['apotek_status'] = $st ? $st['status'] : 'Belum';
       $row['apotek_warna'] = $st ? $st['warna'] : 'default';
 
-      $tgl_baris = substr((string) ($row['tgl_registrasi'] ?? ''), 0, 10);
-      $nomor_order = $apotek_order_no[$tgl_baris . '|' . $row['no_rawat']] ?? [];
+      $orders = $apotek_orders_map[$row['no_rawat']] ?? [];
+      $nomor_order = array_values(array_filter(array_column($orders, 'nomor')));
+      $row['apotek_orders'] = $orders;
       $row['apotek_no_order'] = !empty($nomor_order) ? implode(', ', $nomor_order) : null;
+      $row['apotek_orders_b64'] = !empty($orders) ? base64_encode(json_encode($orders)) : '';
       $this->assign['list'][] = $row;
     }
     usort($this->assign['list'], function ($a, $b) {
@@ -2824,6 +2861,7 @@ class Admin extends AdminModule
     $no_reg = trim($_POST['no_reg'] ?? '');
     $unit = trim($_POST['unit'] ?? 'Apotek Rawat Jalan');
     $no_antrian = trim($_POST['no_antrian'] ?? '');
+    $no_resep = trim($_POST['no_resep'] ?? '');
 
     $now_time = date('H:i:s');
     $tgl = date('Y-m-d');
@@ -2838,12 +2876,18 @@ class Admin extends AdminModule
     }
 
     // Tentukan nomor panggil antrean:
-    // Gunakan nomor urut lokal resep apotek hari ini (001, 002, ...) agar selaras dengan TV display apotek
+    // Gunakan nomor urut lokal resep apotek (001, 002, ...) agar selaras dengan TV display apotek
     $nomor_panggil = '';
-    if (!empty($no_antrian)) {
-      $nomor_panggil = $no_antrian;
+    if ($no_antrian !== '') {
+      if (ctype_digit($no_antrian) && (int) $no_antrian > 0) {
+        $nomor_panggil = sprintf('%03d', (int) $no_antrian);
+      } else {
+        $nomor_panggil = $no_antrian;
+      }
+    } elseif ($no_resep !== '') {
+      $nomor_panggil = $this->_extractNomorAntrianResep($no_resep);
     } else {
-      // Ambil no_resep untuk no_rawat ini
+      // Ambil no_resep terbaru untuk no_rawat ini jika tidak dipilih spesifik
       if (!empty($no_rawat)) {
         $resep = $this->db('resep_obat')
           ->where('no_rawat', $no_rawat)
@@ -2855,18 +2899,8 @@ class Admin extends AdminModule
           ->desc('no_resep')
           ->oneArray();
         if ($resep && !empty($resep['no_resep'])) {
-          if (strlen($resep['no_resep']) >= 9 && is_numeric($resep['no_resep'])) {
-            $seq = (int) substr($resep['no_resep'], 8);
-            if ($seq > 0) {
-              $nomor_panggil = sprintf('%03d', $seq);
-            }
-          }
-          if (empty($nomor_panggil) && preg_match('/(\d{1,4})$/', $resep['no_resep'], $m)) {
-            $seq = (int) $m[1];
-            if ($seq > 0) {
-              $nomor_panggil = sprintf('%03d', $seq);
-            }
-          }
+          $no_resep = (string) $resep['no_resep'];
+          $nomor_panggil = $this->_extractNomorAntrianResep($no_resep);
         }
       }
     }
@@ -2881,6 +2915,7 @@ class Admin extends AdminModule
       'panggil_apotek_unit' => $unit,
       'panggil_apotek_lokasi' => $nm_poli,
       'panggil_apotek_no_rawat' => $no_rawat,
+      'panggil_apotek_no_resep' => $no_resep,
       'panggil_apotek_waktu' => (string) time(),
     ];
     foreach ($display_fields as $fld => $fval) {
@@ -2943,7 +2978,9 @@ class Admin extends AdminModule
     header('Content-Type: application/json');
     echo json_encode([
       'status' => 'success',
-      'message' => 'Pasien ' . $nm_pasien . ' berhasil dipanggil ke ' . $unit,
+      'message' => 'Pasien ' . $nm_pasien . ' (' . $nomor_panggil . ') berhasil dipanggil ke ' . $unit,
+      'nomor' => $nomor_panggil,
+      'no_resep' => $no_resep,
       'panggil_time' => $now_time
     ]);
     exit();
