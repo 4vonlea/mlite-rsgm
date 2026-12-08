@@ -602,6 +602,7 @@
             <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Sudah Bayar</button>
           </div>
           <button type="button" id="btn_suara_order_apotek" class="btn btn-sm btn-default" title="Aktifkan / matikan notifikasi suara saat ada order apotek baru"><i class="fa fa-volume-up"></i> Suara: Aktif</button>
+          <button type="button" id="btn_setting_notif_apotek" class="btn btn-sm btn-default" title="Pilih petugas apotek & atur suara notifikasi order"><i class="fa fa-cog"></i> Atur Notif</button>
           <div class="rsgm-mode-switch">
             <a href="{?=url([ADMIN,'apotek_ralan','manage'])?}" class="active"><i class="fa fa-wheelchair"></i> Apotek Ralan</a>
             <a href="{?=url([ADMIN,'apotek_ranap','manage'])?}"><i class="fa fa-hotel"></i> Apotek Ranap</a>
@@ -622,6 +623,116 @@
         <div>
           <div id="rincian"></div>
         </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Pengaturan Notifikasi Order Apotek -->
+<div class="modal fade" id="modalNotifApotekSettings" tabindex="-1" role="dialog" aria-labelledby="modalNotifApotekLabel">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content" style="border-radius: 12px; overflow: hidden; border: 1px solid #cbd5e1;">
+      <div class="modal-header" style="background: #0f172a; color: #f8fafc; border-bottom: 1px solid #1e293b; padding: 14px 20px;">
+        <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="color: #94a3b8; opacity: 1;"><span aria-hidden="true">&times;</span></button>
+        <h4 class="modal-title" id="modalNotifApotekLabel" style="font-size: 15px; font-weight: 700; color: #f8fafc !important; margin: 0;">
+          <i class="fa fa-bell" style="color: #38bdf8;"></i> Pengaturan Suara &amp; Petugas Notifikasi Order Apotek
+        </h4>
+      </div>
+      <div class="modal-body" style="background: #f8fafc; padding: 16px 20px;">
+        <div id="notif_settings_feedback" style="display: none; margin-bottom: 12px;"></div>
+
+        <!-- Bagian 1: Suara, Volume & Jeda Ulang -->
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin-bottom: 14px;">
+          <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 10px;">
+            <i class="fa fa-music text-primary"></i> 1. Pilih Nada &amp; Volume Notifikasi
+          </div>
+          <div class="row">
+            <div class="col-md-6">
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label for="notif_sound_select" style="font-size: 12px; color: #334155;">Jenis Nada Notifikasi</label>
+                <div class="input-group">
+                  <select id="notif_sound_select" class="form-control input-sm">
+                    <option value="soft_chime">Denting Lembut / Soft Chime (Disarankan)</option>
+                    <option value="ding_dong">Ding-Dong Halus (2 Nada)</option>
+                    <option value="notification">Notifikasi Lembut (notification.wav)</option>
+                    <option value="success">Nada Singkat (success.mp3)</option>
+                    <option value="alarm">Alarm Lama (alarm.mp3)</option>
+                  </select>
+                  <span class="input-group-btn">
+                    <button type="button" id="btn_test_notif_sound" class="btn btn-sm btn-info" title="Dengarkan pratinjau suara notifikasi">
+                      <i class="fa fa-play"></i> Tes Suara
+                    </button>
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label for="notif_volume_range" style="font-size: 12px; color: #334155;">
+                  Volume: <strong id="notif_volume_val">50%</strong>
+                </label>
+                <input type="range" id="notif_volume_range" min="10" max="100" step="5" value="50" style="width: 100%; margin-top: 6px;">
+              </div>
+            </div>
+            <div class="col-md-3">
+              <div class="form-group" style="margin-bottom: 10px;">
+                <label for="notif_interval_select" style="font-size: 12px; color: #334155;">Jeda Pengulangan</label>
+                <select id="notif_interval_select" class="form-control input-sm">
+                  <option value="3">Tiap 3 detik</option>
+                  <option value="5" selected>Tiap 5 detik (Normal)</option>
+                  <option value="8">Tiap 8 detik</option>
+                  <option value="10">Tiap 10 detik</option>
+                  <option value="15">Tiap 15 detik</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div style="font-size: 11.5px; color: #64748b;">
+            <i class="fa fa-info-circle"></i> Suara tetap berbunyi berulang hingga semua resep tervalidasi skrining, dan otomatis berhenti setelah selesai divalidasi.
+          </div>
+        </div>
+
+        <!-- Bagian 2: Pilih Petugas yang Dibunyikan -->
+        <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px;">
+          <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; text-transform: uppercase; letter-spacing: 0.4px; margin-bottom: 10px;">
+            <i class="fa fa-users text-success"></i> 2. Petugas yang Dibunyikan Notifikasinya
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 10px;">
+            <label style="font-weight: 600; font-size: 12.5px; color: #1e293b; cursor: pointer; margin: 0;">
+              <input type="radio" name="notif_users_mode" id="notif_mode_all" value="all"> Semua petugas yang membuka Apotek Ralan
+            </label>
+            <label style="font-weight: 600; font-size: 12.5px; color: #1e293b; cursor: pointer; margin: 0;">
+              <input type="radio" name="notif_users_mode" id="notif_mode_selected" value="selected"> Hanya petugas yang dicentang di bawah ini
+            </label>
+          </div>
+
+          <div id="notif_users_picker_wrap" style="display: none; border-top: 1px dashed #e2e8f0; padding-top: 12px;">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;">
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <input type="text" id="notif_user_search" class="form-control input-sm" placeholder="Cari nama / NIP petugas..." style="width: 210px;">
+                <button type="button" id="btn_notif_filter_farmasi" class="btn btn-xs btn-primary">Farmasi / Apoteker</button>
+                <button type="button" id="btn_notif_filter_all" class="btn btn-xs btn-default">Semua Akun</button>
+              </div>
+              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                <span class="label label-info" id="notif_selected_count" style="font-size: 11.5px; padding: 4px 8px;">0 dipilih</span>
+                <button type="button" id="btn_notif_check_visible" class="btn btn-xs btn-default">Pilih Tampak</button>
+                <button type="button" id="btn_notif_uncheck_all" class="btn btn-xs btn-default">Kosongkan</button>
+              </div>
+            </div>
+            <div id="notif_users_list" style="max-height: 240px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc; padding: 8px; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px;">
+              <div class="text-muted" style="padding: 12px;">Memuat daftar petugas...</div>
+            </div>
+            <div style="font-size: 11.5px; color: #64748b; margin-top: 6px;">
+              <i class="fa fa-volume-off"></i> Petugas yang <strong>tidak dicentang</strong> tetap melihat banner peringatan visual di layar, namun komputernya tidak berbunyi.
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="background: #ffffff; border-top: 1px solid #e2e8f0; padding: 12px 20px;">
+        <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+        <button type="button" id="btn_save_notif_settings" class="btn btn-primary" style="font-weight: 600;">
+          <i class="fa fa-save"></i> Simpan Pengaturan
+        </button>
       </div>
     </div>
   </div>
