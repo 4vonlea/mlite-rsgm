@@ -96,7 +96,14 @@
                             <a href="#" class="btn btn-danger btn-xs bridging_inacbgs" data-no_rawat="{?=convertNorawat($value.no_rawat)?}">
                               <i class="fa fa-refresh"></i> Grouping Inacbgs
                             </a>
-                            <br><br><br>
+                            <div style="margin-top:5px;">
+                              {if: isset_or($value.se_ready, '0') == '1'}
+                                <span class="label label-success" title="100% RME &amp; SATUSEHAT sesuai SE 8399/2026"><i class="fa fa-check-circle"></i> SatuSehat 100%</span>
+                              {else}
+                                <span class="label label-warning" title="{?=isset_or($value.se_blocker_tip)?}"><i class="fa fa-exclamation-circle"></i> SatuSehat {?=isset_or($value.se_score, '0')?}% ({?=isset_or($value.se_blocker_cnt, '0')?} kendala)</span>
+                              {/if}
+                            </div>
+                            <br><br>
                             <div class="">
                               {loop: $value.pegawai as $data}
                                 <i class="fa fa-user"></i> {?=isset_or($data.nama)?}

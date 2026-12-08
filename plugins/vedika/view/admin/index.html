@@ -88,7 +88,14 @@
                             {loop: $value.status_pengajuan as $data}
                             <span class="badge badge-{if: $data.status == 'Setuju'}success{elseif: $data.status == 'Perbaiki'}error{else}warning{/if}">{?=isset_or($data.status)?}</span>
                             {/loop}
-                            <br><br><br>
+                            <div style="margin-top:5px;">
+                              {if: isset_or($value.se_ready, '0') == '1'}
+                                <span class="label label-success" title="100% RME &amp; SATUSEHAT sesuai SE 8399/2026"><i class="fa fa-check-circle"></i> SatuSehat 100%</span>
+                              {else}
+                                <span class="label label-warning" title="{?=isset_or($value.se_blocker_tip)?}"><i class="fa fa-exclamation-circle"></i> SatuSehat {?=isset_or($value.se_score, '0')?}% ({?=isset_or($value.se_blocker_cnt, '0')?} kendala)</span>
+                              {/if}
+                            </div>
+                            <br><br>
                             <a href="#" class="btn btn-danger btn-xs hapus_vedika" data-no_sep="{?=isset_or($value.no_sep)?}">
                               <i class="fa fa-trash"></i> Hapus
                             </a>

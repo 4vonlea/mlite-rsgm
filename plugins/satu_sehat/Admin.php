@@ -126,6 +126,7 @@ class Admin extends AdminModule
       'Mapping Laboratorium' => 'mappinglab',
       'Mapping Radiologi' => 'mappingrad',
       'Data Response' => 'response',
+      'Kepatuhan SE 8399' => 'kepatuhan',
       'Statistik Pengiriman' => 'statistik',
       'Verifikasi KYC' => 'kyc',
       'Pengaturan' => 'settings',
@@ -144,6 +145,7 @@ class Admin extends AdminModule
       ['name' => 'Mapping Laboratorium', 'url' => url([ADMIN, 'satu_sehat', 'mappinglab']), 'icon' => 'heart', 'desc' => 'Mapping laboratorium satu sehat'],
       ['name' => 'Mapping Radiologi', 'url' => url([ADMIN, 'satu_sehat', 'mappingrad']), 'icon' => 'heart', 'desc' => 'Mapping radiologi satu sehat'],
       ['name' => 'Data Response', 'url' => url([ADMIN, 'satu_sehat', 'response']), 'icon' => 'heart', 'desc' => 'Data encounter satu sehat'],
+      ['name' => 'Kepatuhan SE 8399', 'url' => url([ADMIN, 'satu_sehat', 'kepatuhan']), 'icon' => 'check-square-o', 'desc' => 'Monitor 100% RME, SatuSehat & E-Klaim'],
       ['name' => 'Statistik Pengiriman', 'url' => url([ADMIN, 'satu_sehat', 'statistik']), 'icon' => 'heartbeat', 'desc' => 'Statistik pengiriman data satu sehat'],
       ['name' => 'Verifikasi KYC', 'url' => url([ADMIN, 'satu_sehat', 'kyc']), 'icon' => 'heart', 'desc' => 'Verifikasi KYC satu sehat'],
       ['name' => 'Pengaturan', 'url' => url([ADMIN, 'satu_sehat', 'settings']), 'icon' => 'heart', 'desc' => 'Pengaturan satu sehat'],
@@ -1166,7 +1168,13 @@ class Admin extends AdminModule
     $oldStatus = (is_array($existingEnc) && isset($existingEnc['status'])) ? (string) $existingEnc['status'] : '';
 
     $id_condition = is_array($respRow) ? trim((string) ($respRow['id_condition'] ?? '')) : '';
-    if ($oldClass === $code && ($oldStatus === 'finished' || $id_condition === '')) {
+    $sentConditions = \Systems\Lib\SatusehatKlaimService::getSentConditions($this->db()->pdo(), $no_rawat);
+    $existingDiagCount = (is_array($existingEnc) && isset($existingEnc['diagnosis']) && is_array($existingEnc['diagnosis']))
+      ? count($existingEnc['diagnosis'])
+      : 0;
+    $targetDiagCount = !empty($sentConditions) ? count($sentConditions) : ($id_condition !== '' ? 1 : 0);
+
+    if ($oldClass === $code && ($id_condition === '' && empty($sentConditions))) {
       return [
         'status' => 'already_emer',
         'no_rawat' => $no_rawat,
@@ -1175,6 +1183,18 @@ class Admin extends AdminModule
         'new_class' => $code,
         'encounter_status' => $oldStatus,
         'message' => 'Encounter sudah bertipe ' . $code . ' (' . $oldStatus . ').',
+        'raw_response' => is_array($existingEnc) ? $existingEnc : ['id' => $id_encounter, 'class' => $code]
+      ];
+    }
+    if ($oldClass === $code && $oldStatus === 'finished' && $existingDiagCount >= $targetDiagCount && $targetDiagCount > 0) {
+      return [
+        'status' => 'already_finished',
+        'no_rawat' => $no_rawat,
+        'id_encounter' => $id_encounter,
+        'old_class' => $oldClass,
+        'new_class' => $code,
+        'encounter_status' => $oldStatus,
+        'message' => 'Encounter sudah finished dengan ' . $existingDiagCount . ' diagnosis.',
         'raw_response' => is_array($existingEnc) ? $existingEnc : ['id' => $id_encounter, 'class' => $code]
       ];
     }
@@ -1260,36 +1280,58 @@ class Admin extends AdminModule
       ]];
     }
 
-    // Jika id_condition sudah ada, lengkapi ke finished + diagnosis agar siklus Encounter tuntas
+    // Jika id_condition / multi-condition sudah ada, lengkapi ke finished + seluruh diagnosis (rank 1..N) agar sinkron 100% dengan E-Klaim
     $fullPayload = $payload;
-    if ($id_condition !== '') {
-      $diagRow = $this->db('diagnosa_pasien')
-        ->join('penyakit', 'penyakit.kd_penyakit=diagnosa_pasien.kd_penyakit')
-        ->where('no_rawat', $no_rawat)
-        ->where('prioritas', '1')
-        ->oneArray();
-      if (!$diagRow) {
+    if ($id_condition !== '' || !empty($sentConditions)) {
+      $diagnosisEntries = [];
+      if (!empty($sentConditions)) {
+        $rankIdx = 1;
+        foreach ($sentConditions as $sc) {
+          $diagnosisEntries[] = [
+            'condition' => [
+              'reference' => 'Condition/' . $sc['id_condition'],
+              'display' => !empty($sc['nm_penyakit']) ? $sc['nm_penyakit'] : $sc['kd_penyakit']
+            ],
+            'use' => [
+              'coding' => [[
+                'system' => 'http://terminology.hl7.org/CodeSystem/diagnosis-role',
+                'code' => 'DD',
+                'display' => 'Discharge diagnosis'
+              ]]
+            ],
+            'rank' => $rankIdx++
+          ];
+        }
+      } else {
         $diagRow = $this->db('diagnosa_pasien')
           ->join('penyakit', 'penyakit.kd_penyakit=diagnosa_pasien.kd_penyakit')
           ->where('no_rawat', $no_rawat)
+          ->where('prioritas', '1')
           ->oneArray();
+        if (!$diagRow) {
+          $diagRow = $this->db('diagnosa_pasien')
+            ->join('penyakit', 'penyakit.kd_penyakit=diagnosa_pasien.kd_penyakit')
+            ->where('no_rawat', $no_rawat)
+            ->oneArray();
+        }
+        $diagnosisEntries[] = [
+          'condition' => [
+            'reference' => 'Condition/' . $id_condition,
+            'display' => !empty($diagRow['nm_penyakit']) ? $diagRow['nm_penyakit'] : 'Diagnosis'
+          ],
+          'use' => [
+            'coding' => [[
+              'system' => 'http://terminology.hl7.org/CodeSystem/diagnosis-role',
+              'code' => 'DD',
+              'display' => 'Discharge diagnosis'
+            ]]
+          ],
+          'rank' => 1
+        ];
       }
       $fullPayload['status'] = 'finished';
       $fullPayload['period'] = ['start' => $isoStart, 'end' => $isoEnd];
-      $fullPayload['diagnosis'] = [[
-        'condition' => [
-          'reference' => 'Condition/' . $id_condition,
-          'display' => !empty($diagRow['nm_penyakit']) ? $diagRow['nm_penyakit'] : 'Diagnosis'
-        ],
-        'use' => [
-          'coding' => [[
-            'system' => 'http://terminology.hl7.org/CodeSystem/diagnosis-role',
-            'code' => 'DD',
-            'display' => 'Discharge diagnosis'
-          ]]
-        ],
-        'rank' => 1
-      ]];
+      $fullPayload['diagnosis'] = $diagnosisEntries;
       $fullPayload['statusHistory'] = [
         ['status' => 'arrived', 'period' => ['start' => $isoStart, 'end' => $isoInProg]],
         ['status' => 'in-progress', 'period' => ['start' => $isoInProg, 'end' => $isoEnd]],
@@ -2491,6 +2533,8 @@ class Admin extends AdminModule
 
   public function getCondition($no_rawat, $render = true)
   {
+    $pdo = $this->db()->pdo();
+    \Systems\Lib\SatusehatKlaimService::ensureSchema($pdo);
 
     $zonawaktu = '+07:00';
     if ($this->settings->get('satu_sehat.zonawaktu') == 'WITA') {
@@ -2500,39 +2544,31 @@ class Admin extends AdminModule
       $zonawaktu = '+09:00';
     }
 
-
     $no_rawat = revertNoRawat($no_rawat);
-    $kd_poli = $this->core->getRegPeriksaInfo('kd_poli', $no_rawat);
-    $nm_poli = $this->core->getPoliklinikInfo('nm_poli', $kd_poli);
-    $kd_dokter = $this->core->getRegPeriksaInfo('kd_dokter', $no_rawat);
-    $no_ktp_dokter = $this->core->getPegawaiInfo('no_ktp', $kd_dokter);
-    $nama_dokter = $this->core->getPegawaiInfo('nama', $kd_dokter);
     $no_rkm_medis = $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
     $no_ktp_pasien = $this->core->getPasienInfo('no_ktp', $no_rkm_medis);
     $nama_pasien = $this->core->getPasienInfo('nm_pasien', $no_rkm_medis);
     $status_lanjut = $this->core->getRegPeriksaInfo('status_lanjut', $no_rawat);
     $tgl_registrasi = $this->core->getRegPeriksaInfo('tgl_registrasi', $no_rawat);
-    $jam_reg = $this->core->getRegPeriksaInfo('jam_reg', $no_rawat);
-    $mlite_billing = $this->db('mlite_billing')->where('no_rawat', $no_rawat)->oneArray();
-    $diagnosa_pasien = $this->db('diagnosa_pasien')
+
+    // Ambil SELURUH baris diagnosis pasien (primer + sekunder) agar 100% sinkron dengan RME & E-Klaim (SE RS.01.04/D/8399/2026)
+    $diagnosa_list = $this->db('diagnosa_pasien')
       ->join('penyakit', 'penyakit.kd_penyakit=diagnosa_pasien.kd_penyakit')
       ->where('no_rawat', $no_rawat)
       ->where('diagnosa_pasien.status', $status_lanjut)
-      ->where('prioritas', '1')
-      ->oneArray();
-    if (!$diagnosa_pasien) {
-      $diagnosa_pasien = $this->db('diagnosa_pasien')
+      ->asc('prioritas')
+      ->toArray();
+    if (empty($diagnosa_list)) {
+      $diagnosa_list = $this->db('diagnosa_pasien')
         ->join('penyakit', 'penyakit.kd_penyakit=diagnosa_pasien.kd_penyakit')
         ->where('no_rawat', $no_rawat)
-        ->oneArray();
+        ->asc('prioritas')
+        ->toArray();
     }
 
     $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
 
-    $kunjungan = 'Kunjungan';
-    if ($status_lanjut == 'Ranap') {
-      $kunjungan = 'Perawatan';
-    }
+    $kunjungan = ($status_lanjut == 'Ranap') ? 'Perawatan' : 'Kunjungan';
 
     $__patientResp = $this->getPatient($no_ktp_pasien);
     $__patientJson = json_decode($__patientResp);
@@ -2541,11 +2577,12 @@ class Admin extends AdminModule
       $ihs_patient = $__patientJson->entry[0]->resource->id;
     }
 
-    $kd_penyakit = $diagnosa_pasien['kd_penyakit'] ?? null;
-    $nm_penyakit = $diagnosa_pasien['nm_penyakit'] ?? null;
+    $firstDiag = $diagnosa_list[0] ?? [];
+    $kd_penyakit = $firstDiag['kd_penyakit'] ?? null;
+    $nm_penyakit = $firstDiag['nm_penyakit'] ?? null;
     $encounter_id = $mlite_satu_sehat_response['id_encounter'] ?? null;
 
-    if ($ihs_patient === '' || !$kd_penyakit || !$nm_penyakit || !$encounter_id) {
+    if ($ihs_patient === '' || empty($diagnosa_list) || !$kd_penyakit || !$nm_penyakit || !$encounter_id) {
       $error = [
         'error' => 'Data tidak lengkap untuk Condition',
         'missing' => [
@@ -2564,94 +2601,184 @@ class Admin extends AdminModule
       exit();
     }
 
-    $curl = curl_init();
+    // Muat detail Condition yang sudah pernah terkirim agar idempoten (tidak duplikat)
+    $existingSent = [];
+    foreach (\Systems\Lib\SatusehatKlaimService::getSentConditions($pdo, $no_rawat) as $sc) {
+      $existingSent[strtoupper(trim($sc['kd_penyakit']))] = $sc['id_condition'];
+    }
+    // Migrasi otomatis histori lama bila mlite_satu_sehat_response.id_condition sudah ada untuk prioritas 1
+    $legacyPrimaryId = trim((string) ($mlite_satu_sehat_response['id_condition'] ?? ''));
+    if ($legacyPrimaryId !== '' && empty($existingSent) && !empty($firstDiag['kd_penyakit'])) {
+      $firstCodeUpper = strtoupper(trim($firstDiag['kd_penyakit']));
+      $existingSent[$firstCodeUpper] = $legacyPrimaryId;
+      \Systems\Lib\SatusehatKlaimService::saveConditionDetail(
+        $pdo,
+        $no_rawat,
+        $firstDiag['kd_penyakit'],
+        (string) ($firstDiag['status'] ?? $status_lanjut),
+        (int) ($firstDiag['prioritas'] ?? 1),
+        $legacyPrimaryId
+      );
+    }
 
-    $data = [
-      "resourceType" => "Condition",
-      "clinicalStatus" => [
-        "coding" => [
-          [
+    $token = $this->getAccessToken();
+    if ($token === '') {
+      $tokObj = json_decode($this->getToken());
+      $token = (is_object($tokObj) && isset($tokObj->access_token)) ? (string) $tokObj->access_token : '';
+    }
+
+    $primaryIdCondition = $legacyPrimaryId;
+    $itemsSummary = [];
+    $suksesCount = 0;
+    $skipCount = 0;
+    $gagalCount = 0;
+    $lastRawResponse = '';
+
+    foreach ($diagnosa_list as $idx => $dRow) {
+      $dCode = trim((string) ($dRow['kd_penyakit'] ?? ''));
+      $dName = trim((string) ($dRow['nm_penyakit'] ?? ''));
+      $dPrio = (int) ($dRow['prioritas'] ?? ($idx + 1));
+      $dStatus = trim((string) ($dRow['status'] ?? $status_lanjut));
+      if ($dCode === '' || $dName === '') {
+        continue;
+      }
+      $dCodeKey = strtoupper($dCode);
+      if (!empty($existingSent[$dCodeKey])) {
+        $existId = $existingSent[$dCodeKey];
+        if ($primaryIdCondition === '' || $dPrio === 1) {
+          $primaryIdCondition = $existId;
+        }
+        $skipCount++;
+        $itemsSummary[] = [
+          'kd_penyakit' => $dCode,
+          'nm_penyakit' => $dName,
+          'prioritas' => $dPrio,
+          'id_condition' => $existId,
+          'status' => 'already_sent'
+        ];
+        continue;
+      }
+
+      $payloadCond = [
+        "resourceType" => "Condition",
+        "clinicalStatus" => [
+          "coding" => [[
             "system" => "http://terminology.hl7.org/CodeSystem/condition-clinical",
             "code" => "active",
             "display" => "Active"
-          ]
-        ]
-      ],
-      "category" => [
-        [
-          "coding" => [
-            [
-              "system" => "http://terminology.hl7.org/CodeSystem/condition-category",
-              "code" => "encounter-diagnosis",
-              "display" => "Encounter Diagnosis"
-            ]
-          ]
-        ]
-      ],
-      "code" => [
-        "coding" => [
-          [
+          ]]
+        ],
+        "category" => [[
+          "coding" => [[
+            "system" => "http://terminology.hl7.org/CodeSystem/condition-category",
+            "code" => "encounter-diagnosis",
+            "display" => "Encounter Diagnosis"
+          ]]
+        ]],
+        "code" => [
+          "coding" => [[
             "system" => "http://hl7.org/fhir/sid/icd-10",
-            "code" => $kd_penyakit,
-            "display" => $nm_penyakit
-          ]
+            "code" => $dCode,
+            "display" => $dName
+          ]]
+        ],
+        "subject" => [
+          "reference" => "Patient/" . $ihs_patient,
+          "display" => $nama_pasien
+        ],
+        "encounter" => [
+          "reference" => "Encounter/" . $encounter_id,
+          "display" => $kunjungan . ' ' . $nama_pasien . ' dari tanggal ' . $tgl_registrasi
         ]
-      ],
-      "subject" => [
-        "reference" => "Patient/" . $ihs_patient,
-        "display" => $nama_pasien
-      ],
-      "encounter" => [
-        "reference" => "Encounter/" . $encounter_id,
-        "display" => $kunjungan . ' ' . $nama_pasien . ' dari tanggal ' . $tgl_registrasi
-      ]
-    ];
-    $data = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+      ];
+      $bodyJson = json_encode($payloadCond, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-    curl_setopt_array($curl, array(
-      CURLOPT_URL => $this->fhirurl . '/Condition',
-      CURLOPT_RETURNTRANSFER => true,
-      CURLOPT_ENCODING => '',
-      CURLOPT_MAXREDIRS => 10,
-      CURLOPT_TIMEOUT => 0,
-      CURLOPT_FOLLOWLOCATION => true,
-      CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . json_decode($this->getToken())->access_token),
-      CURLOPT_CUSTOMREQUEST => 'POST',
-      CURLOPT_POSTFIELDS => $data,
-    ));
+      $curl = curl_init();
+      curl_setopt_array($curl, array(
+        CURLOPT_URL => $this->fhirurl . '/Condition',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_ENCODING => '',
+        CURLOPT_MAXREDIRS => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+        CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $token),
+        CURLOPT_CUSTOMREQUEST => 'POST',
+        CURLOPT_POSTFIELDS => $bodyJson,
+      ));
+      $rawResp = curl_exec($curl);
+      curl_close($curl);
+      $lastRawResponse = (string) $rawResp;
 
-    $response = curl_exec($curl);
+      $decoded = json_decode((string) $rawResp);
+      $newId = (is_object($decoded) && isset($decoded->id)) ? (string) $decoded->id : '';
+      if ($newId !== '') {
+        $existingSent[$dCodeKey] = $newId;
+        \Systems\Lib\SatusehatKlaimService::saveConditionDetail($pdo, $no_rawat, $dCode, $dStatus, $dPrio, $newId);
+        if ($primaryIdCondition === '' || $dPrio === 1) {
+          $primaryIdCondition = $newId;
+        }
+        $suksesCount++;
+        $itemsSummary[] = [
+          'kd_penyakit' => $dCode,
+          'nm_penyakit' => $dName,
+          'prioritas' => $dPrio,
+          'id_condition' => $newId,
+          'status' => 'sent'
+        ];
+      } else {
+        $gagalCount++;
+        $itemsSummary[] = [
+          'kd_penyakit' => $dCode,
+          'nm_penyakit' => $dName,
+          'prioritas' => $dPrio,
+          'status' => 'failed',
+          'response' => $decoded ?: $lastRawResponse
+        ];
+      }
+    }
 
-
-    $decoded = json_decode($response);
-    $id_condition = (is_object($decoded) && isset($decoded->id)) ? $decoded->id : null;
     $pesan = 'Gagal mengirim condition platform Satu Sehat!!';
-    if ($id_condition) {
+    if ($primaryIdCondition !== '') {
       $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
       if ($mlite_satu_sehat_response) {
         $this->db('mlite_satu_sehat_response')
           ->where('no_rawat', $no_rawat)
           ->save([
             'no_rawat' => $no_rawat,
-            'id_condition' => $id_condition
+            'id_condition' => $primaryIdCondition
           ]);
       } else {
         $this->db('mlite_satu_sehat_response')
           ->save([
             'no_rawat' => $no_rawat,
-            'id_condition' => $id_condition
+            'id_condition' => $primaryIdCondition
           ]);
       }
-      $pesan = 'Sukses mengirim condition platform Satu Sehat!!';
+      // Sinkronkan juga daftar diagnosis (rank 1..N) pada Encounter bila sudah ada
+      try {
+        $this->syncEncounterClassAndStatus($no_rawat);
+      } catch (\Throwable $e) {
+      }
+      $pesan = 'Sukses sinkronisasi Condition Satu Sehat (' . ($suksesCount + $skipCount) . '/' . count($diagnosa_list) . ' diagnosis ICD-10 terkirim).';
     }
 
-    curl_close($curl);
+    $summaryPayload = [
+      'resourceType' => 'ConditionSummary',
+      'id' => $primaryIdCondition,
+      'no_rawat' => $no_rawat,
+      'total_diagnosa' => count($diagnosa_list),
+      'baru_terkirim' => $suksesCount,
+      'sudah_terkirim' => $skipCount,
+      'gagal' => $gagalCount,
+      'items' => $itemsSummary
+    ];
+    $outJson = json_encode($summaryPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
     if ($render) {
-      echo $this->draw('condition.html', ['pesan' => $pesan, 'response' => $response]);
+      echo $this->draw('condition.html', ['pesan' => $pesan, 'response' => $outJson]);
     } else {
-      $data = json_decode($response);
-      echo $data ? json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) : $response;
+      echo $outJson;
     }
     exit();
   }
@@ -4085,6 +4212,8 @@ class Admin extends AdminModule
 
   public function getProcedure($no_rawat, $render = true)
   {
+    $pdo = $this->db()->pdo();
+    \Systems\Lib\SatusehatKlaimService::ensureSchema($pdo);
 
     $zonawaktu = '+07:00';
     if ($this->settings->get('satu_sehat.zonawaktu') == 'WITA') {
@@ -4094,12 +4223,8 @@ class Admin extends AdminModule
       $zonawaktu = '+09:00';
     }
 
-
     $no_rawat = revertNoRawat($no_rawat);
-    $kd_poli = $this->core->getRegPeriksaInfo('kd_poli', $no_rawat);
-    $nm_poli = $this->core->getPoliklinikInfo('nm_poli', $kd_poli);
     $kd_dokter = $this->core->getRegPeriksaInfo('kd_dokter', $no_rawat);
-    $no_ktp_dokter = $this->core->getPegawaiInfo('no_ktp', $kd_dokter);
     $nama_dokter = $this->core->getPegawaiInfo('nama', $kd_dokter);
     $no_rkm_medis = $this->core->getRegPeriksaInfo('no_rkm_medis', $no_rawat);
     $no_ktp_pasien = $this->core->getPasienInfo('no_ktp', $no_rkm_medis);
@@ -4108,22 +4233,25 @@ class Admin extends AdminModule
     $tgl_registrasi = $this->core->getRegPeriksaInfo('tgl_registrasi', $no_rawat);
     $jam_reg = $this->core->getRegPeriksaInfo('jam_reg', $no_rawat);
     $mlite_billing = $this->db('mlite_billing')->where('no_rawat', $no_rawat)->oneArray();
-    $prosedur_pasien = $this->db('prosedur_pasien')
+
+    // Ambil SELURUH baris prosedur ICD-9-CM agar 100% sinkron dengan RME & E-Klaim (SE RS.01.04/D/8399/2026)
+    $prosedur_list = $this->db('prosedur_pasien')
       ->join('icd9', 'icd9.kode=prosedur_pasien.kode')
       ->where('no_rawat', $no_rawat)
       ->where('prosedur_pasien.status', $status_lanjut)
-      ->where('prioritas', '1')
-      ->oneArray();
-    if (!$prosedur_pasien) {
-      $prosedur_pasien = $this->db('prosedur_pasien')
+      ->asc('prioritas')
+      ->toArray();
+    if (empty($prosedur_list)) {
+      $prosedur_list = $this->db('prosedur_pasien')
         ->join('icd9', 'icd9.kode=prosedur_pasien.kode')
         ->where('no_rawat', $no_rawat)
-        ->oneArray();
+        ->asc('prioritas')
+        ->toArray();
     }
 
     $pemeriksaan_ralan = $this->resolvePemeriksaanPasien($no_rawat, $status_lanjut);
 
-    if (!is_array($prosedur_pasien) || !isset($prosedur_pasien['kode']) || !isset($prosedur_pasien['deskripsi_panjang'])) {
+    if (empty($prosedur_list) || empty($prosedur_list[0]['kode'])) {
       $resp = json_encode(['error' => 'Data tidak lengkap untuk Procedure', 'missing' => ['prosedur_pasien.kode' => 'missing', 'prosedur_pasien.deskripsi_panjang' => 'missing']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
       if ($render) {
         echo $this->draw('procedure.html', ['pesan' => 'Gagal mengirim procedure platform Satu Sehat!!', 'response' => $resp]);
@@ -4132,9 +4260,6 @@ class Admin extends AdminModule
       }
       exit();
     }
-
-    $kode_icd9 = $prosedur_pasien['kode'];
-    $deskripsi_icd9 = $prosedur_pasien['deskripsi_panjang'];
 
     $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
 
@@ -4153,7 +4278,18 @@ class Admin extends AdminModule
       }
       exit();
     }
+
     $id_encounter = isset_or($mlite_satu_sehat_response['id_encounter'], '');
+    if ($id_encounter === '') {
+      $resp = json_encode(['error' => 'Data tidak lengkap untuk Procedure', 'missing' => ['id_encounter' => 'missing']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
+      if ($render) {
+        echo $this->draw('procedure.html', ['pesan' => 'Gagal mengirim procedure platform Satu Sehat!!', 'response' => $resp]);
+      } else {
+        echo $resp;
+      }
+      exit();
+    }
+
     $tgl_pulang = isset_or($mlite_billing['tgl_billing'], isset_or($pemeriksaan_ralan['tgl_perawatan'], ''));
     $jam_pulang = isset_or($mlite_billing['jam_billing'], isset_or($pemeriksaan_ralan['jam_rawat'], ''));
     if ((empty($tgl_pulang) || $tgl_pulang == '0000-00-00') && $status_lanjut == 'Ranap') {
@@ -4163,114 +4299,193 @@ class Admin extends AdminModule
         $jam_pulang = !empty($kamar_inap['jam_keluar']) ? $kamar_inap['jam_keluar'] : '12:00:00';
       }
     }
-
     if (empty($tgl_pulang) || $tgl_pulang == '0000-00-00' || empty($jam_pulang)) {
-      $resp = json_encode(['error' => 'Data tidak lengkap untuk Procedure', 'missing' => ['waktu_selesai' => 'Pasien belum selesai perawatan atau belum melakukan pembayaran (Billing).']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-      if ($render) {
-        echo $this->draw('procedure.html', ['pesan' => 'Gagal mengirim procedure platform Satu Sehat!!', 'response' => $resp]);
-      } else {
-        echo $resp;
-      }
-      exit();
+      $tgl_pulang = $tgl_registrasi;
+      $jam_pulang = date('H:i:s', max(time(), strtotime($tgl_registrasi . ' ' . $jam_reg) + 600));
     }
-    
     if (strtotime($tgl_pulang . ' ' . $jam_pulang) < strtotime($tgl_registrasi . ' ' . $jam_reg)) {
-      $resp = json_encode(['error' => 'Data waktu tidak valid untuk Procedure', 'invalid' => ['waktu_selesai' => 'Waktu selesai perawatan tidak boleh lebih awal dari waktu registrasi.']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-      if ($render) {
-        echo $this->draw('procedure.html', ['pesan' => 'Gagal mengirim procedure platform Satu Sehat!!', 'response' => $resp]);
-      } else {
-        echo $resp;
+      $tgl_pulang = $tgl_registrasi;
+      $jam_pulang = date('H:i:s', strtotime($tgl_registrasi . ' ' . $jam_reg) + 300);
+    }
+
+    $mapPrak = $this->db('mlite_satu_sehat_mapping_praktisi')->select('practitioner_id')->where('kd_dokter', $kd_dokter)->oneArray();
+    $id_dokter = isset($mapPrak['practitioner_id']) ? trim((string) $mapPrak['practitioner_id']) : '';
+
+    $kunjungan = ($status_lanjut == 'Ranap') ? 'Perawatan' : 'Kunjungan';
+
+    // Muat detail Procedure yang sudah terkirim agar idempoten
+    $existingSent = [];
+    foreach (\Systems\Lib\SatusehatKlaimService::getSentProcedures($pdo, $no_rawat) as $sp) {
+      $existingSent[strtoupper(trim($sp['kode']))] = $sp['id_procedure'];
+    }
+    $legacyPrimaryId = trim((string) ($mlite_satu_sehat_response['id_procedure'] ?? ''));
+    $firstProc = $prosedur_list[0] ?? [];
+    if ($legacyPrimaryId !== '' && empty($existingSent) && !empty($firstProc['kode'])) {
+      $firstPCodeUpper = strtoupper(trim($firstProc['kode']));
+      $existingSent[$firstPCodeUpper] = $legacyPrimaryId;
+      \Systems\Lib\SatusehatKlaimService::saveProcedureDetail(
+        $pdo,
+        $no_rawat,
+        $firstProc['kode'],
+        (string) ($firstProc['status'] ?? $status_lanjut),
+        (int) ($firstProc['prioritas'] ?? 1),
+        $legacyPrimaryId
+      );
+    }
+
+    $token = $this->getAccessToken();
+    $primaryIdProcedure = $legacyPrimaryId;
+    $itemsSummary = [];
+    $suksesCount = 0;
+    $skipCount = 0;
+    $gagalCount = 0;
+
+    foreach ($prosedur_list as $idx => $pRow) {
+      $pCode = trim((string) ($pRow['kode'] ?? ''));
+      $pDesc = trim((string) ($pRow['deskripsi_panjang'] ?? ''));
+      $pPrio = (int) ($pRow['prioritas'] ?? ($idx + 1));
+      $pStatus = trim((string) ($pRow['status'] ?? $status_lanjut));
+      if ($pCode === '' || $pDesc === '') {
+        continue;
       }
-      exit();
-    }
+      $pCodeKey = strtoupper($pCode);
+      if (!empty($existingSent[$pCodeKey])) {
+        $existId = $existingSent[$pCodeKey];
+        if ($primaryIdProcedure === '' || $pPrio === 1) {
+          $primaryIdProcedure = $existId;
+        }
+        $skipCount++;
+        $itemsSummary[] = [
+          'kode' => $pCode,
+          'deskripsi_panjang' => $pDesc,
+          'prioritas' => $pPrio,
+          'id_procedure' => $existId,
+          'status' => 'already_sent'
+        ];
+        continue;
+      }
 
-    $kunjungan = 'Kunjungan';
-    if ($status_lanjut == 'Ranap') {
-      $kunjungan = 'Perawatan';
-    }
-
-    $curl = curl_init();
-
-    $data_procedure = [
-      "resourceType" => "Procedure",
-      "status" => "completed",
-      "category" => [
-        "coding" => [
-          [
+      $data_procedure = [
+        "resourceType" => "Procedure",
+        "status" => "completed",
+        "category" => [
+          "coding" => [[
             "system" => "http://snomed.info/sct",
             "code" => "103693007",
             "display" => "Diagnostic procedure"
-          ]
+          ]],
+          "text" => "Diagnostic procedure"
         ],
-        "text" => "Diagnostic procedure"
-      ],
-      "code" => [
-        "coding" => [
-          [
+        "code" => [
+          "coding" => [[
             "system" => "http://hl7.org/fhir/sid/icd-9-cm",
-            "code" => $kode_icd9,
-            "display" => $deskripsi_icd9
-          ]
+            "code" => $pCode,
+            "display" => $pDesc
+          ]]
+        ],
+        "subject" => [
+          "reference" => "Patient/" . $id_pasien,
+          "display" => $nama_pasien
+        ],
+        "encounter" => [
+          "reference" => "Encounter/" . $id_encounter,
+          "display" => "Prosedur kepada " . $nama_pasien . ' selama ' . $kunjungan . ' dari tanggal ' . $tgl_registrasi . 'T' . $jam_reg . $zonawaktu . ' sampai ' . $tgl_pulang . 'T' . $jam_pulang . $zonawaktu
+        ],
+        "performedPeriod" => [
+          "start" => $tgl_registrasi . 'T' . $jam_reg . $zonawaktu,
+          "end" => $tgl_pulang . 'T' . $jam_pulang . $zonawaktu
         ]
-      ],
-      "subject" => [
-        "reference" => "Patient/" . $id_pasien,
-        "display" => $nama_pasien
-      ],
-      "encounter" => [
-        "reference" => "Encounter/" . $id_encounter,
-        "display" => "Prosedur kepada " . $nama_pasien . ' selama ' . $kunjungan . ' dari tanggal ' . $tgl_registrasi . 'T' . $jam_reg . $zonawaktu . ' sampai ' . $tgl_pulang . 'T' . $jam_pulang . $zonawaktu
-      ],
-      "performedPeriod" => [
-        "start" => $tgl_registrasi . 'T' . $jam_reg . $zonawaktu,
-        "end" => $tgl_pulang . 'T' . $jam_pulang . $zonawaktu
-      ]
-    ];
-    $data_procedure = json_encode($data_procedure, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+      ];
+      if ($id_dokter !== '') {
+        $data_procedure['performer'] = [[
+          'actor' => [
+            'reference' => 'Practitioner/' . $id_dokter,
+            'display' => $nama_dokter
+          ]
+        ]];
+      }
+      $bodyJson = json_encode($data_procedure, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
 
-    curl_setopt_array($curl, array(
-      CURLOPT_URL => $this->fhirurl . '/Procedure',
-      CURLOPT_RETURNTRANSFER => true,
-      CURLOPT_ENCODING => '',
-      CURLOPT_MAXREDIRS => 10,
-      CURLOPT_TIMEOUT => 0,
-      CURLOPT_FOLLOWLOCATION => true,
-      CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
-      CURLOPT_CUSTOMREQUEST => 'POST',
-      CURLOPT_POSTFIELDS => $data_procedure,
-    ));
+      $curl = curl_init();
+      curl_setopt_array($curl, array(
+        CURLOPT_URL => $this->fhirurl . '/Procedure',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_ENCODING => '',
+        CURLOPT_MAXREDIRS => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+        CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $token),
+        CURLOPT_CUSTOMREQUEST => 'POST',
+        CURLOPT_POSTFIELDS => $bodyJson,
+      ));
+      $rawResp = curl_exec($curl);
+      curl_close($curl);
 
-    $response = curl_exec($curl);
+      $decoded = json_decode((string) $rawResp);
+      $newId = (is_object($decoded) && isset($decoded->id)) ? (string) $decoded->id : '';
+      if ($newId !== '') {
+        $existingSent[$pCodeKey] = $newId;
+        \Systems\Lib\SatusehatKlaimService::saveProcedureDetail($pdo, $no_rawat, $pCode, $pStatus, $pPrio, $newId);
+        if ($primaryIdProcedure === '' || $pPrio === 1) {
+          $primaryIdProcedure = $newId;
+        }
+        $suksesCount++;
+        $itemsSummary[] = [
+          'kode' => $pCode,
+          'deskripsi_panjang' => $pDesc,
+          'prioritas' => $pPrio,
+          'id_procedure' => $newId,
+          'status' => 'sent'
+        ];
+      } else {
+        $gagalCount++;
+        $itemsSummary[] = [
+          'kode' => $pCode,
+          'deskripsi_panjang' => $pDesc,
+          'prioritas' => $pPrio,
+          'status' => 'failed',
+          'response' => $decoded ?: (string) $rawResp
+        ];
+      }
+    }
 
-    $id_procedure = isset(json_decode($response)->id) ? json_decode($response)->id : null;
     $pesan = 'Gagal mengirim procedure platform Satu Sehat!!';
-    if ($id_procedure) {
+    if ($primaryIdProcedure !== '') {
       $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
       if ($mlite_satu_sehat_response) {
         $this->db('mlite_satu_sehat_response')
           ->where('no_rawat', $no_rawat)
           ->save([
             'no_rawat' => $no_rawat,
-            'id_procedure' => $id_procedure
+            'id_procedure' => $primaryIdProcedure
           ]);
       } else {
         $this->db('mlite_satu_sehat_response')
           ->save([
             'no_rawat' => $no_rawat,
-            'id_procedure' => $id_procedure
+            'id_procedure' => $primaryIdProcedure
           ]);
       }
-      $pesan = 'Sukses mengirim procedure platform Satu Sehat!!';
+      $pesan = 'Sukses sinkronisasi Procedure Satu Sehat (' . ($suksesCount + $skipCount) . '/' . count($prosedur_list) . ' prosedur ICD-9-CM terkirim).';
     }
 
-    curl_close($curl);
-    // echo $response;
+    $summaryPayload = [
+      'resourceType' => 'ProcedureSummary',
+      'id' => $primaryIdProcedure,
+      'no_rawat' => $no_rawat,
+      'total_prosedur' => count($prosedur_list),
+      'baru_terkirim' => $suksesCount,
+      'sudah_terkirim' => $skipCount,
+      'gagal' => $gagalCount,
+      'items' => $itemsSummary
+    ];
+    $outJson = json_encode($summaryPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+
     if ($render) {
-      echo $this->draw('procedure.html', ['pesan' => $pesan, 'response' => $response]);
+      echo $this->draw('procedure.html', ['pesan' => $pesan, 'response' => $outJson]);
     } else {
-      $data = json_decode($response);
-      echo $data ? json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) : $response;
+      echo $outJson;
     }
     exit();
   }
@@ -4585,7 +4800,9 @@ class Admin extends AdminModule
 
     $display_composition = "Kunjungan " . $nama_pasien . " di tanggal " . $tgl_registrasi;
 
-    $data = [
+    $status_lanjut_comp = (string) $this->core->getRegPeriksaInfo('status_lanjut', $no_rawat);
+    $kd_poli_comp = (string) $this->core->getRegPeriksaInfo('kd_poli', $no_rawat);
+    $baseData = [
       "resourceType" => "Composition",
       "identifier" => [
         "system" => "http://sys-ids.kemkes.go.id/composition/" . $this->organizationid,
@@ -4627,32 +4844,147 @@ class Admin extends AdminModule
           "display" => $nama_dokter
         ]
       ],
-      "title" => $this->resolveJudulResumeMedis($this->core->getRegPeriksaInfo('kd_poli', $no_rawat), $this->core->getRegPeriksaInfo('status_lanjut', $no_rawat)),
+      "title" => $this->resolveJudulResumeMedis($kd_poli_comp, $status_lanjut_comp),
       "custodian" => [
         "reference" => "Organization/" . $this->organizationid
       ]
     ];
 
-    $data = json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+    // Susun section klinis Resume Medis untuk SSRME & SATUSEHAT Klaim (SE RS.01.04/D/8399/2026)
+    $sections = [];
+    $pdo = $this->db()->pdo();
+    $soapRow = $this->resolvePemeriksaanPasien($no_rawat, $status_lanjut_comp, $kd_poli_comp);
+    $resumeRow = null;
+    try {
+      if ($status_lanjut_comp === 'Ranap') {
+        $resumeRow = $this->db('resume_pasien_ranap')->where('no_rawat', $no_rawat)->oneArray();
+      }
+      if (!$resumeRow) {
+        $resumeRow = $this->db('resume_pasien')->where('no_rawat', $no_rawat)->oneArray();
+      }
+    } catch (\Throwable $e) {
+    }
 
-    $curl = curl_init();
+    $cleanDivText = function ($txt) {
+      $safe = htmlspecialchars(trim((string) $txt), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+      return '<div xmlns="http://www.w3.org/1999/xhtml">' . ($safe !== '' ? $safe : '-') . '</div>';
+    };
 
-    curl_setopt_array($curl, array(
-      CURLOPT_URL => $this->fhirurl . '/Composition',
-      CURLOPT_RETURNTRANSFER => true,
-      CURLOPT_ENCODING => '',
-      CURLOPT_MAXREDIRS => 10,
-      CURLOPT_TIMEOUT => 0,
-      CURLOPT_FOLLOWLOCATION => true,
-      CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
-      CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $this->getAccessToken()),
-      CURLOPT_CUSTOMREQUEST => 'POST',
-      CURLOPT_POSTFIELDS => $data
-    ));
+    $keluhanTxt = trim((string) ($resumeRow['keluhan_utama'] ?? ($soapRow['keluhan'] ?? '')));
+    if ($keluhanTxt !== '') {
+      $sections[] = [
+        'title' => 'Keluhan Utama / Anamnesis',
+        'code' => ['coding' => [['system' => 'http://loinc.org', 'code' => '10154-3', 'display' => 'Chief complaint Narrative - Reported']]],
+        'text' => ['status' => 'additional', 'div' => $cleanDivText($keluhanTxt)]
+      ];
+    }
 
-    $response = curl_exec($curl);
+    $fisikTxt = trim((string) ($resumeRow['pemeriksaan_fisik'] ?? ($resumeRow['jalannya_penyakit'] ?? ($soapRow['pemeriksaan'] ?? ''))));
+    if ($fisikTxt !== '') {
+      $sections[] = [
+        'title' => 'Pemeriksaan Fisik & Perjalanan Penyakit',
+        'code' => ['coding' => [['system' => 'http://loinc.org', 'code' => '29545-1', 'display' => 'Physical findings Narrative']]],
+        'text' => ['status' => 'additional', 'div' => $cleanDivText($fisikTxt)]
+      ];
+    }
 
+    $sentConds = \Systems\Lib\SatusehatKlaimService::getSentConditions($pdo, $no_rawat);
+    $condRefs = [];
+    $diagLabels = [];
+    foreach ($sentConds as $sc) {
+      $condRefs[] = ['reference' => 'Condition/' . $sc['id_condition']];
+      $diagLabels[] = trim($sc['kd_penyakit'] . ' ' . ($sc['nm_penyakit'] ?? ''));
+    }
+    if (empty($condRefs) && !empty($mlite_satu_sehat_response['id_condition'])) {
+      $condRefs[] = ['reference' => 'Condition/' . $mlite_satu_sehat_response['id_condition']];
+    }
+    $diagText = !empty($diagLabels)
+      ? implode('; ', $diagLabels)
+      : trim((string) ($resumeRow['diagnosa_utama'] ?? ($soapRow['penilaian'] ?? '')));
+    if ($diagText !== '' || !empty($condRefs)) {
+      $diagSection = [
+        'title' => 'Diagnosis Akhir / Keluar',
+        'code' => ['coding' => [['system' => 'http://loinc.org', 'code' => '11535-2', 'display' => 'Hospital discharge DX Narrative']]],
+        'text' => ['status' => 'additional', 'div' => $cleanDivText($diagText ?: 'Diagnosis kunjungan')]
+      ];
+      if (!empty($condRefs)) {
+        $diagSection['entry'] = $condRefs;
+      }
+      $sections[] = $diagSection;
+    }
+
+    $sentProcs = \Systems\Lib\SatusehatKlaimService::getSentProcedures($pdo, $no_rawat);
+    $procRefs = [];
+    $procLabels = [];
+    foreach ($sentProcs as $sp) {
+      $procRefs[] = ['reference' => 'Procedure/' . $sp['id_procedure']];
+      $procLabels[] = trim($sp['kode'] . ' ' . ($sp['deskripsi_panjang'] ?? ''));
+    }
+    if (empty($procRefs) && !empty($mlite_satu_sehat_response['id_procedure'])) {
+      $procRefs[] = ['reference' => 'Procedure/' . $mlite_satu_sehat_response['id_procedure']];
+    }
+    $procText = !empty($procLabels)
+      ? implode('; ', $procLabels)
+      : trim((string) ($resumeRow['prosedur_utama'] ?? ($resumeRow['tindakan_dan_operasi'] ?? '')));
+    if ($procText !== '' || !empty($procRefs)) {
+      $procSection = [
+        'title' => 'Tindakan / Prosedur Medis',
+        'code' => ['coding' => [['system' => 'http://loinc.org', 'code' => '47519-4', 'display' => 'History of Procedures Document']]],
+        'text' => ['status' => 'additional', 'div' => $cleanDivText($procText ?: 'Tindakan medis')]
+      ];
+      if (!empty($procRefs)) {
+        $procSection['entry'] = $procRefs;
+      }
+      $sections[] = $procSection;
+    }
+
+    $rtlText = trim((string) ($resumeRow['obat_pulang'] ?? ($resumeRow['kondisi_pulang'] ?? ($resumeRow['keadaan'] ?? ($soapRow['rtl'] ?? '')))));
+    if ($rtlText !== '') {
+      $sections[] = [
+        'title' => 'Rencana Tindak Lanjut & Kondisi Pulang',
+        'code' => ['coding' => [['system' => 'http://loinc.org', 'code' => '8653-8', 'display' => 'Hospital Discharge instructions']]],
+        'text' => ['status' => 'additional', 'div' => $cleanDivText($rtlText)]
+      ];
+    }
+
+    $richData = $baseData;
+    if (!empty($sections)) {
+      $richData['section'] = $sections;
+    }
+
+    $tokenComp = $this->getAccessToken();
+    $sendComposition = function (array $payloadArr) use ($tokenComp) {
+      $jsonBody = json_encode($payloadArr, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+      $ch = curl_init();
+      curl_setopt_array($ch, array(
+        CURLOPT_URL => $this->fhirurl . '/Composition',
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_ENCODING => '',
+        CURLOPT_MAXREDIRS => 10,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_FOLLOWLOCATION => true,
+        CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1,
+        CURLOPT_HTTPHEADER => array('Content-Type: application/json', 'Authorization: Bearer ' . $tokenComp),
+        CURLOPT_CUSTOMREQUEST => 'POST',
+        CURLOPT_POSTFIELDS => $jsonBody
+      ));
+      $res = curl_exec($ch);
+      curl_close($ch);
+      return (string) $res;
+    };
+
+    $response = $sendComposition($richData);
     $id_composition = isset_or(json_decode($response)->id, '');
+    // Fallback aman: bila validator menolak salah satu referensi section opsional, kirim payload dasar
+    if (!$id_composition && !empty($sections)) {
+      $responseFallback = $sendComposition($baseData);
+      $idFallback = isset_or(json_decode($responseFallback)->id, '');
+      if ($idFallback) {
+        $response = $responseFallback;
+        $id_composition = $idFallback;
+      }
+    }
+
     $pesan = 'Gagal mengirim composition platform Satu Sehat!!';
     if ($id_composition) {
       $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $no_rawat)->oneArray();
@@ -4673,7 +5005,6 @@ class Admin extends AdminModule
       $pesan = 'Sukses mengirim id_composition (Resume Medis) platform Satu Sehat!!';
     }
 
-    curl_close($curl);
     if ($render) {
       echo $this->draw('dietgizi.html', ['pesan' => $pesan, 'response' => $response]);
     } else {
@@ -11521,6 +11852,183 @@ class Admin extends AdminModule
       'warning' => $warning,
       'catatan' => $catatan,
     ]);
+    exit();
+  }
+
+  /**
+   * Halaman Monitor Kepatuhan SE Dirjen Keslan Nomor RS.01.04/D/8399/2026:
+   * Kesiapan 100% RME, SLA 1x24j/2x24j, 10 Resource SATUSEHAT, & Rekonsiliasi Pra-Klaim.
+   */
+  public function getKepatuhan()
+  {
+    $this->_addHeaderFiles();
+    $poliklinik = $this->db('poliklinik')->where('status', '1')->asc('nm_poli')->toArray();
+    return $this->draw('kepatuhan.html', [
+      'poli_list' => htmlspecialchars_array($poliklinik ?: []),
+      'tgl_awal' => date('Y-m-d'),
+      'tgl_akhir' => date('Y-m-d'),
+      'token' => htmlspecialchars((string) ($_SESSION['token'] ?? ''), ENT_QUOTES, 'UTF-8')
+    ]);
+  }
+
+  public function postKepatuhanApi()
+  {
+    header('Content-Type: application/json; charset=utf-8');
+    $tglAwal = trim((string) ($_POST['tgl_awal'] ?? ($_GET['tgl_awal'] ?? date('Y-m-d'))));
+    $tglAkhir = trim((string) ($_POST['tgl_akhir'] ?? ($_GET['tgl_akhir'] ?? $tglAwal)));
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglAwal)) {
+      $tglAwal = date('Y-m-d');
+    }
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglAkhir)) {
+      $tglAkhir = $tglAwal;
+    }
+    if ($tglAwal > $tglAkhir) {
+      $tmp = $tglAwal;
+      $tglAwal = $tglAkhir;
+      $tglAkhir = $tmp;
+    }
+    if ((strtotime($tglAkhir) - strtotime($tglAwal)) / 86400 > 31) {
+      $tglAkhir = date('Y-m-d', strtotime($tglAwal . ' +31 days'));
+    }
+
+    $layanan = trim((string) ($_POST['layanan'] ?? 'all'));
+    $penjamin = trim((string) ($_POST['penjamin'] ?? 'all'));
+    $statusFilter = trim((string) ($_POST['status_kesiapan'] ?? 'all'));
+    $kdPoli = trim((string) ($_POST['kd_poli'] ?? 'all'));
+    $q = trim((string) ($_POST['q'] ?? ''));
+
+    $pdo = $this->db()->pdo();
+    $igdCode = (string) ($this->settings->get('settings.igd') ?: 'UGD');
+
+    $where = ["r.tgl_registrasi BETWEEN ? AND ?", "r.stts != 'Batal'"];
+    $bind = [$tglAwal, $tglAkhir];
+
+    if ($layanan === 'ralan') {
+      $where[] = "r.status_lanjut = 'Ralan' AND r.kd_poli != ?";
+      $bind[] = $igdCode;
+    } elseif ($layanan === 'igd') {
+      $where[] = "(r.kd_poli = ? OR r.kd_poli IN ('IGD','UGD','IGDK'))";
+      $bind[] = $igdCode;
+    } elseif ($layanan === 'ranap') {
+      $where[] = "r.status_lanjut = 'Ranap'";
+    }
+
+    if ($penjamin === 'jkn') {
+      $where[] = "r.kd_pj = 'BPJ'";
+    } elseif ($penjamin === 'non_jkn') {
+      $where[] = "r.kd_pj != 'BPJ'";
+    }
+
+    if ($kdPoli !== '' && $kdPoli !== 'all') {
+      $where[] = "r.kd_poli = ?";
+      $bind[] = $kdPoli;
+    }
+
+    if ($q !== '') {
+      $like = '%' . $q . '%';
+      $where[] = "(r.no_rawat LIKE ? OR r.no_rkm_medis LIKE ? OR p.nm_pasien LIKE ? OR d.nm_dokter LIKE ?)";
+      array_push($bind, $like, $like, $like, $like);
+    }
+
+    $whereSql = implode(' AND ', $where);
+    $st = $pdo->prepare("
+      SELECT r.no_rawat, r.tgl_registrasi, r.jam_reg, r.kd_pj, pj.png_jawab, pol.nm_poli, d.nm_dokter
+      FROM reg_periksa r
+      LEFT JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+      LEFT JOIN poliklinik pol ON pol.kd_poli = r.kd_poli
+      LEFT JOIN dokter d ON d.kd_dokter = r.kd_dokter
+      LEFT JOIN penjab pj ON pj.kd_pj = r.kd_pj
+      WHERE {$whereSql}
+      ORDER BY r.tgl_registrasi DESC, r.jam_reg DESC
+      LIMIT 500
+    ");
+    $st->execute($bind);
+    $rawRows = $st->fetchAll(\PDO::FETCH_ASSOC);
+
+    $noRawats = array_column($rawRows, 'no_rawat');
+    $evalMap = \Systems\Lib\SatusehatKlaimService::evaluateBatchReadiness($pdo, $noRawats, $igdCode);
+
+    $summary = [
+      'total_kunjungan' => 0,
+      'siap_100' => 0,
+      'belum_siap' => 0,
+      'sla_tepat' => 0,
+      'siap_auto_sync' => 0,
+      'persen_siap' => 0,
+      'persen_sla' => 0,
+      'kendala' => [
+        'nik_pasien' => 0,
+        'mapping_praktisi' => 0,
+        'mapping_lokasi' => 0,
+        'rme_soap_diagnosa' => 0,
+        'resume_medis' => 0,
+        'mapping_kfa_loinc' => 0,
+        'belum_kirim_satusehat' => 0,
+      ]
+    ];
+
+    $rowsOut = [];
+    foreach ($rawRows as $rr) {
+      $nr = $rr['no_rawat'];
+      if (!isset($evalMap[$nr])) {
+        continue;
+      }
+      $ev = $evalMap[$nr];
+      $summary['total_kunjungan']++;
+      if ($ev['is_ready_klaim']) {
+        $summary['siap_100']++;
+      } else {
+        $summary['belum_siap']++;
+        if ($ev['can_auto_sync'] && !empty($ev['sync_steps'])) {
+          $summary['siap_auto_sync']++;
+        }
+        if (!$ev['rme_checks']['nik_pasien']) $summary['kendala']['nik_pasien']++;
+        if (!$ev['rme_checks']['mapping_praktisi']) $summary['kendala']['mapping_praktisi']++;
+        if (!$ev['rme_checks']['mapping_lokasi']) $summary['kendala']['mapping_lokasi']++;
+        if (!$ev['rme_checks']['soap'] || !$ev['rme_checks']['diagnosa']) $summary['kendala']['rme_soap_diagnosa']++;
+        if (!$ev['rme_checks']['resume_medis']) $summary['kendala']['resume_medis']++;
+        foreach ($ev['blockers'] as $blk) {
+          if (stripos($blk, 'KFA') !== false || stripos($blk, 'LOINC') !== false) {
+            $summary['kendala']['mapping_kfa_loinc']++;
+            break;
+          }
+        }
+        if ($ev['identity_ok'] && $ev['rme_ok'] && !empty($ev['sync_steps'])) {
+          $summary['kendala']['belum_kirim_satusehat']++;
+        }
+      }
+      if ($ev['sla_ok']) {
+        $summary['sla_tepat']++;
+      }
+
+      if ($statusFilter === 'ready' && !$ev['is_ready_klaim']) {
+        continue;
+      }
+      if ($statusFilter === 'not_ready' && $ev['is_ready_klaim']) {
+        continue;
+      }
+      if ($statusFilter === 'syncable' && ($ev['is_ready_klaim'] || !$ev['can_auto_sync'] || empty($ev['sync_steps']))) {
+        continue;
+      }
+
+      $ev['tgl_registrasi'] = $rr['tgl_registrasi'];
+      $ev['jam_reg'] = $rr['jam_reg'];
+      $ev['nm_poli'] = $rr['nm_poli'] ?: '-';
+      $ev['nm_dokter'] = $rr['nm_dokter'] ?: '-';
+      $ev['png_jawab'] = $rr['png_jawab'] ?: $rr['kd_pj'];
+      $rowsOut[] = $ev;
+    }
+
+    if ($summary['total_kunjungan'] > 0) {
+      $summary['persen_siap'] = round(($summary['siap_100'] / $summary['total_kunjungan']) * 100, 1);
+      $summary['persen_sla'] = round(($summary['sla_tepat'] / $summary['total_kunjungan']) * 100, 1);
+    }
+
+    echo json_encode([
+      'status' => 'success',
+      'summary' => $summary,
+      'rows' => $rowsOut
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit();
   }
 

@@ -54,7 +54,31 @@
       <div class="text" style="font-size:16px;">Sabar brow.....!!</div><div class="text"> Sedang mengirim data klaim ke Server INACBG's...</div>
     </div>
   </div>
-  <div style="margin-top:20px;">
+  <div style="margin-top:10px;">
+    <!-- Panel Rekonsiliasi Pra-Klaim SE Kemenkes RS.01.04/D/8399/2026 -->
+    <div id="se8399VedikaBox" style="border:1px solid #cbd5e1; border-radius:6px; padding:12px 14px; margin-bottom:15px; background:#f8fafc;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div>
+          <strong style="font-size:13px;"><i class="fa fa-shield"></i> Validasi Rekonsiliasi RME &harr; SATUSEHAT &harr; E-Klaim (SE Kemenkes 8399/2026)</strong>
+          <span id="se8399MainBadge" class="label label-default" style="margin-left:6px; font-size:11px;">Memeriksa...</span>
+          <span id="se8399SlaBadge" class="label label-info" style="margin-left:4px; font-size:11px;">SLA</span>
+        </div>
+        <div>
+          <button type="button" id="btnSe8399Refresh" class="btn btn-default btn-xs" title="Cek ulang kesesuaian RME, SATUSEHAT, dan input ICD E-Klaim">
+            <i class="fa fa-refresh"></i> Cek Ulang
+          </button>
+          <button type="button" id="btnSe8399SyncNow" class="btn btn-success btn-xs" style="display:none;">
+            <i class="fa fa-cloud-upload"></i> Sinkronkan Kekurangan ke SATUSEHAT
+          </button>
+        </div>
+      </div>
+      <div id="se8399ChipsRow" style="margin-top:8px; font-size:11px;"></div>
+      <div id="se8399SyncProgress" style="display:none; margin-top:8px; padding:8px 10px; background:#eff6ff; border:1px solid #bfdbfe; border-radius:4px; font-size:11px;">
+        <i class="fa fa-spinner fa-spin"></i> <span id="se8399SyncText">Mengirim resource ke SATUSEHAT...</span>
+      </div>
+      <div id="se8399BlockerList" style="margin-top:6px; font-size:11px;"></div>
+    </div>
+
     <input type="hidden" name="t" value="{?=$_SESSION['token']?}">
     <div class="row">
     <div class="col col-md-3">
@@ -1008,8 +1032,31 @@
     var tarif_poli_eks = $('input:text[name=tarif_poli_eks]').val();
 
     //alert(bmhp + ' - ' + sewa_alat + ' - ' + tarif_poli_eks + ' - ' + obat_kronis + ' - ' + obat_kemoterapi + ' - ' + alkes);
+    // Validasi Gatekeeper Pra-Klaim SE Kemenkes RS.01.04/D/8399/2026
+    var seState = window.__se8399VedikaState || null;
+    var seHardLock = window.__se8399Wajib100 === '1';
+    var confirmMsg = "Apakah Anda yakin ingin mengirim data ini?";
+    if (seState && !seState.is_ready_klaim) {
+      var blkText = (seState.blockers || []).slice(0, 4).join("\n- ");
+      if (seHardLock) {
+        bootbox.alert(
+          "<b>Pengiriman E-Klaim Dikunci (SE Kemenkes RS.01.04/D/8399/2026)</b><br><br>" +
+          "Data RME &amp; pengiriman SATUSEHAT belum mencapai 100%:<br><pre style='margin-top:8px;font-size:11px;white-space:pre-wrap;'>- " +
+          $('<div>').text(blkText).html() +
+          "</pre>Silakan lengkapi RME atau klik tombol <b>Sinkronkan Kekurangan ke SATUSEHAT</b> di bagian atas."
+        );
+        return false;
+      }
+      confirmMsg =
+        "<b>PERHATIAN (SE Kemenkes RS.01.04/D/8399/2026):</b><br>" +
+        "Data RME / SATUSEHAT belum 100% sesuai (" + (seState.score_pct || 0) + "%):<br>" +
+        "<div style='margin:6px 0;padding:6px 8px;background:#fffbeb;border:1px solid #fde68a;font-size:11px;'>- " +
+        $('<div>').text(blkText).html().replace(/\n/g, '<br>') +
+        "</div>Disarankan klik <b>Sinkronkan Kekurangan ke SATUSEHAT</b> terlebih dahulu.<br><br>Tetap lanjutkan simpan klaim sekarang?";
+    }
+
     // tampilkan dialog konfirmasi
-    bootbox.confirm("Apakah Anda yakin ingin mengirim data ini?", function(result){
+    bootbox.confirm(confirmMsg, function(result){
       // ketika ditekan tombol ok
       if (result){
         // tampilkan loader sebelum mengirim
@@ -1089,13 +1136,173 @@
           // tutup loader setelah alert
           $('.loader-bridging').hide();
           //$('#inacbgsModal').modal('toggle');
-        }).fail(function(){
-          // jika gagal, pastikan loader ditutup agar tidak menggantung
+        }).fail(function(xhr){
           $('.loader-bridging').hide();
+          if (xhr && xhr.status === 422 && xhr.responseJSON && xhr.responseJSON.message) {
+            alert(xhr.responseJSON.message + "\n- " + (xhr.responseJSON.blockers || []).join("\n- "));
+          }
         });
       }
     });
   });
+</script>
+<script type="text/javascript">
+(function () {
+  window.__se8399Wajib100 = '{?=isset_or($wajib_satusehat_100, "0")?}';
+  var rawInitJson = '{?=isset_or($se_eval_json, "{}")?}';
+  try {
+    window.__se8399VedikaState = JSON.parse(rawInitJson);
+  } catch (e) {
+    window.__se8399VedikaState = null;
+  }
+
+  function escSe(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function badgeItem(lbl, ok, required) {
+    if (required === false) {
+      return '<span class="label label-default" style="display:inline-block;margin:2px 4px 2px 0;background:#e2e8f0;color:#475569;">' + escSe(lbl) + ': N/A</span>';
+    }
+    if (ok) {
+      return '<span class="label label-success" style="display:inline-block;margin:2px 4px 2px 0;"><i class="fa fa-check"></i> ' + escSe(lbl) + '</span>';
+    }
+    return '<span class="label label-danger" style="display:inline-block;margin:2px 4px 2px 0;"><i class="fa fa-times"></i> ' + escSe(lbl) + '</span>';
+  }
+
+  function renderSe8399Panel(ev) {
+    window.__se8399VedikaState = ev;
+    var box = document.getElementById('se8399VedikaBox');
+    if (!box || !ev) return;
+
+    var mainBdg = $('#se8399MainBadge');
+    var slaBdg = $('#se8399SlaBadge');
+    var syncBtn = $('#btnSe8399SyncNow');
+
+    if (ev.is_ready_klaim) {
+      box.style.background = '#f0fdf4';
+      box.style.borderColor = '#86efac';
+      mainBdg.attr('class', 'label label-success').html('<i class="fa fa-check-circle"></i> 100% Sesuai &amp; Siap Klaim');
+      syncBtn.hide();
+    } else {
+      box.style.background = '#fffbeb';
+      box.style.borderColor = '#fcd34d';
+      mainBdg.attr('class', 'label label-warning').html('<i class="fa fa-exclamation-triangle"></i> Kesiapan ' + (ev.score_pct || 0) + '% (Belum 100%)');
+      if (ev.can_auto_sync && ev.sync_steps && ev.sync_steps.length > 0) {
+        syncBtn.show();
+      } else {
+        syncBtn.hide();
+      }
+    }
+
+    slaBdg.attr('class', ev.sla_ok ? 'label label-info' : 'label label-danger')
+      .text(ev.sla_status_text || 'SLA');
+
+    var rc = ev.rme_checks || {};
+    var rs = ev.resources || {};
+    var condLbl = 'Condition ICD-10' + (rs.condition && rs.condition.total ? ' (' + rs.condition.sent + '/' + rs.condition.total + ')' : '');
+    var procLbl = 'Procedure ICD-9' + (rs.procedure && rs.procedure.total ? ' (' + rs.procedure.sent + '/' + rs.procedure.total + ')' : '');
+
+    var chips =
+      badgeItem('SOAP', !!rc.soap, true) +
+      badgeItem('Resume Medis', !!rc.resume_medis, true) +
+      badgeItem('Encounter', rs.encounter && rs.encounter.ok, true) +
+      badgeItem('TTV Obs', rs.observation && rs.observation.ok, rs.observation && rs.observation.required) +
+      badgeItem(condLbl, rs.condition && rs.condition.ok, true) +
+      badgeItem(procLbl, rs.procedure && rs.procedure.ok, rs.procedure && rs.procedure.required) +
+      badgeItem('Obat KFA', rs.medication && rs.medication.ok, rs.medication && rs.medication.required) +
+      badgeItem('Lab LOINC', rs.laboratory && rs.laboratory.ok, rs.laboratory && rs.laboratory.required) +
+      badgeItem('Rad/DICOM', rs.radiology && rs.radiology.ok, rs.radiology && rs.radiology.required) +
+      badgeItem('Composition FHIR', rs.composition && rs.composition.ok, true);
+
+    $('#se8399ChipsRow').html(chips);
+
+    var blks = ev.blockers || [];
+    if (!blks.length) {
+      $('#se8399BlockerList').html('<span class="text-success"><i class="fa fa-check"></i> Seluruh data RME, kode ICD-10/ICD-9-CM E-Klaim, dan pengiriman SATUSEHAT telah sinkron 100%.</span>');
+    } else {
+      var listHtml = '<ul style="margin:4px 0 0 0; padding-left:16px; color:#b91c1c;">';
+      for (var i = 0; i < blks.length; i++) {
+        listHtml += '<li>' + escSe(blks[i]) + '</li>';
+      }
+      listHtml += '</ul>';
+      $('#se8399BlockerList').html(listHtml);
+    }
+  }
+
+  function refreshSe8399Check() {
+    var nr = $('input:text[name=no_rawat]').val() || '';
+    var diagVal = $('input:text[name=diagnosa]').val() || '';
+    var procVal = $('input:text[name=procedure]').val() || '';
+    if (!nr) return;
+    var checkUrl = mlite.url + '/' + mlite.admin + '/vedika/ceksatusehat?t=' + encodeURIComponent(mlite.token);
+    $.post(checkUrl, {
+      no_rawat: nr,
+      diagnosa: diagVal,
+      procedure: procVal
+    }, function (res) {
+      if (res && res.status === 'success' && res.eval) {
+        window.__se8399Wajib100 = String(res.wajib_satusehat_100 || '0');
+        renderSe8399Panel(res.eval);
+      }
+    }, 'json');
+  }
+
+  function buildSeStepUrl(noRawat, step) {
+    var base = mlite.url + '/satu-sehat';
+    var encNr = encodeURIComponent(noRawat);
+    if (step.type === 'encounter') return base + '/encounter/' + encNr;
+    if (step.type === 'observation') return base + '/observation/' + encNr + '/' + encodeURIComponent(step.param || 'tensi');
+    if (step.type === 'condition') return base + '/condition/' + encNr;
+    if (step.type === 'procedure') return base + '/procedure/' + encNr;
+    if (step.type === 'medication') return base + '/medication/' + encNr + '/' + encodeURIComponent(step.param || 'request');
+    if (step.type === 'laboratory') return base + '/laboratory/' + encNr + '/' + encodeURIComponent(step.param || 'request');
+    if (step.type === 'radiology') return base + '/radiology/' + encNr + '/' + encodeURIComponent(step.param || 'request');
+    if (step.type === 'composition') return base + '/composition/' + encNr;
+    if (step.type === 'update-encounter') return base + '/update-encounter/' + encNr;
+    return '';
+  }
+
+  $('#bridginginacbgs').on('click', '#btnSe8399Refresh', function () {
+    refreshSe8399Check();
+  });
+
+  $('#bridginginacbgs').on('change blur', 'input[name=diagnosa], input[name=procedure]', function () {
+    refreshSe8399Check();
+  });
+
+  $('#bridginginacbgs').on('click', '#btnSe8399SyncNow', async function () {
+    var ev = window.__se8399VedikaState;
+    if (!ev || !ev.sync_steps || !ev.sync_steps.length) return;
+    var btn = $(this);
+    btn.prop('disabled', true);
+    $('#se8399SyncProgress').show();
+    for (var i = 0; i < ev.sync_steps.length; i++) {
+      var st = ev.sync_steps[i];
+      var u = buildSeStepUrl(ev.no_rawat, st);
+      if (!u) continue;
+      $('#se8399SyncText').text('(' + (i + 1) + '/' + ev.sync_steps.length + ') ' + (st.label || st.type) + '...');
+      try {
+        await fetch(u, { credentials: 'same-origin' });
+      } catch (e) {
+      }
+    }
+    btn.prop('disabled', false);
+    $('#se8399SyncProgress').hide();
+    refreshSe8399Check();
+  });
+
+  if (window.__se8399VedikaState) {
+    renderSe8399Panel(window.__se8399VedikaState);
+  } else {
+    refreshSe8399Check();
+  }
+})();
 </script>
 <script type="text/javascript">
   if ($('#hide_input_data').val() == '1') {

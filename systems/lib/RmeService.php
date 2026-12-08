@@ -731,12 +731,47 @@ class RmeService
         $rmeFormsByVisit = []; // no_rawat => list of evaluated filled RME form details
         $rmeFirstDtMap = [];
 
-        // Cek tabel resume_pasien secara terpisah
+        // Cek tabel resume_pasien (Rajal/IGD) & resume_pasien_ranap (Ranap)
+        foreach (['resume_pasien', 'resume_pasien_ranap'] as $resTbl) {
+            try {
+                $qRes = $pdo->prepare("SELECT DISTINCT no_rawat FROM `{$resTbl}` WHERE no_rawat IN ({$ph})");
+                $qRes->execute($noRawats);
+                foreach ($qRes->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                    $resumeSet[$nr] = true;
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+
+        // Batch query waktu selesai layanan (mlite_billing) & waktu pulang Ranap (kamar_inap) untuk SLA 1x24j / 2x24j SE 8399/2026
+        $billingTsMap = [];
         try {
-            $qRes = $pdo->prepare("SELECT DISTINCT no_rawat FROM resume_pasien WHERE no_rawat IN ({$ph})");
-            $qRes->execute($noRawats);
-            foreach ($qRes->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
-                $resumeSet[$nr] = true;
+            $qBil = $pdo->prepare("SELECT no_rawat, tgl_billing, jam_billing FROM mlite_billing WHERE no_rawat IN ({$ph})");
+            $qBil->execute($noRawats);
+            foreach ($qBil->fetchAll(\PDO::FETCH_ASSOC) as $bl) {
+                if (!empty($bl['tgl_billing']) && $bl['tgl_billing'] !== '0000-00-00') {
+                    $tsB = strtotime($bl['tgl_billing'] . ' ' . ($bl['jam_billing'] ?: '23:59:59'));
+                    if ($tsB !== false) {
+                        $billingTsMap[$bl['no_rawat']] = $tsB;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
+        $ranapPulangMap = [];
+        try {
+            $qKi = $pdo->prepare("
+                SELECT no_rawat, tgl_keluar, jam_keluar, stts_pulang
+                FROM kamar_inap
+                WHERE no_rawat IN ({$ph})
+                ORDER BY tgl_keluar DESC, jam_keluar DESC
+            ");
+            $qKi->execute($noRawats);
+            foreach ($qKi->fetchAll(\PDO::FETCH_ASSOC) as $ki) {
+                if (!isset($ranapPulangMap[$ki['no_rawat']])) {
+                    $ranapPulangMap[$ki['no_rawat']] = $ki;
+                }
             }
         } catch (\Throwable $e) {
         }
@@ -840,13 +875,44 @@ class RmeService
             // Kelengkapan Form RME: hanya menilai form yang benar-benar diisi pada kunjungan ini (target >= 80% isian field)
             $okResumeRme = ($visitRmeCount > 0) ? ($visitRmeAvgPct >= 80) : isset($resumeSet[$nr]);
 
+            // Evaluasi SLA sesuai SE Kemenkes RS.01.04/D/8399/2026 Poin 1.a & 1.b:
+            // - Rawat Jalan & IGD: kelengkapan RME + Resume maksimal 1 x 24 jam setelah pelayanan selesai
+            // - Rawat Inap: kelengkapan RME + Resume maksimal 2 x 24 jam setelah pasien pulang
             $regTs = strtotime($v['tgl_registrasi'] . ' ' . ($v['jam_reg'] ?: '00:00:00'));
             $firstEntry = $soapMap[$nr] ?? ($rmeFirstDtMap[$nr] ?? null);
+            $entryTs = $firstEntry ? strtotime($firstEntry) : false;
             $okTepatWaktu = false;
-            if ($firstEntry && $regTs) {
-                $entryTs = strtotime($firstEntry);
-                if ($entryTs !== false && ($entryTs - $regTs) <= 86400 && ($entryTs - $regTs) >= -3600) {
-                    $okTepatWaktu = true;
+            $isVisitRanap = ((string)($v['status_lanjut'] ?? 'Ralan') === 'Ranap');
+
+            if ($isVisitRanap) {
+                $kiInfo = $ranapPulangMap[$nr] ?? null;
+                $tglKeluar = trim((string)($kiInfo['tgl_keluar'] ?? ''));
+                $sttsPulang = trim((string)($kiInfo['stts_pulang'] ?? '-'));
+                if ($tglKeluar !== '' && $tglKeluar !== '0000-00-00' && $sttsPulang !== '-') {
+                    $pulangTs = strtotime($tglKeluar . ' ' . ($kiInfo['jam_keluar'] ?: '12:00:00'));
+                    $deadlineRanap = $pulangTs ? ($pulangTs + (48 * 3600)) : false;
+                    if ($okSoap && $okDiag && $okResumeRme) {
+                        $okTepatWaktu = ($entryTs === false || !$deadlineRanap || $entryTs <= $deadlineRanap);
+                    } elseif ($deadlineRanap && time() <= $deadlineRanap && $entryTs !== false && ($entryTs - $regTs) <= 86400) {
+                        // Masih dalam masa 2x24 jam setelah pasien pulang
+                        $okTepatWaktu = true;
+                    }
+                } else {
+                    // Pasien masih dirawat inap: cek dokumentasi awal <= 1x24 jam sejak masuk
+                    if ($entryTs !== false && $regTs && ($entryTs - $regTs) <= 86400 && ($entryTs - $regTs) >= -3600) {
+                        $okTepatWaktu = true;
+                    }
+                }
+            } else {
+                $selesaiTs = $billingTsMap[$nr] ?? ($entryTs ?: $regTs);
+                $deadlineRalan = $selesaiTs ? ($selesaiTs + (24 * 3600)) : false;
+                if ($entryTs !== false && $regTs && ($entryTs - $regTs) <= 86400 && ($entryTs - $regTs) >= -3600) {
+                    if ($okSoap && $okDiag && $okResumeRme) {
+                        $okTepatWaktu = true;
+                    } elseif ($deadlineRalan && time() <= $deadlineRalan) {
+                        // Masih dalam jendela 1x24 jam sejak selesai pelayanan
+                        $okTepatWaktu = true;
+                    }
                 }
             }
 

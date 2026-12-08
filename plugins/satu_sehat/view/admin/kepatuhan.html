@@ -1,0 +1,380 @@
+<style>
+  .se8399-card { background:#fff; border:1px solid #e2e8f0; border-radius:8px; padding:14px 16px; margin-bottom:15px; box-shadow:0 1px 2px rgba(0,0,0,0.03); }
+  .se8399-kpi-val { font-size:24px; font-weight:700; line-height:1.2; margin-top:4px; }
+  .se8399-kpi-lbl { font-size:11px; text-transform:uppercase; letter-spacing:0.4px; color:#64748b; font-weight:600; }
+  .se8399-chip { display:inline-block; padding:3px 8px; border-radius:12px; font-size:11px; font-weight:600; margin:2px 4px 2px 0; }
+  .se8399-chip-ok { background:#dcfce7; color:#166534; }
+  .se8399-chip-err { background:#fee2e2; color:#991b1b; }
+  .se8399-chip-warn { background:#fef3c7; color:#92400e; }
+  .se8399-chip-na { background:#f1f5f9; color:#64748b; }
+  .se8399-blocker-bar { background:#fffbeb; border:1px solid #fde68a; border-radius:8px; padding:10px 14px; margin-bottom:15px; font-size:12px; }
+  .se8399-progress-box { display:none; background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; padding:12px 15px; margin-bottom:15px; }
+</style>
+
+<div class="row">
+  <div class="col-md-12">
+    <div class="panel panel-default">
+      <div class="panel-heading" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <h3 class="panel-title" style="font-weight:700;">
+          <i class="fa fa-check-square-o text-success"></i> Monitor Kepatuhan SE Kemenkes RS.01.04/D/8399/2026 (RME, SATUSEHAT 100% &amp; Rekonsiliasi E-Klaim)
+        </h3>
+        <div>
+          <button type="button" id="btnBatchSyncAll" class="btn btn-success btn-sm">
+            <i class="fa fa-cloud-upload"></i> Sinkronkan Otomatis Kunjungan Layak Kirim
+          </button>
+          <a href="{?=url([ADMIN, 'satu_sehat', 'manage'])?}" class="btn btn-default btn-sm">
+            <i class="fa fa-arrow-left"></i> Kembali
+          </a>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <!-- Filter Bar -->
+        <div class="row" style="margin-bottom:12px;">
+          <div class="col-md-2 col-sm-6" style="margin-bottom:8px;">
+            <label style="font-size:11px;">Tanggal Awal</label>
+            <input type="text" id="fltTglAwal" class="form-control input-sm tanggal-se" value="{?=$tgl_awal?}">
+          </div>
+          <div class="col-md-2 col-sm-6" style="margin-bottom:8px;">
+            <label style="font-size:11px;">Tanggal Akhir</label>
+            <input type="text" id="fltTglAkhir" class="form-control input-sm tanggal-se" value="{?=$tgl_akhir?}">
+          </div>
+          <div class="col-md-2 col-sm-6" style="margin-bottom:8px;">
+            <label style="font-size:11px;">Unit Layanan</label>
+            <select id="fltLayanan" class="form-control input-sm">
+              <option value="all">Semua Unit (6 Modul)</option>
+              <option value="ralan">Rawat Jalan</option>
+              <option value="igd">IGD</option>
+              <option value="ranap">Rawat Inap</option>
+            </select>
+          </div>
+          <div class="col-md-2 col-sm-6" style="margin-bottom:8px;">
+            <label style="font-size:11px;">Penjamin</label>
+            <select id="fltPenjamin" class="form-control input-sm">
+              <option value="all">Semua Penjamin</option>
+              <option value="jkn">BPJS / JKN</option>
+              <option value="non_jkn">Umum / Non-JKN</option>
+            </select>
+          </div>
+          <div class="col-md-2 col-sm-6" style="margin-bottom:8px;">
+            <label style="font-size:11px;">Status Kesiapan Klaim</label>
+            <select id="fltStatus" class="form-control input-sm">
+              <option value="all">Semua Status</option>
+              <option value="not_ready">Belum 100% (Perlu Tindak Lanjut)</option>
+              <option value="syncable">Siap Kirim Otomatis ke SatuSehat</option>
+              <option value="ready">Sudah 100% Siap Klaim</option>
+            </select>
+          </div>
+          <div class="col-md-2 col-sm-6" style="margin-bottom:8px;">
+            <label style="font-size:11px;">Cari RM / Nama / Dokter</label>
+            <div class="input-group input-group-sm">
+              <input type="text" id="fltQuery" class="form-control" placeholder="Ketik kata kunci...">
+              <span class="input-group-btn">
+                <button type="button" id="btnMuatKepatuhan" class="btn btn-primary"><i class="fa fa-search"></i></button>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <!-- KPI Summary -->
+        <div class="row">
+          <div class="col-md-3 col-sm-6">
+            <div class="se8399-card" style="border-left:4px solid #3b82f6;">
+              <div class="se8399-kpi-lbl">Total Kunjungan</div>
+              <div class="se8399-kpi-val" id="kpiTotal">0</div>
+              <div style="font-size:11px; color:#64748b;">Periode terpilih (maks. 500 terbaru)</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="se8399-card" style="border-left:4px solid #16a34a;">
+              <div class="se8399-kpi-lbl">100% Siap Klaim (RME + SatuSehat)</div>
+              <div class="se8399-kpi-val text-success"><span id="kpiSiap">0</span> <small id="kpiPersenSiap" style="font-size:13px;">(0%)</small></div>
+              <div style="font-size:11px; color:#64748b;">Target SE Kemenkes: <strong>100%</strong></div>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="se8399-card" style="border-left:4px solid #0ea5e9;">
+              <div class="se8399-kpi-lbl">Kepatuhan SLA RME (1x24j / 2x24j)</div>
+              <div class="se8399-kpi-val text-info"><span id="kpiSla">0</span> <small id="kpiPersenSla" style="font-size:13px;">(0%)</small></div>
+              <div style="font-size:11px; color:#64748b;">Rajal/IGD &le; 1x24j &bull; Ranap &le; 2x24j</div>
+            </div>
+          </div>
+          <div class="col-md-3 col-sm-6">
+            <div class="se8399-card" style="border-left:4px solid #f59e0b;">
+              <div class="se8399-kpi-lbl">Siap Auto-Sync ke SatuSehat</div>
+              <div class="se8399-kpi-val text-warning" id="kpiSyncable">0</div>
+              <div style="font-size:11px; color:#64748b;">RME &amp; Mapping lengkap, tinggal kirim</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Ringkasan Kendala Penghambat -->
+        <div class="se8399-blocker-bar" id="boxKendala">
+          <strong><i class="fa fa-stethoscope"></i> Peta Kendala Penghambat Target 100%:</strong>
+          <span id="txtKendala" style="margin-left:6px;">Memuat data evaluasi...</span>
+        </div>
+
+        <!-- Progress Sinkronisasi Otomatis -->
+        <div class="se8399-progress-box" id="boxSyncProgress">
+          <div style="display:flex; justify-content:space-between; font-size:12px; font-weight:600; margin-bottom:6px;">
+            <span id="txtSyncStep"><i class="fa fa-spinner fa-spin"></i> Memproses sinkronisasi ke SATUSEHAT...</span>
+            <span id="txtSyncCounter">0 / 0</span>
+          </div>
+          <div class="progress" style="margin-bottom:4px; height:10px;">
+            <div id="barSyncFill" class="progress-bar progress-bar-success progress-bar-striped active" style="width:0%;"></div>
+          </div>
+          <div id="txtSyncDetail" style="font-size:11px; color:#475569;"></div>
+        </div>
+
+        <!-- Tabel Evaluasi -->
+        <div class="table-responsive">
+          <table class="table table-bordered table-striped table-hover" style="font-size:12px;">
+            <thead>
+              <tr style="background:#f8fafc;">
+                <th width="4%">No</th>
+                <th width="16%">Kunjungan &amp; Pasien</th>
+                <th width="15%">Unit &amp; DPJP</th>
+                <th width="12%">SLA &amp; RME</th>
+                <th width="25%">Status 10 Resource SATUSEHAT</th>
+                <th width="18%">Kendala / Catatan Rekonsiliasi</th>
+                <th width="10%" class="text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbodyKepatuhan">
+              <tr><td colspan="7" class="text-center text-muted" style="padding:24px;">Memuat evaluasi kepatuhan...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var currentRows = [];
+  var isSyncing = false;
+
+  function escHtml(s) {
+    return String(s == null ? '' : s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderChip(label, resObj) {
+    if (!resObj || !resObj.required) {
+      return '<span class="se8399-chip se8399-chip-na" title="Tidak ada order/tindakan pada kunjungan ini">' + escHtml(label) + ': N/A</span>';
+    }
+    var extra = '';
+    if (typeof resObj.total === 'number' && resObj.total > 0) {
+      extra = ' (' + resObj.sent + '/' + resObj.total + ')';
+    }
+    if (resObj.ok) {
+      return '<span class="se8399-chip se8399-chip-ok"><i class="fa fa-check"></i> ' + escHtml(label + extra) + '</span>';
+    }
+    return '<span class="se8399-chip se8399-chip-err"><i class="fa fa-times"></i> ' + escHtml(label + extra) + '</span>';
+  }
+
+  function buildStepUrl(noRawat, step) {
+    var base = mlite.url + '/satu-sehat';
+    var encNr = encodeURIComponent(noRawat);
+    if (step.type === 'encounter') return base + '/encounter/' + encNr;
+    if (step.type === 'observation') return base + '/observation/' + encNr + '/' + encodeURIComponent(step.param || 'tensi');
+    if (step.type === 'condition') return base + '/condition/' + encNr;
+    if (step.type === 'procedure') return base + '/procedure/' + encNr;
+    if (step.type === 'medication') return base + '/medication/' + encNr + '/' + encodeURIComponent(step.param || 'request');
+    if (step.type === 'laboratory') return base + '/laboratory/' + encNr + '/' + encodeURIComponent(step.param || 'request');
+    if (step.type === 'radiology') return base + '/radiology/' + encNr + '/' + encodeURIComponent(step.param || 'request');
+    if (step.type === 'composition') return base + '/composition/' + encNr;
+    if (step.type === 'update-encounter') return base + '/update-encounter/' + encNr;
+    return '';
+  }
+
+  async function syncSingleVisit(row, onStepProgress) {
+    var steps = row.sync_steps || [];
+    for (var i = 0; i < steps.length; i++) {
+      var st = steps[i];
+      var u = buildStepUrl(row.no_rawat, st);
+      if (!u) continue;
+      if (onStepProgress) {
+        onStepProgress(i + 1, steps.length, st.label || st.type);
+      }
+      try {
+        await fetch(u, { credentials: 'same-origin' });
+      } catch (e) {
+      }
+    }
+  }
+
+  function loadKepatuhan() {
+    var url = mlite.url + '/' + mlite.admin + '/satu_sehat/kepatuhanapi?t=' + encodeURIComponent(mlite.token);
+    var tbody = document.getElementById('tbodyKepatuhan');
+    tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:24px;"><i class="fa fa-spinner fa-spin"></i> Mengevaluasi kelengkapan RME, SLA, &amp; 10 Resource SATUSEHAT...</td></tr>';
+
+    $.post(url, {
+      tgl_awal: $('#fltTglAwal').val(),
+      tgl_akhir: $('#fltTglAkhir').val(),
+      layanan: $('#fltLayanan').val(),
+      penjamin: $('#fltPenjamin').val(),
+      status_kesiapan: $('#fltStatus').val(),
+      q: $('#fltQuery').val()
+    }, function (res) {
+      if (!res || res.status !== 'success') {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger">Gagal memuat data kepatuhan.</td></tr>';
+        return;
+      }
+      var s = res.summary || {};
+      currentRows = res.rows || [];
+      $('#kpiTotal').text(s.total_kunjungan || 0);
+      $('#kpiSiap').text(s.siap_100 || 0);
+      $('#kpiPersenSiap').text('(' + (s.persen_siap || 0) + '%)');
+      $('#kpiSla').text(s.sla_tepat || 0);
+      $('#kpiPersenSla').text('(' + (s.persen_sla || 0) + '%)');
+      $('#kpiSyncable').text(s.siap_auto_sync || 0);
+
+      var k = s.kendala || {};
+      var kendalaParts = [
+        'NIK belum 16 digit: <b>' + (k.nik_pasien || 0) + '</b>',
+        'Praktisi belum mapping: <b>' + (k.mapping_praktisi || 0) + '</b>',
+        'Poli/Ruang belum mapping: <b>' + (k.mapping_lokasi || 0) + '</b>',
+        'SOAP/Diagnosa kosong: <b>' + (k.rme_soap_diagnosa || 0) + '</b>',
+        'Resume Medis belum diisi: <b>' + (k.resume_medis || 0) + '</b>',
+        'KFA Obat / LOINC Penunjang kosong: <b>' + (k.mapping_kfa_loinc || 0) + '</b>',
+        'Belum dikirim ke SatuSehat: <b>' + (k.belum_kirim_satusehat || 0) + '</b>'
+      ];
+      $('#txtKendala').html(kendalaParts.join(' &nbsp;|&nbsp; '));
+
+      if (!currentRows.length) {
+        tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted" style="padding:24px;">Tidak ada data kunjungan sesuai filter.</td></tr>';
+        return;
+      }
+
+      var html = '';
+      for (var i = 0; i < currentRows.length; i++) {
+        var r = currentRows[i];
+        var resMap = r.resources || {};
+        var chips =
+          renderChip('Encounter', resMap.encounter) +
+          renderChip('TTV Obs', resMap.observation) +
+          renderChip('ICD-10', resMap.condition) +
+          renderChip('ICD-9', resMap.procedure) +
+          renderChip('Obat', resMap.medication) +
+          renderChip('Lab', resMap.laboratory) +
+          renderChip('Rad/DICOM', resMap.radiology) +
+          renderChip('Resume FHIR', resMap.composition);
+
+        var slaBadge = r.sla_ok
+          ? '<span class="se8399-chip se8399-chip-ok"><i class="fa fa-clock-o"></i> ' + escHtml(r.sla_status_text) + '</span>'
+          : '<span class="se8399-chip se8399-chip-warn"><i class="fa fa-exclamation-triangle"></i> ' + escHtml(r.sla_status_text) + '</span>';
+
+        var rmeBadge = r.rme_ok
+          ? '<div style="margin-top:4px;"><span class="se8399-chip se8399-chip-ok">RME &amp; Resume Lengkap</span></div>'
+          : '<div style="margin-top:4px;"><span class="se8399-chip se8399-chip-err">RME Belum Lengkap</span></div>';
+
+        var notesHtml = '';
+        if (r.is_ready_klaim) {
+          notesHtml = '<span class="text-success" style="font-weight:600;"><i class="fa fa-check-circle"></i> 100% Sesuai &amp; Siap E-Klaim</span>';
+        } else {
+          var ul = '<ul style="padding-left:15px; margin:0; color:#b91c1c;">';
+          var blks = r.blockers || [];
+          for (var b = 0; b < blks.length; b++) {
+            ul += '<li>' + escHtml(blks[b]) + '</li>';
+          }
+          ul += '</ul>';
+          notesHtml = ul;
+        }
+
+        var btnAction = '';
+        if (r.is_ready_klaim) {
+          btnAction = '<span class="label label-success">100% OK</span>';
+        } else if (r.can_auto_sync && r.sync_steps && r.sync_steps.length > 0) {
+          btnAction = '<button type="button" class="btn btn-xs btn-primary btn-sync-row" data-idx="' + i + '"><i class="fa fa-refresh"></i> Sinkron (' + r.score_pct + '%)</button>';
+        } else {
+          btnAction = '<span class="label label-warning" title="Lengkapi RME / Mapping terlebih dahulu">Skor ' + r.score_pct + '%</span>';
+        }
+
+        html += '<tr>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td><strong>' + escHtml(r.nm_pasien) + '</strong><br><code>' + escHtml(r.no_rkm_medis) + '</code> &bull; <small>' + escHtml(r.no_rawat) + '</small><br><small class="text-muted">' + escHtml(r.tgl_registrasi + ' ' + r.jam_reg) + ' (' + escHtml(r.png_jawab) + ')</small></td>' +
+          '<td><strong>' + escHtml(r.nm_poli) + '</strong> <span class="label label-default">' + escHtml(r.status_lanjut) + '</span><br><small>' + escHtml(r.nm_dokter) + '</small></td>' +
+          '<td>' + slaBadge + rmeBadge + '</td>' +
+          '<td>' + chips + '</td>' +
+          '<td>' + notesHtml + '</td>' +
+          '<td class="text-center">' + btnAction + '</td>' +
+        '</tr>';
+      }
+      tbody.innerHTML = html;
+    }, 'json').fail(function () {
+      tbody.innerHTML = '<tr><td colspan="7" class="text-center text-danger">Terjadi gangguan koneksi saat memuat evaluasi kepatuhan.</td></tr>';
+    });
+  }
+
+  $(function () {
+    if ($.fn.datetimepicker) {
+      $('.tanggal-se').datetimepicker({ format: 'YYYY-MM-DD', locale: 'id' });
+    }
+    $('#btnMuatKepatuhan').on('click', function () { loadKepatuhan(); });
+    $('#fltLayanan, #fltPenjamin, #fltStatus').on('change', function () { loadKepatuhan(); });
+    $('#fltQuery').on('keypress', function (e) {
+      if (e.which === 13) loadKepatuhan();
+    });
+
+    $(document).on('click', '.btn-sync-row', async function () {
+      if (isSyncing) return;
+      var idx = parseInt($(this).attr('data-idx'), 10);
+      var row = currentRows[idx];
+      if (!row) return;
+      isSyncing = true;
+      var btn = $(this);
+      btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Mengirim...');
+      $('#boxSyncProgress').show();
+      await syncSingleVisit(row, function (stepIdx, stepTotal, label) {
+        var pct = Math.round((stepIdx / stepTotal) * 100);
+        $('#txtSyncStep').html('<i class="fa fa-spinner fa-spin"></i> Sinkronisasi ' + escHtml(row.nm_pasien) + ' (' + escHtml(row.no_rawat) + ')');
+        $('#txtSyncCounter').text(stepIdx + ' / ' + stepTotal);
+        $('#barSyncFill').css('width', pct + '%');
+        $('#txtSyncDetail').text(label);
+      });
+      isSyncing = false;
+      $('#boxSyncProgress').hide();
+      loadKepatuhan();
+    });
+
+    $('#btnBatchSyncAll').on('click', async function () {
+      if (isSyncing) return;
+      var targets = currentRows.filter(function (r) {
+        return !r.is_ready_klaim && r.can_auto_sync && r.sync_steps && r.sync_steps.length > 0;
+      });
+      if (!targets.length) {
+        alert('Tidak ada kunjungan yang siap disinkronkan otomatis pada daftar saat ini (pastikan RME & Mapping sudah lengkap).');
+        return;
+      }
+      if (!confirm('Sinkronkan otomatis ' + targets.length + ' kunjungan yang layak kirim ke SATUSEHAT sekarang?')) {
+        return;
+      }
+      isSyncing = true;
+      $('#btnBatchSyncAll').prop('disabled', true);
+      $('#boxSyncProgress').show();
+      for (var t = 0; t < targets.length; t++) {
+        var item = targets[t];
+        var overallPct = Math.round(((t + 1) / targets.length) * 100);
+        $('#txtSyncCounter').text((t + 1) + ' / ' + targets.length + ' pasien');
+        $('#barSyncFill').css('width', overallPct + '%');
+        await syncSingleVisit(item, function (si, stot, lbl) {
+          $('#txtSyncStep').html('<i class="fa fa-spinner fa-spin"></i> Pasien ' + (t + 1) + '/' + targets.length + ': ' + escHtml(item.nm_pasien) + ' (' + escHtml(item.no_rawat) + ')');
+          $('#txtSyncDetail').text('Langkah ' + si + '/' + stot + ': ' + lbl);
+        });
+      }
+      isSyncing = false;
+      $('#btnBatchSyncAll').prop('disabled', false);
+      $('#boxSyncProgress').hide();
+      loadKepatuhan();
+    });
+
+    loadKepatuhan();
+  });
+})();
+</script>

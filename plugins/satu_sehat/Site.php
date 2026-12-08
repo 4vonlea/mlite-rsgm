@@ -27,6 +27,9 @@ class Site extends SiteModule
         $this->route('satu-sehat/laboratory/(:any)', 'forwardLaboratory');
         $this->route('satu-sehat/radiology/(:any)/(:any)', 'forwardRadiology');
         $this->route('satu-sehat/radiology/(:any)', 'forwardRadiology');
+        $this->route('satu-sehat/update-encounter/(:any)', 'forwardUpdateEncounter');
+        $this->route('satu-sehat/update-encounter', 'forwardUpdateEncounter');
+        $this->route('satu-sehat/cron-sync', 'cronSync');
         $this->route('satu-sehat/forward-norawat/(:any)', 'forwardByNoRawat');
         $this->route('satu-sehat/forward-norawat', 'forwardByNoRawat');
         $this->route('satu-sehat/forward-tanggal/(:any)', 'forwardByDate');
@@ -45,6 +48,96 @@ class Site extends SiteModule
         $admin = new \Plugins\Satu_Sehat\Admin($this->core);
         $admin->init();
         return $admin->getEncounter($no_rawat, false);
+    }
+
+    public function forwardUpdateEncounter($no_rawat = null)
+    {
+        if ($no_rawat === null && isset($_GET['no_rawat'])) {
+            $no_rawat = $_GET['no_rawat'];
+        }
+        if ($no_rawat === null) {
+            header('Content-Type: application/json');
+            echo json_encode(['error' => 'no_rawat kosong']);
+            exit();
+        }
+        $admin = new \Plugins\Satu_Sehat\Admin($this->core);
+        $admin->init();
+        return $admin->getUpdateEncounter($no_rawat, false);
+    }
+
+    /**
+     * Endpoint Cron Auto-Sync Server-Side untuk mengejar target 100% SATUSEHAT (SE RS.01.04/D/8399/2026).
+     * Dapat dipanggil oleh penjadwal cron server: /satu-sehat/cron-sync?days=2&limit=25&key=<secretkey_atau_clientid>
+     */
+    public function cronSync()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $expectedKey = trim((string) $this->settings->get('satu_sehat.clientid'));
+        $providedKey = trim((string) ($_GET['key'] ?? ($_POST['key'] ?? '')));
+        $isLoggedAdmin = !empty($_SESSION['mlite_user']);
+        if (!$isLoggedAdmin && $expectedKey !== '' && !hash_equals($expectedKey, $providedKey)) {
+            http_response_code(403);
+            echo json_encode(['status' => 'error', 'message' => 'Unauthorized cron key.']);
+            exit();
+        }
+
+        @set_time_limit(300);
+        $days = max(1, min(14, (int) ($_GET['days'] ?? 2)));
+        $limit = max(1, min(50, (int) ($_GET['limit'] ?? 15)));
+        $cliScript = BASE_DIR . '/cli/satusehat_autosync.php';
+        $phpBin = defined('PHP_BINARY') && PHP_BINARY ? PHP_BINARY : 'php';
+        if (DIRECTORY_SEPARATOR === '\\' && file_exists('C:/xampp/php/php.exe')) {
+            $phpBin = 'C:/xampp/php/php.exe';
+        }
+
+        if (file_exists($cliScript) && function_exists('proc_open')) {
+            $cmd = escapeshellarg($phpBin) . ' ' . escapeshellarg($cliScript)
+                . ' --days=' . $days . ' --limit=' . $limit . ' --json=1';
+            $spec = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+            $proc = @proc_open($cmd, $spec, $pipes, BASE_DIR);
+            if (is_resource($proc)) {
+                fclose($pipes[0]);
+                $stdout = stream_get_contents($pipes[1]);
+                $stderr = stream_get_contents($pipes[2]);
+                fclose($pipes[1]);
+                fclose($pipes[2]);
+                proc_close($proc);
+                $decoded = json_decode((string) $stdout, true);
+                if (is_array($decoded)) {
+                    echo json_encode($decoded, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                    exit();
+                }
+                echo json_encode([
+                    'status' => 'warning',
+                    'raw_output' => trim((string) $stdout),
+                    'stderr' => trim((string) $stderr)
+                ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+                exit();
+            }
+        }
+
+        // Fallback evaluasi langsung bila proc_open dinonaktifkan di hosting
+        $pdo = $this->db()->pdo();
+        $tglAwal = date('Y-m-d', strtotime('-' . ($days - 1) . ' days'));
+        $tglAkhir = date('Y-m-d');
+        $st = $pdo->prepare("SELECT no_rawat FROM reg_periksa WHERE tgl_registrasi BETWEEN ? AND ? AND stts != 'Batal' ORDER BY tgl_registrasi DESC LIMIT 200");
+        $st->execute([$tglAwal, $tglAkhir]);
+        $noRawats = $st->fetchAll(\PDO::FETCH_COLUMN);
+        $igdCode = (string) ($this->settings->get('settings.igd') ?: 'UGD');
+        $evals = \Systems\Lib\SatusehatKlaimService::evaluateBatchReadiness($pdo, $noRawats, $igdCode);
+        $pending = [];
+        foreach ($evals as $nr => $ev) {
+            if (!$ev['is_ready_klaim'] && $ev['can_auto_sync'] && !empty($ev['sync_steps'])) {
+                $pending[] = $nr;
+            }
+        }
+        echo json_encode([
+            'status' => 'info',
+            'message' => 'proc_open nonaktif; gunakan cron CLI: php cli/satusehat_autosync.php',
+            'pending_syncable_count' => count($pending),
+            'sample_no_rawat' => array_slice($pending, 0, $limit)
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+        exit();
     }
 
     public function forwardCondition($no_rawat = null)

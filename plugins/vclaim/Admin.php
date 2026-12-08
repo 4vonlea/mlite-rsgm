@@ -2245,7 +2245,24 @@ class Admin extends AdminModule
     if ($json == NULL) {
       echo json_encode(['status' => 'error', 'message' => 'Koneksi ke server BPJS terputus. Silahkan ulangi beberapa saat lagi!']);
     } else if (isset($json['metaData']['code']) && $json['metaData']['code'] == 200) {
-      $this->db('bridging_surat_kontrol_bpjs')->where('no_surat', $no_surkon)->delete();
+      $oldSurkon = $this->db('bridging_surat_kontrol_bpjs')->where('no_surat', $no_surkon)->oneArray();
+      $sepInfo = (!empty($oldSurkon['no_sep']))
+        ? $this->db('bridging_sep')->select(['nomr', 'nama_pasien', 'no_rawat'])->where('no_sep', $oldSurkon['no_sep'])->oneArray()
+        : null;
+      $this->db()->pdo()->prepare("DELETE FROM bridging_surat_kontrol_bpjs WHERE no_surat = ?")->execute([$no_surkon]);
+      \Systems\Lib\QueryWrapper::logPdoQuery(
+        "DELETE FROM bridging_surat_kontrol_bpjs WHERE no_surat = ?",
+        [
+          'no_surat' => $no_surkon,
+          'no_sep' => $oldSurkon['no_sep'] ?? '',
+          'no_rkm_medis' => $sepInfo['nomr'] ?? '',
+          'nm_pasien' => $sepInfo['nama_pasien'] ?? '',
+          'tgl_rencana' => $oldSurkon['tgl_rencana'] ?? '',
+          'nm_poli_bpjs' => $oldSurkon['nm_poli_bpjs'] ?? '',
+          'nm_dokter_bpjs' => $oldSurkon['nm_dokter_bpjs'] ?? '',
+          'sumber' => 'vclaim_hapus_manual',
+        ]
+      );
       KuotaDokterService::batalkanAntreanKontrolBPJS($this->db()->pdo(), $this->settings, $no_surkon, 'Surat kontrol dihapus di VClaim');
       echo json_encode(['status' => 'success', 'message' => 'Surat Kontrol ' . $no_surkon . ' dan antrean terkait berhasil dihapus']);
     } else {
@@ -3388,7 +3405,20 @@ class Admin extends AdminModule
     if ($data == NULL) {
       echo json_encode(['status' => 'error', 'message' => 'Koneksi ke server BPJS terputus. Silahkan ulangi beberapa saat lagi!']);
     } else if (isset($data['metaData']['code']) && $data['metaData']['code'] == 200) {
-      $this->db('bridging_surat_pri_bpjs')->where('no_surat', $no_surat)->delete();
+      $oldSpri = $this->db('bridging_surat_pri_bpjs')->where('no_surat', $no_surat)->oneArray();
+      $this->db()->pdo()->prepare("DELETE FROM bridging_surat_pri_bpjs WHERE no_surat = ?")->execute([$no_surat]);
+      \Systems\Lib\QueryWrapper::logPdoQuery(
+        "DELETE FROM bridging_surat_pri_bpjs WHERE no_surat = ?",
+        [
+          'no_surat' => $no_surat,
+          'no_rawat' => $oldSpri['no_rawat'] ?? '',
+          'no_kartu' => $oldSpri['no_kartu'] ?? '',
+          'tgl_rencana' => $oldSpri['tgl_rencana'] ?? '',
+          'nm_poli_bpjs' => $oldSpri['nm_poli_bpjs'] ?? '',
+          'nm_dokter_bpjs' => $oldSpri['nm_dokter_bpjs'] ?? '',
+          'sumber' => 'vclaim_hapus_spri_manual',
+        ]
+      );
       echo json_encode(['status' => 'success', 'message' => 'SPRI ' . $no_surat . ' berhasil dihapus']);
     } else {
       $pesan = isset($data['metaData']['message']) ? $data['metaData']['message'] : 'Gagal menghapus SPRI';

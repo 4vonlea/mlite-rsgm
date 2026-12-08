@@ -1598,6 +1598,12 @@ class Admin extends AdminModule
     }
     $this->assign['list'] = [];
     if (count($rows)) {
+      $igdCodeSe = (string) ($this->settings->get('settings.igd') ?: 'UGD');
+      $seBatchMap = \Systems\Lib\SatusehatKlaimService::evaluateBatchReadiness(
+        $this->db()->pdo(),
+        array_column($rows, 'no_rawat'),
+        $igdCodeSe
+      );
       foreach ($rows as $row) {
         $berkas_digital = $this->db('berkas_digital_perawatan')
           ->join('master_berkas_digital', 'master_berkas_digital.kode=berkas_digital_perawatan.kode')
@@ -1605,7 +1611,14 @@ class Admin extends AdminModule
           ->asc('master_berkas_digital.nama')
           ->toArray();
 
+        $seEv = $seBatchMap[$row['no_rawat']] ?? null;
         $row = htmlspecialchars_array($row);
+        $row['se_ready'] = ($seEv && !empty($seEv['is_ready_klaim'])) ? '1' : '0';
+        $row['se_score'] = $seEv ? (string) $seEv['score_pct'] : '0';
+        $row['se_sla_ok'] = ($seEv && !empty($seEv['sla_ok'])) ? '1' : '0';
+        $row['se_sla_text'] = $seEv ? (string) $seEv['sla_status_text'] : '-';
+        $row['se_blocker_cnt'] = $seEv ? (string) count($seEv['blockers'] ?? []) : '0';
+        $row['se_blocker_tip'] = ($seEv && !empty($seEv['blockers'])) ? implode(' | ', array_slice($seEv['blockers'], 0, 3)) : '100% Sesuai SE 8399/2026';
         $row['no_sep'] = $this->_getSEPInfo('no_sep', $row['no_rawat']);
         $row['no_peserta'] = $this->_getSEPInfo('no_kartu', $row['no_rawat']);
         $row['no_rujukan'] = $this->_getSEPInfo('no_rujukan', $row['no_rawat']);
@@ -1822,6 +1835,12 @@ class Admin extends AdminModule
     }
     $this->assign['list'] = [];
     if (count($rows)) {
+      $igdCodeSe = (string) ($this->settings->get('settings.igd') ?: 'UGD');
+      $seBatchMap = \Systems\Lib\SatusehatKlaimService::evaluateBatchReadiness(
+        $this->db()->pdo(),
+        array_column($rows, 'no_rawat'),
+        $igdCodeSe
+      );
       foreach ($rows as $row) {
         $berkas_digital = $this->db('berkas_digital_perawatan')
           ->join('master_berkas_digital', 'master_berkas_digital.kode=berkas_digital_perawatan.kode')
@@ -1829,7 +1848,14 @@ class Admin extends AdminModule
           ->asc('master_berkas_digital.nama')
           ->toArray();
 
+        $seEv = $seBatchMap[$row['no_rawat']] ?? null;
         $row = htmlspecialchars_array($row);
+        $row['se_ready'] = ($seEv && !empty($seEv['is_ready_klaim'])) ? '1' : '0';
+        $row['se_score'] = $seEv ? (string) $seEv['score_pct'] : '0';
+        $row['se_sla_ok'] = ($seEv && !empty($seEv['sla_ok'])) ? '1' : '0';
+        $row['se_sla_text'] = $seEv ? (string) $seEv['sla_status_text'] : '-';
+        $row['se_blocker_cnt'] = $seEv ? (string) count($seEv['blockers'] ?? []) : '0';
+        $row['se_blocker_tip'] = ($seEv && !empty($seEv['blockers'])) ? implode(' | ', array_slice($seEv['blockers'], 0, 3)) : '100% Sesuai SE 8399/2026';
         $row['nm_pasien'] = $this->core->getPasienInfo('nm_pasien', $row['no_rkm_medis']);
         $row['almt_pj'] = $this->core->getPasienInfo('alamat', $row['no_rkm_medis']);
         $row['jk'] = $this->core->getPasienInfo('jk', $row['no_rkm_medis']);
@@ -4551,6 +4577,16 @@ class Admin extends AdminModule
     if ($get_claim_data && isset($get_claim_data['response']['data']['grouper']['response_idrg']['status_cd']) && $get_claim_data['response']['data']['grouper']['response_idrg']['status_cd'] == 'final') {
       $hide_input_data = true;
     }
+
+    $igdCodeSe = (string) ($this->settings->get('settings.igd') ?: 'UGD');
+    $seEval = \Systems\Lib\SatusehatKlaimService::evaluateVisitReadiness(
+      $this->db()->pdo(),
+      (string) $reg_periksa['no_rawat'],
+      $igdCodeSe,
+      ['diagnosa' => $penyakit, 'procedure' => $prosedur]
+    );
+    $wajibSatusehat100 = (string) ($this->settings->get('vedika.wajib_satusehat_100') ?? '0');
+
     echo $this->draw('inacbgs.html', [
       'reg_periksa' => $reg_periksa,
       'biaya_non_bedah' => $total_biaya_non_bedah,
@@ -4577,13 +4613,40 @@ class Admin extends AdminModule
       'penyakit' => $penyakit,
       'prosedur' => $prosedur,
       'adl' => $adl,
-      'hide_input_data' => $hide_input_data
+      'hide_input_data' => $hide_input_data,
+      'se_eval_json' => json_encode($seEval, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE),
+      'wajib_satusehat_100' => $wajibSatusehat100
     ]);
     exit();
   }
 
   public function postKirimInacbgs()
   {
+    $rawNoRawatCheck = trim((string) ($_POST['no_rawat'] ?? ''));
+    $wajibSatusehat100 = (string) ($this->settings->get('vedika.wajib_satusehat_100') ?? '0');
+    if ($wajibSatusehat100 === '1' && $rawNoRawatCheck !== '') {
+      $igdCodeSe = (string) ($this->settings->get('settings.igd') ?: 'UGD');
+      $seCheck = \Systems\Lib\SatusehatKlaimService::evaluateVisitReadiness(
+        $this->db()->pdo(),
+        $rawNoRawatCheck,
+        $igdCodeSe,
+        [
+          'diagnosa' => trim((string) ($_POST['diagnosa'] ?? '')),
+          'procedure' => trim((string) ($_POST['procedure'] ?? ''))
+        ]
+      );
+      if (empty($seCheck['is_ready_klaim'])) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(422);
+        echo json_encode([
+          'status' => 'blocked_se8399',
+          'message' => 'Pengiriman klaim dikunci (SE Kemenkes RS.01.04/D/8399/2026): Data RME & SATUSEHAT belum 100% sesuai.',
+          'blockers' => $seCheck['blockers'] ?? []
+        ], JSON_UNESCAPED_UNICODE);
+        exit();
+      }
+    }
+
     $_POST['jk'] = $this->core->getPasienInfo('jk', $_POST['no_rkm_medis']);;
     $_POST['tgl_lahir'] = $this->core->getPasienInfo('tgl_lahir', $_POST['no_rkm_medis']);;
     $no_rkm_medis      = $this->validTeks(trim($_POST['no_rkm_medis'] ?? ''));
@@ -6606,6 +6669,39 @@ class Admin extends AdminModule
     
     header('Content-Type: application/json');
     echo json_encode(htmlspecialchars_array($data));
+    exit();
+  }
+
+  /**
+   * Evaluasi ulang kesiapan RME + SATUSEHAT + Rekonsiliasi ICD E-Klaim (SE RS.01.04/D/8399/2026).
+   */
+  public function postCekSatusehat()
+  {
+    header('Content-Type: application/json; charset=utf-8');
+    $noRawat = trim((string) ($_POST['no_rawat'] ?? ''));
+    if ($noRawat === '') {
+      echo json_encode(['status' => 'error', 'message' => 'Nomor rawat kosong.']);
+      exit();
+    }
+    $igdCode = (string) ($this->settings->get('settings.igd') ?: 'UGD');
+    $override = [];
+    if (isset($_POST['diagnosa']) || isset($_POST['procedure'])) {
+      $override = [
+        'diagnosa' => trim((string) ($_POST['diagnosa'] ?? '')),
+        'procedure' => trim((string) ($_POST['procedure'] ?? ''))
+      ];
+    }
+    $eval = \Systems\Lib\SatusehatKlaimService::evaluateVisitReadiness(
+      $this->db()->pdo(),
+      $noRawat,
+      $igdCode,
+      $override
+    );
+    echo json_encode([
+      'status' => 'success',
+      'wajib_satusehat_100' => (string) ($this->settings->get('vedika.wajib_satusehat_100') ?? '0'),
+      'eval' => $eval
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit();
   }
 

@@ -2593,12 +2593,19 @@ class KuotaDokterService
 
             // Batalkan juga SKDP internal (jika ada) pada tanggal kontrol tersebut
             try {
-                $stUpdSkdp = $pdo->prepare(
-                    "UPDATE skdp_bpjs SET status = 'Batal Periksa'
-                     WHERE no_rkm_medis = ? AND DATE(tanggal_datang) = ? AND status = 'Menunggu'"
-                );
+                $sqlUpdSkdp = "UPDATE skdp_bpjs SET status = 'Batal Periksa' WHERE no_rkm_medis = ? AND DATE(tanggal_datang) = ? AND status = 'Menunggu'";
+                $stUpdSkdp = $pdo->prepare($sqlUpdSkdp);
                 $stUpdSkdp->execute([$noRm, $tanggal]);
                 $cancelledSkdp = $stUpdSkdp->rowCount();
+                if ($cancelledSkdp > 0) {
+                    \Systems\Lib\QueryWrapper::logPdoQuery($sqlUpdSkdp, [
+                        'no_rkm_medis' => $noRm,
+                        'tanggal_datang' => $tanggal,
+                        'kodebooking' => $kodebooking,
+                        'affected' => $cancelledSkdp,
+                        'sumber' => 'batal_antrean_otomatis',
+                    ]);
+                }
             } catch (\Throwable $e) {
             }
         }
@@ -2651,7 +2658,30 @@ class KuotaDokterService
 
                 if ($canDeleteLocal) {
                     try {
-                        $pdo->prepare("DELETE FROM bridging_surat_kontrol_bpjs WHERE no_surat = ?")->execute([$noSurat]);
+                        $snapSk = null;
+                        $stSnap = $pdo->prepare(
+                            "SELECT k.no_sep, k.tgl_rencana, k.nm_poli_bpjs, k.nm_dokter_bpjs, s.nomr, s.nama_pasien
+                             FROM bridging_surat_kontrol_bpjs k
+                             LEFT JOIN bridging_sep s ON s.no_sep = k.no_sep
+                             WHERE k.no_surat = ?
+                             LIMIT 1"
+                        );
+                        $stSnap->execute([$noSurat]);
+                        $snapSk = $stSnap->fetch(\PDO::FETCH_ASSOC) ?: [];
+
+                        $sqlDelSk = "DELETE FROM bridging_surat_kontrol_bpjs WHERE no_surat = ?";
+                        $pdo->prepare($sqlDelSk)->execute([$noSurat]);
+                        \Systems\Lib\QueryWrapper::logPdoQuery($sqlDelSk, [
+                            'no_surat' => $noSurat,
+                            'no_sep' => $snapSk['no_sep'] ?? '',
+                            'no_rkm_medis' => !empty($snapSk['nomr']) ? $snapSk['nomr'] : $noRm,
+                            'nm_pasien' => $snapSk['nama_pasien'] ?? '',
+                            'tgl_rencana' => !empty($snapSk['tgl_rencana']) ? $snapSk['tgl_rencana'] : $tanggal,
+                            'nm_poli_bpjs' => $snapSk['nm_poli_bpjs'] ?? '',
+                            'nm_dokter_bpjs' => $snapSk['nm_dokter_bpjs'] ?? '',
+                            'kodebooking' => $kodebooking,
+                            'sumber' => 'batal_antrean_otomatis',
+                        ]);
                         $deletedSurkon[] = $noSurat;
                     } catch (\Throwable $e) {
                     }
