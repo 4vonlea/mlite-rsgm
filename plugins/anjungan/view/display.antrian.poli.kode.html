@@ -484,7 +484,7 @@
           // Cek apakah ada panggilan suara baru
           if (resp.active_call.time && resp.active_call.time > lastCallTimestamp) {
             if (lastCallTimestamp !== 0) {
-              announceTvCall(resp.active_call.nomor, resp.active_call.nama, resp.active_call.dokter);
+              announceTvCall(resp.active_call.nomor, resp.active_call.nama_asli || resp.active_call.nama, resp.active_call.dokter);
             }
             lastCallTimestamp = resp.active_call.time;
           }

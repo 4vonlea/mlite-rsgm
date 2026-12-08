@@ -629,7 +629,7 @@
 
               // Saat load pertama jangan bunyikan suara berulang; bunyikan hanya untuk panggilan baru
               if (!isFirstLoad && res.status) {
-                announcePatient(res.nomor || '---', res.nama, res.unit);
+                announcePatient(res.nomor || '---', res.nama_asli || res.nama, res.unit);
               }
             }
           }

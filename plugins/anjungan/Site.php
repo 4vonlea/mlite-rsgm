@@ -26,6 +26,40 @@ class Site extends SiteModule
       $this->bpjsurl = $this->settings->get('jkn_mobile.BpjsAntrianUrl');
     }
 
+    private function _maskNama($nama)
+    {
+        $nama = trim((string) $nama);
+        if ($nama === '') {
+            return $nama;
+        }
+        return preg_replace_callback('/\S+/u', function ($match) {
+            $word = $match[0];
+            $len = mb_strlen($word, 'UTF-8');
+            if ($len <= 1) {
+                return $word;
+            }
+            return mb_substr($word, 0, 1, 'UTF-8') . str_repeat('*', $len - 1);
+        }, $nama);
+    }
+
+    private function _maskRowPatientNames(&$row)
+    {
+        if (isset($row['nm_pasien']) && $row['nm_pasien'] !== '') {
+            $row['nm_pasien'] = $this->_maskNama($row['nm_pasien']);
+        }
+        if (isset($row['dalam_pemeriksaan']['nm_pasien']) && $row['dalam_pemeriksaan']['nm_pasien'] !== '') {
+            $row['dalam_pemeriksaan']['nm_pasien'] = $this->_maskNama($row['dalam_pemeriksaan']['nm_pasien']);
+        }
+        if (!empty($row['selanjutnya']) && is_array($row['selanjutnya'])) {
+            foreach ($row['selanjutnya'] as $i => $item) {
+                if (isset($item['nm_pasien']) && $item['nm_pasien'] !== '') {
+                    $row['selanjutnya'][$i]['nm_pasien'] = $this->_maskNama($item['nm_pasien']);
+                }
+            }
+        }
+        return $row;
+    }
+
     public function routes()
     {
         // Auth or IP Restriction Check
@@ -665,6 +699,7 @@ class Site extends SiteModule
                   //$row['jam_mulai'] = date('H:i',strtotime('+10 minutes',strtotime($row['jam_mulai'])));
                 }
 
+                $this->_maskRowPatientNames($row);
                 $result[] = $row;
             }
         }
@@ -725,7 +760,7 @@ class Site extends SiteModule
               if(count($selanjutnya) < 6) {
                 $selanjutnya[] = [
                   'no_reg' => sprintf("%03d", intval($pt['no_reg'])),
-                  'nm_pasien' => $pt['nm_pasien'],
+                  'nm_pasien' => $this->_maskNama($pt['nm_pasien']),
                   'nm_dokter' => $pt['nm_dokter']
                 ];
               }
@@ -746,14 +781,16 @@ class Site extends SiteModule
           if($set_tgl == $date && $set_kd_poli == $kd_poli && !empty($set_nomor)) {
             $active_call = [
               'nomor' => sprintf("%03d", intval($set_nomor)),
-              'nama' => $set_nama,
+              'nama' => $this->_maskNama($set_nama),
+              'nama_asli' => $set_nama,
               'dokter' => $set_dokter,
               'time' => $set_time
             ];
           } elseif($sedang_periksa !== null) {
             $active_call = [
               'nomor' => sprintf("%03d", intval($sedang_periksa['no_reg'])),
-              'nama' => $sedang_periksa['nm_pasien'],
+              'nama' => $this->_maskNama($sedang_periksa['nm_pasien']),
+              'nama_asli' => $sedang_periksa['nm_pasien'],
               'dokter' => $sedang_periksa['nm_dokter'],
               'time' => 0
             ];
@@ -1024,6 +1061,7 @@ class Site extends SiteModule
                   //$row['jam_mulai'] = date('H:i',strtotime('+10 minutes',strtotime($row['jam_mulai'])));
                 }
 
+                $this->_maskRowPatientNames($row);
                 $result[] = $row;
             }
         }
@@ -1172,6 +1210,7 @@ class Site extends SiteModule
                   //$row['jam_mulai'] = date('H:i',strtotime('+10 minutes',strtotime($row['jam_mulai'])));
                 }
 
+                $this->_maskRowPatientNames($row);
                 $result[] = $row;
             }
         }
@@ -1320,6 +1359,7 @@ class Site extends SiteModule
                   //$row['jam_mulai'] = date('H:i',strtotime('+10 minutes',strtotime($row['jam_mulai'])));
                 }
 
+                $this->_maskRowPatientNames($row);
                 $result[] = $row;
             }
         }
@@ -1476,6 +1516,7 @@ class Site extends SiteModule
                   //$row['jam_mulai'] = date('H:i',strtotime('+10 minutes',strtotime($row['jam_mulai'])));
                 }
 
+                $this->_maskRowPatientNames($row);
                 $result[] = $row;
             }
         }
@@ -1784,6 +1825,7 @@ class Site extends SiteModule
         $row['status_class'] = 'label-warning';
       }
       
+      $this->_maskRowPatientNames($row);
       $filteredRows[] = $row;
     }
     
@@ -1833,6 +1875,7 @@ class Site extends SiteModule
         $row['status_class'] = 'label-warning';
       }
 
+      $this->_maskRowPatientNames($row);
       $filteredRows[] = $row;
     }
 
@@ -2055,6 +2098,10 @@ class Site extends SiteModule
             }
         } catch (\Throwable $e) {}
 
+        foreach ($rows as $idx => $rowItem) {
+            $rows[$idx] = $this->_maskRowPatientNames($rowItem);
+        }
+
         return $rows;
     }
 
@@ -2179,6 +2226,7 @@ class Site extends SiteModule
             ->select('bangsal.nm_bangsal')
             ->oneArray();
 
+          $this->_maskRowPatientNames($row);
           $result[] = $row;
         }
       }
@@ -3710,7 +3758,7 @@ class Site extends SiteModule
                  . '<div style="display:flex; align-items:center; gap:16px;">'
                  . '  <span style="background:' . $numBg . '; color:' . $numCol . '; font-size:24px; font-weight:800; padding:6px 16px; border-radius:8px; min-width:70px; text-align:center; box-shadow:0 3px 8px rgba(0,0,0,0.3);">' . htmlspecialchars($row['noantrian'], ENT_QUOTES, 'UTF-8') . '</span>'
                  . '  <div>'
-                 . '    <div style="font-size:19px; font-weight:700; color:#ffffff; letter-spacing:0.3px;">' . htmlspecialchars($row['nm_pasien'], ENT_QUOTES, 'UTF-8') . ' <span style="font-size:14px; font-weight:normal; color:#94a3b8;">(' . htmlspecialchars($row['no_rkm_medis'], ENT_QUOTES, 'UTF-8') . ')</span>' . $jenisBadge . '</div>'
+                 . '    <div style="font-size:19px; font-weight:700; color:#ffffff; letter-spacing:0.3px;">' . htmlspecialchars($row['nm_pasien'], ENT_QUOTES, 'UTF-8') . $jenisBadge . '</div>'
                  . '    <div style="font-size:13px; color:#cbd5e1; margin-top:4px;"><i class="fa fa-hospital-o"></i> ' . htmlspecialchars($asal, ENT_QUOTES, 'UTF-8') . (!empty($row['nm_dokter']) && $row['nm_dokter'] != '-' ? ' &bull; <i class="fa fa-user-md"></i> ' . htmlspecialchars($row['nm_dokter'], ENT_QUOTES, 'UTF-8') : '') . '</div>'
                  . '  </div>'
                  . '</div>'
@@ -3739,7 +3787,8 @@ class Site extends SiteModule
             'status'   => $is_active,
             'has_call' => !empty($set_nama),
             'nomor'    => $set_nomor,
-            'nama'     => $set_nama,
+            'nama'     => $this->_maskNama($set_nama),
+            'nama_asli' => $set_nama,
             'unit'     => $set_unit,
             'lokasi'   => $set_lokasi,
             'no_resep' => $set_no_resep,
@@ -3774,7 +3823,7 @@ class Site extends SiteModule
           foreach ($rows as $row) {      
            
             echo '<li style="padding:10px;">'
-               .  '<button type="button" class="btn btn-lg btn-warning">' . $row['no_reg'] . '</button>' . ' Nama: ' . $row['nm_pasien'] . ', No. RM: ' . $row['no_rkm_medis'] . ' <span class="pull-right">Status: <b class="label ' . $row['status_class'] . '">' . $row['status_antrian'] . '</b></span><br>'
+               .  '<button type="button" class="btn btn-lg btn-warning">' . $row['no_reg'] . '</button>' . ' Nama: ' . $row['nm_pasien'] . ' <span class="pull-right">Status: <b class="label ' . $row['status_class'] . '">' . $row['status_antrian'] . '</b></span><br>'
                . '</li>'; 
           }
         break;
@@ -3782,7 +3831,7 @@ class Site extends SiteModule
           $rows = $this->_resultDisplayAntrianRadiologi();
           foreach ($rows as $row) {
             echo '<li style="padding:10px;">'
-               .  '<button type="button" class="btn btn-lg btn-warning">' . $row['no_reg'] . '</button>' . ' Nama: ' . $row['nm_pasien'] . ', No. RM: ' . $row['no_rkm_medis'] . ' <span class="pull-right">Status: <b class="label ' . $row['status_class'] . '">' . $row['status_antrian'] . '</b></span><br>'
+               .  '<button type="button" class="btn btn-lg btn-warning">' . $row['no_reg'] . '</button>' . ' Nama: ' . $row['nm_pasien'] . ' <span class="pull-right">Status: <b class="label ' . $row['status_class'] . '">' . $row['status_antrian'] . '</b></span><br>'
                . '</li>';
           }
         break;
@@ -3826,7 +3875,7 @@ class Site extends SiteModule
           $rows = $this->_resultDisplayJadwalOperasi();
           foreach ($rows as $row) {
             echo '<li style="padding:10px;">'
-               .  'Nama: ' . $row['nm_pasien'] . ', No. RM: ' . $row['no_rkm_medis'] . '<span class="pull-right">Status: <b {if: $row.status == "Selesai"}style="color:red;"{/if}>' . $row['status'] . '</b></span><br>'
+               .  'Nama: ' . $row['nm_pasien'] . '<span class="pull-right">Status: <b {if: $row.status == "Selesai"}style="color:red;"{/if}>' . $row['status'] . '</b></span><br>'
                . '[ Operator : ' . $row['namadok'] . ' ] [ Rujukan Dari : '
                . '{if: $row.kd_poli == "IGDK"}' . $row['kamar.namabangsal'] . '{elseif: $row.kd_poli == "U0027"}' . $row['kamar.namabangsal'] . '{else}' . $row['namapoli'] . '{/if} ]<br>' 
                . '</li>';
