@@ -1742,16 +1742,236 @@ class Admin extends AdminModule
         $stmt_tot->execute([$tanggal_awal, $tanggal_akhir]);
         $tot = $stmt_tot->fetch(\PDO::FETCH_ASSOC);
 
+        $notifCfg = $this->_getNotifSettings();
+
+        header('Content-Type: application/json');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
         echo json_encode([
           'status' => 'success',
           'jml_belum' => $jml_belum,
           'jml_pasien' => $jml_pasien,
           'jumlah' => (int) ($tot['total'] ?? 0),
           'terakhir' => $cek['terakhir'] ?? '',
-          'waktu' => date('H:i:s')
+          'waktu' => date('H:i:s'),
+          'notif_config' => [
+            'allowed'  => $notifCfg['allowed'],
+            'mode'     => $notifCfg['mode'],
+            'sound'    => $notifCfg['sound'],
+            'volume'   => $notifCfg['volume'],
+            'interval' => $notifCfg['interval'],
+          ],
         ]);
         break;
     }
+    exit();
+  }
+
+  private function _getNotifSettings()
+  {
+    $defaults = [
+      'notif_users_mode' => 'all',
+      'notif_users'      => '[]',
+      'notif_sound'      => 'soft_chime',
+      'notif_volume'     => '50',
+      'notif_interval'   => '5',
+    ];
+    $raw = [];
+    try {
+      $fields = array_keys($defaults);
+      $ph = implode(',', array_fill(0, count($fields), '?'));
+      $stmt = $this->db()->pdo()->prepare(
+        "SELECT field, value FROM mlite_settings WHERE module = 'apotek_ralan' AND field IN ($ph)"
+      );
+      $stmt->execute($fields);
+      foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+        if (isset($r['field'])) {
+          $raw[(string) $r['field']] = (string) ($r['value'] ?? '');
+        }
+      }
+    } catch (\Throwable $e) {
+      error_log('[apotek_ralan] _getNotifSettings gagal: ' . $e->getMessage());
+    }
+
+    $mode = strtolower(trim((string) ($raw['notif_users_mode'] ?? $defaults['notif_users_mode'])));
+    if (!in_array($mode, ['all', 'selected'], true)) {
+      $mode = 'all';
+    }
+
+    $users = [];
+    $decodedUsers = json_decode((string) ($raw['notif_users'] ?? '[]'), true);
+    if (is_array($decodedUsers)) {
+      foreach ($decodedUsers as $u) {
+        $u = trim((string) $u);
+        if ($u !== '') {
+          $users[$u] = $u;
+        }
+      }
+    }
+    $users = array_values($users);
+
+    $allowedSounds = ['soft_chime', 'ding_dong', 'notification', 'success', 'alarm'];
+    $sound = trim((string) ($raw['notif_sound'] ?? $defaults['notif_sound']));
+    if (!in_array($sound, $allowedSounds, true)) {
+      $sound = 'soft_chime';
+    }
+
+    $volume = (int) ($raw['notif_volume'] ?? $defaults['notif_volume']);
+    if ($volume < 10) $volume = 10;
+    if ($volume > 100) $volume = 100;
+
+    $interval = (int) ($raw['notif_interval'] ?? $defaults['notif_interval']);
+    if ($interval < 3) $interval = 3;
+    if ($interval > 30) $interval = 30;
+
+    $curUser = '';
+    try {
+      $curUser = trim((string) $this->core->getUserInfo('username', null, true));
+    } catch (\Throwable $e) {
+    }
+
+    $allowed = true;
+    if ($mode === 'selected') {
+      $allowed = ($curUser !== '' && in_array($curUser, $users, true));
+    }
+
+    return [
+      'mode'         => $mode,
+      'users'        => $users,
+      'sound'        => $sound,
+      'volume'       => $volume,
+      'interval'     => $interval,
+      'current_user' => $curUser,
+      'allowed'      => $allowed,
+    ];
+  }
+
+  private function _saveNotifSettingField($field, $value)
+  {
+    $pdo = $this->db()->pdo();
+    $stmt = $pdo->prepare(
+      "INSERT INTO mlite_settings (module, field, value) VALUES ('apotek_ralan', ?, ?)
+       ON DUPLICATE KEY UPDATE value = VALUES(value)"
+    );
+    $stmt->execute([(string) $field, (string) $value]);
+  }
+
+  public function getNotifSettings()
+  {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    $cfg = $this->_getNotifSettings();
+    $users = [];
+    try {
+      $sql = "SELECT id, username, fullname, role, access
+              FROM mlite_users
+              WHERE role = 'apoteker'
+                 OR access = 'all'
+                 OR access LIKE '%apotek_ralan%'
+                 OR access LIKE '%farmasi%'
+              ORDER BY fullname ASC, username ASC";
+      $rows = $this->db()->pdo()->query($sql)->fetchAll(\PDO::FETCH_ASSOC);
+      foreach ($rows as $u) {
+        $role = strtolower(trim((string) ($u['role'] ?? '')));
+        $fname = (string) ($u['fullname'] ?? '');
+        $uname = (string) ($u['username'] ?? '');
+        if ($uname === '') {
+          continue;
+        }
+        $isFarmasi = ($role === 'apoteker')
+          || stripos($fname, 'farm') !== false
+          || stripos($fname, 'apt.') !== false
+          || stripos($fname, 'far') !== false;
+        $users[] = [
+          'id'         => (int) ($u['id'] ?? 0),
+          'username'   => $uname,
+          'fullname'   => $fname !== '' ? $fname : $uname,
+          'role'       => $role,
+          'is_farmasi' => $isFarmasi,
+        ];
+      }
+      usort($users, function ($a, $b) {
+        if ($a['is_farmasi'] !== $b['is_farmasi']) {
+          return $a['is_farmasi'] ? -1 : 1;
+        }
+        return strcasecmp($a['fullname'], $b['fullname']);
+      });
+    } catch (\Throwable $e) {
+      echo json_encode(['status' => 'error', 'message' => 'Gagal memuat daftar petugas: ' . $e->getMessage()]);
+      exit();
+    }
+
+    echo json_encode([
+      'status'       => 'success',
+      'config'       => $cfg,
+      'current_user' => $cfg['current_user'],
+      'users'        => $users,
+    ]);
+    exit();
+  }
+
+  public function postSaveNotifSettings()
+  {
+    header('Content-Type: application/json');
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    $curUser = trim((string) $this->core->getUserInfo('username', null, true));
+    $curRole = strtolower(trim((string) $this->core->getUserInfo('role', null, true)));
+    if (!$this->core->checkPermission($curUser, 'can_update', 'apotek_ralan') && !in_array($curRole, ['admin', 'apoteker'], true)) {
+      echo json_encode(['status' => 'error', 'message' => 'Anda tidak memiliki hak untuk mengubah pengaturan notifikasi.']);
+      exit();
+    }
+
+    $mode = strtolower(trim((string) ($_POST['mode'] ?? 'all')));
+    if (!in_array($mode, ['all', 'selected'], true)) {
+      $mode = 'all';
+    }
+
+    $rawUsers = $_POST['users'] ?? [];
+    if (is_string($rawUsers)) {
+      $dec = json_decode($rawUsers, true);
+      $rawUsers = is_array($dec) ? $dec : [];
+    }
+    $cleanUsers = [];
+    if (is_array($rawUsers)) {
+      foreach ($rawUsers as $u) {
+        $u = trim((string) $u);
+        if ($u !== '') {
+          $cleanUsers[$u] = $u;
+        }
+      }
+    }
+    $cleanUsers = array_values($cleanUsers);
+
+    $allowedSounds = ['soft_chime', 'ding_dong', 'notification', 'success', 'alarm'];
+    $sound = trim((string) ($_POST['sound'] ?? 'soft_chime'));
+    if (!in_array($sound, $allowedSounds, true)) {
+      $sound = 'soft_chime';
+    }
+
+    $volume = (int) ($_POST['volume'] ?? 50);
+    if ($volume < 10) $volume = 10;
+    if ($volume > 100) $volume = 100;
+
+    $interval = (int) ($_POST['interval'] ?? 5);
+    if ($interval < 3) $interval = 3;
+    if ($interval > 30) $interval = 30;
+
+    try {
+      $this->_saveNotifSettingField('notif_users_mode', $mode);
+      $this->_saveNotifSettingField('notif_users', json_encode($cleanUsers));
+      $this->_saveNotifSettingField('notif_sound', $sound);
+      $this->_saveNotifSettingField('notif_volume', (string) $volume);
+      $this->_saveNotifSettingField('notif_interval', (string) $interval);
+    } catch (\Throwable $e) {
+      echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan pengaturan: ' . $e->getMessage()]);
+      exit();
+    }
+
+    $updated = $this->_getNotifSettings();
+    echo json_encode([
+      'status'  => 'success',
+      'message' => 'Pengaturan notifikasi order apotek berhasil disimpan.',
+      'config'  => $updated,
+    ]);
     exit();
   }
 

@@ -1009,7 +1009,7 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
     }
 });
 
-// ---- Notifikasi suara order apotek baru (alarm berulang sampai divalidasi) ----
+// ---- Notifikasi suara order apotek baru (nada lembut, per petugas, berulang sampai divalidasi) ----
 (function(){
   if (!$('#apotek_ralan #display').length) { return; }
 
@@ -1018,82 +1018,196 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
   var snoozeAktif = false;
   var isAlarmRunning = false;
   var alarmTimer = null;
-  var alarmAudio = null;
+  var activeAudioEl = null;
+  var sharedAudioCtx = null;
   var suaraSiap = false;
   var currentJmlBelum = 0;
   var currentJmlPasien = 0;
   var terakhirOrder = null;
 
+  var notifConfig = {
+    allowed: true,
+    mode: 'all',
+    sound: 'soft_chime',
+    volume: 50,
+    interval: 5
+  };
+
+  var modalUsersCache = [];
+  var modalSelectedSet = {};
+  var modalShowAllUsers = false;
+
+  function escHtmlNotif(str){
+    return $('<div>').text(str == null ? '' : String(str)).html();
+  }
+
+  function getAudioContext(){
+    var Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) { return null; }
+    if (!sharedAudioCtx) {
+      try {
+        sharedAudioCtx = new Ctx();
+      } catch (e) {
+        return null;
+      }
+    }
+    if (sharedAudioCtx && sharedAudioCtx.state === 'suspended' && sharedAudioCtx.resume) {
+      try { sharedAudioCtx.resume(); } catch (e) {}
+    }
+    return sharedAudioCtx;
+  }
+
   function updateTombolSuara(){
     var tombol = $('#btn_suara_order_apotek');
     if (!tombol.length) { return; }
-    tombol.html('<i class="fa fa-' + (suaraAktif ? 'volume-up' : 'volume-off') + '"></i> Suara: ' + (suaraAktif ? 'Aktif' : 'Mati'));
-    tombol.toggleClass('btn-default', suaraAktif).toggleClass('btn-link', !suaraAktif);
+    if (!notifConfig.allowed) {
+      tombol.prop('disabled', true)
+        .html('<i class="fa fa-volume-off"></i> Suara: Nonaktif (Akun Ini)')
+        .removeClass('btn-default').addClass('btn-link')
+        .attr('title', 'Admin tidak mengaktifkan suara notifikasi untuk akun Anda');
+      return;
+    }
+    tombol.prop('disabled', false)
+      .html('<i class="fa fa-' + (suaraAktif ? 'volume-up' : 'volume-off') + '"></i> Suara: ' + (suaraAktif ? 'Aktif' : 'Mati'))
+      .toggleClass('btn-default', suaraAktif).toggleClass('btn-link', !suaraAktif)
+      .attr('title', 'Aktifkan / matikan notifikasi suara saat ada order apotek baru');
   }
 
   function siapkanSuara(){
-    if (suaraSiap) { return; }
+    if (suaraSiap) {
+      getAudioContext();
+      return;
+    }
     try {
-      var Ctx = window.AudioContext || window.webkitAudioContext;
-      if (Ctx) { var ctx = new Ctx(); if (ctx.resume) { ctx.resume(); } }
-      if (!alarmAudio) {
-        alarmAudio = new Audio('{?=url()?}/assets/sound/alarm.mp3');
-      }
-      alarmAudio.volume = 0;
-      var janji = alarmAudio.play();
-      if (janji && janji.then) {
-        janji.then(function(){
-          alarmAudio.pause();
-          alarmAudio.currentTime = 0;
-          alarmAudio.volume = 1;
-        }).catch(function(){});
-      }
+      getAudioContext();
       suaraSiap = true;
-    } catch(e) {}
+    } catch (e) {}
+  }
+
+  function hentikanAudioAktif(){
+    if (activeAudioEl) {
+      try {
+        activeAudioEl.pause();
+        activeAudioEl.currentTime = 0;
+        activeAudioEl.onended = null;
+      } catch (e) {}
+      activeAudioEl = null;
+    }
+  }
+
+  function mainkanNadaWebAudio(freqs, offsets, durations, peakGain, volumePct, onDone){
+    var ctx = getAudioContext();
+    var volRatio = Math.max(0.1, Math.min(1.0, (parseInt(volumePct, 10) || 50) / 100));
+    if (!ctx) {
+      if (typeof onDone === 'function') { setTimeout(onDone, 900); }
+      return false;
+    }
+    try {
+      var now = ctx.currentTime + 0.02;
+      var maxEnd = 0;
+      for (var i = 0; i < freqs.length; i++) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        var start = now + offsets[i];
+        var dur = durations[i];
+        var end = start + dur;
+        if (offsets[i] + dur > maxEnd) { maxEnd = offsets[i] + dur; }
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freqs[i], start);
+
+        gain.gain.setValueAtTime(0.0001, start);
+        gain.gain.linearRampToValueAtTime(peakGain * volRatio, start + 0.035);
+        gain.gain.exponentialRampToValueAtTime(0.0001, end);
+
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(end + 0.02);
+      }
+      if (typeof onDone === 'function') {
+        setTimeout(onDone, Math.round((maxEnd + 0.1) * 1000));
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function mainkanFileAudio(srcUrl, volumePct, onDone){
+    hentikanAudioAktif();
+    var volRatio = Math.max(0.1, Math.min(1.0, (parseInt(volumePct, 10) || 50) / 100));
+    try {
+      var aud = new Audio(srcUrl);
+      aud.volume = volRatio;
+      activeAudioEl = aud;
+      var doneCalled = false;
+      var finish = function(){
+        if (doneCalled) { return; }
+        doneCalled = true;
+        if (activeAudioEl === aud) { activeAudioEl = null; }
+        if (typeof onDone === 'function') { onDone(); }
+      };
+      aud.onended = finish;
+      aud.onerror = function(){ setTimeout(finish, 800); };
+      var p = aud.play();
+      if (p && p.catch) {
+        p.catch(function(){
+          setTimeout(finish, 800);
+        });
+      }
+    } catch (e) {
+      if (typeof onDone === 'function') { setTimeout(onDone, 800); }
+    }
+  }
+
+  function putarSatuKaliNotif(soundType, volumePct, onDone){
+    if (soundType === 'ding_dong') {
+      var okDd = mainkanNadaWebAudio([659.25, 523.25], [0, 0.24], [0.55, 0.72], 0.28, volumePct, onDone);
+      if (okDd) { return; }
+    } else if (soundType === 'notification') {
+      mainkanFileAudio('{?=url()?}/assets/sound/notification.wav', volumePct, onDone);
+      return;
+    } else if (soundType === 'success') {
+      mainkanFileAudio('{?=url()?}/assets/sound/success.mp3', volumePct, onDone);
+      return;
+    } else if (soundType === 'alarm') {
+      mainkanFileAudio('{?=url()?}/assets/sound/alarm.mp3', volumePct, onDone);
+      return;
+    }
+
+    // Default: soft_chime (denting lembut 3 nada harmonik C5 -> E5 -> G5)
+    var okChime = mainkanNadaWebAudio([523.25, 659.25, 783.99], [0, 0.16, 0.32], [0.52, 0.56, 0.70], 0.26, volumePct, onDone);
+    if (!okChime) {
+      mainkanFileAudio('{?=url()?}/assets/sound/notification.wav', volumePct, onDone);
+    }
   }
 
   function eksekusiPutarAlarm(){
     if (!isAlarmRunning) { return; }
-    if (!suaraAktif || snoozeAktif || currentJmlBelum <= 0) {
+    if (!notifConfig.allowed || !suaraAktif || snoozeAktif || currentJmlBelum <= 0) {
       hentikanAlarmLoop();
       return;
     }
 
     siapkanSuara();
-    try {
-      if (!alarmAudio) {
-        alarmAudio = new Audio('{?=url()?}/assets/sound/alarm.mp3');
-      }
-      alarmAudio.volume = 1;
-      alarmAudio.currentTime = 0;
-      alarmAudio.onended = function(){
-        if (alarmTimer) { clearTimeout(alarmTimer); }
-        // Jeda 3 detik setelah suara selesai berbunyi sebelum mengulang putaran berikutnya
-        alarmTimer = setTimeout(function(){
-          if (isAlarmRunning && suaraAktif && !snoozeAktif && currentJmlBelum > 0) {
-            eksekusiPutarAlarm();
-          } else {
-            hentikanAlarmLoop();
-          }
-        }, 3000);
-      };
+    var jedaMs = (parseInt(notifConfig.interval, 10) || 5) * 1000;
+    if (jedaMs < 2000) { jedaMs = 2000; }
 
-      var janji = alarmAudio.play();
-      if (janji && janji.catch) {
-        janji.catch(function(){
-          // Autoplay dicegah oleh browser, coba lagi setelah 3 detik
-          if (alarmTimer) { clearTimeout(alarmTimer); }
-          alarmTimer = setTimeout(function(){
-            if (isAlarmRunning && suaraAktif && !snoozeAktif && currentJmlBelum > 0) {
-              eksekusiPutarAlarm();
-            }
-          }, 3000);
-        });
-      }
-    } catch(e) {}
+    putarSatuKaliNotif(notifConfig.sound, notifConfig.volume, function(){
+      if (alarmTimer) { clearTimeout(alarmTimer); }
+      alarmTimer = setTimeout(function(){
+        if (isAlarmRunning && notifConfig.allowed && suaraAktif && !snoozeAktif && currentJmlBelum > 0) {
+          eksekusiPutarAlarm();
+        } else {
+          hentikanAlarmLoop();
+        }
+      }, jedaMs);
+    });
   }
 
   function putarAlarmLoop(){
+    if (!notifConfig.allowed) { return; }
     if (isAlarmRunning) { return; }
     isAlarmRunning = true;
     eksekusiPutarAlarm();
@@ -1105,13 +1219,7 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
       clearTimeout(alarmTimer);
       alarmTimer = null;
     }
-    if (alarmAudio) {
-      try {
-        alarmAudio.pause();
-        alarmAudio.currentTime = 0;
-        alarmAudio.onended = null;
-      } catch(e) {}
-    }
+    hentikanAudioAktif();
   }
 
   function renderBannerOrder(){
@@ -1123,6 +1231,16 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
       return;
     }
 
+    var infoSuaraText = notifConfig.allowed
+      ? '<span style="font-size:12px;color:#666;"><i class="fa fa-volume-up text-primary"></i> Notifikasi suara berbunyi berulang tiap ' + (parseInt(notifConfig.interval, 10) || 5) + ' detik sampai seluruh resep tervalidasi skrining.</span>'
+      : '<span style="font-size:12px;color:#64748b;"><i class="fa fa-volume-off"></i> Suara notifikasi tidak diaktifkan untuk akun Anda (tampilan banner tetap aktif).</span>';
+
+    var snoozeBtnHtml = notifConfig.allowed
+      ? '<button type="button" id="btn_snooze_order_apotek" class="btn btn-sm ' + (snoozeAktif ? 'btn-warning' : 'btn-default') + '" style="font-weight:600;" title="Diamkan suara notifikasi sementara">'
+          + '<i class="fa fa-' + (snoozeAktif ? 'volume-up' : 'bell-slash') + '"></i> ' + (snoozeAktif ? 'Nyalakan Bunyi' : 'Diamkan Sementara')
+        + '</button>'
+      : '';
+
     var html = '' +
       '<div id="banner_order_apotek" class="alert alert-warning rsgm-alarm-active" style="margin-bottom:12px;border:2px solid #e08e0b;background:#fff8e7;color:#8a6d3b;box-shadow:0 3px 10px rgba(224,142,11,0.25);border-radius:6px;padding:12px 16px;">' +
         '<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">' +
@@ -1131,30 +1249,49 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
             '<strong style="color:#b94a48;">PERHATIAN ORDERAN MASUK:</strong> Ada ' +
             '<span class="badge" style="background:#d9534f;font-size:14px;padding:4px 8px;">' + currentJmlBelum + ' Resep Belum Divalidasi</span> ' +
             '(<span class="badge" style="background:#f0ad4e;font-size:13px;padding:3px 7px;">' + currentJmlPasien + ' Pasien</span>). ' +
-            '<span style="font-size:12px;color:#666;"><i class="fa fa-volume-up text-primary"></i> Notifikasi suara berbunyi berulang sampai seluruh resep tervalidasi skrining.</span>' +
+            infoSuaraText +
           '</div>' +
           '<div style="display:flex;align-items:center;gap:6px;">' +
             '<button type="button" id="btn_refresh_tabel_order" class="btn btn-sm btn-primary" style="font-weight:600;"><i class="fa fa-refresh"></i> Segarkan Tabel</button>' +
-            '<button type="button" id="btn_snooze_order_apotek" class="btn btn-sm ' + (snoozeAktif ? 'btn-warning' : 'btn-default') + '" style="font-weight:600;" title="Diamkan suara alarm sementara">' +
-              '<i class="fa fa-' + (snoozeAktif ? 'volume-up' : 'bell-slash') + '"></i> ' + (snoozeAktif ? 'Nyalakan Bunyi' : 'Diamkan Sementara') +
-            '</button>' +
+            snoozeBtnHtml +
           '</div>' +
         '</div>' +
       '</div>';
     container.html(html);
   }
 
+  function applyNotifConfig(cfg){
+    if (!cfg || typeof cfg !== 'object') { return; }
+    var prevAllowed = notifConfig.allowed;
+    notifConfig.allowed  = (cfg.allowed !== false);
+    notifConfig.mode     = cfg.mode || 'all';
+    notifConfig.sound    = cfg.sound || 'soft_chime';
+    notifConfig.volume   = parseInt(cfg.volume, 10) || 50;
+    notifConfig.interval = parseInt(cfg.interval, 10) || 5;
+
+    if (!notifConfig.allowed) {
+      hentikanAlarmLoop();
+    } else if (!prevAllowed && currentJmlBelum > 0 && suaraAktif && !snoozeAktif) {
+      putarAlarmLoop();
+    }
+    updateTombolSuara();
+  }
+
   function cekOrderBaru(callback){
     var tglAwal = $('#periode_rawat_jalan').val() || '';
     var tglAkhir = $('#periode_rawat_jalan_akhir').val() || '';
-    var url = notifBaseURL + '/apotek_ralan/ajax?show=cek_order_apotek&t=' + mlite.token;
+    var url = notifBaseURL + '/apotek_ralan/ajax?show=cek_order_apotek&t=' + mlite.token + '&_=' + Date.now();
     if (tglAwal && tglAkhir) {
       url += '&tgl_awal=' + encodeURIComponent(tglAwal) + '&tgl_akhir=' + encodeURIComponent(tglAkhir);
     }
 
-    $.get(url, function(data){
+    $.ajax({ url: url, cache: false, success: function(data){
       var res = (typeof data === 'string') ? JSON.parse(data) : data;
       if (!res || res.status !== 'success') { return; }
+
+      if (res.notif_config) {
+        applyNotifConfig(res.notif_config);
+      }
 
       var prevJmlBelum = currentJmlBelum;
       currentJmlBelum = parseInt(res.jml_belum, 10) || 0;
@@ -1168,8 +1305,10 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
 
       if (currentJmlBelum > 0) {
         renderBannerOrder();
-        if (suaraAktif && !snoozeAktif) {
+        if (notifConfig.allowed && suaraAktif && !snoozeAktif) {
           putarAlarmLoop();
+        } else if (!notifConfig.allowed) {
+          hentikanAlarmLoop();
         }
       } else {
         // Semua orderan telah divalidasi (0 belum validasi)
@@ -1193,12 +1332,76 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
       if (typeof callback === 'function') {
         callback(res);
       }
-    });
+    } });
+  }
+
+  function updateSelectedCountBadge(){
+    var cnt = 0;
+    for (var k in modalSelectedSet) {
+      if (Object.prototype.hasOwnProperty.call(modalSelectedSet, k) && modalSelectedSet[k]) {
+        cnt++;
+      }
+    }
+    $('#notif_selected_count').text(cnt + ' dipilih');
+  }
+
+  function renderModalUsersList(){
+    var listEl = $('#notif_users_list');
+    if (!listEl.length) { return; }
+    var q = ($('#notif_user_search').val() || '').toLowerCase().trim();
+    var filtered = [];
+    for (var i = 0; i < modalUsersCache.length; i++) {
+      var u = modalUsersCache[i];
+      if (!modalShowAllUsers && !u.is_farmasi && !modalSelectedSet[u.username]) {
+        continue;
+      }
+      if (q !== '') {
+        var hay = (u.fullname + ' ' + u.username + ' ' + u.role).toLowerCase();
+        if (hay.indexOf(q) === -1) {
+          continue;
+        }
+      }
+      filtered.push(u);
+    }
+
+    if (filtered.length === 0) {
+      listEl.html('<div class="text-muted" style="grid-column:1/-1; padding:12px; text-align:center;">Tidak ada petugas pada filter ini. Klik <strong>Semua Akun</strong> untuk melihat semua user.</div>');
+      updateSelectedCountBadge();
+      return;
+    }
+
+    var html = '';
+    for (var j = 0; j < filtered.length; j++) {
+      var usr = filtered[j];
+      var checked = modalSelectedSet[usr.username] ? ' checked' : '';
+      var roleBadge = usr.is_farmasi
+        ? '<span class="label label-success" style="font-size:10px;">Farmasi / Apotek</span>'
+        : '<span class="label label-default" style="font-size:10px;">' + escHtmlNotif(usr.role || 'user') + '</span>';
+
+      html += '<label style="display:flex; align-items:flex-start; gap:8px; margin:0; padding:8px 10px; background:#ffffff; border:1px solid ' + (checked ? '#38bdf8' : '#dbe3ec') + '; border-radius:7px; cursor:pointer;">'
+        + '<input type="checkbox" class="notif-user-cb" value="' + escHtmlNotif(usr.username) + '"' + checked + ' style="margin:3px 0 0 0; width:15px; height:15px; flex-shrink:0;">'
+        + '<div style="min-width:0;">'
+        + '  <div style="font-size:12.5px; font-weight:700; color:#0f172a; line-height:1.3;">' + escHtmlNotif(usr.fullname) + '</div>'
+        + '  <div style="font-size:11px; color:#64748b; margin-top:2px;"><code>' + escHtmlNotif(usr.username) + '</code> ' + roleBadge + '</div>'
+        + '</div>'
+        + '</label>';
+    }
+    listEl.html(html);
+    updateSelectedCountBadge();
+  }
+
+  function togglePickerVisibility(){
+    var mode = $('input[name="notif_users_mode"]:checked').val() || 'all';
+    if (mode === 'selected') {
+      $('#notif_users_picker_wrap').stop(true, true).show();
+    } else {
+      $('#notif_users_picker_wrap').stop(true, true).hide();
+    }
   }
 
   window.cekOrderBaruApotek = cekOrderBaru;
   window.mainkanSuaraOrderApotek = function(){
-    if (currentJmlBelum > 0 && suaraAktif && !snoozeAktif) {
+    if (currentJmlBelum > 0 && notifConfig.allowed && suaraAktif && !snoozeAktif) {
       putarAlarmLoop();
     }
   };
@@ -1206,6 +1409,7 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
   updateTombolSuara();
 
   $(document).on('click', '#btn_suara_order_apotek', function(){
+    if (!notifConfig.allowed) { return; }
     suaraAktif = !suaraAktif;
     localStorage.setItem('apotek_ralan_suara', suaraAktif ? 'aktif' : 'mati');
     updateTombolSuara();
@@ -1224,7 +1428,7 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
     if (snoozeAktif) {
       hentikanAlarmLoop();
     } else {
-      if (currentJmlBelum > 0 && suaraAktif) {
+      if (currentJmlBelum > 0 && notifConfig.allowed && suaraAktif) {
         putarAlarmLoop();
       }
     }
@@ -1238,9 +1442,155 @@ $(document).on('click', '.table-responsive [data-toggle="dropdown"]', function (
     cekOrderBaru();
   });
 
+  $(document).on('click', '#btn_setting_notif_apotek', function(){
+    $('#notif_settings_feedback').hide().empty();
+    $('#modalNotifApotekSettings').modal('show');
+    $('#notif_users_list').html('<div class="text-muted" style="grid-column:1/-1; padding:12px;"><i class="fa fa-spinner fa-spin"></i> Memuat daftar petugas...</div>');
+
+    $.ajax({
+      url: notifBaseURL + '/apotek_ralan/notifsettings?t=' + mlite.token + '&_=' + Date.now(),
+      dataType: 'json',
+      cache: false,
+      success: function(res){
+        if (!res || res.status !== 'success') {
+          $('#notif_settings_feedback').html('<div class="alert alert-danger" style="margin:0;">Gagal memuat pengaturan notifikasi.</div>').show();
+          return;
+        }
+        var cfg = res.config || {};
+        $('#notif_sound_select').val(cfg.sound || 'soft_chime');
+        var vol = parseInt(cfg.volume, 10) || 50;
+        $('#notif_volume_range').val(vol);
+        $('#notif_volume_val').text(vol + '%');
+        $('#notif_interval_select').val(String(parseInt(cfg.interval, 10) || 5));
+
+        if (cfg.mode === 'selected') {
+          $('#notif_mode_selected').prop('checked', true);
+        } else {
+          $('#notif_mode_all').prop('checked', true);
+        }
+        togglePickerVisibility();
+
+        modalSelectedSet = {};
+        if (Array.isArray(cfg.users)) {
+          for (var i = 0; i < cfg.users.length; i++) {
+            modalSelectedSet[cfg.users[i]] = true;
+          }
+        }
+        modalUsersCache = Array.isArray(res.users) ? res.users : [];
+        modalShowAllUsers = false;
+        $('#btn_notif_filter_farmasi').removeClass('btn-default').addClass('btn-primary');
+        $('#btn_notif_filter_all').removeClass('btn-primary').addClass('btn-default');
+        renderModalUsersList();
+      },
+      error: function(){
+        $('#notif_settings_feedback').html('<div class="alert alert-danger" style="margin:0;">Koneksi gagal saat memuat pengaturan.</div>').show();
+      }
+    });
+  });
+
+  $(document).on('input change', '#notif_volume_range', function(){
+    $('#notif_volume_val').text($(this).val() + '%');
+  });
+
+  $(document).on('click', '#btn_test_notif_sound', function(){
+    siapkanSuara();
+    var snd = $('#notif_sound_select').val() || 'soft_chime';
+    var vol = parseInt($('#notif_volume_range').val(), 10) || 50;
+    putarSatuKaliNotif(snd, vol);
+  });
+
+  $(document).on('change', 'input[name="notif_users_mode"]', function(){
+    togglePickerVisibility();
+  });
+
+  $(document).on('input', '#notif_user_search', function(){
+    renderModalUsersList();
+  });
+
+  $(document).on('click', '#btn_notif_filter_farmasi', function(){
+    modalShowAllUsers = false;
+    $(this).removeClass('btn-default').addClass('btn-primary');
+    $('#btn_notif_filter_all').removeClass('btn-primary').addClass('btn-default');
+    renderModalUsersList();
+  });
+
+  $(document).on('click', '#btn_notif_filter_all', function(){
+    modalShowAllUsers = true;
+    $(this).removeClass('btn-default').addClass('btn-primary');
+    $('#btn_notif_filter_farmasi').removeClass('btn-primary').addClass('btn-default');
+    renderModalUsersList();
+  });
+
+  $(document).on('change', '.notif-user-cb', function(){
+    var uname = $(this).val();
+    modalSelectedSet[uname] = $(this).is(':checked');
+    $(this).closest('label').css('border-color', modalSelectedSet[uname] ? '#38bdf8' : '#dbe3ec');
+    updateSelectedCountBadge();
+  });
+
+  $(document).on('click', '#btn_notif_check_visible', function(){
+    $('#notif_users_list .notif-user-cb').each(function(){
+      $(this).prop('checked', true);
+      modalSelectedSet[$(this).val()] = true;
+      $(this).closest('label').css('border-color', '#38bdf8');
+    });
+    updateSelectedCountBadge();
+  });
+
+  $(document).on('click', '#btn_notif_uncheck_all', function(){
+    modalSelectedSet = {};
+    $('#notif_users_list .notif-user-cb').prop('checked', false).closest('label').css('border-color', '#dbe3ec');
+    updateSelectedCountBadge();
+  });
+
+  $(document).on('click', '#btn_save_notif_settings', function(){
+    var $btn = $(this);
+    var origHtml = $btn.html();
+    var mode = $('input[name="notif_users_mode"]:checked').val() || 'all';
+    var selectedUsers = [];
+    for (var k in modalSelectedSet) {
+      if (Object.prototype.hasOwnProperty.call(modalSelectedSet, k) && modalSelectedSet[k]) {
+        selectedUsers.push(k);
+      }
+    }
+
+    if (mode === 'selected' && selectedUsers.length === 0) {
+      if (!confirm('Belum ada petugas yang dicentang — artinya suara notifikasi tidak berbunyi di akun mana pun. Lanjutkan simpan?')) {
+        return;
+      }
+    }
+
+    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
+    $.post(notifBaseURL + '/apotek_ralan/savenotifsettings?t=' + mlite.token, {
+      mode: mode,
+      users: JSON.stringify(selectedUsers),
+      sound: $('#notif_sound_select').val() || 'soft_chime',
+      volume: $('#notif_volume_range').val() || '50',
+      interval: $('#notif_interval_select').val() || '5'
+    }, function(res){
+      $btn.prop('disabled', false).html(origHtml);
+      if (res && res.status === 'success') {
+        if (res.config) {
+          hentikanAlarmLoop();
+          applyNotifConfig(res.config);
+        }
+        $('#notif_settings_feedback').html('<div class="alert alert-success" style="margin:0;"><i class="fa fa-check-circle"></i> ' + escHtmlNotif(res.message) + '</div>').show();
+        cekOrderBaru();
+        setTimeout(function(){
+          $('#modalNotifApotekSettings').modal('hide');
+        }, 700);
+      } else {
+        $('#notif_settings_feedback').html('<div class="alert alert-danger" style="margin:0;">' + escHtmlNotif((res && res.message) ? res.message : 'Gagal menyimpan pengaturan.') + '</div>').show();
+      }
+    }, 'json').fail(function(){
+      $btn.prop('disabled', false).html(origHtml);
+      $('#notif_settings_feedback').html('<div class="alert alert-danger" style="margin:0;">Koneksi gagal saat menyimpan pengaturan.</div>').show();
+    });
+  });
+
   $(document).one('click keydown', function(){
     siapkanSuara();
-    if (suaraAktif && !snoozeAktif && currentJmlBelum > 0 && !isAlarmRunning) {
+    if (notifConfig.allowed && suaraAktif && !snoozeAktif && currentJmlBelum > 0 && !isAlarmRunning) {
       putarAlarmLoop();
     }
   });
