@@ -21,6 +21,9 @@
         <span style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 700;">
           <i class="fa fa-user"></i> {?=isset_or($nm_pasien, '-')?} (RM: {?=isset_or($no_rkm_medis, '-')?})
         </span>
+        <span style="background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 700;">
+          <i class="fa fa-id-card-o"></i> No. Rawat: {?=isset_or($no_rawat, '-')?}
+        </span>
         <span style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; border-radius: 6px; padding: 3px 10px; font-size: 11.5px; font-weight: 600;">
           <i class="fa fa-calendar"></i> {?=isset_or($tgl_periksa)?} {?=isset_or($jam)?}
         </span>
@@ -186,6 +189,7 @@
           <table class="table table-condensed table-hover" id="tblRecentOrthanc" style="margin-bottom: 0; font-size: 11.5px;">
             <thead>
               <tr style="background: #f1f5f9;">
+                <th style="width: 58px;">Preview</th>
                 <th>Pasien / Tag di Orthanc</th>
                 <th>Tanggal</th>
                 <th class="text-right">Aksi</th>
@@ -194,9 +198,21 @@
             <tbody>
               {loop: $recent_studies}
               <tr class="orthanc-recent-row" data-search="{?=strtolower(isset_or($value.PatientName,'').' '.isset_or($value.PatientID,'').' '.isset_or($value.AccessionNumber,'').' '.isset_or($value.StudyDescription,''))?}">
+                <td style="vertical-align: middle;">
+                  {if: !empty($value.first_instance_id)}
+                  <img src="{?=url([ADMIN, 'orthanc', 'render', $value.first_instance_id, '150'])?}" style="width: 48px; height: 48px; object-fit: cover; border-radius: 4px; background: #0f172a; border: 1px solid #cbd5e1;">
+                  {else}
+                  <div style="width: 48px; height: 48px; border-radius: 4px; background: #0f172a; color: #38bdf8; display: flex; align-items: center; justify-content: center;">
+                    <i class="fa fa-film"></i>
+                  </div>
+                  {/if}
+                </td>
                 <td>
                   <strong>{?=isset_or($value.PatientName)?}</strong>
-                  <span class="label label-default">{?=isset_or($value.Modality)?}</span><br>
+                  <span class="label label-default">{?=isset_or($value.Modality)?}</span>
+                  {if: !empty($value.is_matched)}
+                  <span class="label label-success" style="margin-left: 3px;"><i class="fa fa-check"></i> Sudah Tertaut</span>
+                  {/if}<br>
                   <small class="text-muted">RM: <code>{?=isset_or($value.PatientID)?}</code>{if: !empty($value.AccessionNumber)} &bull; ACSN: <code>{?=isset_or($value.AccessionNumber)?}</code>{/if}</small>
                 </td>
                 <td>
@@ -205,11 +221,13 @@
                 </td>
                 <td class="text-right" style="vertical-align: middle; white-space: nowrap;">
                   <button type="button" class="btn btn-xs btn-default orthanc-switch-study" data-study_id="{?=isset_or($value.ID)?}" title="Lihat citra studi ini">
-                    <i class="fa fa-eye"></i>
+                    <i class="fa fa-eye"></i> Lihat
                   </button>
+                  {if: empty($value.is_matched)}
                   <button type="button" class="btn btn-xs btn-primary orthanc-link-study" data-study_id="{?=isset_or($value.ID)?}" title="Ubah RM/Nama/ACSN &amp; tautkan ke pasien ini">
-                    <i class="fa fa-link"></i> Tautkan
+                    <i class="fa fa-link"></i> Tautkan ke Pasien Ini
                   </button>
+                  {/if}
                 </td>
               </tr>
               {/loop}
@@ -299,6 +317,15 @@
       .show();
   }
 
+  function refreshParentViews(ctx) {
+    if ($('#rincian').length > 0 && ctx.no_rawat) {
+      $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(rHtml) {
+        $('#rincian').html(rHtml).show();
+      });
+    }
+    $(document).trigger('orthanc:updated');
+  }
+
   function reloadOrthancModal(studyId) {
     var ctx = getCtx();
     var targetUrl = baseURL + '/orthanc/bridgingorthanc/' + encodeURIComponent(ctx.no_rawat_conv) + '/' + encodeURIComponent(ctx.status || 'ralan') + '/' + encodeURIComponent(ctx.tgl_periksa) + '/' + encodeURIComponent(ctx.jam_periksa) + '?t=' + encodeURIComponent(mlite.token);
@@ -310,9 +337,7 @@
       if ($modalContent.length) {
         $modalContent.html(html);
       }
-      $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(rHtml) {
-        $('#rincian').html(rHtml).show();
-      });
+      refreshParentViews(ctx);
     });
   }
 
@@ -389,9 +414,7 @@
         $btn.prop('disabled', false).html(origHtml);
         if (res && res.success) {
           showOrthancNotice(true, res.message || 'Semua series berhasil disimpan ke SIMRS.');
-          $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(rHtml) {
-            $('#rincian').html(rHtml).show();
-          });
+          refreshParentViews(ctx);
         } else {
           showOrthancNotice(false, (res && res.message) ? res.message : 'Gagal menyimpan semua series ke SIMRS.');
         }
@@ -500,9 +523,7 @@
       dataType: 'JSON',
       success: function(data) {
         $('#simpan_hasil').attr('disabled', false);
-        $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(html) {
-          $('#rincian').html(html).show();
-        });
+        refreshParentViews(ctx);
         if (data && data.message === 'sukses') {
           showOrthancNotice(true, 'Hasil expertise radiologi berhasil disimpan ke SIMRS.');
         } else {
@@ -537,9 +558,7 @@
       success: function(data) {
         $btn.prop('disabled', false);
         showOrthancNotice(!(data && data.success === false), (data && data.message) ? data.message : 'Selesai.');
-        $.post(baseURL + '/radiologi/rincian?t=' + mlite.token, { no_rawat: ctx.no_rawat, status: ctx.status }, function(html) {
-          $('#rincian').html(html).show();
-        });
+        refreshParentViews(ctx);
       },
       error: function() {
         $btn.prop('disabled', false);

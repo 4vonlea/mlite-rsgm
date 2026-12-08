@@ -1966,6 +1966,31 @@ class Admin extends AdminModule
     $periksa_radiologi = [];
     $jumlah_total_radiologi = 0;
     $no_radiologi = 1;
+
+    $cardDateJamSet = [];
+    foreach ($rows_periksa_radiologi as $rCard) {
+      $cardDateJamSet[$rCard['tgl_periksa'] . '|' . $rCard['jam']] = true;
+    }
+    $allGambarVisit = $this->db('gambar_radiologi')
+      ->where('no_rawat', $_POST['no_rawat'])
+      ->toArray();
+    if (!is_array($allGambarVisit)) {
+      $allGambarVisit = [];
+    }
+    $gambarByDateJam = [];
+    $gambarUnmatchedByDate = [];
+    foreach ($allGambarVisit as $gRow) {
+      $gTgl = (string) ($gRow['tgl_periksa'] ?? '');
+      $gJam = (string) ($gRow['jam'] ?? '');
+      $gKey = $gTgl . '|' . $gJam;
+      if (isset($cardDateJamSet[$gKey])) {
+        $gambarByDateJam[$gKey][] = $gRow;
+      } else {
+        $gambarUnmatchedByDate[$gTgl][] = $gRow;
+      }
+    }
+    $unmatchedAssignedByDate = [];
+
     foreach ($rows_periksa_radiologi as $row) {
       $row['nomor'] = $no_radiologi++;
       $row['status_periksa'] = $_POST['status'];
@@ -1986,11 +2011,13 @@ class Admin extends AdminModule
         ->where('tgl_periksa', $row['tgl_periksa'])
         ->where('jam', $row['jam'])
         ->toArray();
-      $row['gambar_radiologi'] = $this->db('gambar_radiologi')
-        ->where('no_rawat', $_POST['no_rawat'])
-        ->where('tgl_periksa', $row['tgl_periksa'])
-        // ->where('jam', $row['jam'])
-        ->toArray();
+      $djKey = $row['tgl_periksa'] . '|' . $row['jam'];
+      $cardImages = $gambarByDateJam[$djKey] ?? [];
+      if (!empty($gambarUnmatchedByDate[$row['tgl_periksa']]) && empty($unmatchedAssignedByDate[$row['tgl_periksa']])) {
+        $cardImages = array_merge($cardImages, $gambarUnmatchedByDate[$row['tgl_periksa']]);
+        $unmatchedAssignedByDate[$row['tgl_periksa']] = true;
+      }
+      $row['gambar_radiologi'] = $cardImages;
 
       $ref_id = 'radiologi_' . str_replace('/', '', $_POST['no_rawat']) . '_' . $row['tgl_periksa'] . '_' . str_replace(':', '', $row['jam']);
       $row['ref_id'] = $ref_id;

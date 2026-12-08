@@ -148,6 +148,20 @@
       <div class="panel-body" style="padding: 16px 18px;">
         <div id="wlFeedback" style="display: none; margin-bottom: 14px;"></div>
 
+        <!-- Panduan Alur Kerja 4 Langkah -->
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 10px; padding: 10px 14px; margin-bottom: 14px; font-size: 12px; color: #1e3a8a; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <span><strong>Alur Rontgen:</strong></span>
+            <span><span class="badge" style="background: #1d4ed8;">1</span> Dokter Order (salin No. Order / No. Rawat / RM)</span>
+            <i class="fa fa-arrow-right text-muted"></i>
+            <span><span class="badge" style="background: #1d4ed8;">2</span> Foto Masuk Orthanc (Alat / Upload)</span>
+            <i class="fa fa-arrow-right text-muted"></i>
+            <span><span class="badge" style="background: #1d4ed8;">3</span> Tautkan / Tarik ke RME</span>
+            <i class="fa fa-arrow-right text-muted"></i>
+            <span><span class="badge" style="background: #1d4ed8;">4</span> Input Expertise</span>
+          </div>
+        </div>
+
         <!-- KPI Status Antrean -->
         <div class="wl-kpi-grid">
           <div class="wl-kpi-card wl-kpi-waiting" data-wf="waiting">
@@ -232,6 +246,9 @@
 
           <!-- Tab 2: Foto Belum Tertaut -->
           <div class="tab-pane" id="tabPaneUnlinked">
+            <div class="alert alert-info" style="font-size: 12px; padding: 10px 14px; margin-bottom: 12px;">
+              <i class="fa fa-info-circle"></i> Studi di bawah ini ada di server <strong>Orthanc</strong> namun tag RM / No. Order / No. Rawat belum cocok dengan order radiologi mLITE. Klik <strong>Tautkan ke Order</strong> untuk memperbarui identitas di Orthanc secara aman (tanpa menghapus gambar) sekaligus menyimpan preview ke RME pasien.
+            </div>
             <div id="wlUnlinkedContainer" class="wl-unlinked-grid">
               <div class="text-muted">Memuat daftar studi Orthanc...</div>
             </div>
@@ -258,9 +275,9 @@
 <div class="modal fade" id="linkUnlinkedModal" tabindex="-1" role="dialog">
   <div class="modal-dialog" role="document">
     <div class="modal-content">
-      <div class="modal-header" style="background: #0f172a; color: #f8fafc;">
+      <div class="modal-header" style="background: #0f172a; color: #f8fafc; border-bottom: 1px solid #1e293b;">
         <button type="button" class="close" data-dismiss="modal" style="color: #94a3b8; opacity: 1;"><span>&times;</span></button>
-        <h4 class="modal-title" style="font-size: 14.5px; font-weight: 700;">
+        <h4 class="modal-title" style="font-size: 14.5px; font-weight: 700; color: #f8fafc !important; margin: 0;">
           <i class="fa fa-link" style="color: #38bdf8;"></i> Tautkan Foto Orthanc ke Order Radiologi
         </h4>
       </div>
@@ -273,7 +290,7 @@
         </div>
         <div id="linkModalOrdersList" style="max-height: 260px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px;"></div>
         <label style="margin-top: 10px; font-weight: normal; font-size: 12px;">
-          <input type="checkbox" id="linkModalAutoSavePreview" checked> Otomatis simpan preview foto ke SIMRS (`gambar_radiologi`)
+          <input type="checkbox" id="linkModalAutoSavePreview" checked> Otomatis simpan preview foto ke SIMRS (<code>gambar_radiologi</code>)
         </label>
       </div>
       <div class="modal-footer">
@@ -366,7 +383,8 @@ $(function () {
       html += '<td>'
         + '<strong><code>' + escHtml(ord.noorder) + '</code></strong>'
         + '<button type="button" class="wl-copy-btn" data-copy="' + escHtml(ord.noorder) + '" title="Salin No. Order"><i class="fa fa-copy"></i></button><br>'
-        + '<small class="text-muted">' + escHtml(ord.no_rawat) + '</small><br>'
+        + '<small class="text-muted">No. Rawat: <code>' + escHtml(ord.no_rawat) + '</code></small>'
+        + '<button type="button" class="wl-copy-btn" data-copy="' + escHtml(ord.no_rawat) + '" title="Salin No. Rawat"><i class="fa fa-copy"></i></button><br>'
         + '<small class="text-muted"><i class="fa fa-clock-o"></i> ' + escHtml(ord.tgl_permintaan) + ' ' + escHtml(ord.jam_permintaan) + '</small>'
         + '</td>';
 
@@ -381,10 +399,23 @@ $(function () {
         + '<small class="text-muted">' + escHtml(ord.nm_poli || '-') + ' &bull; dr. ' + escHtml(ord.dokter_perujuk_nama || '-') + '</small>'
         + '</td>';
 
+      var syncDetail = '';
+      if (ord.orthanc_study_id) {
+        var orthPrefix = Number(ord.orthanc_study_count) > 1
+          ? escHtml(ord.orthanc_study_count) + ' studi (' + escHtml(ord.orthanc_series_count || 1) + ' series)'
+          : escHtml(ord.orthanc_series_count || 1) + ' series';
+        syncDetail += '<span class="label label-info" style="display:inline-block;margin-top:4px;margin-right:4px;">Orthanc: ' + orthPrefix + ' (' + escHtml(ord.orthanc_match_reason || 'Tertaut') + ')</span>';
+      } else {
+        syncDetail += '<span class="label label-default" style="display:inline-block;margin-top:4px;margin-right:4px;">Orthanc: Belum ada</span>';
+      }
+      if (Number(ord.gambar_count) > 0) {
+        syncDetail += '<span class="label label-primary" style="display:inline-block;margin-top:4px;margin-right:4px;">RME SIMRS: ' + escHtml(ord.gambar_count) + ' foto</span>';
+      }
+
       html += '<td>'
         + statusBadgeHtml(ord)
-        + (ord.orthanc_match_reason ? '<br><small class="text-muted">' + escHtml(ord.orthanc_match_reason) + '</small>' : '')
-        + (ssBadge ? '<br>' + ssBadge : '')
+        + '<div style="margin-top:2px;">' + syncDetail + '</div>'
+        + (ssBadge ? '<div>' + ssBadge + '</div>' : '')
         + '</td>';
 
       html += '<td class="text-right" style="white-space:nowrap;">';
@@ -402,9 +433,17 @@ $(function () {
           + 'onclick="window.open(this.href, \'_blank\', \'width=1200,height=800,scrollbars=yes,resizable=yes\'); return false;" '
           + 'class="btn btn-xs btn-info" style="margin-right:4px;" title="Buka DICOM Viewer">'
           + '<i class="fa fa-eye"></i> Viewer</a>';
+        if (Number(ord.gambar_count) > 0) {
+          html += '<button type="button" class="btn btn-xs btn-primary wl-open-pacs" data-url="' + pacsUrl + '">'
+            + '<i class="fa fa-edit"></i> Buka PACS / Expertise</button>';
+        } else {
+          html += '<button type="button" class="btn btn-xs btn-default wl-open-pacs" data-url="' + pacsUrl + '">'
+            + '<i class="fa fa-image"></i> Buka PACS</button>';
+        }
+      } else {
+        html += '<button type="button" class="btn btn-xs btn-warning wl-open-pacs" data-url="' + pacsUrl + '">'
+          + '<i class="fa fa-upload"></i> Upload / Tautkan Foto</button>';
       }
-      html += '<button type="button" class="btn btn-xs btn-primary wl-open-pacs" data-url="' + pacsUrl + '">'
-        + '<i class="fa fa-image"></i> Buka PACS</button>';
       html += '</td>';
       html += '</tr>';
     });
@@ -423,7 +462,7 @@ $(function () {
     var html = '';
     $.each(list, function (_, st) {
       var imgHtml = st.first_instance_id
-        ? '<img src="' + baseURL + '/orthanc/render/' + encodeURIComponent(st.first_instance_id) + '/300">'
+        ? '<img src="' + baseURL + '/orthanc/render/' + encodeURIComponent(st.first_instance_id) + '/300?t=' + encodeURIComponent(mlite.token) + '" onerror="this.onerror=null;this.style.display=\'none\';">'
         : '<div class="text-muted"><i class="fa fa-film fa-3x" style="color:#38bdf8;"></i></div>';
 
       html += '<div class="wl-unlinked-card">';
@@ -468,7 +507,8 @@ $(function () {
     $.each(list, function (_, ord) {
       html += '<tr>'
         + '<td><strong>' + escHtml(ord.nm_pasien) + '</strong> <small>(RM: <code>' + escHtml(ord.no_rkm_medis) + '</code>)</small><br>'
-        + '<small class="text-muted">Order: <code>' + escHtml(ord.noorder) + '</code> &bull; ' + escHtml((ord.exam_names || []).join(', ') || '-') + '</small></td>'
+        + '<small class="text-muted">No. Rawat: <code>' + escHtml(ord.no_rawat) + '</code> &bull; Order: <code>' + escHtml(ord.noorder) + '</code></small><br>'
+        + '<small class="text-muted">' + escHtml((ord.exam_names || []).join(', ') || '-') + '</small></td>'
         + '<td class="text-right" style="vertical-align:middle;">'
         + '<button type="button" class="btn btn-xs btn-success wl-confirm-link-order" '
         + 'data-no_rawat="' + escHtml(ord.no_rawat) + '" '
@@ -542,7 +582,9 @@ $(function () {
     }
     $('#wlTglAwal').val(formatDateStr(start));
     $('#wlTglAkhir').val(formatDateStr(today));
-    loadWorklist();
+    $(document).on('orthanc:updated', loadWorklist);
+
+  loadWorklist();
   });
 
   $('#btnFilterDates, #btnRefreshWorklist').on('click', loadWorklist);
@@ -599,7 +641,9 @@ $(function () {
       },
       success: function (res) {
         showWlFeedback(!!(res && res.success), (res && res.message) ? res.message : 'Selesai.');
-        loadWorklist();
+        $(document).on('orthanc:updated', loadWorklist);
+
+  loadWorklist();
       },
       error: function () {
         showWlFeedback(false, 'Gagal menarik citra Orthanc ke SIMRS.');
@@ -623,7 +667,9 @@ $(function () {
       success: function (res) {
         $btn.prop('disabled', false).html(orig);
         showWlFeedback(!!(res && res.success), (res && res.message) ? res.message : 'Sinkronisasi selesai.');
-        loadWorklist();
+        $(document).on('orthanc:updated', loadWorklist);
+
+  loadWorklist();
       },
       error: function () {
         $btn.prop('disabled', false).html(orig);
@@ -644,7 +690,9 @@ $(function () {
   $('#orthancModal').on('hidden.bs.modal', function () {
     $(this).removeData('bs.modal');
     $(this).find('.modal-content').html('<div class="modal-body text-center" style="padding:32px;color:#64748b;"><i class="fa fa-spinner fa-spin fa-2x"></i></div>');
-    loadWorklist();
+    $(document).on('orthanc:updated', loadWorklist);
+
+  loadWorklist();
   });
 
   $(document).on('click', '.wl-open-link-unlinked', function () {
@@ -675,7 +723,9 @@ $(function () {
       success: function (res) {
         $('#linkUnlinkedModal').modal('hide');
         showWlFeedback(!!(res && res.success), (res && res.message) ? res.message : 'Selesai.');
-        loadWorklist();
+        $(document).on('orthanc:updated', loadWorklist);
+
+  loadWorklist();
       },
       error: function () {
         $('#linkUnlinkedModal').modal('hide');
@@ -683,6 +733,8 @@ $(function () {
       }
     });
   });
+
+  $(document).on('orthanc:updated', loadWorklist);
 
   loadWorklist();
 });

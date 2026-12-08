@@ -193,7 +193,14 @@ class Admin extends AdminModule
         return ['ok' => true, 'http' => $httpCode, 'body' => $respStr, 'json' => is_array($decoded) ? $decoded : null, 'error' => ''];
       }
       $httpErr = $this->getHttpErrorMessage($httpCode, $respStr);
-      return ['ok' => false, 'http' => $httpCode, 'body' => $respStr, 'json' => is_array($decoded) ? $decoded : null, 'error' => $httpErr['message']];
+      $errMsg = $httpErr['message'];
+      if (is_array($decoded)) {
+        $detail = trim((string) ($decoded['Details'] ?? $decoded['Message'] ?? ''));
+        if ($detail !== '') {
+          $errMsg .= ' (' . $detail . ')';
+        }
+      }
+      return ['ok' => false, 'http' => $httpCode, 'body' => $respStr, 'json' => is_array($decoded) ? $decoded : null, 'error' => $errMsg];
     }
 
     private function _normalizeNoRawat($no_rawat)
@@ -265,45 +272,146 @@ class Admin extends AdminModule
       return ['ok' => true, 'error' => '', 'studies' => $list];
     }
 
+    private function _findOrthancPatientById($orthanc, $patientId)
+    {
+      $patientId = trim((string) $patientId);
+      if ($patientId === '') {
+        return null;
+      }
+
+      $payload = json_encode([
+        'Level' => 'Patient',
+        'Expand' => true,
+        'Query' => ['PatientID' => $patientId],
+        'Limit' => 10,
+      ]);
+      $res = $this->_orthancApi($orthanc, 'POST', '/tools/find', $payload, ['Content-Type: application/json'], 8);
+      if (!$res['ok'] || !is_array($res['json'])) {
+        return null;
+      }
+
+      foreach ($res['json'] as $pat) {
+        if (!is_array($pat)) {
+          continue;
+        }
+        $tags = $pat['MainDicomTags'] ?? [];
+        if (trim((string) ($tags['PatientID'] ?? '')) === $patientId) {
+          return $pat;
+        }
+      }
+
+      return null;
+    }
+
     private function _modifyOrthancStudyIdentity($orthanc, $studyId, $patientId, $patientName, $accessionNumber)
     {
+      $targetPid = trim((string) $patientId);
+      $targetName = strtoupper(trim((string) $patientName));
+      $targetAcsn = trim((string) $accessionNumber);
+
+      $curMain = [];
+      $curPat = [];
+      $curPid = '';
+      $curName = '';
+      $curAcsn = '';
+
+      $curStudyRes = $this->_orthancApi($orthanc, 'GET', '/studies/' . rawurlencode((string) $studyId), null, [], 8);
+      if ($curStudyRes['ok'] && is_array($curStudyRes['json'])) {
+        $curMain = is_array($curStudyRes['json']['MainDicomTags'] ?? null) ? $curStudyRes['json']['MainDicomTags'] : [];
+        $curPat = is_array($curStudyRes['json']['PatientMainDicomTags'] ?? null) ? $curStudyRes['json']['PatientMainDicomTags'] : [];
+        $curPid = trim((string) ($curPat['PatientID'] ?? ''));
+        $curName = strtoupper(trim((string) ($curPat['PatientName'] ?? '')));
+        $curAcsn = trim((string) ($curMain['AccessionNumber'] ?? ''));
+
+        $pidSame = ($targetPid === '' || $curPid === $targetPid);
+        $nameSame = ($targetName === '' || $curName === $targetName);
+        $acsnSame = ($targetAcsn === '' || $curAcsn === $targetAcsn);
+        if ($pidSame && $nameSame && $acsnSame) {
+          return ['ok' => true, 'studyId' => $studyId, 'error' => '', 'unchanged' => true];
+        }
+      }
+
       $replace = [];
-      if (trim((string) $patientId) !== '') {
-        $replace['0010,0020'] = trim((string) $patientId);
+      $remove = [];
+
+      if ($targetPid === '' || $curPid === $targetPid) {
+        // Case 1: Studi sudah berada di PatientID target — hindari menimpa tag pasien agar Orthanc 1.13+ tidak menolak studi ganda
+        if ($targetName !== '' && $curName !== $targetName && $targetPid !== '') {
+          $existingPat = $this->_findOrthancPatientById($orthanc, $targetPid);
+          $studyCount = is_array($existingPat) ? count((array) ($existingPat['Studies'] ?? [])) : 0;
+          if ($studyCount <= 1) {
+            $replace['PatientID'] = $targetPid;
+            $replace['PatientName'] = $targetName;
+          }
+        }
+        if ($targetAcsn !== '' && $curAcsn !== $targetAcsn) {
+          $replace['AccessionNumber'] = $targetAcsn;
+        }
+        if (empty($replace)) {
+          return ['ok' => true, 'studyId' => $studyId, 'error' => '', 'unchanged' => true];
+        }
+      } else {
+        // Case 2: Studi dipindahkan ke PatientID berbeda — samakan seluruh PatientMainDicomTags jika pasien target sudah ada di Orthanc
+        $existingPat = $this->_findOrthancPatientById($orthanc, $targetPid);
+        if (is_array($existingPat)) {
+          $patTags = is_array($existingPat['MainDicomTags'] ?? null) ? $existingPat['MainDicomTags'] : [];
+          foreach ($patTags as $k => $v) {
+            if (is_string($k) && is_scalar($v)) {
+              $replace[$k] = (string) $v;
+            }
+          }
+          $replace['PatientID'] = $targetPid;
+          foreach ($curPat as $ck => $cv) {
+            if (is_string($ck) && !array_key_exists($ck, $patTags)) {
+              $remove[] = $ck;
+            }
+          }
+        } else {
+          $replace['PatientID'] = $targetPid;
+          if ($targetName !== '') {
+            $replace['PatientName'] = $targetName;
+          }
+        }
+
+        if ($targetAcsn !== '') {
+          $replace['AccessionNumber'] = $targetAcsn;
+        }
       }
-      if (trim((string) $patientName) !== '') {
-        $replace['0010,0010'] = strtoupper(trim((string) $patientName));
-      }
-      if (trim((string) $accessionNumber) !== '') {
-        $replace['0008,0050'] = trim((string) $accessionNumber);
-      }
+
       if (empty($replace)) {
         return ['ok' => false, 'studyId' => $studyId, 'error' => 'Tidak ada tag yang diisi.'];
       }
 
-      $body = json_encode([
+      // Jangan pakai Keep Study/Series/SOP UID bersamaan dengan KeepSource=false agar Orthanc 1.13+ tidak menghapus satu-satunya salinan studi
+      $payload = [
         'Replace' => $replace,
-        'Keep' => ['StudyInstanceUID', 'SeriesInstanceUID', 'SOPInstanceUID'],
-        'KeepSource' => false,
+        'KeepSource' => true,
         'Force' => true,
-      ]);
-      $res = $this->_orthancApi($orthanc, 'POST', '/studies/' . rawurlencode($studyId) . '/modify', $body, ['Content-Type: application/json'], 25);
-
-      if (!$res['ok'] && $res['http'] === 400) {
-        $bodyFallback = json_encode([
-          'Replace' => $replace,
-          'Keep' => ['StudyInstanceUID', 'SeriesInstanceUID'],
-          'KeepSource' => false,
-          'Force' => true,
-        ]);
-        $res = $this->_orthancApi($orthanc, 'POST', '/studies/' . rawurlencode($studyId) . '/modify', $bodyFallback, ['Content-Type: application/json'], 25);
+      ];
+      if (!empty($remove)) {
+        $payload['Remove'] = array_values(array_unique($remove));
       }
+      $body = json_encode($payload);
+      $res = $this->_orthancApi($orthanc, 'POST', '/studies/' . rawurlencode($studyId) . '/modify', $body, ['Content-Type: application/json'], 25);
 
       if (!$res['ok']) {
         return ['ok' => false, 'studyId' => $studyId, 'error' => $res['error'] ?: 'Gagal memperbarui tag studi di Orthanc.'];
       }
 
-      $newId = (is_array($res['json']) && !empty($res['json']['ID'])) ? (string) $res['json']['ID'] : $studyId;
+      $newId = (is_array($res['json']) && !empty($res['json']['ID'])) ? (string) $res['json']['ID'] : '';
+      if ($newId === '') {
+        return ['ok' => false, 'studyId' => $studyId, 'error' => 'Orthanc tidak mengembalikan Study ID baru setelah modifikasi.'];
+      }
+
+      $verify = $this->_orthancApi($orthanc, 'GET', '/studies/' . rawurlencode($newId), null, [], 8);
+      if (!$verify['ok'] || !is_array($verify['json']) || empty($verify['json']['Series'])) {
+        return ['ok' => false, 'studyId' => $studyId, 'error' => 'Studi hasil modifikasi tidak terverifikasi di Orthanc; studi asli tetap dipertahankan.'];
+      }
+
+      if ($newId !== $studyId) {
+        $this->_orthancApi($orthanc, 'DELETE', '/studies/' . rawurlencode($studyId), null, [], 10);
+      }
+
       return ['ok' => true, 'studyId' => $newId, 'error' => ''];
     }
 
@@ -555,6 +663,19 @@ class Admin extends AdminModule
           }
         }
 
+        // 1b. Cari juga berdasarkan No. Rawat (kebiasaan Mini PACS) di AccessionNumber atau PatientID
+        foreach (array_values(array_unique(array_filter([$no_rawat_raw, $no_rawat_conv]))) as $nrKey) {
+          foreach (['AccessionNumber', 'PatientID'] as $nrField) {
+            $byNr = $this->_findOrthancStudies($orthancCfg, [$nrField => $nrKey], 10);
+            foreach ($byNr['studies'] as $st) {
+              $id = (string) ($st['ID'] ?? '');
+              if ($id !== '' && !isset($matchedStudiesMap[$id])) {
+                $matchedStudiesMap[$id] = $this->_formatOrthancStudySummary($st, 'Cocok No. Rawat (' . $nrKey . ')');
+              }
+            }
+          }
+        }
+
         // 2. Cari studi berdasarkan PatientID (No. RM)
         if ($no_rkm_medis !== '') {
           $pidCands = array_values(array_unique(array_filter([
@@ -583,6 +704,14 @@ class Admin extends AdminModule
         foreach ($recentRes['studies'] as $st) {
           $summary = $this->_formatOrthancStudySummary($st, '');
           $summary['is_matched'] = isset($matchedStudiesMap[$summary['ID']]);
+          $firstInst = '';
+          if (!empty($summary['Series'][0])) {
+            $serRes = $this->_orthancApi($orthancCfg, 'GET', '/series/' . rawurlencode((string) $summary['Series'][0]), null, [], 5, 2);
+            if ($serRes['ok'] && !empty($serRes['json']['Instances'][0])) {
+              $firstInst = (string) $serRes['json']['Instances'][0];
+            }
+          }
+          $summary['first_instance_id'] = $firstInst;
           $recentStudies[] = $summary;
         }
         usort($recentStudies, function ($a, $b) {
@@ -664,9 +793,10 @@ class Admin extends AdminModule
         $ord = $this->db('permintaan_radiologi')->where('no_rawat', $no_rawat)->desc('tgl_permintaan')->oneArray();
         $noorder = trim((string) ($ord['noorder'] ?? ''));
       }
+      $acsnTag = $noorder !== '' ? $noorder : $no_rawat;
 
       $orthanc = $this->_orthancCfg();
-      $mod = $this->_modifyOrthancStudyIdentity($orthanc, $studyId, $no_rkm_medis, $nm_pasien, $noorder);
+      $mod = $this->_modifyOrthancStudyIdentity($orthanc, $studyId, $no_rkm_medis, $nm_pasien, $acsnTag);
       if (!$mod['ok']) {
         echo json_encode(['success' => false, 'message' => $mod['error']]);
         exit();
@@ -864,13 +994,18 @@ class Admin extends AdminModule
         $acsnKey = strtoupper(trim((string) ($sum['AccessionNumber'] ?? '')));
         if ($acsnKey !== '') {
           $byAcsn[$acsnKey][] = $sum;
+          $acsnCompact = preg_replace('/[^0-9A-Z]/', '', $acsnKey);
+          if ($acsnCompact !== '' && $acsnCompact !== $acsnKey) {
+            $byAcsn[$acsnCompact][] = $sum;
+          }
         }
 
         $pidRaw = trim((string) ($sum['PatientID'] ?? ''));
         if ($pidRaw !== '' && $pidRaw !== '-') {
           $pidTrim = ltrim($pidRaw, '0');
           $pidPad = str_pad($pidRaw, 6, '0', STR_PAD_LEFT);
-          foreach (array_unique([$pidRaw, $pidTrim, $pidPad]) as $pk) {
+          $pidCompact = preg_replace('/[^0-9A-Za-z]/', '', $pidRaw);
+          foreach (array_unique([$pidRaw, strtoupper($pidRaw), $pidTrim, $pidPad, $pidCompact, strtoupper($pidCompact)]) as $pk) {
             if ($pk !== '') {
               $byPid[$pk][] = $sum;
             }
@@ -892,13 +1027,48 @@ class Admin extends AdminModule
       ];
     }
 
-    private function _matchOrderToOrthancStudy(array $ord, array $byAcsn, array $byPid)
+    private function _matchOrderToOrthancStudies(array $ord, array $byAcsn, array $byPid, array $excludeIds = [])
     {
+      $matched = [];
+      $seen = [];
+
       $noorder = strtoupper(trim((string) ($ord['noorder'] ?? '')));
-      if ($noorder !== '' && !empty($byAcsn[$noorder][0])) {
-        $m = $byAcsn[$noorder][0];
-        $m['match_reason'] = 'Cocok No. Order';
-        return $m;
+      if ($noorder !== '' && !empty($byAcsn[$noorder])) {
+        foreach ($byAcsn[$noorder] as $st) {
+          $sid = (string) ($st['ID'] ?? '');
+          if ($sid !== '' && !isset($seen[$sid])) {
+            $st['match_reason'] = 'Cocok No. Order';
+            $matched[] = $st;
+            $seen[$sid] = true;
+          }
+        }
+        if (!empty($matched)) {
+          return $matched;
+        }
+      }
+
+      $nrRaw = strtoupper(trim((string) ($ord['no_rawat'] ?? '')));
+      $nrCompact = preg_replace('/[^0-9A-Z]/', '', $nrRaw);
+      foreach (array_unique(array_filter([$nrRaw, $nrCompact])) as $nrKey) {
+        foreach (($byAcsn[$nrKey] ?? []) as $st) {
+          $sid = (string) ($st['ID'] ?? '');
+          if ($sid !== '' && !isset($seen[$sid]) && !isset($excludeIds[$sid])) {
+            $st['match_reason'] = 'Cocok No. Rawat';
+            $matched[] = $st;
+            $seen[$sid] = true;
+          }
+        }
+        foreach (($byPid[$nrKey] ?? []) as $st) {
+          $sid = (string) ($st['ID'] ?? '');
+          if ($sid !== '' && !isset($seen[$sid]) && !isset($excludeIds[$sid])) {
+            $st['match_reason'] = 'Cocok No. Rawat (PatientID)';
+            $matched[] = $st;
+            $seen[$sid] = true;
+          }
+        }
+      }
+      if (!empty($matched)) {
+        return $matched;
       }
 
       $rm = trim((string) ($ord['no_rkm_medis'] ?? ''));
@@ -906,7 +1076,10 @@ class Admin extends AdminModule
         $cands = [];
         foreach (array_unique([$rm, ltrim($rm, '0'), str_pad($rm, 6, '0', STR_PAD_LEFT)]) as $rk) {
           foreach (($byPid[$rk] ?? []) as $st) {
-            $cands[$st['ID']] = $st;
+            $sid = (string) ($st['ID'] ?? '');
+            if ($sid !== '' && !isset($excludeIds[$sid])) {
+              $cands[$sid] = $st;
+            }
           }
         }
         if (!empty($cands)) {
@@ -928,17 +1101,23 @@ class Admin extends AdminModule
             }
             if ($best !== null) {
               $best['match_reason'] = 'Cocok No. RM (±3 hari)';
-              return $best;
+              return [$best];
             }
           } elseif (count($cands) === 1) {
             $one = array_values($cands)[0];
             $one['match_reason'] = 'Cocok No. RM';
-            return $one;
+            return [$one];
           }
         }
       }
 
-      return null;
+      return [];
+    }
+
+    private function _matchOrderToOrthancStudy(array $ord, array $byAcsn, array $byPid, array $excludeIds = [])
+    {
+      $all = $this->_matchOrderToOrthancStudies($ord, $byAcsn, $byPid, $excludeIds);
+      return $all[0] ?? null;
     }
 
     public function findStudiesForVisit($no_rawat, array $orders = [])
@@ -985,6 +1164,19 @@ class Admin extends AdminModule
 
       if (empty($anchorDates) && $tgl_reg !== '' && $tgl_reg !== '0000-00-00') {
         $anchorDates[] = strtotime(substr($tgl_reg, 0, 10));
+      }
+
+      $no_rawat_conv = convertNorawat($no_rawat);
+      foreach (array_unique(array_filter([$no_rawat, $no_rawat_conv])) as $nrKey) {
+        foreach (['AccessionNumber', 'PatientID'] as $nrField) {
+          $resNr = $this->_findOrthancStudies($orthanc, [$nrField => $nrKey], 10);
+          foreach ($resNr['studies'] as $st) {
+            $sum = $this->_formatOrthancStudySummary($st, 'Cocok No. Rawat (' . $nrKey . ')');
+            if (!isset($matchedMap[$sum['ID']])) {
+              $matchedMap[$sum['ID']] = $sum;
+            }
+          }
+        }
       }
 
       if ($no_rkm_medis !== '') {
@@ -1199,12 +1391,49 @@ class Admin extends AdminModule
         'unlinked' => 0,
       ];
 
-      foreach ($orders as &$ord) {
-        $matched = $idx['online'] ? $this->_matchOrderToOrthancStudy($ord, $idx['byAcsn'], $idx['byPid']) : null;
-        $ord['orthanc_study_id'] = $matched ? $matched['ID'] : '';
-        $ord['orthanc_modality'] = $matched ? $matched['Modality'] : '';
-        $ord['orthanc_series_count'] = $matched ? (int) $matched['SeriesCount'] : 0;
-        $ord['orthanc_match_reason'] = $matched ? (string) ($matched['match_reason'] ?? '') : '';
+      $matchedStudyIds = [];
+      $matchedByIndex = [];
+      if ($idx['online']) {
+        // Pass 1: Cocokkan No. Order / No. Rawat secara presisi terlebih dahulu
+        foreach ($orders as $k => $ord) {
+          $list = $this->_matchOrderToOrthancStudies($ord, $idx['byAcsn'], $idx['byPid'], []);
+          if (!empty($list) && strpos((string) ($list[0]['match_reason'] ?? ''), 'Cocok No. RM') !== 0) {
+            $matchedByIndex[$k] = $list;
+            foreach ($list as $st) {
+              $matchedStudyIds[$st['ID']] = true;
+            }
+          }
+        }
+        // Pass 2: Untuk order yang belum punya tag Order/Rawat, pasangkan studi RM-only yang belum diklaim order lain
+        foreach ($orders as $k => $ord) {
+          if (isset($matchedByIndex[$k])) {
+            continue;
+          }
+          $list = $this->_matchOrderToOrthancStudies($ord, [], $idx['byPid'], $matchedStudyIds);
+          if (!empty($list)) {
+            $matchedByIndex[$k] = $list;
+            foreach ($list as $st) {
+              $matchedStudyIds[$st['ID']] = true;
+            }
+          }
+        }
+      }
+
+      foreach ($orders as $k => &$ord) {
+        $list = $matchedByIndex[$k] ?? [];
+        $first = $list[0] ?? null;
+        $seriesSum = 0;
+        $studyIds = [];
+        foreach ($list as $st) {
+          $studyIds[] = $st['ID'];
+          $seriesSum += (int) ($st['SeriesCount'] ?? 0);
+        }
+        $ord['orthanc_study_id'] = $first ? $first['ID'] : '';
+        $ord['orthanc_study_ids'] = $studyIds;
+        $ord['orthanc_study_count'] = count($list);
+        $ord['orthanc_modality'] = $first ? $first['Modality'] : '';
+        $ord['orthanc_series_count'] = $seriesSum;
+        $ord['orthanc_match_reason'] = $first ? (string) ($first['match_reason'] ?? '') : '';
 
         if ($ord['gambar_count'] > 0 && $ord['hasil_count'] > 0) {
           $wf = 'completed';
@@ -1223,7 +1452,7 @@ class Admin extends AdminModule
       }
       unset($ord);
 
-      // Cari studi Orthanc yang AccessionNumber-nya belum cocok order mana pun di DB
+      // Cari studi Orthanc yang AccessionNumber-nya belum cocok order/no_rawat mana pun di DB
       $unlinked = [];
       if ($idx['online'] && !empty($idx['all'])) {
         $acsnSet = [];
@@ -1231,21 +1460,36 @@ class Admin extends AdminModule
           $a = trim((string) ($st['AccessionNumber'] ?? ''));
           if ($a !== '') {
             $acsnSet[$a] = true;
+            $nrm = $this->_normalizeNoRawat($a);
+            if ($nrm !== '' && $nrm !== $a) {
+              $acsnSet[$nrm] = true;
+            }
           }
         }
         $knownOrders = [];
         if (!empty($acsnSet)) {
           $vals = array_keys($acsnSet);
           $ph = implode(',', array_fill(0, count($vals), '?'));
-          $stKnown = $this->core->db()->pdo()->prepare("SELECT noorder FROM permintaan_radiologi WHERE noorder IN ($ph)");
-          $stKnown->execute($vals);
-          foreach ($stKnown->fetchAll(\PDO::FETCH_COLUMN) as $kNoo) {
-            $knownOrders[strtoupper(trim((string) $kNoo))] = true;
+          $stKnown = $this->core->db()->pdo()->prepare("SELECT noorder, no_rawat FROM permintaan_radiologi WHERE noorder IN ($ph) OR no_rawat IN ($ph)");
+          $stKnown->execute(array_merge($vals, $vals));
+          foreach ($stKnown->fetchAll(\PDO::FETCH_ASSOC) as $kRow) {
+            if (!empty($kRow['noorder'])) {
+              $knownOrders[strtoupper(trim((string) $kRow['noorder']))] = true;
+            }
+            if (!empty($kRow['no_rawat'])) {
+              $nrUp = strtoupper(trim((string) $kRow['no_rawat']));
+              $knownOrders[$nrUp] = true;
+              $knownOrders[preg_replace('/[^0-9A-Z]/', '', $nrUp)] = true;
+            }
           }
         }
         foreach ($idx['all'] as $st) {
+          if (isset($matchedStudyIds[$st['ID']])) {
+            continue;
+          }
           $aUp = strtoupper(trim((string) ($st['AccessionNumber'] ?? '')));
-          if ($aUp === '' || !isset($knownOrders[$aUp])) {
+          $aComp = preg_replace('/[^0-9A-Z]/', '', $aUp);
+          if ($aUp === '' || (!isset($knownOrders[$aUp]) && !isset($knownOrders[$aComp]))) {
             $firstInst = '';
             if (count($unlinked) < 30 && !empty($st['Series'][0])) {
               $serRes = $this->_orthancApi($orthancCfg, 'GET', '/series/' . rawurlencode((string) $st['Series'][0]), null, [], 5, 2);
@@ -1310,22 +1554,58 @@ class Admin extends AdminModule
       $failedOrders = 0;
       $details = [];
 
-      foreach ($orders as $ord) {
-        $matched = $this->_matchOrderToOrthancStudy($ord, $idx['byAcsn'], $idx['byPid']);
-        if ($matched === null) {
+      $syncMatchedIds = [];
+      $syncByIdx = [];
+      foreach ($orders as $k => $ord) {
+        $list = $this->_matchOrderToOrthancStudies($ord, $idx['byAcsn'], $idx['byPid'], []);
+        if (!empty($list) && strpos((string) ($list[0]['match_reason'] ?? ''), 'Cocok No. RM') !== 0) {
+          $syncByIdx[$k] = $list;
+          foreach ($list as $st) {
+            $syncMatchedIds[$st['ID']] = true;
+          }
+        }
+      }
+      foreach ($orders as $k => $ord) {
+        if (isset($syncByIdx[$k])) {
           continue;
         }
-        $sv = $this->_saveOrthancStudyAllSeriesToSimrs(
-          $orthancCfg,
-          $matched['ID'],
-          $ord['no_rawat'],
-          $ord['tgl_periksa_eff'],
-          $ord['jam_periksa_eff']
-        );
-        if ($sv['ok']) {
+        $list = $this->_matchOrderToOrthancStudies($ord, [], $idx['byPid'], $syncMatchedIds);
+        if (!empty($list)) {
+          $syncByIdx[$k] = $list;
+          foreach ($list as $st) {
+            $syncMatchedIds[$st['ID']] = true;
+          }
+        }
+      }
+
+      foreach ($orders as $k => $ord) {
+        $matchedList = $syncByIdx[$k] ?? [];
+        if (empty($matchedList)) {
+          continue;
+        }
+        $ordOk = false;
+        $ordSaved = 0;
+        $ordSkipped = 0;
+        $ordMsgs = [];
+        foreach ($matchedList as $st) {
+          $sv = $this->_saveOrthancStudyAllSeriesToSimrs(
+            $orthancCfg,
+            $st['ID'],
+            $ord['no_rawat'],
+            $ord['tgl_periksa_eff'],
+            $ord['jam_periksa_eff']
+          );
+          if ($sv['ok']) {
+            $ordOk = true;
+            $ordSaved += (int) $sv['saved_count'];
+            $ordSkipped += (int) $sv['skipped_count'];
+          }
+          $ordMsgs[] = $sv['message'];
+        }
+        if ($ordOk) {
           $syncedOrders++;
-          $savedImages += (int) $sv['saved_count'];
-          $skippedImages += (int) $sv['skipped_count'];
+          $savedImages += $ordSaved;
+          $skippedImages += $ordSkipped;
         } else {
           $failedOrders++;
         }
@@ -1333,7 +1613,7 @@ class Admin extends AdminModule
           'noorder' => $ord['noorder'],
           'no_rawat' => $ord['no_rawat'],
           'nm_pasien' => $ord['nm_pasien'],
-          'message' => $sv['message'],
+          'message' => implode(' | ', $ordMsgs),
         ];
       }
 
@@ -2911,40 +3191,82 @@ class Admin extends AdminModule
 
     public function getRender($id, $width = 512)
     {
+        $id = trim((string) $id);
+        if ($id === '') {
+            http_response_code(400);
+            echo "Invalid instance ID";
+            exit;
+        }
+
+        $server = rtrim((string) $this->settings->get('orthanc.server'), '/');
         $username = $this->settings->get('orthanc.username');
         $password = $this->settings->get('orthanc.password');
-        $url = $this->settings->get('orthanc.server') . "/instances/$id/rendered/?width=$width";
 
-        $ch = curl_init($url);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_USERPWD, "$username:$password");
-        curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+        if ($width === 'full' || $width === '0' || $width === 0) {
+            $renderedUrl = $server . "/instances/$id/rendered";
+        } else {
+            $w = (int) $width;
+            if ($w <= 0) {
+                $w = 512;
+            }
+            if ($w < 120) {
+                $w = 120;
+            }
+            if ($w > 2400) {
+                $w = 2400;
+            }
+            $renderedUrl = $server . "/instances/$id/rendered?width=$w";
+        }
 
-        $data = curl_exec($ch);
-        $err  = curl_error($ch);
-        $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $contentType = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
-        curl_close($ch);
+        $fetchImage = function ($targetUrl) use ($username, $password) {
+            $ch = curl_init($targetUrl);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_USERPWD, "$username:$password");
+            curl_setopt($ch, CURLOPT_HTTPAUTH, CURLAUTH_BASIC);
+            curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 20);
 
-        if ($data === false || $err) {
+            $data = curl_exec($ch);
+            $err = curl_error($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $contentType = curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+            curl_close($ch);
+
+            return [
+                'data' => $data,
+                'err' => $err,
+                'code' => $code,
+                'contentType' => $contentType
+            ];
+        };
+
+        $res = $fetchImage($renderedUrl);
+
+        if ($res['data'] === false || $res['err'] || $res['code'] < 200 || $res['code'] >= 300 || $res['data'] === '') {
+            $fallback = $fetchImage($server . "/instances/$id/preview");
+            if ($fallback['data'] !== false && !$fallback['err'] && $fallback['code'] >= 200 && $fallback['code'] < 300 && $fallback['data'] !== '') {
+                $res = $fallback;
+            }
+        }
+
+        if ($res['data'] === false || $res['err']) {
             http_response_code(500);
-            echo "Error fetching image: " . ($err ?: 'unknown error');
+            echo "Error fetching image: " . ($res['err'] ?: 'unknown error');
             exit;
         }
 
-        if ($code < 200 || $code >= 300) {
-            http_response_code($code);
-            echo "Orthanc returned HTTP status $code";
+        if ($res['code'] < 200 || $res['code'] >= 300) {
+            http_response_code($res['code']);
+            echo "Orthanc returned HTTP status " . $res['code'];
             exit;
         }
 
-        header('Content-Type: ' . ($contentType ?: 'image/jpeg'));
+        header('Content-Type: ' . ($res['contentType'] ?: 'image/png'));
         header('Cache-Control: no-cache, no-store, must-revalidate');
         header('Pragma: no-cache');
         header('Expires: 0');
 
-        echo $data;
+        echo $res['data'];
         exit();
     }
 

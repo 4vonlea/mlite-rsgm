@@ -529,12 +529,27 @@
   }
 
   /* PACS Modal Workstation */
+  .modal-pacs-dark {
+    padding: 0 !important;
+  }
+
+  .modal-pacs-dark .modal-dialog {
+    width: 96vw;
+    max-width: 1520px;
+    height: 94vh;
+    margin: 3vh auto;
+  }
+
   .modal-pacs-dark .modal-content {
     background: #090d16;
     color: #f8fafc;
     border: 1px solid #1e293b;
     border-radius: 12px;
     overflow: hidden;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.75);
   }
 
   .modal-pacs-dark .modal-header {
@@ -544,6 +559,15 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .modal-pacs-dark .modal-header::before,
+  .modal-pacs-dark .modal-header::after {
+    display: none !important;
+    content: none !important;
   }
 
   .modal-pacs-dark .modal-title {
@@ -553,18 +577,56 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    margin: 0;
+    min-width: 0;
+    flex-wrap: wrap;
+  }
+
+  .pacs-viewer-subtitle {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #94a3b8;
+    max-width: 340px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .modal-pacs-dark .modal-body {
+    padding: 0;
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
   }
 
   .modal-pacs-dark .close {
-    color: #94a3b8;
-    opacity: 0.9;
-    font-size: 24px;
+    background: #1e293b;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    width: 32px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    color: #cbd5e1;
+    opacity: 1;
+    font-size: 20px;
+    margin: 0 0 0 6px;
+    padding: 0;
+    line-height: 1;
     text-shadow: none;
-    transition: color 0.2s;
+    transition: all 0.15s ease;
   }
 
-  .modal-pacs-dark .close:hover {
+  .modal-pacs-dark .close:hover,
+  .modal-pacs-dark .close:focus {
+    background: #ef4444;
+    border-color: #ef4444;
     color: #ffffff;
+    opacity: 1;
   }
 
   .pacs-toolbar {
@@ -572,6 +634,26 @@
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
+  }
+
+  .pacs-toolbar-sep {
+    width: 1px;
+    height: 20px;
+    background: #334155;
+    margin: 0 2px;
+  }
+
+  #pacsZoomBadge {
+    background: #020617;
+    color: #38bdf8;
+    border: 1px solid #334155;
+    border-radius: 6px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    min-width: 48px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
   }
 
   .btn-dark-pacs {
@@ -586,6 +668,10 @@
     transform: none !important;
     transition: all 0.15s ease !important;
     outline: none !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 5px;
+    text-decoration: none !important;
   }
 
   .btn-dark-pacs:hover,
@@ -597,24 +683,73 @@
   }
 
   #pacsViewerImageContainer {
+    flex: 1;
+    width: 100%;
+    height: 100%;
+    min-height: 0;
     display: flex;
     align-items: center;
     justify-content: center;
     background-color: #020617;
     background-image: radial-gradient(#1e293b 1px, transparent 1px);
     background-size: 20px 20px;
-    height: 100%;
     position: relative;
     overflow: hidden;
     cursor: grab;
+    user-select: none;
+  }
+
+  #pacsViewerImageContainer.is-dragging {
+    cursor: grabbing;
   }
 
   #pacsViewerImage {
-    max-width: 90%;
-    max-height: 90%;
+    max-width: 94%;
+    max-height: 94%;
+    width: auto;
+    height: auto;
     object-fit: contain;
-    transition: transform 0.15s ease-out, filter 0.15s ease-out;
-    box-shadow: 0 4px 25px rgba(0, 0, 0, 0.6);
+    transition: transform 0.12s ease-out, filter 0.15s ease-out;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.75);
+    user-select: none;
+    -webkit-user-drag: none;
+    transform-origin: center center;
+  }
+
+  #pacsViewerImage.is-dragging {
+    transition: none;
+  }
+
+  .pacs-viewer-loading {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: rgba(2, 6, 23, 0.78);
+    color: #38bdf8;
+    font-size: 13px;
+    font-weight: 600;
+    z-index: 15;
+  }
+
+  .pacs-viewer-hud {
+    position: absolute;
+    right: 14px;
+    bottom: 12px;
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 5px 11px;
+    font-size: 11px;
+    font-weight: 600;
+    color: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+    pointer-events: none;
+    z-index: 18;
+    backdrop-filter: blur(4px);
   }
 
   .pacs-gallery-nav {
@@ -660,6 +795,8 @@
     gap: 10px;
     overflow-x: auto;
     align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
   }
 
   .pacs-filmstrip-item {
@@ -832,6 +969,7 @@
               <div class="rsgm-pacs-thumb-item open_viewer_modal"
                 data-url="{?=WEBAPPS_URL.'/radiologi/'.$data2.lokasi_gambar?}"
                 data-gallery="rad-img-{?=isset_or($value.nomor)?}"
+                data-caption="Citra Radiografi Terlampir"
                 style="width: 104px; height: 104px; border-radius: 8px;" title="Klik untuk buka di Workstation Viewer">
                 <img src="{?=WEBAPPS_URL.'/radiologi/'.$data2.lokasi_gambar?}">
                 <div class="rsgm-pacs-overlay">
@@ -1007,6 +1145,7 @@
             <div class="rsgm-pacs-thumb-item open_viewer_modal"
               data-url="{?=url([ADMIN,'api','mini_pacs','instancejpg',$ins.id])?}"
               data-gallery="study-{?=isset_or($mp.id)?}"
+              data-caption="{?=isset_or($mp.description, 'Studi Mini PACS')?}"
               title="Klik untuk buka DICOM Viewer: {?=isset_or($mp.description)?}">
               {if: file_exists(UPLOADS.'/pacs/'.$ins.sop_instance_uid.'_thumb.jpg')}
               <img src="{?=url('uploads/pacs/'.$ins.sop_instance_uid.'_thumb.jpg')?}">
@@ -1061,8 +1200,10 @@
           <div class="rsgm-pacs-grid">
             {loop: $os.series_items as $si}
             <div class="rsgm-pacs-thumb-item open_viewer_modal"
-              data-url="{?=url([ADMIN,'orthanc','render',$si.first_instance_id])?}"
+              data-url="{?=url([ADMIN,'orthanc','render',$si.first_instance_id,'1600'])?}"
               data-gallery="orthanc-{?=isset_or($os.ID)?}"
+              data-dicom-viewer-url="{?=url()?}/{?=ADMIN?}/orthanc/viewer?study={?=isset_or($os.ID)?}&t={?=$_SESSION['token']?}"
+              data-caption="{?=isset_or($os.StudyDescription, 'Studi DICOM Orthanc')?} - {?=isset_or($si.series_desc, 'Series DICOM')?}"
               title="Klik untuk buka Viewer: {?=isset_or($si.series_desc, 'Series DICOM')?}">
               <img src="{?=url([ADMIN,'orthanc','render',$si.first_instance_id,'600'])?}"
                 onerror="this.onerror=null; this.style.display='none'; $(this).parent().append('<div style=\'display:flex;height:100%;align-items:center;justify-content:center;\'><i class=\'fa fa-picture-o fa-2x\' style=\'color: #6ee7b7;\'></i></div>');">
@@ -1210,49 +1351,65 @@
  * ========================================================= -->
 <div class="modal fade modal-pacs-dark" id="pacsViewerModal" tabindex="-1" role="dialog"
   aria-labelledby="pacsViewerModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-lg" style="width: 95vw; height: 95vh; margin: 2.5vh auto;" role="document">
-    <div class="modal-content" style="height: 100%; display: flex; flex-direction: column;">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
 
       <!-- Top Diagnostic Header & Controls -->
       <div class="modal-header">
         <div class="modal-title" id="pacsViewerModalLabel">
           <i class="fa fa-television text-info"></i>
           <span>DICOM Viewer Pro</span>
-          <span id="pacsGalleryCounter" class="badge" style="background: #0284c7; margin-left: 8px;"></span>
+          <span class="pacs-viewer-subtitle" id="pacsViewerSubtitle"></span>
+          <span id="pacsGalleryCounter" class="badge" style="background: #0284c7; margin-left: 4px;"></span>
         </div>
 
         <div class="pacs-toolbar">
-          <button type="button" class="btn btn-dark-pacs" id="pacsZoomIn" title="Perbesar / Zoom In (+)"><i
-              class="fa fa-search-plus"></i></button>
-          <button type="button" class="btn btn-dark-pacs" id="pacsZoomOut" title="Perkecil / Zoom Out (-)"><i
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsZoomOut" title="Perkecil / Zoom Out (-)"><i
               class="fa fa-search-minus"></i></button>
-          <button type="button" class="btn btn-dark-pacs" id="pacsRotateLeft" title="Putar Kiri 90°"><i
+          <span id="pacsZoomBadge" class="pacs-img-ctrl" title="Tingkat Pembesaran">100%</span>
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsZoomIn" title="Perbesar / Zoom In (+)"><i
+              class="fa fa-search-plus"></i></button>
+          <span class="pacs-toolbar-sep pacs-img-ctrl"></span>
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsRotateLeft" title="Putar Kiri 90°"><i
               class="fa fa-rotate-left"></i></button>
-          <button type="button" class="btn btn-dark-pacs" id="pacsRotateRight" title="Putar Kanan 90°"><i
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsRotateRight" title="Putar Kanan 90° (R)"><i
               class="fa fa-rotate-right"></i></button>
-          <button type="button" class="btn btn-dark-pacs" id="pacsInvert"
-            title="Invert Contrast (Negative/Bone View)"><i class="fa fa-adjust"></i> Invert</button>
-          <button type="button" class="btn btn-dark-pacs" id="pacsBrightness" title="Atur Kecerahan (Brightness)"><i
-              class="fa fa-sun-o"></i></button>
-          <button type="button" class="btn btn-dark-pacs" id="pacsReset" title="Reset Tampilan (0)"><i
+          <span class="pacs-toolbar-sep pacs-img-ctrl"></span>
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsInvert"
+            title="Invert Contrast (Negative/Bone View) (I)"><i class="fa fa-adjust"></i> Invert</button>
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsBrightness" title="Atur Kecerahan (Brightness)"><i
+              class="fa fa-sun-o"></i> Terang</button>
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsContrast" title="Atur Kontras (Contrast)"><i
+              class="fa fa-circle-o"></i> Kontras</button>
+          <button type="button" class="btn btn-dark-pacs pacs-img-ctrl" id="pacsReset" title="Reset Tampilan (0)"><i
               class="fa fa-refresh"></i> Reset</button>
+          <span class="pacs-toolbar-sep"></span>
+          <a href="#" target="_blank" class="btn btn-dark-pacs" id="pacsOpenFullDicomViewer" style="display:none;"
+            title="Buka Workstation DICOM Lengkap (Pengukuran &amp; W/W-W/C)">
+            <i class="fa fa-external-link"></i> DICOM Tools
+          </a>
           <button type="button" class="btn btn-dark-pacs" id="pacsFullscreen" title="Layar Penuh"><i
               class="fa fa-arrows-alt"></i></button>
-          <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="margin-left: 10px;">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Close">
             <span aria-hidden="true">&times;</span>
           </button>
         </div>
       </div>
 
       <!-- Main Viewer Viewport -->
-      <div class="modal-body" style="padding: 0; flex: 1; position: relative; overflow: hidden;">
+      <div class="modal-body">
         <div id="pacsViewerImageContainer">
+          <div class="pacs-viewer-loading" id="pacsViewerLoading">
+            <i class="fa fa-spinner fa-spin fa-2x"></i>
+            <span>Memuat citra DICOM...</span>
+          </div>
           <button type="button" class="pacs-gallery-nav pacs-gallery-prev" id="prevPacsBtn"
             title="Gambar Sebelumnya (Panah Kiri)"><i class="fa fa-chevron-left"></i></button>
           <img id="pacsViewerImage" src="" style="display:none;" draggable="false">
-          <iframe id="pacsViewerIframe" src="" style="width: 100%; height: 100%; border: none;"></iframe>
+          <iframe id="pacsViewerIframe" src="" style="width: 100%; height: 100%; border: none; display: none;"></iframe>
           <button type="button" class="pacs-gallery-nav pacs-gallery-next" id="nextPacsBtn"
             title="Gambar Berikutnya (Panah Kanan)"><i class="fa fa-chevron-right"></i></button>
+          <div class="pacs-viewer-hud" id="pacsViewerHud">Zoom: 100% &bull; Putar: 0&deg; &bull; Geser: Drag &bull; Zoom: Scroll</div>
         </div>
       </div>
 
@@ -1303,28 +1460,45 @@
   var pacsGallery = {
     images: [],
     thumbs: [],
+    captions: [],
+    dicomViewerUrls: [],
     currentIndex: 0,
     zoom: 1.0,
     rotate: 0,
     invert: false,
-    brightness: 1.0
+    brightness: 1.0,
+    contrast: 1.0,
+    panX: 0,
+    panY: 0,
+    isDragging: false,
+    dragStartX: 0,
+    dragStartY: 0
   };
 
   function applyPacsTransform() {
     var filterStr = "";
     if (pacsGallery.invert) filterStr += " invert(1)";
     if (pacsGallery.brightness !== 1.0) filterStr += " brightness(" + pacsGallery.brightness + ")";
+    if (pacsGallery.contrast !== 1.0) filterStr += " contrast(" + pacsGallery.contrast + ")";
 
     $("#pacsViewerImage").css({
-      "transform": "scale(" + pacsGallery.zoom + ") rotate(" + pacsGallery.rotate + "deg)",
-      "filter": filterStr.trim()
+      "transform": "translate(" + pacsGallery.panX + "px, " + pacsGallery.panY + "px) scale(" + pacsGallery.zoom + ") rotate(" + pacsGallery.rotate + "deg)",
+      "filter": filterStr.trim() || "none"
     });
 
-    if (pacsGallery.invert) {
-      $("#pacsInvert").addClass("active");
-    } else {
-      $("#pacsInvert").removeClass("active");
-    }
+    $("#pacsZoomBadge").text(Math.round(pacsGallery.zoom * 100) + "%");
+    $("#pacsViewerHud").text(
+      "Zoom: " + Math.round(pacsGallery.zoom * 100) + "%"
+      + " \u2022 Putar: " + pacsGallery.rotate + "\u00B0"
+      + (pacsGallery.invert ? " \u2022 Invert" : "")
+      + (pacsGallery.brightness !== 1.0 ? " \u2022 Terang " + Math.round(pacsGallery.brightness * 100) + "%" : "")
+      + (pacsGallery.contrast !== 1.0 ? " \u2022 Kontras " + Math.round(pacsGallery.contrast * 100) + "%" : "")
+      + " \u2022 Drag: Geser \u2022 Scroll: Zoom"
+    );
+
+    $("#pacsInvert").toggleClass("active", !!pacsGallery.invert);
+    $("#pacsBrightness").toggleClass("active", pacsGallery.brightness !== 1.0);
+    $("#pacsContrast").toggleClass("active", pacsGallery.contrast !== 1.0);
   }
 
   function resetPacsTransform() {
@@ -1332,6 +1506,9 @@
     pacsGallery.rotate = 0;
     pacsGallery.invert = false;
     pacsGallery.brightness = 1.0;
+    pacsGallery.contrast = 1.0;
+    pacsGallery.panX = 0;
+    pacsGallery.panY = 0;
     applyPacsTransform();
   }
 
@@ -1343,21 +1520,54 @@
       $("#pacsGalleryCounter").text("(" + (pacsGallery.currentIndex + 1) + " / " + pacsGallery.images.length + ")");
     }
 
-    var currentUrl = pacsGallery.images[pacsGallery.currentIndex];
+    var currentUrl = pacsGallery.images[pacsGallery.currentIndex] || "";
+    var currentCaption = pacsGallery.captions[pacsGallery.currentIndex] || "";
+    var fullDicomUrl = pacsGallery.dicomViewerUrls[pacsGallery.currentIndex] || "";
+
+    $("#pacsViewerSubtitle").text(currentCaption ? "\u2014 " + currentCaption : "");
+
+    if (fullDicomUrl) {
+      $("#pacsOpenFullDicomViewer").attr("href", fullDicomUrl).show();
+    } else {
+      $("#pacsOpenFullDicomViewer").hide().attr("href", "#");
+    }
+
     resetPacsTransform();
 
-    // Check if it's an image endpoint
-    if (currentUrl.indexOf('instancejpg') !== -1 || currentUrl.match(/\.(jpg|jpeg|png|webp)/i)) {
+    // Check if it's a direct image endpoint (Mini PACS, Orthanc render, or static image)
+    var isDirectImage = currentUrl.indexOf('instancejpg') !== -1
+      || currentUrl.indexOf('/orthanc/render/') !== -1
+      || /\.(jpg|jpeg|png|webp)(\?|$)/i.test(currentUrl);
+
+    if (isDirectImage) {
       $("#pacsViewerIframe").hide().attr("src", "");
-      $("#pacsViewerImage").show().attr("src", currentUrl);
-      $("#pacsFilmstrip").show();
-      $(".pacs-toolbar button:not(.close)").show();
+      $("#pacsViewerLoading").css("display", "flex");
+      var $img = $("#pacsViewerImage");
+      $img.off("load.pacsViewer error.pacsViewer")
+        .on("load.pacsViewer error.pacsViewer", function () {
+          $("#pacsViewerLoading").hide();
+        })
+        .show()
+        .attr("src", currentUrl);
+
+      if ($img[0] && $img[0].complete && $img[0].naturalWidth > 0) {
+        $("#pacsViewerLoading").hide();
+      }
+
+      if (pacsGallery.images.length > 1) {
+        $("#pacsFilmstrip").css("display", "flex");
+      } else {
+        $("#pacsFilmstrip").hide();
+      }
+      $(".pacs-img-ctrl").show();
+      $("#pacsViewerHud").show();
     } else {
+      $("#pacsViewerLoading").hide();
       $("#pacsViewerImage").hide().attr("src", "");
       $("#pacsViewerIframe").show().attr("src", currentUrl);
       $("#pacsFilmstrip").hide();
-      $(".pacs-toolbar button:not(.close)").hide();
-      $("#pacsFullscreen").show();
+      $(".pacs-img-ctrl").hide();
+      $("#pacsViewerHud").hide();
     }
 
     // Update filmstrip active state
@@ -1373,15 +1583,22 @@
 
     pacsGallery.images = [];
     pacsGallery.thumbs = [];
+    pacsGallery.captions = [];
+    pacsGallery.dicomViewerUrls = [];
     $("#pacsFilmstrip").empty();
 
     var idx = 0;
     $('.open_viewer_modal[data-gallery="' + studyId + '"]').each(function () {
-      var imgUrl = $(this).attr("data-url");
+      var imgUrl = $(this).attr("data-url") || "";
+      var caption = $(this).attr("data-caption") || "";
+      var dicomUrl = $(this).attr("data-dicom-viewer-url") || "";
       pacsGallery.images.push(imgUrl);
+      pacsGallery.captions.push(caption);
+      pacsGallery.dicomViewerUrls.push(dicomUrl);
 
       var thumbSrc = $(this).find('img').attr('src') || imgUrl;
-      var filmItem = $('<div class="pacs-filmstrip-item" data-idx="' + idx + '" title="Gambar ' + (idx + 1) + '"><img src="' + thumbSrc + '"></div>');
+      var filmItem = $('<div class="pacs-filmstrip-item" data-idx="' + idx + '" title="Gambar ' + (idx + 1) + '"><img></div>');
+      filmItem.find('img').attr('src', thumbSrc);
       $("#pacsFilmstrip").append(filmItem);
       idx++;
     });
@@ -1391,6 +1608,55 @@
 
     updatePacsGallery();
     $("#pacsViewerModal").modal('show');
+  });
+
+  // Drag-to-pan & Wheel Zoom inside Viewport
+  $("#pacsViewerImageContainer").off("mousedown.pacsPan").on("mousedown.pacsPan", function (e) {
+    if ($(e.target).closest(".pacs-gallery-nav").length || !$("#pacsViewerImage").is(":visible")) {
+      return;
+    }
+    e.preventDefault();
+    pacsGallery.isDragging = true;
+    pacsGallery.dragStartX = e.clientX - pacsGallery.panX;
+    pacsGallery.dragStartY = e.clientY - pacsGallery.panY;
+    $(this).addClass("is-dragging");
+    $("#pacsViewerImage").addClass("is-dragging");
+  });
+
+  $(document).off("mousemove.pacsPan mouseup.pacsPan").on("mousemove.pacsPan", function (e) {
+    if (!pacsGallery.isDragging) return;
+    pacsGallery.panX = e.clientX - pacsGallery.dragStartX;
+    pacsGallery.panY = e.clientY - pacsGallery.dragStartY;
+    applyPacsTransform();
+  }).on("mouseup.pacsPan", function () {
+    if (!pacsGallery.isDragging) return;
+    pacsGallery.isDragging = false;
+    $("#pacsViewerImageContainer").removeClass("is-dragging");
+    $("#pacsViewerImage").removeClass("is-dragging");
+  });
+
+  $("#pacsViewerImageContainer").off("wheel.pacsZoom").on("wheel.pacsZoom", function (e) {
+    if (!$("#pacsViewerImage").is(":visible")) return;
+    e.preventDefault();
+    var delta = e.originalEvent ? e.originalEvent.deltaY : 0;
+    if (delta < 0 && pacsGallery.zoom < 5.0) {
+      pacsGallery.zoom = Math.min(5.0, Math.round((pacsGallery.zoom + 0.15) * 100) / 100);
+      applyPacsTransform();
+    } else if (delta > 0 && pacsGallery.zoom > 0.4) {
+      pacsGallery.zoom = Math.max(0.4, Math.round((pacsGallery.zoom - 0.15) * 100) / 100);
+      applyPacsTransform();
+    }
+  });
+
+  $("#pacsViewerImage").off("dblclick.pacsZoom").on("dblclick.pacsZoom", function () {
+    if (pacsGallery.zoom > 1.05) {
+      pacsGallery.zoom = 1.0;
+      pacsGallery.panX = 0;
+      pacsGallery.panY = 0;
+    } else {
+      pacsGallery.zoom = 2.0;
+    }
+    applyPacsTransform();
   });
 
   // Filmstrip Item Click
@@ -1423,15 +1689,15 @@
 
   // Diagnostics Toolbar Actions
   $("#pacsZoomIn").off("click").on("click", function () {
-    if (pacsGallery.zoom < 4.0) {
-      pacsGallery.zoom += 0.25;
+    if (pacsGallery.zoom < 5.0) {
+      pacsGallery.zoom = Math.min(5.0, Math.round((pacsGallery.zoom + 0.25) * 100) / 100);
       applyPacsTransform();
     }
   });
 
   $("#pacsZoomOut").off("click").on("click", function () {
     if (pacsGallery.zoom > 0.4) {
-      pacsGallery.zoom -= 0.25;
+      pacsGallery.zoom = Math.max(0.4, Math.round((pacsGallery.zoom - 0.25) * 100) / 100);
       applyPacsTransform();
     }
   });
@@ -1456,6 +1722,14 @@
     else if (pacsGallery.brightness === 1.3) pacsGallery.brightness = 1.6;
     else if (pacsGallery.brightness === 1.6) pacsGallery.brightness = 0.7;
     else pacsGallery.brightness = 1.0;
+    applyPacsTransform();
+  });
+
+  $("#pacsContrast").off("click").on("click", function () {
+    if (pacsGallery.contrast === 1.0) pacsGallery.contrast = 1.25;
+    else if (pacsGallery.contrast === 1.25) pacsGallery.contrast = 1.5;
+    else if (pacsGallery.contrast === 1.5) pacsGallery.contrast = 0.8;
+    else pacsGallery.contrast = 1.0;
     applyPacsTransform();
   });
 
@@ -1496,6 +1770,10 @@
 
   // Clean on Close
   $('#pacsViewerModal').off('hidden.bs.modal').on('hidden.bs.modal', function () {
+    pacsGallery.isDragging = false;
+    $("#pacsViewerImageContainer").removeClass("is-dragging");
+    $("#pacsViewerImage").removeClass("is-dragging");
+    $("#pacsViewerLoading").hide();
     $("#pacsViewerIframe").attr("src", "");
     $("#pacsViewerImage").attr("src", "");
     resetPacsTransform();
