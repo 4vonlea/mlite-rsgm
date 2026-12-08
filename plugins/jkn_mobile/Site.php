@@ -310,7 +310,7 @@ class Site extends SiteModule
                             'tanggal'      => $tanggal,
                             'no_rkm_medis' => $data_pasien['no_rkm_medis'] ?? '',
                             'per_dokter'   => true,
-                            'include_bpjs_antrean' => true,
+                            'include_bpjs_antrean' => 'cache_only',
                         ]);
                         $totalTerdaftar = (int)($hasilCekKuota['terpakai'] ?? 0);
                         $sisaKuota = max(0, $totalKuota - $totalTerdaftar);
@@ -469,7 +469,8 @@ class Site extends SiteModule
                                 'kd_poli'   => $kdPolLock,
                                 'tanggal'   => $tanggal,
                                 'per_dokter'=> true,
-                            ])
+                            ]),
+                            5
                         );
                         $lockTimedOutMjkn = ($lockKeyMjkn === null && KuotaDokterService::wasLockTimedOut());
                         if (!$lockTimedOutMjkn) {
@@ -482,7 +483,7 @@ class Site extends SiteModule
                                 'tanggal'        => $tanggal,
                                 'no_rkm_medis'   => $data_pasien['no_rkm_medis'] ?? '',
                                 'per_dokter'     => true,
-                                'include_bpjs_antrean' => true,
+                                'include_bpjs_antrean' => 'cache_only',
                             ]);
                             $cek_kuota['sisa_kuota'] = (int)($recheckMjkn['sisa'] ?? 0);
                             $cek_kuota['total_terdaftar'] = (int)($recheckMjkn['terpakai'] ?? 0);
@@ -918,6 +919,9 @@ class Site extends SiteModule
         }
 
         $this->_jsonResponse($response, $httpCode);
+        if ($httpCode === 200 && !empty($tanggal) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$tanggal)) {
+            KuotaDokterService::refreshBpjsAntreanCacheAfterResponse($this->db()->pdo(), (string)$tanggal);
+        }
     }
 
     public function getStatusAntrian()
@@ -1121,6 +1125,9 @@ class Site extends SiteModule
         }
 
         $this->_jsonResponse($response, $httpCode);
+        if ($httpCode === 200 && !empty($tanggalperiksa) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$tanggalperiksa)) {
+            KuotaDokterService::refreshBpjsAntreanCacheAfterResponse($this->db()->pdo(), (string)$tanggalperiksa);
+        }
     }
 
     public function getAmbilAntrianFarmasi()
@@ -1720,6 +1727,10 @@ class Site extends SiteModule
                                     'keterangan' => $decode['keterangan']
                                 ]);
                                 $this->db('mlite_antrian_referensi')->where('kodebooking', $decode['kodebooking'])->delete();
+                                KuotaDokterService::removeFromBpjsAntreanCache(
+                                    (string)($stagingBooking['tanggal_periksa'] ?? ($referensi['tanggal_periksa'] ?? '')),
+                                    (string)$decode['kodebooking']
+                                );
                                 $response = array(
                                     'metadata' => array(
                                         'message' => 'Ok',
@@ -1770,6 +1781,10 @@ class Site extends SiteModule
                                     'keterangan' => $decode['keterangan']
                                 ]);
                                 $this->db('mlite_antrian_referensi')->where('kodebooking', $decode['kodebooking'])->delete();
+                                KuotaDokterService::removeFromBpjsAntreanCache(
+                                    (string)($referensi['tanggal_periksa'] ?? ($booking_registrasi['tanggal_periksa'] ?? '')),
+                                    (string)$decode['kodebooking']
+                                );
                                 $httpCode = 200;
                             } else {
                                 $response = array(
@@ -4403,6 +4418,8 @@ class Site extends SiteModule
             'kd_poli_bpjs' => $kodepoliBpjs,
         ]);
         $collected = KuotaDokterService::collectTerpakai($this->db()->pdo(), $ctx, (string)$tanggal, true);
-        return (int)($collected['total'] ?? 0);
+        $total = (int)($collected['total'] ?? 0);
+        $total += KuotaDokterService::countBpjsAntreanExtraSlots($this->db()->pdo(), $ctx, (string)$tanggal, $collected, true, true);
+        return $total;
     }
 }

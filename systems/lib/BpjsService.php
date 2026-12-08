@@ -5,9 +5,18 @@ class BpjsService
 {
     protected static $lastStatus = null;
 
-    public static function get($url, $datafields = [], $consid = '', $secretkey = '', $user_key = '', $time_stamp = '')
+    public static function getTimestamp(): string
     {
-        return self::request('GET', $url, $datafields, $consid, $secretkey, $user_key, $time_stamp);
+        $origTz = date_default_timezone_get();
+        date_default_timezone_set('UTC');
+        $tStamp = strval(time() - strtotime('1970-01-01 00:00:00'));
+        date_default_timezone_set($origTz ?: 'Asia/Makassar');
+        return $tStamp;
+    }
+
+    public static function get($url, $datafields = [], $consid = '', $secretkey = '', $user_key = '', $time_stamp = '', $timeout = 10)
+    {
+        return self::request('GET', $url, $datafields, $consid, $secretkey, $user_key, $time_stamp, $timeout);
     }
 
     public static function post($url, $datafields = [], $consid = '', $secretkey = '', $user_key = '', $time_stamp = '')
@@ -35,12 +44,11 @@ class BpjsService
         return self::$lastStatus;
     }
 
-    protected static function request($type, $url, $datafields, $consid, $secretkey, $user_key, $time_stamp)
+    protected static function request($type, $url, $datafields, $consid, $secretkey, $user_key, $time_stamp, $timeout = 10)
     {
         $tStamp = !empty($time_stamp) ? $time_stamp : strval(time());
         $signature = hash_hmac('sha256', $consid."&".$tStamp, $secretkey, true);
         $encodedSignature = base64_encode($signature);
-        $ch = curl_init();
         $headers = array(
          'X-cons-id: '.$consid.'',
          'X-timestamp: '.$tStamp.'' ,
@@ -48,6 +56,9 @@ class BpjsService
          'user_key: '.$user_key.'',
          'Content-Type:application/json',
         );
+
+        $timeoutSec = max(1, (int)$timeout);
+        $connectTimeoutSec = min(4, $timeoutSec);
 
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $url);
@@ -61,8 +72,8 @@ class BpjsService
             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         }
 
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 0);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 10);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, $connectTimeoutSec);
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeoutSec);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
         $output = curl_exec($ch);
@@ -76,7 +87,6 @@ class BpjsService
         $tStamp = !empty($time_stamp) ? $time_stamp : strval(time());
         $signature = hash_hmac('sha256', $consid."&".$tStamp, $secretkey, true);
         $encodedSignature = base64_encode($signature);
-        $ch = curl_init();
         $headers = array(
          'X-cons-id: '.$consid.'',
          'X-timestamp: '.$tStamp.'' ,
@@ -97,7 +107,7 @@ class BpjsService
             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         }
 
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 0);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
         curl_setopt($ch, CURLOPT_TIMEOUT, 10);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
@@ -113,7 +123,6 @@ class BpjsService
         $tStamp = !empty($time_stamp) ? $time_stamp : strval(time());
         $signature = hash_hmac('sha256', $consid."&".$tStamp, $secretkey, true);
         $encodedSignature = base64_encode($signature);
-        $ch = curl_init();
         $headers = array(
             'X-cons-id: '.$consid.'',
             'X-timestamp: '.$tStamp.'' ,
@@ -135,7 +144,7 @@ class BpjsService
             curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
         }
 
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 0);
+        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
         curl_setopt($ch, CURLOPT_TIMEOUT, 10);
         curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
         curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);

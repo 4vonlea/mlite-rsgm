@@ -1100,8 +1100,10 @@ class KuotaDokterService
 
         $collected = self::collectTerpakai($pdo, $ctx, $tanggal, $perDokter, $excludeNoSurat, $excludeNoRawat);
         $terpakai = (int)$collected['total'];
-        if (!empty($params['include_bpjs_antrean']) && $jadwalStatus['status'] !== 'unconfigured') {
-            $terpakai += self::countBpjsAntreanExtraSlots($pdo, $ctx, $tanggal, $collected, $perDokter);
+        $includeBpjsMode = $params['include_bpjs_antrean'] ?? false;
+        $bpjsCacheOnly = ($includeBpjsMode === 'cache_only');
+        if (!empty($includeBpjsMode) && $jadwalStatus['status'] !== 'unconfigured') {
+            $terpakai += self::countBpjsAntreanExtraSlots($pdo, $ctx, $tanggal, $collected, $perDokter, $bpjsCacheOnly);
         }
         $noRmNorm = ($noRm !== '' && $noRm !== '-') ? (ltrim($noRm, '0') ?: $noRm) : '';
         $pasienPunyaSlot = ($noRm !== '' && $noRm !== '-' && (
@@ -1132,7 +1134,7 @@ class KuotaDokterService
         // (termasuk lintas dokter pada poli yang sama atau di server Antrean BPJS).
         if (!$pasienPunyaSlot && $noRm !== '' && $noRm !== '-') {
             $needsFallback = ($jadwalStatus['status'] === 'closed' || $jadwalStatus['status'] === 'no_schedule' || max(0, (int)$kuota - $terpakai) <= 0);
-            if ($needsFallback && self::hasActivePatientReservation($pdo, $ctx, $tanggal, $noRm, $perDokter)) {
+            if ($needsFallback && self::hasActivePatientReservation($pdo, $ctx, $tanggal, $noRm, $perDokter, $bpjsCacheOnly)) {
                 $pasienPunyaSlot = true;
             }
         }
@@ -1197,11 +1199,23 @@ class KuotaDokterService
     /** Cache per-request untuk daftar antrean pendaftaran BPJS per tanggal */
     private static array $bpjsAntreanCache = [];
 
+    /** Sumber cache per-request ('live'|'disk') agar mode cache_only tidak menghalangi fetch live berikutnya */
+    private static array $bpjsAntreanCacheSource = [];
+
+    /** Masa berlaku default file cache antrean BPJS di disk untuk mode live (detik) */
+    public const BPJS_ANTREAN_CACHE_TTL = 600;
+
+    /** Masa berlaku file cache antrean BPJS di disk untuk mode cache_only tanpa cron (detik, 2 jam) */
+    public const BPJS_ANTREAN_CACHE_ONLY_TTL = 7200;
+
+    /** Jeda minimal antar refresh otomatis ke API BPJS per tanggal (detik, 5 menit) agar tidak spam BPJS */
+    public const BPJS_ANTREAN_REFRESH_COOLDOWN = 300;
+
     /**
      * Cek apakah pasien ($noRm) memiliki reservasi M-JKN, booking, surat kontrol, atau SEP aktif
      * pada tanggal & poliklinik tujuan (meski dokter pemeriksa di SIMRS berbeda atau data ada di server BPJS).
      */
-    public static function hasActivePatientReservation(\PDO $pdo, array $ctx, string $tanggal, string $noRm, bool $perDokter = true): bool
+    public static function hasActivePatientReservation(\PDO $pdo, array $ctx, string $tanggal, string $noRm, bool $perDokter = true, bool $bpjsCacheOnly = false): bool
     {
         $noRm = trim($noRm);
         if ($noRm === '' || $noRm === '-' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
@@ -1349,7 +1363,7 @@ class KuotaDokterService
         }
 
         // 6. Server Antrean BPJS (antrean/pendaftaran/tanggal/...), izinkan lintas dokter pada poli yang sama
-        if (self::findBpjsAntreanServerSlot($pdo, $ctx, $tanggal, $noRm, false) !== null) {
+        if (self::findBpjsAntreanServerSlot($pdo, $ctx, $tanggal, $noRm, false, '', $bpjsCacheOnly) !== null) {
             return true;
         }
 
@@ -1357,23 +1371,181 @@ class KuotaDokterService
     }
 
     /**
-     * Ambil daftar antrean pendaftaran dari server BPJS Antrean (`antrean/pendaftaran/tanggal/...`)
-     * dengan cache per-request berdasarkan tanggal.
-     *
-     * @return array<int, array<string, mixed>>
+     * Direktori file cache lokal antrean BPJS (non-publik, terproteksi .htaccess).
      */
-    private static function fetchBpjsAntreanList(\PDO $pdo, string $tanggal): array
+    public static function getBpjsAntreanCacheDir(): string
+    {
+        $baseDir = defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2);
+        return rtrim($baseDir, '/\\') . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'bpjs_antrean_cache';
+    }
+
+    /**
+     * Path file cache antrean BPJS untuk tanggal tertentu (YYYY-MM-DD).
+     */
+    public static function getBpjsAntreanCachePath(string $tanggal): string
+    {
+        return self::getBpjsAntreanCacheDir() . DIRECTORY_SEPARATOR . 'antrean_' . $tanggal . '.json';
+    }
+
+    /**
+     * Simpan daftar antrean BPJS ke cache disk & memori lokal secara atomik.
+     *
+     * @param array<int, array<string, mixed>> $list
+     */
+    public static function saveBpjsAntreanCache(string $tanggal, array $list): void
     {
         if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
-            return [];
+            return;
         }
-        if (array_key_exists($tanggal, self::$bpjsAntreanCache)) {
-            return self::$bpjsAntreanCache[$tanggal];
-        }
-        self::$bpjsAntreanCache[$tanggal] = [];
+        $normalized = array_values($list);
+        self::$bpjsAntreanCache[$tanggal] = $normalized;
+        self::$bpjsAntreanCacheSource[$tanggal] = 'live';
 
+        try {
+            $dir = self::getBpjsAntreanCacheDir();
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            if (!is_dir($dir) || !is_writable($dir)) {
+                return;
+            }
+            $htaccess = $dir . DIRECTORY_SEPARATOR . '.htaccess';
+            if (!file_exists($htaccess)) {
+                @file_put_contents($htaccess, "Order allow,deny\nDeny from all\n<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n");
+            }
+            $indexHtml = $dir . DIRECTORY_SEPARATOR . 'index.html';
+            if (!file_exists($indexHtml)) {
+                @file_put_contents($indexHtml, '');
+            }
+
+            $payload = json_encode([
+                'tanggal'    => $tanggal,
+                'updated_at' => time(),
+                'data'       => $normalized,
+            ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+            if ($payload === false) {
+                return;
+            }
+            $path = self::getBpjsAntreanCachePath($tanggal);
+            $tmpPath = $path . '.' . getmypid() . '.' . mt_rand(1000, 9999) . '.tmp';
+            if (@file_put_contents($tmpPath, $payload, LOCK_EX) !== false) {
+                if (!@rename($tmpPath, $path)) {
+                    @file_put_contents($path, $payload, LOCK_EX);
+                    @unlink($tmpPath);
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * Muat daftar antrean BPJS dari cache disk lokal bila masih dalam batas TTL.
+     *
+     * @return ?array<int, array<string, mixed>>
+     */
+    public static function loadBpjsAntreanCache(string $tanggal, int $ttlSeconds = self::BPJS_ANTREAN_CACHE_TTL): ?array
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            return null;
+        }
+        $path = self::getBpjsAntreanCachePath($tanggal);
+        if (!is_file($path) || !is_readable($path)) {
+            return null;
+        }
+        try {
+            $raw = @file_get_contents($path);
+            if ($raw === false || $raw === '') {
+                return null;
+            }
+            $decoded = json_decode($raw, true);
+            if (!is_array($decoded) || !isset($decoded['updated_at']) || !isset($decoded['data']) || !is_array($decoded['data'])) {
+                return null;
+            }
+            $age = time() - (int)$decoded['updated_at'];
+            if ($ttlSeconds > 0 && ($age < 0 || $age > $ttlSeconds)) {
+                return null;
+            }
+            return $decoded['data'];
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    /**
+     * Hapus kodebooking yang baru dibatalkan dari cache lokal (memori & disk) agar slot langsung terbuka.
+     */
+    public static function removeFromBpjsAntreanCache(string $tanggal, string $kodebooking): void
+    {
+        $kodebooking = trim($kodebooking);
+        if ($kodebooking === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            return;
+        }
+        $filterList = static function (array $rows) use ($kodebooking): array {
+            $out = [];
+            foreach ($rows as $row) {
+                $kb = trim((string)($row['kodebooking'] ?? ''));
+                if ($kb !== '' && strcasecmp($kb, $kodebooking) === 0) {
+                    continue;
+                }
+                $out[] = $row;
+            }
+            return $out;
+        };
+
+        if (isset(self::$bpjsAntreanCache[$tanggal]) && is_array(self::$bpjsAntreanCache[$tanggal])) {
+            self::$bpjsAntreanCache[$tanggal] = $filterList(self::$bpjsAntreanCache[$tanggal]);
+        }
+
+        $disk = self::loadBpjsAntreanCache($tanggal, 86400);
+        if (is_array($disk)) {
+            $filtered = $filterList($disk);
+            if (count($filtered) !== count($disk)) {
+                self::saveBpjsAntreanCache($tanggal, $filtered);
+            }
+        }
+    }
+
+    /**
+     * Bersihkan file cache antrean BPJS yang sudah lampau (> $keepDays hari sebelumnya).
+     */
+    public static function cleanupOldBpjsAntreanCache(int $keepDays = 2): void
+    {
+        try {
+            $dir = self::getBpjsAntreanCacheDir();
+            if (!is_dir($dir)) {
+                return;
+            }
+            $cutoff = date('Y-m-d', strtotime('-' . max(1, $keepDays) . ' days'));
+            foreach (glob($dir . DIRECTORY_SEPARATOR . 'antrean_*.json') ?: [] as $file) {
+                if (preg_match('/antrean_(\d{4}-\d{2}-\d{2})\.json$/', basename($file), $m)) {
+                    if ($m[1] < $cutoff) {
+                        @unlink($file);
+                    }
+                }
+            }
+            foreach (glob($dir . DIRECTORY_SEPARATOR . 'refresh_*.lock') ?: [] as $lock) {
+                if (preg_match('/refresh_(\d{4}-\d{2}-\d{2})\.lock$/', basename($lock), $m)) {
+                    if ($m[1] < $cutoff) {
+                        @unlink($lock);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * Segarkan cache lokal antrean BPJS untuk satu tanggal secara aktif (dipakai CLI cron / admin sync).
+     *
+     * @return array{ok:bool, tanggal:string, count:int, message:string}
+     */
+    public static function refreshBpjsAntreanCache(\PDO $pdo, string $tanggal, int $timeoutSec = 6): array
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            return ['ok' => false, 'tanggal' => $tanggal, 'count' => 0, 'message' => 'Format tanggal tidak valid'];
+        }
         if (!class_exists(__NAMESPACE__ . '\BpjsService') || !function_exists('stringDecrypt') || !class_exists('\LZCompressor\LZString')) {
-            return [];
+            return ['ok' => false, 'tanggal' => $tanggal, 'count' => 0, 'message' => 'Dependensi BpjsService/LZString tidak tersedia'];
         }
 
         $settings = [];
@@ -1390,7 +1562,7 @@ class KuotaDokterService
         $bpjsUrl = $settings['BpjsAntrianUrl'] ?? '';
         $userKey = $settings['BpjsUserKey'] ?? '';
         if ($consId === '' || $secretKey === '' || $bpjsUrl === '') {
-            return [];
+            return ['ok' => false, 'tanggal' => $tanggal, 'count' => 0, 'message' => 'Konfigurasi kredensial Antrean BPJS belum lengkap'];
         }
 
         $origTz = date_default_timezone_get();
@@ -1398,34 +1570,181 @@ class KuotaDokterService
             date_default_timezone_set('UTC');
             $tStamp = strval(time() - strtotime('1970-01-01 00:00:00'));
             $key = $consId . $secretKey . $tStamp;
-            date_default_timezone_set($origTz ?: 'Asia/Jakarta');
+            date_default_timezone_set($origTz ?: 'Asia/Makassar');
 
-            $out = BpjsService::get(rtrim($bpjsUrl, '/') . '/antrean/pendaftaran/tanggal/' . $tanggal, null, $consId, $secretKey, $userKey, $tStamp);
+            $out = BpjsService::get(
+                rtrim($bpjsUrl, '/') . '/antrean/pendaftaran/tanggal/' . $tanggal,
+                null,
+                $consId,
+                $secretKey,
+                $userKey,
+                $tStamp,
+                max(2, $timeoutSec)
+            );
             $json = json_decode((string)$out, true);
-            if (!empty($json['response'])) {
-                $dec = stringDecrypt($key, $json['response']);
-                if (!empty($dec)) {
-                    $decomp = \LZCompressor\LZString::decompressFromEncodedURIComponent($dec);
-                    $list = json_decode((string)$decomp, true);
-                    if (is_array($list)) {
-                        self::$bpjsAntreanCache[$tanggal] = $list;
-                    }
-                }
+            if (!is_array($json)) {
+                $err = method_exists(__NAMESPACE__ . '\BpjsService', 'getStatus') ? (string)BpjsService::getStatus() : '';
+                return ['ok' => false, 'tanggal' => $tanggal, 'count' => 0, 'message' => 'Gagal konek/JSON tidak valid dari BPJS' . ($err !== '' ? ': ' . $err : '')];
             }
+
+            $metaCode = (int)($json['metadata']['code'] ?? ($json['metaData']['code'] ?? 0));
+            $metaMsg = (string)($json['metadata']['message'] ?? ($json['metaData']['message'] ?? ''));
+            if (!empty($json['response'])) {
+                $list = null;
+                if (is_string($json['response'])) {
+                    $dec = stringDecrypt($key, $json['response']);
+                    if (!empty($dec)) {
+                        $decomp = \LZCompressor\LZString::decompressFromEncodedURIComponent($dec);
+                        $decoded = json_decode((string)$decomp, true);
+                        if (is_array($decoded)) {
+                            $list = isset($decoded['kodebooking']) ? [$decoded] : $decoded;
+                        }
+                    }
+                } elseif (is_array($json['response'])) {
+                    $list = isset($json['response']['kodebooking']) ? [$json['response']] : $json['response'];
+                }
+                if (is_array($list)) {
+                    self::saveBpjsAntreanCache($tanggal, $list);
+                    self::cleanupOldBpjsAntreanCache();
+                    return ['ok' => true, 'tanggal' => $tanggal, 'count' => count($list), 'message' => 'Ok'];
+                }
+            } elseif (in_array($metaCode, [200, 204], true) || stripos($metaMsg, 'tidak ditemukan') !== false || stripos($metaMsg, 'kosong') !== false || stripos($metaMsg, 'no content') !== false) {
+                self::saveBpjsAntreanCache($tanggal, []);
+                self::cleanupOldBpjsAntreanCache();
+                return ['ok' => true, 'tanggal' => $tanggal, 'count' => 0, 'message' => $metaMsg ?: 'Kosong'];
+            }
+
+            return ['ok' => false, 'tanggal' => $tanggal, 'count' => 0, 'message' => $metaMsg ?: ('BPJS code ' . $metaCode)];
         } catch (\Throwable $e) {
-            date_default_timezone_set($origTz ?: 'Asia/Jakarta');
+            date_default_timezone_set($origTz ?: 'Asia/Makassar');
+            return ['ok' => false, 'tanggal' => $tanggal, 'count' => 0, 'message' => $e->getMessage()];
+        }
+    }
+
+    /**
+     * Cek apakah cache tanggal tertentu sudah perlu disegarkan ulang (belum ada atau lebih tua dari $maxAgeSec)
+     * dan belum melewati throttle cooldown agar tidak membanjiri API BPJS.
+     */
+    public static function needsBpjsAntreanCacheRefresh(string $tanggal, int $maxAgeSec = self::BPJS_ANTREAN_REFRESH_COOLDOWN): bool
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            return false;
+        }
+        if (self::loadBpjsAntreanCache($tanggal, max(30, $maxAgeSec)) !== null) {
+            return false;
+        }
+        $lockFile = self::getBpjsAntreanCacheDir() . DIRECTORY_SEPARATOR . 'refresh_' . $tanggal . '.lock';
+        if (is_file($lockFile)) {
+            $mtime = @filemtime($lockFile);
+            if ($mtime !== false && (time() - $mtime) < max(30, $maxAgeSec)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Segarkan cache lokal BPJS secara aman setelah respons HTTP selesai dikirim ke klien
+     * (tanpa cron/terminal, hanya aktif bila `fastcgi_finish_request()` tersedia agar 0 ms dampak ke Mobile JKN).
+     */
+    public static function refreshBpjsAntreanCacheAfterResponse(\PDO $pdo, string $tanggal, int $cooldownSec = self::BPJS_ANTREAN_REFRESH_COOLDOWN): void
+    {
+        if (!function_exists('fastcgi_finish_request') || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            return;
+        }
+        if (!self::needsBpjsAntreanCacheRefresh($tanggal, $cooldownSec)) {
+            return;
+        }
+        try {
+            $dir = self::getBpjsAntreanCacheDir();
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            $lockFile = $dir . DIRECTORY_SEPARATOR . 'refresh_' . $tanggal . '.lock';
+            $fp = @fopen($lockFile, 'c+');
+            if (!$fp) {
+                return;
+            }
+            if (!@flock($fp, LOCK_EX | LOCK_NB)) {
+                @fclose($fp);
+                return;
+            }
+            // Cek ulang setelah pegang lock agar hanya 1 request yang menyegarkan per cooldown
+            if (self::loadBpjsAntreanCache($tanggal, max(30, $cooldownSec)) !== null) {
+                @flock($fp, LOCK_UN);
+                @fclose($fp);
+                return;
+            }
+            @touch($lockFile);
+            // Pastikan respons JSON sudah benar-benar terkirim ke BPJS sebelum memanggil API keluar
+            @fastcgi_finish_request();
+            @ignore_user_abort(true);
+            self::refreshBpjsAntreanCache($pdo, $tanggal, 5);
+            @flock($fp, LOCK_UN);
+            @fclose($fp);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * Ambil daftar antrean pendaftaran dari server BPJS Antrean (`antrean/pendaftaran/tanggal/...`)
+     * dengan cache memori per-request dan cache disk lokal per tanggal.
+     * Jika `$cacheOnly = true`, TIDAK PERNAH melakukan panggilan HTTP keluar ke server BPJS
+     * (aman untuk jalur real-time Web Service Mobile JKN agar tidak memicu timeout).
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function fetchBpjsAntreanList(\PDO $pdo, string $tanggal, bool $cacheOnly = false, ?int $ttlSeconds = null): array
+    {
+        if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            return [];
+        }
+        $effectiveTtl = $ttlSeconds ?? ($cacheOnly ? self::BPJS_ANTREAN_CACHE_ONLY_TTL : self::BPJS_ANTREAN_CACHE_TTL);
+        if (array_key_exists($tanggal, self::$bpjsAntreanCache)) {
+            $src = self::$bpjsAntreanCacheSource[$tanggal] ?? 'live';
+            if ($cacheOnly || $src === 'live' || $src === 'disk') {
+                return self::$bpjsAntreanCache[$tanggal];
+            }
         }
 
-        return self::$bpjsAntreanCache[$tanggal];
+        // Cek cache file lokal terlebih dahulu (0 ms HTTP call ke BPJS)
+        $diskCached = self::loadBpjsAntreanCache($tanggal, $effectiveTtl);
+        if (is_array($diskCached)) {
+            self::$bpjsAntreanCache[$tanggal] = $diskCached;
+            self::$bpjsAntreanCacheSource[$tanggal] = 'disk';
+            return $diskCached;
+        }
+
+        if ($cacheOnly) {
+            // Jalur real-time Mobile JKN: jangan pernah menembak HTTP keluar ke BPJS
+            return [];
+        }
+
+        $res = self::refreshBpjsAntreanCache($pdo, $tanggal, 6);
+        if (!empty($res['ok']) && isset(self::$bpjsAntreanCache[$tanggal])) {
+            return self::$bpjsAntreanCache[$tanggal];
+        }
+
+        // Fallback graceful: bila server BPJS sedang lambat/timeout, pakai cache agak lama (maks 30 menit) bila ada
+        $staleCached = self::loadBpjsAntreanCache($tanggal, 1800);
+        if (is_array($staleCached)) {
+            self::$bpjsAntreanCache[$tanggal] = $staleCached;
+            self::$bpjsAntreanCacheSource[$tanggal] = 'disk';
+            return $staleCached;
+        }
+
+        self::$bpjsAntreanCache[$tanggal] = [];
+        self::$bpjsAntreanCacheSource[$tanggal] = 'live';
+        return [];
     }
 
     /**
      * Hitung slot aktif pada server Antrean BPJS yang belum tercatat di DB lokal SIMRS
      * agar booking BPJS lama (misal sebelum update staging/kuota) tetap dihitung dan tidak jebol.
      */
-    public static function countBpjsAntreanExtraSlots(\PDO $pdo, array $ctx, string $tanggal, array $collected, bool $perDokter = true): int
+    public static function countBpjsAntreanExtraSlots(\PDO $pdo, array $ctx, string $tanggal, array $collected, bool $perDokter = true, bool $cacheOnly = false): int
     {
-        $listAntrean = self::fetchBpjsAntreanList($pdo, $tanggal);
+        $listAntrean = self::fetchBpjsAntreanList($pdo, $tanggal, $cacheOnly);
         if (empty($listAntrean)) {
             return 0;
         }
@@ -1525,14 +1844,14 @@ class KuotaDokterService
      *
      * @return ?array Entri antrean BPJS jika ditemukan, atau null
      */
-    public static function findBpjsAntreanServerSlot(\PDO $pdo, array $ctx, string $tanggal, string $noRm, bool $perDokter = true, string $noKartuHint = ''): ?array
+    public static function findBpjsAntreanServerSlot(\PDO $pdo, array $ctx, string $tanggal, string $noRm, bool $perDokter = true, string $noKartuHint = '', bool $cacheOnly = false): ?array
     {
         $noRm = trim($noRm);
         $noKartuHint = trim($noKartuHint);
         if ((($noRm === '' || $noRm === '-') && ($noKartuHint === '' || $noKartuHint === '0' || $noKartuHint === '-')) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
             return null;
         }
-        $listAntrean = self::fetchBpjsAntreanList($pdo, $tanggal);
+        $listAntrean = self::fetchBpjsAntreanList($pdo, $tanggal, $cacheOnly);
         if (empty($listAntrean)) {
             return null;
         }

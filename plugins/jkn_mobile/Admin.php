@@ -408,6 +408,7 @@ class Admin extends AdminModule
                                 $decompAntrean = \LZCompressor\LZString::decompressFromEncodedURIComponent($decAntrean);
                                 $listAntrean = json_decode($decompAntrean, true);
                                 if (is_array($listAntrean)) {
+                                    KuotaDokterService::saveBpjsAntreanCache($tanggal, $listAntrean);
                                     foreach ($listAntrean as $ba) {
                                         if ($this->_isBpjsStatusBatal($ba['status'] ?? '')) {
                                             $this->_applyBpjsCancelToSimrs($ba, $tanggal);
@@ -1673,6 +1674,7 @@ class Admin extends AdminModule
                     'keterangan' => $keterangan
                 ]);
             }
+            KuotaDokterService::removeFromBpjsAntreanCache($tanggal, $kodebooking);
         }
 
         // c) Di staging mlite_jkn_booking_baru
@@ -4530,6 +4532,12 @@ class Admin extends AdminModule
                 } elseif (is_array($json['response'])) {
                     $rawList = isset($json['response']['kodebooking']) ? [$json['response']] : $json['response'];
                 }
+            } elseif ($mode === 'tanggal' && in_array((int)$metaCode, [200, 204], true)) {
+                KuotaDokterService::saveBpjsAntreanCache($tanggal, []);
+            }
+
+            if ($mode === 'tanggal' && !empty($rawList)) {
+                KuotaDokterService::saveBpjsAntreanCache($tanggal, $rawList);
             }
 
             // Cache mapping dokter & poli agar cepat
@@ -4776,6 +4784,7 @@ class Admin extends AdminModule
                     $decompAntrean = \LZCompressor\LZString::decompressFromEncodedURIComponent($decAntrean);
                     $listAntrean = json_decode($decompAntrean, true);
                     if (is_array($listAntrean)) {
+                        KuotaDokterService::saveBpjsAntreanCache($tanggal, $listAntrean);
                         foreach ($listAntrean as $ba) {
                             $kb = trim($ba['kodebooking'] ?? '');
                             if (empty($kb)) continue;
