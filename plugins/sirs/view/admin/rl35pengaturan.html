@@ -1,0 +1,81 @@
+<div class="row">
+  <div class="col-md-12">
+    <div class="panel panel-default">
+      <div class="panel-heading">
+        <h3 class="panel-title">Pengaturan RL 3.5 - Kunjungan</h3>
+      </div>
+      <div class="panel-body">
+
+        <div class="alert alert-info">
+          <i class="fa fa-info-circle"></i>
+          Pemetaan ini menentukan ke <strong>Jenis Kegiatan</strong> mana kunjungan tiap poliklinik dihitung pada laporan RL 3.5.
+          Untuk RS Khusus Gigi &amp; Mulut, umumnya semua poli dental dipetakan ke <strong>14. Gigi &amp; Mulut</strong>, IGD ke <strong>24. Rawat Darurat</strong>, dan poli umum ke <strong>23. Umum</strong>.
+          Tebakan awal diisi otomatis dari nama poliklinik &mdash; silakan sesuaikan bila perlu.
+        </div>
+
+        <form method="post" action="{?=url([ADMIN, 'sirs', 'rl35pengaturan'])?}">
+          <input type="hidden" name="aksi" value="simpan">
+
+          <div class="row">
+            <div class="col-md-6">
+              <div class="form-group">
+                <label>Kabupaten/Kota Rumah Sakit (acuan Dalam Kota vs Luar Kota)</label>
+                <select name="kd_kab" class="form-control">
+                  {$kab_options}
+                </select>
+                <p class="help-block">
+                  Nama di Settings: <strong>{$kabupaten_rs}</strong>.
+                  {if: $kd_kab_rs == 0}
+                  <span class="text-danger">Belum terdeteksi &mdash; pilih manual di sini.</span>
+                  {else}
+                  Terdeteksi kode kabupaten: <strong>{$kd_kab_rs}</strong>.
+                  {/if}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-bordered table-condensed">
+              <thead>
+                <tr>
+                  <th style="width:50px;" class="text-center">No.</th>
+                  <th style="width:110px;">Kode Poli</th>
+                  <th>Nama Poliklinik</th>
+                  <th style="width:340px;">Jenis Kegiatan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loop: $polis}
+                <tr>
+                  <td class="text-center">{?=$counter+1?}.</td>
+                  <td>{$value.kd_poli}</td>
+                  <td>
+                    {$value.nm_poli}
+                    {if: $value.tersimpan}
+                    <span class="label label-success" title="Sudah dipetakan manual">tersimpan</span>
+                    {/if}
+                  </td>
+                  <td>
+                    <select name="map[{$value.kd_poli}]" class="form-control input-sm">
+                      {$value.options}
+                    </select>
+                  </td>
+                </tr>
+                {/loop}
+                {if: !$polis}
+                <tr>
+                  <td colspan="4" class="text-center text-muted">Belum ada data poliklinik.</td>
+                </tr>
+                {/if}
+              </tbody>
+            </table>
+          </div>
+
+          <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Simpan Pengaturan</button>
+        </form>
+
+      </div>
+    </div>
+  </div>
+</div>

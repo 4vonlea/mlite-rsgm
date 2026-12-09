@@ -1,0 +1,263 @@
+<style>
+  #rl35-table .rl35-cellwrap { position: relative; }
+  #rl35-table .rl35-cellwrap input.rl35-cell { display: none; width: 90px; margin-left: auto; }
+  #rl35-table.rl35-edit .rl35-cellwrap input.rl35-cell { display: inline-block; }
+  #rl35-table.rl35-edit .rl35-cellwrap .rl35-val { display: none; }
+  #rl35-table .rl35-val { font-variant-numeric: tabular-nums; }
+</style>
+
+<div class="row">
+  <div class="col-md-12">
+    <div class="panel panel-default">
+      <div class="panel-heading">
+        <h3 class="panel-title">
+          Laporan SIRS RL 3.5 - Kunjungan
+          <a href="javascript:void(0)" onclick="rl35ToggleInfo()" title="Cara pengambilan data" style="margin-left:6px;color:inherit;"><i class="fa fa-info-circle"></i></a>
+        </h3>
+      </div>
+      <div class="panel-body">
+
+        <div id="rl35-info" class="well well-sm" style="display:none;">
+          <p><strong><i class="fa fa-info-circle"></i> Cara pengambilan data RL 3.5 - Kunjungan</strong></p>
+          <ul style="margin-bottom:0;">
+            <li><strong>Sumber sah (Juknis RL 3.5):</strong> hanya Instalasi Rawat Jalan (Poliklinik), IGD, Medical Check Up, dan Day Care. Unit penunjang (Radiologi, Laboratorium, Farmasi, dll.) <strong>tidak dihitung</strong> di sini (dilaporkan pada RL lain).</li>
+            <li><strong>Kunjungan nyata:</strong> hanya registrasi yang benar-benar dilayani, yaitu ada bukti pemeriksaan (<code>pemeriksaan_ralan</code>) atau tindakan (<code>rawat_jl_dr/drpr/pr</code>). Registrasi tanpa bukti layanan (no-show) <strong>tidak dihitung</strong>.</li>
+            <li><strong>Dedup (Juknis butir 2):</strong> bila satu pasien ke beberapa unit pada <strong>hari yang sama</strong>, dihitung <strong>1 kali</strong> (diatribusikan ke poli kunjungan pertama).</li>
+            <li><strong>Status:</strong> <code>stts</code> adalah status berkas/kehadiran (Belum &rarr; Berkas Diterima &rarr; Sudah), <strong>bukan</strong> status pembayaran. Yang <code>Batal</code> dikecualikan.</li>
+            <li><strong>Jenis kelamin:</strong> diambil dari <code>pasien.jk</code> (L / P).</li>
+            <li><strong>Dalam / Luar Kota:</strong> membandingkan <code>pasien.kd_kab</code> dengan kabupaten/kota RS. Kode RS diambil dari Pengaturan RL 3.5, lalu Settings <code>kabupaten</code>, lalu tebakan dari domisili pasien terbanyak. Domisili tidak diketahui <strong>dikeluarkan</strong> (tidak diisi asal).</li>
+            <li><strong>Jenis Kegiatan:</strong> setiap <code>poliklinik</code> dipetakan ke salah satu 34 jenis kegiatan SIRS (atur di menu Pengaturan RL 3.5).</li>
+            <li><strong>Rata-rata hari poliklinik buka</strong> dapat diisi manual (default: jumlah tanggal ada layanan). <strong>Rata-rata kunjungan/hari:</strong> total kunjungan &divide; hari buka.</li>
+            <li><strong>Simpan</strong> membuat snapshot ke tabel <code>sirs_rl35_kunjungan</code>. <strong>Hitung Ulang</strong> mengambil ulang dari data; <strong>Koreksi Nilai</strong> untuk edit manual.</li>
+            <li><strong>Export Excel:</strong> sheet resmi RL 3.5 + sheet <em>Detail Kunjungan</em> (data pasien &amp; alamat wilayah).</li>
+          </ul>
+        </div>
+
+        {if: $kd_kab_rs == 0}
+        <div class="alert alert-warning">
+          <i class="fa fa-exclamation-triangle"></i> Kabupaten/Kota rumah sakit belum terdeteksi dari Settings. Untuk sementara semua kunjungan dianggap <strong>Dalam Kota</strong>. Atur di menu <strong>Pengaturan RL 3.5</strong>.
+        </div>
+        {/if}
+
+        {if: $kd_kab_inferred}
+        <div class="alert alert-info">
+          <i class="fa fa-info-circle"></i> Kabupaten/Kota RS terdeteksi otomatis: <strong>{$kd_kab_nama}</strong>. Ini dipakai untuk memisahkan kunjungan <strong>Dalam</strong> vs <strong>Luar</strong> Kota. Verifikasi/perbaiki di menu <strong>Pengaturan RL 3.5</strong>.
+        </div>
+        {/if}
+
+        <form id="rl35-form" method="post" action="{?=url([ADMIN, 'sirs', 'rl35kunjungan'])?}">
+          <input type="hidden" name="aksi" id="aksi" value="">
+          <input type="hidden" name="hari_buka" value="{$hari_buka}">
+
+          <div class="row">
+            <div class="col-md-7">
+              <div class="panel panel-default">
+                <div class="panel-heading"><strong>Profil Fasyankes</strong></div>
+                <div class="panel-body">
+                  <div class="form-group" style="margin-bottom:8px;">
+                    <label>Nama</label>
+                    <div>{$identitas.nama}</div>
+                  </div>
+                  <div class="form-group" style="margin-bottom:8px;">
+                    <label>Alamat</label>
+                    <div>{$identitas.alamat}</div>
+                  </div>
+                  <div class="row">
+                    <div class="col-md-6">
+                      <label>Provinsi</label>
+                      <div>{$identitas.propinsi}</div>
+                    </div>
+                    <div class="col-md-6">
+                      <label>Kab/Kota</label>
+                      <div>{$identitas.kabupaten}</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div class="col-md-5">
+              <div class="panel panel-default">
+                <div class="panel-heading"><strong>Periode Laporan</strong></div>
+                <div class="panel-body">
+                  <div class="form-group">
+                    <label>Tahun</label>
+                    <select name="tahun" class="form-control">
+                      {loop: $tahun_list}
+                      <option value="{$value}" {if: $value == $tahun}selected{/if}>{$value}</option>
+                      {/loop}
+                    </select>
+                  </div>
+                  <div class="form-group" style="margin-bottom:0;">
+                    <label>Bulan</label>
+                    <select name="bulan" class="form-control">
+                      {loop: $bulan_list}
+                      <option value="{$key}" {if: $key == $bulan}selected{/if}>{$value}</option>
+                      {/loop}
+                    </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <p class="text-muted" style="margin-top:10px;">
+            Periode: <strong>{$nama_bulan} {$tahun}</strong> &mdash;
+            {if: $sumber == 'snapshot'}
+            <span class="label label-info">Data tersimpan</span>
+            {else}
+            <span class="label label-default">Hasil hitung otomatis dari data kunjungan</span>
+            {/if}
+            &mdash; Total: <strong>{$grand_total}</strong> kunjungan <span class="text-muted">(1&times; per pasien/hari, hanya yang terlayani)</span>
+            <br><small>
+              Registrasi terlayani: <strong>{$stat_sudah}</strong> Sudah + <strong>{$stat_belum}</strong> Belum (status belum diperbarui, tetap dihitung).
+              <br>Di luar perhitungan: <strong>{$stat_batal}</strong> Batal
+              {if: $tidak_dikenal > 0}&middot; <strong>{$tidak_dikenal}</strong> domisili tidak diketahui{/if}
+              {if: $tanpa_bukti > 0}&middot; <span class="text-warning"><i class="fa fa-exclamation-triangle"></i> <strong>{$tanpa_bukti}</strong> tanpa bukti layanan (no-show)</span>{/if}
+              {if: $stat_penunjang > 0}&middot; <strong>{$stat_penunjang}</strong> unit penunjang{/if}
+              .
+            </small>
+          </p>
+
+          <div class="form-group">
+            <button type="button" class="btn btn-default" onclick="rl35Aksi('tampil')"><i class="fa fa-search"></i> Tampilkan</button>
+            <button type="button" class="btn btn-warning" onclick="rl35Aksi('hitung')"><i class="fa fa-refresh"></i> Hitung Ulang dari Data</button>
+            <button type="button" class="btn btn-info" id="rl35-toggle" onclick="rl35ToggleEdit()"><i class="fa fa-pencil"></i> Koreksi Nilai</button>
+            <button type="button" class="btn btn-primary" onclick="rl35Aksi('simpan')"><i class="fa fa-save"></i> Simpan</button>
+            <button type="button" class="btn btn-success" onclick="rl35Aksi('export')"><i class="fa fa-file-excel-o"></i> Export Excel</button>
+          </div>
+          <p class="text-muted" style="margin-top:-4px;">
+            File Excel berisi <strong>sheet resmi RL 3.5</strong> (rekap) + sheet <strong>Detail Kunjungan</strong>
+            (data pasien &amp; alamat wilayah). Hapus sheet detail bila tidak diperlukan saat pengiriman.
+          </p>
+
+          <div class="table-responsive" style="max-height:640px; overflow:auto; border:1px solid #ddd;">
+            <table id="rl35-table" class="table table-bordered table-condensed" style="margin-bottom:0;">
+              <thead>
+                <tr>
+                  <th rowspan="2" class="text-center" style="vertical-align:middle;">No.</th>
+                  <th rowspan="2" style="vertical-align:middle;">Jenis Kegiatan</th>
+                  <th colspan="2" class="text-center">Kunjungan Pasien Dalam Kota</th>
+                  <th colspan="2" class="text-center">Kunjungan Pasien Luar Kota</th>
+                  <th rowspan="2" class="text-center" style="vertical-align:middle;">Total Kunjungan</th>
+                </tr>
+                <tr>
+                  <th class="text-center">Laki-Laki</th>
+                  <th class="text-center">Perempuan</th>
+                  <th class="text-center">Laki-Laki</th>
+                  <th class="text-center">Perempuan</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loop: $baris}
+                <tr>
+                  <td class="text-center">{$value.no}</td>
+                  <td>{$value.label}</td>
+                  <td class="text-right rl35-cellwrap">
+                    <span class="rl35-val">{$value.dalam_lk}</span>
+                    <input type="number" min="0" class="form-control input-sm rl35-cell" data-col="dalam_lk" data-row="{$value.no}" name="dalam_lk[{$value.no}]" value="{$value.dalam_lk}">
+                  </td>
+                  <td class="text-right rl35-cellwrap">
+                    <span class="rl35-val">{$value.dalam_pr}</span>
+                    <input type="number" min="0" class="form-control input-sm rl35-cell" data-col="dalam_pr" data-row="{$value.no}" name="dalam_pr[{$value.no}]" value="{$value.dalam_pr}">
+                  </td>
+                  <td class="text-right rl35-cellwrap">
+                    <span class="rl35-val">{$value.luar_lk}</span>
+                    <input type="number" min="0" class="form-control input-sm rl35-cell" data-col="luar_lk" data-row="{$value.no}" name="luar_lk[{$value.no}]" value="{$value.luar_lk}">
+                  </td>
+                  <td class="text-right rl35-cellwrap">
+                    <span class="rl35-val">{$value.luar_pr}</span>
+                    <input type="number" min="0" class="form-control input-sm rl35-cell" data-col="luar_pr" data-row="{$value.no}" name="luar_pr[{$value.no}]" value="{$value.luar_pr}">
+                  </td>
+                  <td class="text-right"><strong id="total-{$value.no}">{$value.total}</strong></td>
+                </tr>
+                {/loop}
+                <tr class="active">
+                  <td></td>
+                  <td>Rata-rata hari poliklinik buka</td>
+                  <td colspan="4"></td>
+                  <td class="text-right"><strong>{$hari_buka}</strong></td>
+                </tr>
+                <tr class="active">
+                  <td></td>
+                  <td>Rata-rata kunjungan per hari</td>
+                  <td colspan="4"></td>
+                  <td class="text-right"><strong>{$rata_kunjungan}</strong></td>
+                </tr>
+                <tr class="success">
+                  <td></td>
+                  <td><strong>TOTAL</strong></td>
+                  <td class="text-right"><strong id="sum-dalam_lk">0</strong></td>
+                  <td class="text-right"><strong id="sum-dalam_pr">0</strong></td>
+                  <td class="text-right"><strong id="sum-luar_lk">0</strong></td>
+                  <td class="text-right"><strong id="sum-luar_pr">0</strong></td>
+                  <td class="text-right"><strong id="sum-total">{$grand_total}</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </form>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+function rl35Aksi(aksi) {
+  document.getElementById('aksi').value = aksi;
+  document.getElementById('rl35-form').submit();
+}
+
+function rl35ToggleInfo() {
+  var el = document.getElementById('rl35-info');
+  if (!el) { return; }
+  el.style.display = (el.style.display === '' || el.style.display === 'none') ? 'block' : 'none';
+}
+
+function rl35ToggleEdit() {
+  var table = document.getElementById('rl35-table');
+  table.classList.toggle('rl35-edit');
+  var btn = document.getElementById('rl35-toggle');
+  if (table.classList.contains('rl35-edit')) {
+    btn.innerHTML = '<i class="fa fa-check"></i> Selesai Koreksi';
+  } else {
+    btn.innerHTML = '<i class="fa fa-pencil"></i> Koreksi Nilai';
+    rl35Hitung();
+  }
+}
+
+function rl35Hitung() {
+  var cols = { dalam_lk: 0, dalam_pr: 0, luar_lk: 0, luar_pr: 0 };
+  var rows = {};
+  var inputs = document.querySelectorAll('#rl35-table .rl35-cell');
+  for (var i = 0; i < inputs.length; i++) {
+    var inp = inputs[i];
+    var v = parseInt(inp.value, 10);
+    if (isNaN(v) || v < 0) { v = 0; inp.value = 0; }
+    var col = inp.getAttribute('data-col');
+    var row = inp.getAttribute('data-row');
+    if (cols.hasOwnProperty(col)) { cols[col] += v; }
+    rows[row] = (rows[row] || 0) + v;
+    var span = inp.parentNode.querySelector('.rl35-val');
+    if (span) { span.textContent = v; }
+  }
+  for (var r in rows) {
+    if (rows.hasOwnProperty(r)) {
+      var el = document.getElementById('total-' + r);
+      if (el) { el.textContent = rows[r]; }
+    }
+  }
+  document.getElementById('sum-dalam_lk').textContent = cols.dalam_lk;
+  document.getElementById('sum-dalam_pr').textContent = cols.dalam_pr;
+  document.getElementById('sum-luar_lk').textContent = cols.luar_lk;
+  document.getElementById('sum-luar_pr').textContent = cols.luar_pr;
+  document.getElementById('sum-total').textContent = cols.dalam_lk + cols.dalam_pr + cols.luar_lk + cols.luar_pr;
+}
+
+document.addEventListener('DOMContentLoaded', rl35Hitung);
+document.addEventListener('input', function (e) {
+  if (e.target && e.target.classList && e.target.classList.contains('rl35-cell')) {
+    rl35Hitung();
+  }
+});
+</script>
