@@ -1533,10 +1533,10 @@
                 <td><strong>{?=isset_or($value.nama_brng)?}</strong></td>
                 <td class="text-center">{?=isset_or($value.jml)?}</td>
                 <td class="text-right" style="font-family: monospace;">Rp. {?= number_format($value.biaya_obat,2,',','.')?}</td>
-                <td class="text-right" style="font-family: monospace;">Rp. {?= number_format($value.total,2,',','.')?}</td>
+                <td class="text-right" style="font-family: monospace;">Rp. {?= number_format($value.total_obat,2,',','.')?}</td>
                 <td class="text-right text-muted" style="font-family: monospace;">Rp. {?= number_format($value.embalase,2,',','.')?}</td>
                 <td class="text-right text-muted" style="font-family: monospace;">Rp. {?= number_format($value.tuslah,2,',','.')?}</td>
-                <td class="text-right" style="font-family: monospace; font-weight: 700; color: #0f172a;">Rp. {?= number_format($value.total + $value.embalase + $value.tuslah,2,',','.')?}</td>
+                <td class="text-right" style="font-family: monospace; font-weight: 700; color: #0f172a;">Rp. {?= number_format($value.total,2,',','.')?}</td>
                 <td class="text-center">
                   <button type="button" class="btn btn-tbl-delete hapus_obat" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-tgl_peresepan="{?=isset_or($value.tgl_peresepan)?}" data-jam_peresepan="{?=isset_or($value.jam_peresepan)?}" data-kode_brng="{?=isset_or($value.kode_brng)?}" data-jml="{?=isset_or($value.jml)?}" title="Hapus Obat">
                     <i class="fa fa-trash-o"></i> Hapus

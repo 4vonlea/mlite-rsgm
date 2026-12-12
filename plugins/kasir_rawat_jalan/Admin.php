@@ -203,19 +203,20 @@ class Admin extends AdminModule
             ->toArray();
             
         foreach ($obat as $o) {
+            $subtotal_obat = floatval($o['total']);
             $details[] = [
                 'kategori' => 'Obat & BHP',
                 'nama' => $o['nama_brng'],
                 'biaya' => $o['biaya_obat'],
                 'jumlah' => $o['jml'],
-                'subtotal' => $o['total'] + $o['embalase'] + $o['tuslah'],
+                'subtotal' => $subtotal_obat,
                 'kode_brng' => $o['kode_brng'],
                 'tgl_peresepan' => $o['tgl_perawatan'],
                 'jam_peresepan' => $o['jam'],
                 'kd_bangsal' => $o['kd_bangsal'],
                 'type' => 'obat'
             ];
-            $total_biaya += ($o['total'] + $o['embalase'] + $o['tuslah']);
+            $total_biaya += $subtotal_obat;
         }
 
         // 6. Laboratorium
@@ -1071,9 +1072,14 @@ class Admin extends AdminModule
         $row['nomor'] = $no_obat++;
         $databarang = $this->db('databarang')->where('kode_brng', $row['kode_brng'])->oneArray();
         $row['nama_brng'] = $databarang['nama_brng'];
-        $jumlah_total_obat += floatval($row['total']);
-        $jumlah_total_embalase += floatval($row['embalase']);
-        $jumlah_total_tuslah += floatval($row['tuslah']);
+        $row_total = floatval($row['total']);
+        $row_embalase = floatval($row['embalase']);
+        $row_tuslah = floatval($row['tuslah']);
+        // detail_pemberian_obat.total sudah termasuk embalase + tuslah; pisahkan harga obat murni untuk kolom Total
+        $row['total_obat'] = max(0, $row_total - $row_embalase - $row_tuslah);
+        $jumlah_total_obat += $row_total;
+        $jumlah_total_embalase += $row_embalase;
+        $jumlah_total_tuslah += $row_tuslah;
         $detail_pemberian_obat[] = $row;
       }
 
@@ -1115,6 +1121,7 @@ class Admin extends AdminModule
                 // Prepare ingredient row (hide prices)
                 $row['nomor'] = ''; 
                 $row['nama_brng'] = "&nbsp;&nbsp;&nbsp;&nbsp; - " . $row['nama_brng'];
+                $row['total_obat'] = 0;
                 $row['total'] = 0;
                 $row['embalase'] = 0;
                 $row['tuslah'] = 0;
@@ -1130,13 +1137,15 @@ class Admin extends AdminModule
         $header_row['nama_brng'] = ">> Racikan " . $header['no_racik'] . ": " . $header['nama_racik'] . " (" . $header['jml_dr'] . " Bungkus)";
         $header_row['jml'] = $header['jml_dr'];
         
-        // Calculate unit price for display: total / qty
+        $total_racikan_obat = max(0, $total_racikan - $total_embalase_racikan - $total_tuslah_racikan);
+        // Calculate unit price for display: total obat murni / qty
         if ($header['jml_dr'] > 0) {
-            $header_row['biaya_obat'] = $total_racikan / $header['jml_dr'];
+            $header_row['biaya_obat'] = $total_racikan_obat / $header['jml_dr'];
         } else {
-            $header_row['biaya_obat'] = $total_racikan;
+            $header_row['biaya_obat'] = $total_racikan_obat;
         }
 
+        $header_row['total_obat'] = $total_racikan_obat;
         $header_row['total'] = $total_racikan;
         $header_row['embalase'] = $total_embalase_racikan;
         $header_row['tuslah'] = $total_tuslah_racikan;
@@ -3584,7 +3593,7 @@ class Admin extends AdminModule
             ) AS laundry,
             (SELECT IFNULL(SUM(biaya),0) FROM periksa_radiologi WHERE no_rawat=b.no_rawat AND status='Ralan') AS radiologi,
             (
-                (SELECT IFNULL(SUM(total+embalase+tuslah),0) FROM detail_pemberian_obat WHERE no_rawat=b.no_rawat AND status='Ralan') +
+                (SELECT IFNULL(SUM(total),0) FROM detail_pemberian_obat WHERE no_rawat=b.no_rawat AND status='Ralan') +
                 (SELECT IFNULL(SUM(total),0) FROM resep_pulang WHERE no_rawat=b.no_rawat) +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_pr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'FART%') +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_dr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'FART%') +
