@@ -890,6 +890,14 @@
 
                     if (res.status === 'wait') {
                         appendLog('    ~ WAIT ' + s.type + ' (' + res.message + ')');
+                    } else if (res.status === 'partial') {
+                        // Sebagian item berhasil: hitung gagal untuk visibilitas, tetapi
+                        // jangan blokir langkah lanjutan agar item yang sudah berhasil
+                        // tetap dikirim.
+                        failCount++;
+                        vLog.fail++;
+                        appendLog('    ~ PART ' + s.type + ' (HTTP ' + res.http + ') ' + (res.message || '') + ' -> lanjut langkah berikutnya');
+                        logFailures.push({ no_rawat: v.no_rawat, type: s.type + ' (partial)', http: res.http, message: res.message });
                     } else if (res.status === 'ok') {
                         okCount++;
                         vLog.ok++;

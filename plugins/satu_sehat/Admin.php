@@ -4190,8 +4190,8 @@ class Admin extends AdminModule
         echo $resp;
       }
       exit();
-    }
-    
+  }
+
     if (strtotime($tgl_pulang . ' ' . $jam_pulang) < strtotime($tgl_registrasi . ' ' . $jam_reg)) {
       $resp = json_encode(['error' => 'Data waktu tidak valid untuk Procedure', 'invalid' => ['waktu_selesai' => 'Waktu selesai perawatan tidak boleh lebih awal dari waktu registrasi.']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
       if ($render) {
@@ -7048,7 +7048,9 @@ class Admin extends AdminModule
       'id_observation'     => $kolom == 'id_observation' ? $id : isset_or($detail['id_observation'], ''),
       'id_diagnostic'      => $kolom == 'id_diagnostic' ? $id : isset_or($detail['id_diagnostic'], ''),
     ];
-    if ($all['id_service_request'] !== '' && $all['id_specimen'] !== '' && $all['id_observation'] !== '' && $all['id_diagnostic'] !== '') {
+    // Specimen bersifat opsional pada pemeriksaan radiologi, sehingga status "sent"
+    // tidak mewajibkannya (cukup ServiceRequest + Observation + DiagnosticReport).
+    if ($all['id_service_request'] !== '' && $all['id_observation'] !== '' && $all['id_diagnostic'] !== '') {
       $data['status'] = 'sent';
     } else {
       $data['status'] = 'partial';
@@ -7067,6 +7069,80 @@ class Admin extends AdminModule
         'kd_jenis_prw' => $kd_jenis_prw,
       ], $data));
     }
+  }
+
+  /**
+   * Ambil bagian "Kesan" dari teks expertise radiologi. Format expertise yang
+   * dipakai modul Radiologi: "Teman Sejawat,\n<View>\n<temuan>\n\nKesan :\n<kesan>".
+   * Bila tidak ada baris "Kesan :", kembalikan seluruh teks sebagai kesimpulan.
+   */
+  private function extractRadConclusion($text)
+  {
+    $normalized = str_replace(["\r\n", "\r"], "\n", trim((string) $text));
+    if ($normalized === '') {
+      return '';
+    }
+    $parts = preg_split('/^\s*Kesan\s*:?\s*$/im', $normalized, 2);
+    if (is_array($parts) && count($parts) > 1) {
+      $kesan = trim($parts[1]);
+      if ($kesan !== '') {
+        return $kesan;
+      }
+    }
+    return $normalized;
+  }
+
+  /**
+   * Pilih sesi hasil radiologi untuk sebuah kd_jenis_prw pada order tertentu.
+   * - Single order: pakai sesi terbaru yang punya hasil (fallback di pemanggil).
+   * - Multi-order: pilih sesi terdekat setelah tgl permintaan order dan belum
+   *   dipakai order lain, agar hasil tidak tertukar/duplikat antar order.
+   * Mengembalikan array [teks_hasil, sess_key]; ['', ''] bila tidak ada.
+   */
+  private function pickRadResultForOrder($hasil_map, $sessions, $order_row, $multi_order, &$used)
+  {
+    if (!$multi_order) {
+      foreach ((array) $sessions as $ps) {
+        $k = $ps['tgl_periksa'] . '|' . $ps['jam'];
+        if (isset($hasil_map[$k])) {
+          return [$hasil_map[$k], $k];
+        }
+      }
+      return ['', ''];
+    }
+
+    $req_ts = strtotime(isset_or($order_row['tgl_permintaan'], '1970-01-01') . ' ' . isset_or($order_row['jam_permintaan'], '00:00:00'));
+    if ($req_ts === false) {
+      $req_ts = 0;
+    }
+    $current_order = (string) isset_or($order_row['noorder'], '');
+    $best_key = '';
+    $best_score = null;
+    foreach ((array) $sessions as $ps) {
+      $k = $ps['tgl_periksa'] . '|' . $ps['jam'];
+      if (!isset($hasil_map[$k])) {
+        continue;
+      }
+      // Boleh dipakai ulang oleh order yang sama (beberapa item dalam satu sesi),
+      // tetapi tidak boleh dipakai order lain.
+      if (isset($used[$k]) && $used[$k] !== $current_order) {
+        continue;
+      }
+      $ts = strtotime($ps['tgl_periksa'] . ' ' . $ps['jam']);
+      if ($ts === false) {
+        continue;
+      }
+      $score = ($ts >= $req_ts) ? ($ts - $req_ts) : (1000000000000000 + ($req_ts - $ts));
+      if ($best_score === null || $score < $best_score) {
+        $best_score = $score;
+        $best_key = $k;
+      }
+    }
+    if ($best_key === '') {
+      return ['', ''];
+    }
+    $used[$best_key] = $current_order;
+    return [$hasil_map[$best_key], $best_key];
   }
 
   private function recoverRadDuplicate($resourceType, $identifierValue, $token, $decoded = null)
@@ -7573,11 +7649,11 @@ class Admin extends AdminModule
       }
     }
 
-    // ==== TIPE request / specimen / observation / diagnostic — per item pemeriksaan ====
-    $row['permintaan_radiologi'] = $this->db('permintaan_radiologi')
+    // ==== TIPE request / specimen / observation / diagnostic — untuk SEMUA order ====
+    $permintaan_orders = $this->db('permintaan_radiologi')
       ->where('no_rawat', $no_rawat)
-      ->oneArray();
-    if (!is_array($row['permintaan_radiologi']) || !isset($row['permintaan_radiologi']['noorder'])) {
+      ->toArray();
+    if (!is_array($permintaan_orders) || empty($permintaan_orders)) {
       $errArr = ['error' => 'Data tidak lengkap untuk Radiology ' . $tipe, 'missing' => ['permintaan_radiologi.noorder' => 'missing']];
       if ($render === 'silent' || $render === 'return') {
         return ['tipe' => $tipe, 'error' => true, 'pesan' => 'Permintaan radiologi tidak ditemukan', 'detail' => ['sukses' => [], 'gagal' => ['Noorder tidak ditemukan'], 'skip' => []]];
@@ -7591,17 +7667,9 @@ class Admin extends AdminModule
         exit();
       }
     }
-    $noorder = $row['permintaan_radiologi']['noorder'];
-
-    // Semua pemeriksaan radiologi pada permintaan ini
-    $list_pemeriksaan = $this->db('permintaan_pemeriksaan_radiologi')
-      ->join('jns_perawatan_radiologi', 'jns_perawatan_radiologi.kd_jenis_prw = permintaan_pemeriksaan_radiologi.kd_jenis_prw')
-      ->where('noorder', $noorder)
-      ->toArray();
-    if (!is_array($list_pemeriksaan) || empty($list_pemeriksaan)) {
-      echo json_encode(['error' => 'Data tidak lengkap untuk Radiology ' . $tipe, 'missing' => ['permintaan_pemeriksaan_radiologi' => 'missing']], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);
-      exit();
-    }
+    // Multi-order: tiap order (noorder) diproses terpisah. Detail disimpan per
+    // no_rawat+noorder+kd_jenis_prw sehingga antar order tidak saling menimpa.
+    $multi_order = count($permintaan_orders) > 1;
 
     // Mapping per kd_jenis_prw
     $list_mapping = $this->db('mlite_satu_sehat_mapping_rad')->toArray();
@@ -7609,11 +7677,6 @@ class Admin extends AdminModule
     foreach ($list_mapping as $mapping_row) {
       if (!empty($mapping_row['kd_jenis_prw'])) {
         $map_mapping[$mapping_row['kd_jenis_prw']] = $mapping_row;
-      }
-    }
-    foreach ($list_pemeriksaan as $periksa) {
-      if (!isset($map_mapping[$periksa['kd_jenis_prw']])) {
-        $map_mapping[$periksa['kd_jenis_prw']] = [];
       }
     }
 
@@ -7657,64 +7720,95 @@ class Admin extends AdminModule
       $rad_table_ok = false;
     }
 
-    // Idempotent: pastikan baris detail tersedia untuk tiap item
-    if ($rad_table_ok) {
+    $hasil = ['sukses' => [], 'gagal' => [], 'skip' => []];
+    $responses_raw = [];
+    // Sesi hasil yang sudah dipakai, agar antar order tidak memakai hasil yang sama.
+    $used_result_sessions = [];
+    $pesan = '';
+
+    // Backfill id agregat hanya aman bila kunjungan punya satu order. Untuk
+    // multi-order id agregat tidak dapat dipetakan ke order tertentu, sehingga
+    // tidak di-backfill agar tidak menandai order lain sebagai "sudah terkirim".
+    $allow_backfill = !$multi_order;
+
+    foreach ($permintaan_orders as $order_row) {
+      $row['permintaan_radiologi'] = $order_row;
+      $noorder = isset_or($order_row['noorder'], '');
+      if ($noorder === '') {
+        $hasil['skip'][] = 'Order radiologi tanpa noorder dilewati.';
+        continue;
+      }
+
+      // Semua pemeriksaan radiologi pada order ini
+      $list_pemeriksaan = $this->db('permintaan_pemeriksaan_radiologi')
+        ->join('jns_perawatan_radiologi', 'jns_perawatan_radiologi.kd_jenis_prw = permintaan_pemeriksaan_radiologi.kd_jenis_prw')
+        ->where('noorder', $noorder)
+        ->toArray();
+      if (!is_array($list_pemeriksaan) || empty($list_pemeriksaan)) {
+        $hasil['skip'][] = 'Order ' . $noorder . ': permintaan_pemeriksaan_radiologi kosong (dilewati).';
+        continue;
+      }
       foreach ($list_pemeriksaan as $periksa) {
-        $kd_seed = $periksa['kd_jenis_prw'];
-        $ada = $this->db('mlite_satu_sehat_rad_response')
-          ->where('no_rawat', $no_rawat)
-          ->where('noorder', $noorder)
-          ->where('kd_jenis_prw', $kd_seed)
-          ->oneArray();
-        // Backfill id lama dari kolom agregat (mlite_satu_sehat_response.id_rad_*) 
-        // supaya data yang pernah terkirim tidak dianggap "belum pernah dikirim".
-        $backfillRad = [];
-        foreach ([
-          'id_service_request' => 'id_rad_request',
-          'id_specimen' => 'id_rad_specimen',
-          'id_observation' => 'id_rad_observation',
-          'id_diagnostic' => 'id_rad_diagnostic',
-        ] as $col => $aggr) {
-          if (isset_or($mlite_satu_sehat_response[$aggr], '') != '') {
-            $backfillRad[$col] = $mlite_satu_sehat_response[$aggr];
-          }
+        if (!isset($map_mapping[$periksa['kd_jenis_prw']])) {
+          $map_mapping[$periksa['kd_jenis_prw']] = [];
         }
-        if (empty($ada)) {
-          $this->db('mlite_satu_sehat_rad_response')->save(array_merge([
-            'no_rawat' => $no_rawat,
-            'noorder' => $noorder,
-            'kd_jenis_prw' => $kd_seed,
-            'status' => 'pending',
-          ], $backfillRad));
-        } elseif (!empty($backfillRad)) {
-          $need = [];
-          foreach ($backfillRad as $col => $val) {
-            if (isset_or($ada[$col], '') == '') {
-              $need[$col] = $val;
+      }
+
+      // Idempotent: pastikan baris detail tersedia untuk tiap item pada order ini
+      if ($rad_table_ok) {
+        foreach ($list_pemeriksaan as $periksa) {
+          $kd_seed = $periksa['kd_jenis_prw'];
+          $ada = $this->db('mlite_satu_sehat_rad_response')
+            ->where('no_rawat', $no_rawat)
+            ->where('noorder', $noorder)
+            ->where('kd_jenis_prw', $kd_seed)
+            ->oneArray();
+          $backfillRad = [];
+          if ($allow_backfill) {
+            foreach ([
+              'id_service_request' => 'id_rad_request',
+              'id_specimen' => 'id_rad_specimen',
+              'id_observation' => 'id_rad_observation',
+              'id_diagnostic' => 'id_rad_diagnostic',
+            ] as $col => $aggr) {
+              if (isset_or($mlite_satu_sehat_response[$aggr], '') != '') {
+                $backfillRad[$col] = $mlite_satu_sehat_response[$aggr];
+              }
             }
           }
-          if (!empty($need)) {
-            $this->db('mlite_satu_sehat_rad_response')
-              ->where('no_rawat', $no_rawat)
-              ->where('noorder', $noorder)
-              ->where('kd_jenis_prw', $kd_seed)
-              ->save($need);
+          if (empty($ada)) {
+            $this->db('mlite_satu_sehat_rad_response')->save(array_merge([
+              'no_rawat' => $no_rawat,
+              'noorder' => $noorder,
+              'kd_jenis_prw' => $kd_seed,
+              'status' => 'pending',
+            ], $backfillRad));
+          } elseif (!empty($backfillRad)) {
+            $need = [];
+            foreach ($backfillRad as $col => $val) {
+              if (isset_or($ada[$col], '') == '') {
+                $need[$col] = $val;
+              }
+            }
+            if (!empty($need)) {
+              $this->db('mlite_satu_sehat_rad_response')
+                ->where('no_rawat', $no_rawat)
+                ->where('noorder', $noorder)
+                ->where('kd_jenis_prw', $kd_seed)
+                ->save($need);
+            }
           }
         }
       }
-    }
 
-    $hasil = ['sukses' => [], 'gagal' => [], 'skip' => []];
-    $responses_raw = [];
-
-    $waktu_permintaan = $this->toSatusehatUtc($row['permintaan_radiologi']['tgl_permintaan'], $row['permintaan_radiologi']['jam_permintaan'], $zonawaktu);
-    if ($waktu_permintaan == '') {
-      $waktu_permintaan = gmdate('Y-m-d\TH:i:s') . '+00:00';
-    }
-    $waktu_hasil = $this->toSatusehatUtc($row['permintaan_radiologi']['tgl_hasil'], $row['permintaan_radiologi']['jam_hasil'], $zonawaktu);
-    if ($waktu_hasil == '') {
-      $waktu_hasil = gmdate('Y-m-d\TH:i:s') . '+00:00';
-    }
+      $waktu_permintaan = $this->toSatusehatUtc($order_row['tgl_permintaan'], $order_row['jam_permintaan'], $zonawaktu);
+      if ($waktu_permintaan == '') {
+        $waktu_permintaan = gmdate('Y-m-d\TH:i:s') . '+00:00';
+      }
+      $waktu_hasil = $this->toSatusehatUtc($order_row['tgl_hasil'], $order_row['jam_hasil'], $zonawaktu);
+      if ($waktu_hasil == '') {
+        $waktu_hasil = gmdate('Y-m-d\TH:i:s') . '+00:00';
+      }
 
     if ($tipe == 'request') {
 
@@ -7925,21 +8019,21 @@ class Admin extends AdminModule
 
     if ($tipe == 'observation') {
 
-      // Ambil hasil sesi pemeriksaan terbaru (hasil_radiologi dikunci per no_rawat+tgl_periksa+jam,
-      // bukan sembarang baris) supaya guard "hasil belum diisi" tidak salah men-skip.
-      $periksa_rad = $this->db('periksa_radiologi')
-        ->where('no_rawat', $no_rawat)
-        ->desc('tgl_periksa')
-        ->desc('jam')
-        ->limit(1)
-        ->oneArray();
-      $hasil_radiologi = [];
-      if (is_array($periksa_rad) && !empty($periksa_rad['tgl_periksa'])) {
-        $hasil_radiologi = $this->db('hasil_radiologi')
-          ->where('no_rawat', $no_rawat)
-          ->where('tgl_periksa', $periksa_rad['tgl_periksa'])
-          ->where('jam', $periksa_rad['jam'])
-          ->oneArray();
+      // Hasil radiologi dikunci per no_rawat + tgl_periksa + jam. Kumpulkan seluruh hasil
+      // yang terisi agar tiap item pemeriksaan dapat dicocokkan ke sesinya masing-masing,
+      // dengan fallback ke hasil mana pun yang terisi pada kunjungan ini. Ini mencegah
+      // hasil yang valid ikut ter-skip hanya karena bukan sesi "terbaru".
+      $hasil_rad_by_session = [];
+      $hasil_rad_fallback = '';
+      foreach ((array) $this->db('hasil_radiologi')->where('no_rawat', $no_rawat)->toArray() as $hr) {
+        $hr_txt = trim((string) isset_or($hr['hasil'], ''));
+        if ($hr_txt === '') {
+          continue;
+        }
+        $hasil_rad_by_session[$hr['tgl_periksa'] . '|' . $hr['jam']] = $hr_txt;
+        if ($hasil_rad_fallback === '') {
+          $hasil_rad_fallback = $hr_txt;
+        }
       }
 
       foreach ($list_pemeriksaan as $periksa) {
@@ -7966,60 +8060,77 @@ class Admin extends AdminModule
           $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (ServiceRequest belum terkirim. Kirim tipe request terlebih dahulu.)';
           continue;
         }
-        $hasil_text = (!empty($hasil_radiologi) && is_array($hasil_radiologi)) ? isset_or($hasil_radiologi['hasil'], '') : '';
+        // Cari sesi periksa untuk item ini, lalu ambil hasil yang sesuai. Single order:
+        // sesi terbaru + fallback. Multi-order: sesi terdekat milik order ini (tidak
+        // memakai ulang hasil order lain).
+        $periksa_sessions = $this->db('periksa_radiologi')
+          ->where('no_rawat', $no_rawat)
+          ->where('kd_jenis_prw', $kd_jenis_prw)
+          ->desc('tgl_periksa')
+          ->desc('jam')
+          ->toArray();
+        list($hasil_text, $hasil_sess_key) = $this->pickRadResultForOrder(
+          $hasil_rad_by_session,
+          $periksa_sessions,
+          $order_row,
+          $multi_order,
+          $used_result_sessions
+        );
+        if ($hasil_text === '' && !$multi_order) {
+          $hasil_text = $hasil_rad_fallback;
+        }
 
         // Guard: jangan kirim observation radiologi dengan hasil kosong
         if (trim((string) $hasil_text) === '') {
-          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Hasil radiologi belum diisi)';
+          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Hasil radiologi belum diisi'
+            . ($multi_order ? ' atau tidak ada sesi periksa yang cocok untuk order ' . $noorder : '')
+            . ')';
           continue;
         }
 
-        $radiologi = '{ 
-        "resourceType": "Observation",
-        "identifier": [
-          {
-            "system": "http://sys-ids.kemkes.go.id/observation/' . $this->organizationid . '",
-            "value": "' . $noorder . '-' . $kd_jenis_prw . '"
-          }
-        ],
-        "status": "final",
-        "category": [
-          {
-            "coding": [
-              {
-                "system": "http://terminology.hl7.org/CodeSystem/observation-category",
-                "code": "imaging",
-                "display": "Imaging"
-              }
-            ]
-          }
-        ],
-        "code": {
-          "coding": [
-            {
-              "system": "' . isset_or($mapping_radiologi['system'], 'http://loinc.org') . '",
-              "code": "' . isset_or($mapping_radiologi['code'], '') . '",
-              "display": "' . isset_or($mapping_radiologi['display'], '') . '"
-            }
-          ]
-        },
-        "subject": {
-          "reference": "Patient/' . $id_pasien . '",
-          "display": "' . $nm_pasien . '"
-        },
-        "encounter": {
-          "reference": "Encounter/' . $mlite_satu_sehat_response['id_encounter'] . '"
-        },
-        "effectiveDateTime": "' . $waktu_hasil . '",
-        "issued": "' . $waktu_hasil . '",
-        "performer": [
-          {
-            "reference": "Practitioner/' . $id_dokter['practitioner_id'] . '",
-            "display": "dr. ' . $nm_dokter . ', Sp.Rad"
-          }
-        ],
-        "valueString": "' . $hasil_text . '"
-      }';
+        $ref_request_obs = $rad_table_ok ? isset_or($detail['id_service_request'], '') : isset_or($mlite_satu_sehat_response['id_rad_request'], '');
+        $obs_payload = [
+          'resourceType' => 'Observation',
+          'identifier' => [[
+            'system' => 'http://sys-ids.kemkes.go.id/observation/' . $this->organizationid,
+            'value' => $noorder . '-' . $kd_jenis_prw,
+          ]],
+          'status' => 'final',
+          'category' => [[
+            'coding' => [[
+              'system' => 'http://terminology.hl7.org/CodeSystem/observation-category',
+              'code' => 'imaging',
+              'display' => 'Imaging',
+            ]],
+          ]],
+          'code' => [
+            'coding' => [[
+              'system' => isset_or($mapping_radiologi['system'], 'http://loinc.org'),
+              'code' => isset_or($mapping_radiologi['code'], ''),
+              'display' => isset_or($mapping_radiologi['display'], ''),
+            ]],
+          ],
+          'subject' => [
+            'reference' => 'Patient/' . $id_pasien,
+            'display' => $nm_pasien,
+          ],
+          'encounter' => [
+            'reference' => 'Encounter/' . $mlite_satu_sehat_response['id_encounter'],
+          ],
+          'effectiveDateTime' => $waktu_hasil,
+          'issued' => $waktu_hasil,
+          'valueString' => $hasil_text,
+        ];
+        if ($ref_request_obs !== '') {
+          $obs_payload['basedOn'] = [['reference' => 'ServiceRequest/' . $ref_request_obs]];
+        }
+        if (!empty($id_dokter['practitioner_id'])) {
+          $obs_payload['performer'] = [[
+            'reference' => 'Practitioner/' . $id_dokter['practitioner_id'],
+            'display' => 'dr. ' . $nm_dokter . ', Sp.Rad',
+          ]];
+        }
+        $radiologi = json_encode($obs_payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         list($http_code, $response_body) = $this->postSatuSehat($this->fhirurl . '/Observation', $radiologi, $token);
         $decoded = json_decode($response_body);
@@ -8054,13 +8165,28 @@ class Admin extends AdminModule
 
     if ($tipe == 'diagnostic') {
 
-      $hasil_radiologi = $this->db('hasil_radiologi')
-        ->where('no_rawat', $no_rawat)
-        ->oneArray();
+      // Kumpulkan seluruh teks hasil/kesan radiologi yang terisi pada kunjungan ini.
+      // Dipakai sebagai conclusion agar laporan tetap final & bermakna walau
+      // ImagingStudy tidak tersedia (mis. Mini PACS sedang error).
+      $hasil_rad_by_session = [];
+      $hasil_rad_fallback = '';
+      foreach ((array) $this->db('hasil_radiologi')->where('no_rawat', $no_rawat)->toArray() as $hr) {
+        $hr_txt = trim((string) isset_or($hr['hasil'], ''));
+        if ($hr_txt === '') {
+          continue;
+        }
+        $hasil_rad_by_session[$hr['tgl_periksa'] . '|' . $hr['jam']] = $hr_txt;
+        if ($hasil_rad_fallback === '') {
+          $hasil_rad_fallback = $hr_txt;
+        }
+      }
 
-      // imagingStudy WAJIB pada pemeriksaan radiologi: pakai ID tersimpan, atau
-      // lookup ke SATUSEHAT berdasarkan accession number bila belum tersimpan.
-      $id_imaging_study = isset_or($mlite_satu_sehat_response['id_imaging_study'], '');
+      // imagingStudy kondisional: pakai ID tersimpan, atau lookup ke SATUSEHAT
+      // berdasarkan accession number bila belum tersimpan. Bila tetap tidak ada
+      // (mis. Mini PACS error), DiagnosticReport tetap dikirim tanpa imagingStudy.
+      // Untuk multi-order, id agregat tidak bisa dipastikan milik order ini,
+      // jadi selalu lookup per noorder (accession number) agar tidak salah taut.
+      $id_imaging_study = $multi_order ? '' : isset_or($mlite_satu_sehat_response['id_imaging_study'], '');
       if ($id_imaging_study == '') {
         $id_imaging_study = $this->findImagingStudyIdByAccession($noorder, $token);
         if ($id_imaging_study != '') {
@@ -8069,9 +8195,6 @@ class Admin extends AdminModule
             ->save(['id_imaging_study' => $id_imaging_study]);
         }
       }
-      $imagingStudyJson = ($id_imaging_study != '')
-        ? ', "imagingStudy": [ { "reference": "ImagingStudy/' . $id_imaging_study . '" } ]'
-        : '';
 
       foreach ($list_pemeriksaan as $periksa) {
 
@@ -8097,84 +8220,103 @@ class Admin extends AdminModule
           $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (ServiceRequest belum terkirim. Kirim tipe request terlebih dahulu.)';
           continue;
         }
-        if ($rad_table_ok && empty($detail['id_observation'])) {
-          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Observation belum terkirim. Kirim tipe observation terlebih dahulu.)';
-          continue;
+        // Tentukan teks kesan/hasil untuk item ini. Single order: sesi terbaru +
+        // fallback. Multi-order: sesi terdekat milik order ini (tidak memakai ulang
+        // hasil order lain).
+        $periksa_sessions = $this->db('periksa_radiologi')
+          ->where('no_rawat', $no_rawat)
+          ->where('kd_jenis_prw', $kd_jenis_prw)
+          ->desc('tgl_periksa')
+          ->desc('jam')
+          ->toArray();
+        list($conclusion_text, $concl_sess_key) = $this->pickRadResultForOrder(
+          $hasil_rad_by_session,
+          $periksa_sessions,
+          $order_row,
+          $multi_order,
+          $used_result_sessions
+        );
+        if ($conclusion_text === '' && !$multi_order) {
+          $conclusion_text = $hasil_rad_fallback;
         }
+        // Simpan teks expertise utuh untuk transparansi (dikirim sebagai note), lalu
+        // ambil bagian "Kesan :" sebagai conclusion. Bila tidak ada baris Kesan,
+        // conclusion memakai teks utuh apa adanya (tanpa mengarang isi).
+        $expertise_text = trim((string) $conclusion_text);
+        $conclusion_text = $this->extractRadConclusion($expertise_text);
 
         // imagingStudy bersifat kondisional (0..*) pada FHIR DiagnosticReport:
         // Jika foto rontgen sudah terkirim ke SATUSEHAT, sertakan referensi ImagingStudy.
-        // Jika foto belum ada atau belum tertaut di PACS, laporan diagnostik klinis dokter
-        // TETAP DAPAT DIKIRIM ke SATUSEHAT tanpa diblokir.
-
+        // Jika foto belum ada atau belum tertaut di PACS (mis. Mini PACS error), laporan
+        // diagnostik klinis dokter TETAP DAPAT DIKIRIM ke SATUSEHAT tanpa diblokir.
         $ref_specimen = $rad_table_ok ? isset_or($detail['id_specimen'], '') : isset_or($mlite_satu_sehat_response['id_rad_specimen'], '');
         $ref_observation = $rad_table_ok ? isset_or($detail['id_observation'], '') : isset_or($mlite_satu_sehat_response['id_rad_observation'], '');
         $ref_request = $rad_table_ok ? isset_or($detail['id_service_request'], '') : isset_or($mlite_satu_sehat_response['id_rad_request'], '');
-        if ($ref_request == '' || $ref_observation == '') {
-          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Salah satu resource pendukung belum terkirim: ServiceRequest/Observation.)';
+        if ($ref_request == '') {
+          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (ServiceRequest belum terkirim. Kirim tipe request terlebih dahulu.)';
           continue;
         }
-        $specimenJson = ($ref_specimen != '')
-          ? '"specimen": [ { "reference": "Specimen/' . $ref_specimen . '" } ],'
-          : '';
+        if ($ref_observation == '' && trim((string) $conclusion_text) === '') {
+          $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Observation dan kesan/kesimpulan radiologi belum ada'
+            . ($multi_order ? ' atau tidak ada sesi yang cocok untuk order ' . $noorder : '')
+            . ')';
+          continue;
+        }
 
-        $radiologi = '{        
-        "resourceType": "DiagnosticReport",
-        "identifier": [
-          {
-            "system": "http://sys-ids.kemkes.go.id/diagnostic/' . $this->organizationid . '/rad",
-            "value": "' . $noorder . '-' . $kd_jenis_prw . '"
-          }
-        ],
-        "status": "final",
-        "category": [
-          {
-            "coding": [
-              {
-                "system": "http://terminology.hl7.org/CodeSystem/v2-0074",
-                "code": "RAD",
-                "display": "Radiology"
-              }
-            ]
-          }
-        ],
-        "code": {
-          "coding": [
-            {
-              "system": "' . isset_or($mapping_radiologi['system'], 'http://loinc.org') . '",
-              "code": "' . isset_or($mapping_radiologi['code'], '') . '",
-              "display": "' . isset_or($mapping_radiologi['display'], '') . '"
-            }
-          ]
-        },
-        "subject": {
-          "reference": "Patient/' . $id_pasien . '",
-          "display": "' . $nm_pasien . '"
-        },
-        "encounter": {
-          "reference": "Encounter/' . $mlite_satu_sehat_response['id_encounter'] . '"
-        },
-        "effectiveDateTime": "' . $waktu_hasil . '",
-        "issued": "' . $waktu_hasil . '",
-        "performer": [
-          {
-            "reference": "Practitioner/' . $id_dokter['practitioner_id'] . '",
-            "display": "dr. ' . $nm_dokter . ', Sp.Rad"
-          }
-        ],
-        ' . $specimenJson . '
-        "result": [
-          {
-            "reference": "Observation/' . $ref_observation . '"
-          }
-        ],
-        "basedOn": [
-          {
-            "reference": "ServiceRequest/' . $ref_request . '"
-          }
-        ]
-        ' . $imagingStudyJson . '
-      }';
+        $dr_payload = [
+          'resourceType' => 'DiagnosticReport',
+          'identifier' => [[
+            'system' => 'http://sys-ids.kemkes.go.id/diagnostic/' . $this->organizationid . '/rad',
+            'value' => $noorder . '-' . $kd_jenis_prw,
+          ]],
+          'status' => 'final',
+          'category' => [[
+            'coding' => [[
+              'system' => 'http://terminology.hl7.org/CodeSystem/v2-0074',
+              'code' => 'RAD',
+              'display' => 'Radiology',
+            ]],
+          ]],
+          'code' => [
+            'coding' => [[
+              'system' => isset_or($mapping_radiologi['system'], 'http://loinc.org'),
+              'code' => isset_or($mapping_radiologi['code'], ''),
+              'display' => isset_or($mapping_radiologi['display'], ''),
+            ]],
+          ],
+          'subject' => [
+            'reference' => 'Patient/' . $id_pasien,
+            'display' => $nm_pasien,
+          ],
+          'encounter' => [
+            'reference' => 'Encounter/' . $mlite_satu_sehat_response['id_encounter'],
+          ],
+          'effectiveDateTime' => $waktu_hasil,
+          'issued' => $waktu_hasil,
+          'basedOn' => [['reference' => 'ServiceRequest/' . $ref_request]],
+        ];
+        if ($ref_specimen !== '') {
+          $dr_payload['specimen'] = [['reference' => 'Specimen/' . $ref_specimen]];
+        }
+        if ($ref_observation !== '') {
+          $dr_payload['result'] = [['reference' => 'Observation/' . $ref_observation]];
+        }
+        if (trim((string) $conclusion_text) !== '') {
+          $dr_payload['conclusion'] = $conclusion_text;
+        }
+        if ($expertise_text !== '') {
+          $dr_payload['note'] = [['text' => $expertise_text]];
+        }
+        if ($id_imaging_study !== '') {
+          $dr_payload['imagingStudy'] = [['reference' => 'ImagingStudy/' . $id_imaging_study]];
+        }
+        if (!empty($id_dokter['practitioner_id'])) {
+          $dr_payload['performer'] = [[
+            'reference' => 'Practitioner/' . $id_dokter['practitioner_id'],
+            'display' => 'dr. ' . $nm_dokter . ', Sp.Rad',
+          ]];
+        }
+        $radiologi = json_encode($dr_payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 
         list($http_code, $response_body) = $this->postSatuSehat($this->fhirurl . '/DiagnosticReport', $radiologi, $token);
         $decoded = json_decode($response_body);
@@ -8206,6 +8348,8 @@ class Admin extends AdminModule
       $pesan = count($hasil['sukses']) . ' DiagnosticReport radiologi terkirim, ' . count($hasil['gagal']) . ' gagal, ' . count($hasil['skip']) . ' dilewati.';
 
     }
+
+    } // end foreach ($permintaan_orders as $order_row)
 
     $response = json_encode([
       'tipe' => $tipe,
@@ -9659,7 +9803,7 @@ class Admin extends AdminModule
   /**
    * Evaluasi seragam response HTTP endpoint /satu-sehat/... untuk cron CLI maupun AJAX live runner.
    *
-   * @return array{status:string,http:int,message:string} status: 'ok'|'wait'|'fail'
+   * @return array{status:string,http:int,message:string} status: 'ok'|'partial'|'wait'|'fail'
    */
   public static function evaluateAutoSendStepResponse($stepType, $httpCode, $curlErr, $bodyStr)
   {
@@ -9676,30 +9820,52 @@ class Admin extends AdminModule
       return ['status' => 'wait', 'http' => $httpCode, 'message' => $waitMsg];
     }
 
-    $batchError = false;
+    $gagalCount = 0;
+    $suksesCount = 0;
     if ($isJson) {
-      if (isset($decoded['gagal']) && (int) $decoded['gagal'] > 0) {
-        $batchError = true;
-      } elseif (isset($decoded['ringkasan']['gagal']) && (int) $decoded['ringkasan']['gagal'] > 0) {
-        $batchError = true;
-      } elseif (isset($decoded['detail']['gagal']) && is_array($decoded['detail']['gagal']) && count($decoded['detail']['gagal']) > 0) {
-        $batchError = true;
+      if (isset($decoded['gagal'])) {
+        $gagalCount = is_array($decoded['gagal']) ? count($decoded['gagal']) : (int) $decoded['gagal'];
+      } elseif (isset($decoded['ringkasan']['gagal'])) {
+        $gagalCount = (int) $decoded['ringkasan']['gagal'];
+      } elseif (isset($decoded['detail']['gagal']) && is_array($decoded['detail']['gagal'])) {
+        $gagalCount = count($decoded['detail']['gagal']);
+      }
+      if (isset($decoded['sukses'])) {
+        $suksesCount = is_array($decoded['sukses']) ? count($decoded['sukses']) : (int) $decoded['sukses'];
+      } elseif (isset($decoded['ringkasan']['sukses'])) {
+        $suksesCount = (int) $decoded['ringkasan']['sukses'];
+      } elseif (isset($decoded['detail']['sukses']) && is_array($decoded['detail']['sukses'])) {
+        $suksesCount = count($decoded['detail']['sukses']);
       }
     }
+    $batchError = $gagalCount > 0;
 
-    $looksLikeError = !$isJson
-      || $batchError
+    $otherError = !$isJson
       || (isset($decoded['resourceType']) && strtolower((string) $decoded['resourceType']) === 'operationoutcome')
       || (isset($decoded['severity']) && strtolower((string) $decoded['severity']) === 'error')
       || (isset($decoded['error']) && $decoded['error'] !== '' && $decoded['error'] !== null)
       || stripos($bodyStr, 'Fatal error') !== false
       || stripos($bodyStr, 'Uncaught') !== false;
 
-    if ($curlErr === '' && $httpCode >= 200 && $httpCode < 300 && !$looksLikeError) {
+    $httpOk = ($curlErr === '' && $httpCode >= 200 && $httpCode < 300);
+
+    if ($httpOk && !$otherError && !$batchError) {
       $okMsg = (isset($decoded['pesan']) && is_string($decoded['pesan']) && $decoded['pesan'] !== '')
         ? $decoded['pesan']
         : 'OK';
       return ['status' => 'ok', 'http' => $httpCode, 'message' => $okMsg];
+    }
+
+    // Sebagian item gagal namun ada yang berhasil (mis. multi-order radiologi):
+    // jangan anggap gagal total agar langkah lanjutan (Observation/DiagnosticReport)
+    // untuk item yang sudah berhasil tetap dikirim.
+    if ($httpOk && !$otherError && $batchError && $suksesCount > 0) {
+      $partialMsg = $suksesCount . ' sukses, ' . $gagalCount . ' gagal';
+      if (isset($decoded['detail']['gagal'][0])) {
+        $firstFail = $decoded['detail']['gagal'][0];
+        $partialMsg .= ' (' . (is_scalar($firstFail) ? (string) $firstFail : json_encode($firstFail, JSON_UNESCAPED_UNICODE)) . ')';
+      }
+      return ['status' => 'partial', 'http' => $httpCode, 'message' => 'Sebagian berhasil: ' . $partialMsg];
     }
 
     if ($curlErr !== '') {
@@ -11787,7 +11953,7 @@ class Admin extends AdminModule
     $sheetAgg[] = [];
     $sheetAgg[] = [['v' => 'KETERANGAN / CATATAN', 's' => 2, 'm' => $AGG_COLS]];
     $catatan = [
-      '- Modul wajib berdasarkan surat RS Online Kemenkes: Pendaftaran (Encounter), Diagnostik (Condition), Obat (Medication Request dan Medication Dispense), Laboratorium (Specimen), dan Radiologi (Diagnostic Report).',
+      '- Modul wajib berdasarkan surat RS Online Kemenkes: Pendaftaran (Encounter), Diagnostik (Condition), Obat (Medication Request dan Medication Dispense), Laboratorium (Specimen), dan Radiologi (Imaging Study).',
       '- Kartu "Persentase Terkirim" memakai 16 resource wajib RSGM dari Playbook_use_case Gigi SATUSEHAT (Kemkes, use case Gigi v1.5 tgl 7 Agustus 2024). Pembanding per kategori: resource klinis & Tanda Vital = total kunjungan; Obat = kunjungan pemakai resep; Imaging Study = kunjungan pemakai radiologi; Service Request/Specimen/Diagnostic Report = kunjungan pemakai Lab PK + Radiologi (semuanya dengan kelengkapan klinis lengkap).',
       '- Odontogram & OHIS (Debris-Kalkulus): tidak termasuk Modul Wajib, dipantau terpisah di menu Data Response (filter kategori "Odontogram & OHIS").',
     ];
@@ -12544,7 +12710,7 @@ class Admin extends AdminModule
       ['Obat - Medication Request', 'id_medication_request'],
       ['Obat - Medication Dispense', 'id_medication_dispense'],
       ['Laboratorium (Specimen)', 'id_lab_pk_specimen'],
-      ['Radiologi (Diagnostic Report)', 'id_rad_diagnostic'],
+      ['Radiologi (Imaging Study)', 'id_imaging_study'],
     ];
 
     // Denominator per kategori kesatuan kirim: seluruh sub-resource obat/lab PK/radiologi
@@ -12698,7 +12864,7 @@ class Admin extends AdminModule
     extract($agg);
 
     // Baris per tanggal (termasuk hari tanpa kunjungan → 0)
-    $modul_keys = ['id_encounter', 'id_condition', 'id_medication_request', 'id_medication_dispense', 'id_lab_pk_specimen', 'id_rad_diagnostic'];
+    $modul_keys = ['id_encounter', 'id_condition', 'id_medication_request', 'id_medication_dispense', 'id_lab_pk_specimen', 'id_imaging_study'];
     $dates = [];
     for ($d = $start_date; $d <= $end_date; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
       $present = isset($day_agg[$d]) ? $day_agg[$d] : null;
@@ -12776,7 +12942,7 @@ class Admin extends AdminModule
     $modul_wajib_arr = $this->_buildModulWajibRows($modul_wajib, $den_groups, $modul_den, $totals, $total_kunjungan);
 
     $catatan = [
-      '- Modul wajib berdasarkan surat RS Online Kemenkes: Pendaftaran (Encounter), Diagnostik (Condition), Obat (Medication Request dan Medication Dispense), Laboratorium (Specimen), dan Radiologi (Diagnostic Report).',
+      '- Modul wajib berdasarkan surat RS Online Kemenkes: Pendaftaran (Encounter), Diagnostik (Condition), Obat (Medication Request dan Medication Dispense), Laboratorium (Specimen), dan Radiologi (Imaging Study).',
       '- Kartu "Persentase Terkirim" memakai 16 resource wajib RSGM dari Playbook_use_case Gigi SATUSEHAT (Kemkes, use case Gigi v1.5 tgl 7 Agustus 2024): AllergyIntolerance, ClinicalImpression, Condition, DiagnosticReport, Encounter, ImagingStudy, Medication, MedicationDispense, MedicationRequest, MedicationStatement, Observation, Patient, Procedure, QuestionnaireResponse, ServiceRequest, dan Specimen.',
       '- Pembanding kartu "Persentase Terkirim" memakai basis per kategori, bukan kunjungan x 16: 9 resource klinis (Encounter, Patient, Condition, ClinicalImpression, Procedure, QuestionnaireResponse, Allergy, MedicationStatement) dan Observation (Tanda Vital) dibanding total kunjungan; Medication, MedicationRequest, MedicationDispense & MedicationStatement dibanding kunjungan pemakai resep; Imaging Study dibanding kunjungan pemakai radiologi; Service Request, Specimen & Diagnostic Report dibanding kunjungan pemakai Lab PK + Radiologi. Semua berbasis kunjungan dengan kelengkapan klinis lengkap atau sudah terkirim.',
       '- Patient (IHS Number) & Medication (Katalog KFA) tidak punya kolom tersendiri, sehingga dihitung terkirim mengikuti Encounter / MedicationRequest.',
@@ -13110,22 +13276,22 @@ class Admin extends AdminModule
 
     $row['auto_rad_mapped_ready'] = false;
     $row['auto_rad_specimen_ready'] = false;
-    if (!empty($row['permintaan_radiologi']['noorder'])) {
-      try {
-        $mappedRadRows = $this->db('permintaan_pemeriksaan_radiologi')
-          ->join('mlite_satu_sehat_mapping_rad', 'mlite_satu_sehat_mapping_rad.kd_jenis_prw = permintaan_pemeriksaan_radiologi.kd_jenis_prw')
-          ->where('permintaan_pemeriksaan_radiologi.noorder', $row['permintaan_radiologi']['noorder'])
-          ->toArray();
-        foreach ((array) $mappedRadRows as $mrr) {
-          if (trim((string) isset_or($mrr['code'], '')) !== '') {
-            $row['auto_rad_mapped_ready'] = true;
-          }
-          if (trim((string) isset_or($mrr['sampel_code'], '')) !== '') {
-            $row['auto_rad_specimen_ready'] = true;
-          }
+    // Cek seluruh order radiologi pada kunjungan (multi-order), bukan hanya yang pertama.
+    try {
+      $mappedRadRows = $this->db('permintaan_pemeriksaan_radiologi')
+        ->join('permintaan_radiologi', 'permintaan_radiologi.noorder = permintaan_pemeriksaan_radiologi.noorder')
+        ->join('mlite_satu_sehat_mapping_rad', 'mlite_satu_sehat_mapping_rad.kd_jenis_prw = permintaan_pemeriksaan_radiologi.kd_jenis_prw')
+        ->where('permintaan_radiologi.no_rawat', $no_rawat)
+        ->toArray();
+      foreach ((array) $mappedRadRows as $mrr) {
+        if (trim((string) isset_or($mrr['code'], '')) !== '') {
+          $row['auto_rad_mapped_ready'] = true;
         }
-      } catch (\Throwable $e) {
+        if (trim((string) isset_or($mrr['sampel_code'], '')) !== '') {
+          $row['auto_rad_specimen_ready'] = true;
+        }
       }
+    } catch (\Throwable $e) {
     }
 
     $sentGigiItems = [];
@@ -13337,7 +13503,9 @@ class Admin extends AdminModule
       $pick('lab_diagnostic', $labDiagState);
     }
 
-    // Radiologi: request/specimen/image lebih dulu; hasil menunggu tgl_hasil + isi hasil.
+    // Radiologi: request/specimen/image lebih dulu; hasil (Observation) & laporan
+    // (DiagnosticReport) dikirim bila teks hasil/kesan sudah terisi. tgl_hasil tidak
+    // lagi wajib karena waktu hasil dapat diturunkan dari sesi periksa / waktu kirim.
     $radItemsEmpty = empty($row['rad_items']);
     $radReqState = isset_or($st['rad_req'], 'empty');
     $radSpecState = isset_or($st['rad_spec'], 'empty');
@@ -13352,9 +13520,7 @@ class Admin extends AdminModule
       }
     }
     $hasRadReq = in_array($radReqState, ['done', 'partial', 'ready'], true);
-    $tgl_hasil_rad = trim((string) isset_or($row['permintaan_radiologi']['tgl_hasil'], ''));
-    $rad_hasil_ok = $tgl_hasil_rad !== '' && $tgl_hasil_rad !== '0000-00-00'
-      && is_array($row['hasil_radiologi'])
+    $rad_hasil_ok = is_array($row['hasil_radiologi'])
       && trim((string) isset_or($row['hasil_radiologi']['hasil'], '')) !== '';
     $pick('rad_request', $radReqState);
     if ($hasRadReq && !empty($row['auto_rad_specimen_ready'])) {

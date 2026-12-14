@@ -361,6 +361,24 @@ try {
                 echo "    ~ WAIT {$stepType} ({$eval['message']})\n";
                 continue;
             }
+            if ($eval['status'] === 'partial') {
+                // Sebagian item sudah terkirim (mis. 1 dari 2 order radiologi).
+                // Tetap hitung sebagai gagal untuk visibilitas, TAPI jangan tandai
+                // langkah ini gagal agar langkah lanjutan untuk item yang berhasil
+                // tetap diproses. Item yang gagal akan dicoba lagi pada run berikutnya.
+                $totalFail++;
+                $logVisit['fail']++;
+                echo "    ~ PART {$stepType} ({$eval['message']}) -> lanjut langkah berikutnya\n";
+                if (count($logFailures) < 200) {
+                    $logFailures[] = [
+                        'no_rawat' => $noRawat,
+                        'type' => $stepType . ' (partial)',
+                        'http' => $httpCode,
+                        'message' => (string) $eval['message'],
+                    ];
+                }
+                continue;
+            }
             if ($eval['status'] === 'ok') {
                 $totalOk++;
                 $logVisit['ok']++;
