@@ -10,9 +10,14 @@
             margin: 10mm;
         }
 
+        * {
+            box-sizing: border-box;
+        }
+
         body {
-            font-family: Arial, sans-serif;
-            font-size: 13px;
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 12.5px;
+            color: #000;
             margin: 0;
             padding: 0;
         }
@@ -21,40 +26,51 @@
             width: 190mm;
             margin: 0 auto;
             position: relative;
+            background: #fff;
+        }
+
+        .outer-border {
+            border: 1.5px solid #000;
+            width: 100%;
+            padding: 0;
         }
 
         .header-table {
             width: 100%;
-            border-bottom: 2px solid #000;
-            margin-bottom: 15px;
-            padding-bottom: 5px;
+            border-bottom: 1.5px solid #000;
+            padding: 8px 12px;
+            text-align: center;
+        }
+
+        .content {
+            padding: 16px 24px 24px 24px;
+            line-height: 1.45;
+            text-align: justify;
         }
 
         .title-doc {
             text-align: center;
-            font-size: 14px;
+            font-size: 13.5px;
             font-weight: bold;
-            margin-bottom: 20px;
-        }
-
-        .content {
-            padding: 0 10px;
-            line-height: 1.5;
-            text-align: justify;
+            line-height: 1.35;
+            margin-bottom: 18px;
+            text-transform: uppercase;
         }
 
         .data-table {
             width: 100%;
-            margin-bottom: 15px;
+            border-collapse: collapse;
+            margin: 6px 0 12px 0;
+            font-size: 12.5px;
         }
 
         .data-table td {
             vertical-align: top;
-            padding: 3px 0;
+            padding: 2px 0;
         }
 
         .data-table td:nth-child(1) {
-            width: 30%;
+            width: 28%;
         }
 
         .data-table td:nth-child(2) {
@@ -62,39 +78,38 @@
         }
 
         .data-table td:nth-child(3) {
-            width: 68%;
+            width: 70%;
         }
 
         .list-alasan {
-            margin-top: 15px;
-            margin-bottom: 15px;
+            margin-top: 10px;
+            margin-bottom: 14px;
             padding-left: 20px;
         }
 
         .list-alasan li {
-            margin-bottom: 10px;
-        }
-
-        .ttd-section {
-            margin-top: 40px;
-            width: 100%;
-            text-align: center;
+            margin-bottom: 8px;
         }
 
         .ttd-table {
             width: 100%;
             border-collapse: collapse;
+            margin-top: 24px;
+            text-align: center;
+            font-size: 12.5px;
         }
 
         .ttd-table td {
-            width: 33%;
+            width: 50%;
+            text-align: center;
             vertical-align: top;
-            padding-bottom: 60px;
+            padding: 0 10px;
         }
 
         @media print {
             body {
                 -webkit-print-color-adjust: exact;
+                print-color-adjust: exact;
             }
         }
     
@@ -104,7 +119,7 @@
     .container, .page, .main-box, .main-container { background: #fff !important; box-shadow: 0 2px 10px rgba(0,0,0,0.15) !important; margin: 0 auto 20px auto !important; padding: 8mm 10mm !important; }
 }
 {/if}
-.no-print-toolbar { width: 100%; max-width: 195mm; margin: 0 auto 12px auto; padding: 8px 14px; background: #2c3e50; color: #fff; border-radius: 4px; box-sizing: border-box; }
+.no-print-toolbar { width: 100%; max-width: 190mm; margin: 0 auto 12px auto; padding: 8px 14px; background: #2c3e50; color: #fff; border-radius: 4px; box-sizing: border-box; }
 .btn-toolbar { padding: 5px 12px; border-radius: 3px; border: none; cursor: pointer; font-weight: bold; font-size: 11px; text-decoration: none; display: inline-block; }
 .btn-print { background: #27ae60; color: #fff; }
 .btn-pdf { background: #e74c3c; color: #fff; margin-left: 5px; }
@@ -130,71 +145,72 @@
 
 
     <div class="page">
-        <div style="border: 1.5px solid #000; padding: 5px;">
+        <div class="outer-border">
             <div class="header-table">
                 <img src="{if: !empty($kop_img)}{$kop_img}{elseif: !empty($data.kop_img)}{$data.kop_img}{elseif: !empty($p.kop_img)}{$p.kop_img}{elseif: !empty($d.kop_img)}{$d.kop_img}{else}{?=url('assets/img/KOP-SURAT.png')?}{/if}" alt="Kop"
                     style="width:100%; max-height:80px; object-fit:contain; display:block; margin: 0 auto;">
             </div>
 
-            <div class="title-doc">
-                SURAT PERNYATAAN PULANG APS<br>
-                (ATAS PERMINTAAN SENDIRI)
-            </div>
-
             <div class="content">
-                Saya yang bertanda tangan di bawah ini :
+                <div class="title-doc">
+                    SURAT PERNYATAAN PULANG APS<br>
+                    (ATAS PERMINTAAN SENDIRI)
+                </div>
+
+                <div>Saya yang bertanda tangan di bawah ini :</div>
                 <table class="data-table">
                     <tr>
                         <td>Nama</td>
                         <td>:</td>
-                        <td>{$data.nama_pihak} &nbsp;&nbsp;&nbsp; ({if: ($data.jk_pihak ==
-                            'L')}laki-laki{else}perempuan{/if})</td>
+                        <td>{if: !empty($data.nama_pihak)}{$data.nama_pihak}{else}............................................................{/if} &nbsp;&nbsp;&nbsp; ({if: $data.jk_pihak == 'L'}laki-laki{elseif: $data.jk_pihak == 'P'}perempuan{else}laki-laki/perempuan{/if})</td>
                     </tr>
                     <tr>
                         <td>No Kartu Identitas</td>
                         <td>:</td>
-                        <td>{$data.no_identitas_pihak}</td>
+                        <td>{if: !empty($data.no_identitas_pihak)}{$data.no_identitas_pihak}{else}...........................................................................{/if}</td>
                     </tr>
                     <tr>
                         <td>Alamat</td>
                         <td>:</td>
-                        <td>{$data.alamat_pihak}</td>
+                        <td>{if: !empty($data.alamat_pihak)}{$data.alamat_pihak}{else}...........................................................................{/if}</td>
                     </tr>
                 </table>
 
-                Selaku {$data.selaku_pihak} dari pasien :
+                <div style="margin: 10px 0 8px 0; text-align: justify;">
+                    Selaku Diri Sendiri / Istri / Suami / Ayah / Ibu / Anak / Kakak / Adik / Teman / Kerabat<br>
+                    ( {if: !empty($data.selaku_pihak)}{$data.selaku_pihak}{else}..................................................................................{/if} ) dari pasien :
+                </div>
+
                 <table class="data-table">
                     <tr>
                         <td>Nama</td>
                         <td>:</td>
-                        <td>{$data.nm_pasien} &nbsp;&nbsp;&nbsp; ({if: ($data.jk_pasien == 'L')}laki-laki{elseif:
-                            ($data.jk_pasien == 'P')}perempuan{else}-{/if})</td>
+                        <td>{if: !empty($data.nm_pasien)}{$data.nm_pasien}{else}............................................................{/if} &nbsp;&nbsp;&nbsp; ({if: $data.jk_pasien == 'L'}laki-laki{elseif: $data.jk_pasien == 'P'}perempuan{else}laki-laki/perempuan{/if})</td>
                     </tr>
                     <tr>
                         <td>Tempat/Tanggal Lahir</td>
                         <td>:</td>
-                        <td>{$data.tgl_lahir_pasien} / {$data.umur}</td>
+                        <td>{if: !empty($data.tmp_lahir)}{$data.tmp_lahir}, {/if}{if: !empty($data.tgl_lahir_pasien)}{$data.tgl_lahir_pasien}{if: !empty($data.umur)} / {$data.umur}{/if}{else}...........................................................................{/if}</td>
                     </tr>
                     <tr>
                         <td>No Rekam Medis</td>
                         <td>:</td>
-                        <td>{$data.no_rkm_medis}</td>
+                        <td>{if: !empty($data.no_rkm_medis)}{$data.no_rkm_medis}{else}...........................................................................{/if}</td>
                     </tr>
                     <tr>
                         <td>Diagnosa</td>
                         <td>:</td>
-                        <td>{$data.diagnosa}</td>
+                        <td>{if: !empty($data.diagnosa)}{$data.diagnosa}{else}...........................................................................{/if}</td>
                     </tr>
                 </table>
 
-                Dengan ini menyatakan bahwa:
+                <div>Dengan ini menyatakan bahwa:</div>
                 <ol class="list-alasan">
                     <li>Dengan sadar tanpa paksaan dari pihak manapun meminta kepada pihak Rumah Sakit untuk
                         <strong>PULANG ATAS PERMINTAAN SENDIRI</strong> yang merupakan hak saya/pasien dengan
                         alasan:<br>
-                        <div style="border-bottom: 1px dotted #000; margin-top:5px; min-height: 20px;">
+                        <div style="border-bottom: 1px dotted #000; margin-top: 4px; min-height: 18px;">
                             {$data.alasan_pulang}</div>
-                        <div style="border-bottom: 1px dotted #000; margin-top:15px;"></div>
                     </li>
                     <li>Saya telah memahami sepenuhnya penjelasan yang diberikan dari pihak Rumah Sakit mengenai
                         penyakit dan kemungkinan/konsekuensi terbaik sampai dengan terburuk atas keputusan yang saya
@@ -206,58 +222,32 @@
                         selanjutnya.</li>
                 </ol>
 
-                Demikian pernyataan ini saya buat dengan sesungguhnya untuk diketahui dan digunakan sebagaimana
-                perlunya.
+                <div>Demikian pernyataan ini saya buat dengan sesungguhnya untuk diketahui dan digunakan sebagaimana
+                perlunya.</div>
 
-                <table class="ttd-table" style="margin-top: 25px;">
+                <table class="ttd-table">
                     <tr>
-                        <td style="width: 33%; vertical-align: top;">Saksi Rumah Sakit</td>
-                        <td style="width: 33%; vertical-align: top;">Saksi Pasien</td>
-                        <td style="width: 34%; vertical-align: top;">Banjarmasin, {$data.tgl_surat_indo}<br>Pembuat Pernyataan</td>
+                        <td>Saksi Rumah Sakit</td>
+                        <td>Banjarmasin, {if: !empty($data.tgl_surat_indo)}{$data.tgl_surat_indo}{else}....................{/if}<br>Pembuat Pernyataan</td>
                     </tr>
                     <tr>
-                        <td style="height: 90px; vertical-align: middle; text-align: center;">
+                        <td style="height: 65px; vertical-align: middle;">
                             {if: !empty($data.ttd_saksi_rs)}
-                                <img src="{$data.ttd_saksi_rs}" style="max-height: 75px; max-width: 140px; object-fit: contain;">
-                            {else}
-                                <br><br><br>
+                                <img src="{$data.ttd_saksi_rs}" style="max-height: 60px; max-width: 140px; object-fit: contain;">
                             {/if}
                         </td>
-                        <td style="height: 90px; vertical-align: middle; text-align: center;">
-                            {if: !empty($data.ttd_saksi_pasien)}
-                                <img src="{$data.ttd_saksi_pasien}" style="max-height: 75px; max-width: 140px; object-fit: contain;">
-                            {else}
-                                <br><br><br>
+                        <td style="height: 65px; vertical-align: middle;">
+                            {if: !empty($data.ttd_pembuat)}
+                                <img src="{$data.ttd_pembuat}" style="max-height: 60px; max-width: 140px; object-fit: contain;">
                             {/if}
-                        </td>
-                        <td style="height: 90px; vertical-align: middle; text-align: center;">
-                            <div style="position: relative; display: inline-block; min-width: 120px; min-height: 70px;">
-                                <div style="position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); border: 1.5px dashed #c0392b; background: rgba(231,76,60,0.06); padding: 3px 6px; border-radius: 4px; color: #c0392b; font-size: 8px; font-weight: bold; text-align: center; line-height: 1.1; z-index: 1;">
-                                    <span style="font-size: 6px; display: block; color: #7f8c8d;">BEA METERAI</span>
-                                    METERAI TEMPEL<br>
-                                    <span style="font-size: 10px; font-weight: 900; color: #c0392b;">10000</span>
-                                </div>
-                                {if: !empty($data.ttd_pembuat)}
-                                    <img src="{$data.ttd_pembuat}" style="position: relative; z-index: 2; max-height: 80px; max-width: 140px; object-fit: contain;">
-                                {else}
-                                    <div style="height: 70px;"></div>
-                                {/if}
-                            </div>
                         </td>
                     </tr>
                     <tr>
-                        <td style="vertical-align: top;">( {if: !empty($data.saksi_rs)}{$data.saksi_rs}{else}....................................{/if} )<br>Nama Jelas</td>
-                        <td style="vertical-align: top;">( {if: !empty($data.saksi_pasien)}{$data.saksi_pasien}{else}....................................{/if} )<br>Nama Jelas</td>
-                        <td style="vertical-align: top;">( {if: !empty($data.pembuat_pernyataan)}{$data.pembuat_pernyataan}{elseif: !empty($data.nama_pihak)}{$data.nama_pihak}{else}....................................{/if} )<br>Nama Jelas</td>
+                        <td>( {if: !empty($data.saksi_rs)}{$data.saksi_rs}{else}....................................{/if} )<br>Nama Jelas</td>
+                        <td>( {if: !empty($data.pembuat_pernyataan)}{$data.pembuat_pernyataan}{elseif: !empty($data.nama_pihak)}{$data.nama_pihak}{else}....................................{/if} )<br>Nama Jelas</td>
                     </tr>
                 </table>
             </div>
-            <div style="text-align: right; font-size: 9px; font-style: italic; margin-top: 15px; padding-right: 10px;">
-                Terimakasih atas kerjasamanya telah mengisi formulir ini secara lengkap dan jelas
-            </div>
-        </div>
-        <div style="font-size: 8px; margin-top: 3px; font-weight: bold;">
-            RSGM/Ed-Rev/01/2020
         </div>
     </div>
 

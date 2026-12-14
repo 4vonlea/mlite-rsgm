@@ -1,0 +1,331 @@
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <div class="btn-group pull-right" style="margin-top:-5px;">
+                    <a href="{?=url([ADMIN, 'update_bmt', 'formdpjpmanage'])?}" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> Kembali ke Daftar</a>
+                </div>
+                <h3 class="panel-title"><i class="fa fa-pencil-square-o"></i> <strong>FORM DOKTER PENANGGUNG JAWAB PELAYANAN (DPJP)</strong></h3>
+            </div>
+            <div class="panel-body">
+                <form action="{?=url([ADMIN, 'update_bmt', 'formdpjpsave'])?}" method="POST" class="form-horizontal">
+                    <input type="hidden" name="id" value="{$data.id}">
+
+                    <datalist id="list_dokter">
+                        {loop: $dokter}
+                        <option value="{$value.nm_dokter}"></option>
+                        {/loop}
+                    </datalist>
+
+                    <!-- IDENTITAS PASIEN -->
+                    <div class="panel panel-info">
+                        <div class="panel-heading"><strong>IDENTITAS PASIEN</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">No. Rawat / No. RM</label>
+                                <div class="col-sm-4">
+                                    <div class="input-group">
+                                        <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" required placeholder="No. Rawat atau No. RM">
+                                        <span class="input-group-btn">
+                                            <button class="btn btn-default" type="button" id="btn_cari_pasien"><i class="fa fa-search"></i> Cari</button>
+                                        </span>
+                                    </div>
+                                </div>
+                                <label class="col-sm-2 control-label">No. RM</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="no_rkm_medis" id="no_rkm_medis" class="form-control" value="{$data.no_rkm_medis}" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Nama Pasien</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="nama_pasien" id="nama_pasien" class="form-control" value="{$data.nama_pasien}" required>
+                                </div>
+                                <label class="col-sm-2 control-label">L/P &amp; Tgl Lahir</label>
+                                <div class="col-sm-1">
+                                    <input type="text" name="jk" id="jk" class="form-control" value="{$data.jk}" placeholder="L/P">
+                                </div>
+                                <div class="col-sm-3">
+                                    <input type="text" name="tgl_lahir" id="tgl_lahir" class="form-control" value="{$data.tgl_lahir}" placeholder="YYYY-MM-DD">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN 1: DIAGNOSA, DPJP & TIM DPJP -->
+                    <div class="panel panel-default">
+                        <div class="panel-heading">
+                            <div class="pull-right" style="margin-top:-4px;">
+                                <button type="button" class="btn btn-success btn-xs" id="btn_add_tim"><i class="fa fa-plus"></i> Tambah Tim DPJP</button>
+                            </div>
+                            <strong>1. DIAGNOSA, DPJP &amp; TIM DPJP (DOKTER RUANGAN)</strong>
+                        </div>
+                        <div class="panel-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label class="col-sm-3 control-label">Diagnosa</label>
+                                        <div class="col-sm-9">
+                                            <textarea name="diagnosa" class="form-control" rows="4" placeholder="Diagnosa pasien...">{$data.diagnosa}</textarea>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label class="col-sm-3 control-label">DPJP</label>
+                                        <div class="col-sm-9">
+                                            <input type="text" name="dpjp" id="dpjp" list="list_dokter" class="form-control" value="{$data.dpjp}" placeholder="Pilih atau ketik nama DPJP">
+                                        </div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-sm-3 control-label">TTD DPJP</label>
+                                        <div class="col-sm-9">
+                                            <div style="border: 2px dashed #999; border-radius: 4px; background: #fafafa; width: 260px; height: 90px;">
+                                                <canvas id="canvas_ttd_dpjp" width="260" height="90" style="touch-action: none; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                                            </div>
+                                            <input type="hidden" name="ttd_dpjp" id="ttd_dpjp" value="{$data.ttd_dpjp}">
+                                            <div style="margin-top:4px;">
+                                                <button type="button" class="btn btn-default btn-xs" id="btn_clear_dpjp"><i class="fa fa-eraser"></i> Hapus</button>
+                                                <span id="status_ttd_dpjp" class="text-success" style="font-size:11px; margin-left:6px;">{if: !empty($data.ttd_dpjp)}<i class="fa fa-check-circle"></i> Tersimpan{/if}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <table class="table table-bordered table-condensed" id="tbl_tim" style="margin-top:8px;">
+                                <thead>
+                                    <tr class="active">
+                                        <th width="6%" class="text-center">No</th>
+                                        <th width="58%">Tim DPJP (Dokter Ruangan)</th>
+                                        <th width="28%">Tanggal</th>
+                                        <th width="8%" class="text-center">#</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {loop: $tim}
+                                    <tr>
+                                        <td class="text-center tim-no">{?= $key + 1 ?}.</td>
+                                        <td><input type="text" name="tim_nama[]" list="list_dokter" class="form-control input-sm" value="{$value.nama}" placeholder="Nama Dokter Ruangan"></td>
+                                        <td><input type="text" name="tim_tanggal[]" class="form-control input-sm" value="{$value.tanggal}" placeholder="dd-mm-yyyy"></td>
+                                        <td class="text-center"><button type="button" class="btn btn-danger btn-xs btn-del-tim"><i class="fa fa-trash"></i></button></td>
+                                    </tr>
+                                    {/loop}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN 2: RAWAT BERSAMA -->
+                    <div class="panel panel-warning">
+                        <div class="panel-heading">
+                            <div class="pull-right" style="margin-top:-4px;">
+                                <button type="button" class="btn btn-success btn-xs" id="btn_add_rb"><i class="fa fa-plus"></i> Tambah DPJP Rawat Bersama</button>
+                            </div>
+                            <strong>2. RAWAT BERSAMA</strong>
+                        </div>
+                        <div class="panel-body">
+                            <table class="table table-bordered table-condensed" id="tbl_rb">
+                                <thead>
+                                    <tr class="active">
+                                        <th width="20%">Peran</th>
+                                        <th width="46%">Nama Dokter</th>
+                                        <th width="26%">Tanggal</th>
+                                        <th width="8%" class="text-center">#</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>DPJP UTAMA</strong></td>
+                                        <td><input type="text" name="rawat_dpjp_utama" id="rawat_dpjp_utama" list="list_dokter" class="form-control input-sm" value="{$data.rawat_dpjp_utama}"></td>
+                                        <td><input type="text" name="rawat_dpjp_utama_tgl" class="form-control input-sm" value="{$data.rawat_dpjp_utama_tgl}" placeholder="dd-mm-yyyy"></td>
+                                        <td class="text-center">-</td>
+                                    </tr>
+                                    {loop: $rb}
+                                    <tr class="rb-row">
+                                        <td>DPJP</td>
+                                        <td><input type="text" name="rb_nama[]" list="list_dokter" class="form-control input-sm" value="{$value.nama}"></td>
+                                        <td><input type="text" name="rb_tanggal[]" class="form-control input-sm" value="{$value.tanggal}" placeholder="dd-mm-yyyy"></td>
+                                        <td class="text-center"><button type="button" class="btn btn-danger btn-xs btn-del-rb"><i class="fa fa-trash"></i></button></td>
+                                    </tr>
+                                    {/loop}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN 3: PERALIHAN DPJP UTAMA -->
+                    <div class="panel panel-success">
+                        <div class="panel-heading"><strong>3. PERALIHAN DPJP UTAMA (ISI BILA ADA PERALIHAN)</strong></div>
+                        <div class="panel-body">
+                            <div class="row">
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">DPJP Utama</label>
+                                        <div class="col-sm-8"><input type="text" name="peralihan_dpjp_utama" list="list_dokter" class="form-control" value="{$data.peralihan_dpjp_utama}"></div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">TTD DPJP Utama</label>
+                                        <div class="col-sm-8">
+                                            <div style="border: 2px dashed #999; border-radius: 4px; background: #fafafa; width: 250px; height: 85px;">
+                                                <canvas id="canvas_ttd_peralihan_utama" width="250" height="85" style="touch-action: none; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                                            </div>
+                                            <input type="hidden" name="ttd_peralihan_utama" id="ttd_peralihan_utama" value="{$data.ttd_peralihan_utama}">
+                                            <div style="margin-top:4px;">
+                                                <button type="button" class="btn btn-default btn-xs" id="btn_clear_peralihan_utama"><i class="fa fa-eraser"></i> Hapus</button>
+                                                <span id="status_ttd_peralihan_utama" class="text-success" style="font-size:11px; margin-left:6px;">{if: !empty($data.ttd_peralihan_utama)}<i class="fa fa-check-circle"></i> Tersimpan{/if}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">DPJP Peralihan</label>
+                                        <div class="col-sm-8"><input type="text" name="peralihan_dpjp_baru" list="list_dokter" class="form-control" value="{$data.peralihan_dpjp_baru}"></div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">TTD DPJP Peralihan</label>
+                                        <div class="col-sm-8">
+                                            <div style="border: 2px dashed #999; border-radius: 4px; background: #fafafa; width: 250px; height: 85px;">
+                                                <canvas id="canvas_ttd_peralihan_baru" width="250" height="85" style="touch-action: none; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                                            </div>
+                                            <input type="hidden" name="ttd_peralihan_baru" id="ttd_peralihan_baru" value="{$data.ttd_peralihan_baru}">
+                                            <div style="margin-top:4px;">
+                                                <button type="button" class="btn btn-default btn-xs" id="btn_clear_peralihan_baru"><i class="fa fa-eraser"></i> Hapus</button>
+                                                <span id="status_ttd_peralihan_baru" class="text-success" style="font-size:11px; margin-left:6px;">{if: !empty($data.ttd_peralihan_baru)}<i class="fa fa-check-circle"></i> Tersimpan{/if}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Tanggal Peralihan</label>
+                                <div class="col-sm-3"><input type="text" name="peralihan_tanggal" class="form-control" value="{$data.peralihan_tanggal}" placeholder="dd-mm-yyyy"></div>
+                                <label class="col-sm-1 control-label">Alasan</label>
+                                <div class="col-sm-6"><input type="text" name="peralihan_alasan" class="form-control" value="{$data.peralihan_alasan}"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group m-t-md">
+                        <div class="col-sm-12">
+                            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Simpan Form DPJP</button>
+                            <a href="{?=url([ADMIN, 'update_bmt', 'formdpjpmanage'])?}" class="btn btn-default">Batal</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+$(document).ready(function() {
+    function renumberTim() {
+        $('#tbl_tim tbody tr').each(function(idx) {
+            $(this).find('.tim-no').text((idx + 1) + '.');
+        });
+    }
+    $('#btn_add_tim').on('click', function() {
+        $('#tbl_tim tbody').append('<tr><td class="text-center tim-no"></td><td><input type="text" name="tim_nama[]" list="list_dokter" class="form-control input-sm" placeholder="Nama Dokter Ruangan"></td><td><input type="text" name="tim_tanggal[]" class="form-control input-sm" placeholder="dd-mm-yyyy"></td><td class="text-center"><button type="button" class="btn btn-danger btn-xs btn-del-tim"><i class="fa fa-trash"></i></button></td></tr>');
+        renumberTim();
+    });
+    $(document).on('click', '.btn-del-tim', function() {
+        if ($('#tbl_tim tbody tr').length > 2) {
+            $(this).closest('tr').remove();
+            renumberTim();
+        } else {
+            $(this).closest('tr').find('input').val('');
+        }
+    });
+
+    $('#btn_add_rb').on('click', function() {
+        $('#tbl_rb tbody').append('<tr class="rb-row"><td>DPJP</td><td><input type="text" name="rb_nama[]" list="list_dokter" class="form-control input-sm"></td><td><input type="text" name="rb_tanggal[]" class="form-control input-sm" placeholder="dd-mm-yyyy"></td><td class="text-center"><button type="button" class="btn btn-danger btn-xs btn-del-rb"><i class="fa fa-trash"></i></button></td></tr>');
+    });
+    $(document).on('click', '.btn-del-rb', function() {
+        if ($('#tbl_rb tbody tr.rb-row').length > 4) {
+            $(this).closest('tr').remove();
+        } else {
+            $(this).closest('tr').find('input').val('');
+        }
+    });
+
+    $('#dpjp').on('change blur', function() {
+        if (!$('#rawat_dpjp_utama').val() && $(this).val()) {
+            $('#rawat_dpjp_utama').val($(this).val());
+        }
+    });
+
+    function cariPasien() {
+        var keyword = $('#no_rawat').val().trim();
+        if (!keyword) { alert('Masukkan No. Rawat atau No. RM terlebih dahulu'); return; }
+        $.ajax({
+            url: '{?=url([ADMIN, "update_bmt", "formdpjpgetpasien"])?}',
+            type: 'POST',
+            data: { no_rawat: keyword },
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success' && res.data) {
+                    $('#no_rawat').val(res.data.no_rawat);
+                    $('#no_rkm_medis').val(res.data.no_rkm_medis);
+                    $('#nama_pasien').val(res.data.nm_pasien);
+                    $('#jk').val(res.data.jk);
+                    $('#tgl_lahir').val(res.data.tgl_lahir);
+                    if (!$('#dpjp').val() && res.data.nm_dokter) {
+                        $('#dpjp').val(res.data.nm_dokter);
+                        $('#rawat_dpjp_utama').val(res.data.nm_dokter);
+                    }
+                } else {
+                    alert(res.message || 'Data pasien tidak ditemukan');
+                }
+            },
+            error: function() { alert('Gagal mengambil data pasien.'); }
+        });
+    }
+    $('#btn_cari_pasien').on('click', cariPasien);
+    $('#no_rawat').on('keypress', function(e) { if (e.which === 13) { e.preventDefault(); cariPasien(); } });
+
+    function initSigPad(canvasId, inputId, clearBtnId, statusId, existingData) {
+        var canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var drawing = false, prevX = 0, prevY = 0;
+        ctx.strokeStyle = "#000000"; ctx.lineWidth = 2.3; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        if (existingData && existingData.indexOf('data:image') === 0) {
+            var img = new Image();
+            img.onload = function() { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); };
+            img.src = existingData;
+        }
+        function getPos(c, e) {
+            var rect = c.getBoundingClientRect();
+            var cx = e.clientX || (e.touches && e.touches[0].clientX);
+            var cy = e.clientY || (e.touches && e.touches[0].clientY);
+            return { x: (cx - rect.left) * (c.width / rect.width), y: (cy - rect.top) * (c.height / rect.height) };
+        }
+        function start(x, y) { drawing = true; prevX = x; prevY = y; }
+        function draw(x, y) {
+            if (!drawing) return;
+            ctx.beginPath(); ctx.moveTo(prevX, prevY); ctx.lineTo(x, y); ctx.stroke();
+            prevX = x; prevY = y;
+            $('#' + inputId).val(canvas.toDataURL('image/png'));
+            $('#' + statusId).html('<i class="fa fa-pencil text-primary"></i> Aktif');
+        }
+        function stop() { drawing = false; }
+        $(canvas).on('mousedown', function(e) { var p = getPos(canvas, e.originalEvent); start(p.x, p.y); });
+        $(canvas).on('mousemove', function(e) { var p = getPos(canvas, e.originalEvent); draw(p.x, p.y); });
+        $(window).on('mouseup', stop);
+        canvas.addEventListener('touchstart', function(e) { e.preventDefault(); var p = getPos(canvas, e); start(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchmove', function(e) { e.preventDefault(); var p = getPos(canvas, e); draw(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchend', function(e) { e.preventDefault(); stop(); }, { passive: false });
+        $('#' + clearBtnId).on('click', function() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            $('#' + inputId).val('');
+            $('#' + statusId).html('<span class="text-muted">Dihapus</span>');
+        });
+    }
+
+    initSigPad('canvas_ttd_dpjp', 'ttd_dpjp', 'btn_clear_dpjp', 'status_ttd_dpjp', '{$data.ttd_dpjp}');
+    initSigPad('canvas_ttd_peralihan_utama', 'ttd_peralihan_utama', 'btn_clear_peralihan_utama', 'status_ttd_peralihan_utama', '{$data.ttd_peralihan_utama}');
+    initSigPad('canvas_ttd_peralihan_baru', 'ttd_peralihan_baru', 'btn_clear_peralihan_baru', 'status_ttd_peralihan_baru', '{$data.ttd_peralihan_baru}');
+});
+</script>

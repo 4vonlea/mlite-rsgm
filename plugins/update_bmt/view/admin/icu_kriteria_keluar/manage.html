@@ -1,0 +1,77 @@
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <div class="btn-group pull-right" style="margin-top:-5px;">
+                    <a href="{?=url([ADMIN, 'update_bmt', 'icukeluarform'])?}" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> Tambah Penilaian Keluar ICU</a>
+                </div>
+                <h3 class="panel-title"><i class="fa fa-sign-out"></i> <strong>LEMBAR PENILAIAN KRITERIA KELUAR ICU / TRANSFER KE RAWAT INAP</strong></h3>
+            </div>
+            <div class="panel-body">
+                <form method="GET" action="{?=url([ADMIN, 'update_bmt', 'icukeluarmanage'])?}" class="form-inline m-b-md">
+                    <div class="form-group">
+                        <input type="text" name="cari" class="form-control input-sm" placeholder="No. Rawat / No. RM / Nama Pasien" value="{$cari}">
+                    </div>
+                    <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-search"></i> Cari</button>
+                    {if: !empty($cari)}
+                    <a href="{?=url([ADMIN, 'update_bmt', 'icukeluarmanage'])?}" class="btn btn-link btn-sm">Reset</a>
+                    {/if}
+                </form>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped table-hover">
+                        <thead>
+                            <tr class="info">
+                                <th width="4%" class="text-center">No</th>
+                                <th width="13%">No. Rawat</th>
+                                <th width="8%">No. RM</th>
+                                <th width="16%">Nama Pasien</th>
+                                <th width="12%">Lama Rawat ICU</th>
+                                <th width="14%">Tujuan Transfer</th>
+                                <th width="13%">Keputusan</th>
+                                <th width="10%">DPJP / Penerima</th>
+                                <th width="10%" class="text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {if: !empty($data)}
+                            {loop: $data}
+                            <tr>
+                                <td class="text-center">{?= $key + 1 ?}</td>
+                                <td><strong>{$value.no_rawat}</strong><br><small class="text-muted">{$value.tgl_jam_evaluasi}</small></td>
+                                <td>{$value.no_rkm_medis}</td>
+                                <td>{$value.nama_pasien} ({$value.jk})</td>
+                                <td>{$value.lama_perawatan_icu}</td>
+                                <td>{$value.tujuan_transfer}</td>
+                                <td>
+                                    {if: $value.keputusan_keluar == 'LAYAK KELUAR ICU'}
+                                    <span class="label label-success">{$value.keputusan_keluar}</span>
+                                    {elseif: $value.keputusan_keluar == 'TETAP DI ICU'}
+                                    <span class="label label-danger">{$value.keputusan_keluar}</span>
+                                    {else}
+                                    <span class="label label-warning">{$value.keputusan_keluar}</span>
+                                    {/if}
+                                </td>
+                                <td><small><strong>DPJP:</strong> {$value.dpjp_keluar_nama}<br><strong>Penerima:</strong> {$value.petugas_penerima_nama}</small></td>
+                                <td class="text-center">
+                                    <div class="btn-group btn-group-xs">
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'icukeluarcetak'])?}&id={$value.id}" target="_blank" class="btn btn-default" title="Cetak HTML"><i class="fa fa-print"></i></a>
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'icukeluarcetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-danger" title="Export PDF"><i class="fa fa-file-pdf-o"></i></a>
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'icukeluarform'])?}&id={$value.id}" class="btn btn-warning" title="Edit Data"><i class="fa fa-edit"></i></a>
+                                        <a href="{?=url([ADMIN, 'update_bmt', 'icukeluarhapus'])?}&id={$value.id}" onclick="return confirm('Hapus data Lembar Penilaian Kriteria Keluar ICU ini?')" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {/loop}
+                            {else}
+                            <tr>
+                                <td colspan="9" class="text-center text-muted">Belum ada data Lembar Penilaian Kriteria Keluar ICU.</td>
+                            </tr>
+                            {/if}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

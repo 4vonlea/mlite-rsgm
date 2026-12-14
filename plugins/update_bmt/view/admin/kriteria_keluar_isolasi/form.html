@@ -1,0 +1,297 @@
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <div class="btn-group pull-right" style="margin-top:-5px;">
+                    <a href="{?=url([ADMIN, 'update_bmt', 'isolasikeluarmanage'])?}" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> Kembali ke Daftar</a>
+                </div>
+                <h3 class="panel-title"><i class="fa fa-pencil-square-o"></i> <strong>LEMBAR PENILAIAN KRITERIA KELUAR RUANG ISOLASI</strong></h3>
+            </div>
+            <div class="panel-body">
+                <form action="{?=url([ADMIN, 'update_bmt', 'isolasikeluarsave'])?}" method="POST" class="form-horizontal">
+                    <input type="hidden" name="id" value="{$data.id}">
+
+                    <datalist id="list_dokter">
+                        {loop: $dokter}
+                        <option value="{$value.nm_dokter}"></option>
+                        {/loop}
+                    </datalist>
+                    <datalist id="list_petugas">
+                        {loop: $petugas}
+                        <option value="{$value.nama}"></option>
+                        {/loop}
+                    </datalist>
+
+                    <!-- IDENTITAS PASIEN & EVALUASI -->
+                    <div class="panel panel-info">
+                        <div class="panel-heading"><strong>IDENTITAS PASIEN &amp; DATA EVALUASI</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">No. Rawat / No. RM</label>
+                                <div class="col-sm-4">
+                                    <div class="input-group">
+                                        <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" required placeholder="No. Rawat atau No. RM">
+                                        <span class="input-group-btn">
+                                            <button class="btn btn-default" type="button" id="btn_cari_pasien"><i class="fa fa-search"></i> Cari</button>
+                                        </span>
+                                    </div>
+                                </div>
+                                <label class="col-sm-2 control-label">No. RM</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="no_rkm_medis" id="no_rkm_medis" class="form-control" value="{$data.no_rkm_medis}" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Nama Pasien</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="nama_pasien" id="nama_pasien" class="form-control" value="{$data.nama_pasien}" required>
+                                </div>
+                                <label class="col-sm-2 control-label">L/P &amp; Tgl Lahir</label>
+                                <div class="col-sm-1">
+                                    <input type="text" name="jk" id="jk" class="form-control" value="{$data.jk}" placeholder="L/P">
+                                </div>
+                                <div class="col-sm-3">
+                                    <input type="text" name="tgl_lahir" id="tgl_lahir" class="form-control" value="{$data.tgl_lahir}" placeholder="YYYY-MM-DD">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Tgl/Jam Evaluasi</label>
+                                <div class="col-sm-2"><input type="text" name="tgl_jam_evaluasi" class="form-control" value="{$data.tgl_jam_evaluasi}" placeholder="dd-mm-yyyy HH:mm"></div>
+                                <label class="col-sm-2 control-label">Tanggal Masuk</label>
+                                <div class="col-sm-2"><input type="text" name="tgl_masuk" class="form-control" value="{$data.tgl_masuk}" placeholder="dd-mm-yyyy HH:mm"></div>
+                                <label class="col-sm-1 control-label">DPJP</label>
+                                <div class="col-sm-3"><input type="text" name="dpjp" id="dpjp" list="list_dokter" class="form-control" value="{$data.dpjp}"></div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Diagnosis / Rute Transmisi</label>
+                                <div class="col-sm-10"><input type="text" name="diagnosis_rute_transmisi" class="form-control" value="{$data.diagnosis_rute_transmisi}" placeholder="Diagnosis infeksi & rute transmisi (Kontak / Droplet / Airborne)"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN D: EVALUASI KLINIS DAN INFEKTIVITAS -->
+                    <div class="panel panel-default">
+                        <div class="panel-heading"><strong>D. EVALUASI KLINIS DAN INFEKTIVITAS (ISI SETIAP KOMPONEN YANG RELEVAN)</strong></div>
+                        <div class="panel-body">
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-condensed">
+                                    <thead>
+                                        <tr class="active">
+                                            <th width="28%">Parameter Objektif</th>
+                                            <th width="28%">Hasil</th>
+                                            <th width="18%">Tanggal / Jam</th>
+                                            <th width="26%">Catatan</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {loop: $evalRows}
+                                        <tr>
+                                            <td><strong>{$value.label}</strong></td>
+                                            <td><input type="text" name="eval_hasil[{$value.idx}]" class="form-control input-sm" value="{$value.hasil}"></td>
+                                            <td><input type="text" name="eval_tgljam[{$value.idx}]" class="form-control input-sm" value="{$value.tgljam}" placeholder="dd-mm-yyyy HH:mm"></td>
+                                            <td><input type="text" name="eval_catatan[{$value.idx}]" class="form-control input-sm" value="{$value.catatan}"></td>
+                                        </tr>
+                                        {/loop}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN E: CHECKLIST KELAYAKAN KELUAR -->
+                    <div class="panel panel-warning">
+                        <div class="panel-heading"><strong>E. CHECKLIST KELAYAKAN KELUAR (TR = TIDAK RELEVAN)</strong></div>
+                        <div class="panel-body">
+                            <table class="table table-bordered table-condensed">
+                                <thead>
+                                    <tr class="active">
+                                        <th width="46%">Kriteria</th>
+                                        <th width="6%" class="text-center">Ya</th>
+                                        <th width="6%" class="text-center">Tidak</th>
+                                        <th width="6%" class="text-center">TR</th>
+                                        <th width="36%">Bukti / Catatan</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td>1. Kriteria penghentian kewaspadaan spesifik penyakit terpenuhi</td><td class="text-center"><input type="radio" name="e1_status" value="Ya" {if: $chk.e1_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="e1_status" value="Tidak" {if: $chk.e1_status == 'Tidak'}checked{/if}></td><td class="text-center"><input type="radio" name="e1_status" value="TR" {if: $chk.e1_status == 'TR'}checked{/if}></td><td><input type="text" name="e1_catatan" class="form-control input-sm" value="{$chk.e1_catatan}"></td></tr>
+                                    <tr><td>2. Perbaikan gejala dan hasil pemeriksaan mendukung sesuai penyakit</td><td class="text-center"><input type="radio" name="e2_status" value="Ya" {if: $chk.e2_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="e2_status" value="Tidak" {if: $chk.e2_status == 'Tidak'}checked{/if}></td><td class="text-center"><input type="radio" name="e2_status" value="TR" {if: $chk.e2_status == 'TR'}checked{/if}></td><td><input type="text" name="e2_catatan" class="form-control input-sm" value="{$chk.e2_catatan}"></td></tr>
+                                    <tr><td>3. Kondisi klinis sesuai kemampuan ruang tujuan/layak pulang</td><td class="text-center"><input type="radio" name="e3_status" value="Ya" {if: $chk.e3_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="e3_status" value="Tidak" {if: $chk.e3_status == 'Tidak'}checked{/if}></td><td class="text-center"><input type="radio" name="e3_status" value="TR" {if: $chk.e3_status == 'TR'}checked{/if}></td><td><input type="text" name="e3_catatan" class="form-control input-sm" value="{$chk.e3_catatan}"></td></tr>
+                                    <tr><td>4. Jalan napas, perdarahan dan nyeri bedah mulut terkendali sesuai tujuan</td><td class="text-center"><input type="radio" name="e4_status" value="Ya" {if: $chk.e4_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="e4_status" value="Tidak" {if: $chk.e4_status == 'Tidak'}checked{/if}></td><td class="text-center"><input type="radio" name="e4_status" value="TR" {if: $chk.e4_status == 'TR'}checked{/if}></td><td><input type="text" name="e4_catatan" class="form-control input-sm" value="{$chk.e4_catatan}"></td></tr>
+                                    <tr><td>5. Ruang/fasilitas penerima siap dan mampu melanjutkan kewaspadaan bila perlu</td><td class="text-center"><input type="radio" name="e5_status" value="Ya" {if: $chk.e5_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="e5_status" value="Tidak" {if: $chk.e5_status == 'Tidak'}checked{/if}></td><td class="text-center"><input type="radio" name="e5_status" value="TR" {if: $chk.e5_status == 'TR'}checked{/if}></td><td><input type="text" name="e5_catatan" class="form-control input-sm" value="{$chk.e5_catatan}"></td></tr>
+                                    <tr><td>6. DPJP berkoordinasi dengan PPI/IPCN</td><td class="text-center"><input type="radio" name="e6_status" value="Ya" {if: $chk.e6_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="e6_status" value="Tidak" {if: $chk.e6_status == 'Tidak'}checked{/if}></td><td class="text-center"><input type="radio" name="e6_status" value="TR" {if: $chk.e6_status == 'TR'}checked{/if}></td><td><input type="text" name="e6_catatan" class="form-control input-sm" value="{$chk.e6_catatan}"></td></tr>
+                                    <tr><td>7. Edukasi dan rencana pemantauan/rujukan tersedia</td><td class="text-center"><input type="radio" name="e7_status" value="Ya" {if: $chk.e7_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="e7_status" value="Tidak" {if: $chk.e7_status == 'Tidak'}checked{/if}></td><td class="text-center"><input type="radio" name="e7_status" value="TR" {if: $chk.e7_status == 'TR'}checked{/if}></td><td><input type="text" name="e7_catatan" class="form-control input-sm" value="{$chk.e7_catatan}"></td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN F: KEPUTUSAN DAN TINDAK LANJUT -->
+                    <div class="panel panel-success">
+                        <div class="panel-heading"><strong>F. KEPUTUSAN DAN TINDAK LANJUT</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Keputusan</label>
+                                <div class="col-sm-10">
+                                    <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="Hentikan isolasi, pindah rawat biasa" {if: $data.keputusan_keluar == 'Hentikan isolasi, pindah rawat biasa'}checked{/if}> Hentikan isolasi, pindah rawat biasa</label>
+                                    <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="Tetap isolasi" {if: $data.keputusan_keluar == 'Tetap isolasi'}checked{/if}> Tetap isolasi</label>
+                                    <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="Pulang, kewaspadaan dihentikan" {if: $data.keputusan_keluar == 'Pulang, kewaspadaan dihentikan'}checked{/if}> Pulang, kewaspadaan dihentikan</label>
+                                    <div style="margin-top:5px;">
+                                        <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="Pulang dengan kewaspadaan" {if: $data.keputusan_keluar == 'Pulang dengan kewaspadaan'}checked{/if}> Pulang dengan kewaspadaan</label>
+                                        <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="Transfer/rujuk dengan kewaspadaan tetap berlaku" {if: $data.keputusan_keluar == 'Transfer/rujuk dengan kewaspadaan tetap berlaku'}checked{/if}> Transfer/rujuk dengan kewaspadaan tetap berlaku</label>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Status Kewaspadaan</label>
+                                <div class="col-sm-5">
+                                    <label class="radio-inline"><input type="radio" name="status_kewaspadaan" value="Dihentikan" {if: $data.status_kewaspadaan == 'Dihentikan'}checked{/if}> Dihentikan</label>
+                                    <label class="radio-inline"><input type="radio" name="status_kewaspadaan" value="Dilanjutkan" {if: $data.status_kewaspadaan == 'Dilanjutkan'}checked{/if}> Dilanjutkan:</label>
+                                    <input type="text" name="status_kewaspadaan_ket" class="form-control input-sm" style="display:inline-block; width:160px; margin-left:4px;" value="{$data.status_kewaspadaan_ket}">
+                                </div>
+                                <label class="col-sm-1 control-label">Tujuan</label>
+                                <div class="col-sm-4"><input type="text" name="tujuan" class="form-control" value="{$data.tujuan}"></div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label">Dasar Keputusan / Kriteria Penyakit</label>
+                                <div class="col-sm-9"><textarea name="dasar_keputusan" class="form-control" rows="2">{$data.dasar_keputusan}</textarea></div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label">Instruksi / Target Evaluasi Berikutnya</label>
+                                <div class="col-sm-9"><input type="text" name="instruksi_target_evaluasi" class="form-control" value="{$data.instruksi_target_evaluasi}"></div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label">Koordinasi &amp; Dokumentasi</label>
+                                <div class="col-sm-9">
+                                    <label class="checkbox-inline"><input type="checkbox" name="tl_edukasi" value="1" {if: !empty($data.tl_edukasi)}checked{/if}> Edukasi</label>
+                                    <label class="checkbox-inline"><input type="checkbox" name="tl_sbar" value="1" {if: !empty($data.tl_sbar)}checked{/if}> SBAR/konfirmasi penerima</label>
+                                    <label class="checkbox-inline"><input type="checkbox" name="tl_cppt" value="1" {if: !empty($data.tl_cppt)}checked{/if}> CPPT/RME</label>
+                                    <label class="checkbox-inline"><input type="checkbox" name="tl_pembersihan_terminal" value="1" {if: !empty($data.tl_pembersihan_terminal)}checked{/if}> Pembersihan terminal dikoordinasikan</label>
+                                </div>
+                            </div>
+
+                            <hr>
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <h5><strong>1. DPJP</strong></h5>
+                                    <div class="form-group"><label class="col-sm-3 control-label">Nama</label><div class="col-sm-9"><input type="text" name="dpjp_nama" list="list_dokter" class="form-control input-sm" value="{$data.dpjp_nama}"></div></div>
+                                    <div class="form-group"><label class="col-sm-3 control-label">Jam</label><div class="col-sm-9"><input type="text" name="dpjp_jam" class="form-control input-sm" value="{$data.dpjp_jam}"></div></div>
+                                    <div style="border: 2px dashed #999; border-radius: 4px; background: #fafafa; width: 100%; height: 120px;">
+                                        <canvas id="canvas_ttd_dpjp" width="280" height="120" style="touch-action: none; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                                    </div>
+                                    <input type="hidden" name="ttd_dpjp" id="ttd_dpjp" value="{$data.ttd_dpjp}">
+                                    <div style="margin-top:4px;">
+                                        <button type="button" class="btn btn-default btn-xs" id="btn_clear_dpjp"><i class="fa fa-eraser"></i> Hapus</button>
+                                        <span id="status_ttd_dpjp" class="text-success" style="font-size:11px; margin-left:6px;">{if: !empty($data.ttd_dpjp)}<i class="fa fa-check-circle"></i> Tersimpan{/if}</span>
+                                    </div>
+                                </div>
+                                <div class="col-md-4">
+                                    <h5><strong>2. PPI/IPCN (Koordinasi)</strong></h5>
+                                    <div class="form-group"><label class="col-sm-3 control-label">Nama</label><div class="col-sm-9"><input type="text" name="ppi_nama" list="list_petugas" class="form-control input-sm" value="{$data.ppi_nama}"></div></div>
+                                    <div class="form-group"><label class="col-sm-3 control-label">Jam</label><div class="col-sm-9"><input type="text" name="ppi_jam" class="form-control input-sm" value="{$data.ppi_jam}"></div></div>
+                                    <div class="form-group"><label class="col-sm-3 control-label">Catatan</label><div class="col-sm-9"><textarea name="ppi_catatan" class="form-control input-sm" rows="4">{$data.ppi_catatan}</textarea></div></div>
+                                </div>
+                                <div class="col-md-4">
+                                    <h5><strong>3. Petugas Penerima</strong></h5>
+                                    <div class="form-group"><label class="col-sm-3 control-label">Nama</label><div class="col-sm-9"><input type="text" name="petugas_penerima_nama" list="list_petugas" class="form-control input-sm" value="{$data.petugas_penerima_nama}"></div></div>
+                                    <div class="form-group"><label class="col-sm-3 control-label">Jam</label><div class="col-sm-9"><input type="text" name="petugas_penerima_jam" class="form-control input-sm" value="{$data.petugas_penerima_jam}"></div></div>
+                                    <div style="border: 2px dashed #999; border-radius: 4px; background: #fafafa; width: 100%; height: 120px;">
+                                        <canvas id="canvas_ttd_penerima" width="280" height="120" style="touch-action: none; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                                    </div>
+                                    <input type="hidden" name="ttd_petugas_penerima" id="ttd_petugas_penerima" value="{$data.ttd_petugas_penerima}">
+                                    <div style="margin-top:4px;">
+                                        <button type="button" class="btn btn-default btn-xs" id="btn_clear_penerima"><i class="fa fa-eraser"></i> Hapus</button>
+                                        <span id="status_ttd_penerima" class="text-success" style="font-size:11px; margin-left:6px;">{if: !empty($data.ttd_petugas_penerima)}<i class="fa fa-check-circle"></i> Tersimpan{/if}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group m-t-md">
+                        <div class="col-sm-offset-2 col-sm-10">
+                            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Simpan Lembar Keluar Isolasi</button>
+                            <a href="{?=url([ADMIN, 'update_bmt', 'isolasikeluarmanage'])?}" class="btn btn-default">Batal</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+$(document).ready(function() {
+    $('#dpjp').on('change blur', function() {
+        if (!$('input[name="dpjp_nama"]').val() && $(this).val()) {
+            $('input[name="dpjp_nama"]').val($(this).val());
+        }
+    });
+
+    function cariPasien() {
+        var keyword = $('#no_rawat').val().trim();
+        if (!keyword) { alert('Masukkan No. Rawat atau No. RM terlebih dahulu'); return; }
+        $.ajax({
+            url: '{?=url([ADMIN, "update_bmt", "isolasikeluargetpasien"])?}',
+            type: 'POST',
+            data: { no_rawat: keyword },
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success' && res.data) {
+                    $('#no_rawat').val(res.data.no_rawat);
+                    $('#no_rkm_medis').val(res.data.no_rkm_medis);
+                    $('#nama_pasien').val(res.data.nm_pasien);
+                    $('#jk').val(res.data.jk);
+                    $('#tgl_lahir').val(res.data.tgl_lahir);
+                } else {
+                    alert(res.message || 'Data pasien tidak ditemukan');
+                }
+            },
+            error: function() { alert('Gagal mengambil data pasien.'); }
+        });
+    }
+    $('#btn_cari_pasien').on('click', cariPasien);
+    $('#no_rawat').on('keypress', function(e) { if (e.which === 13) { e.preventDefault(); cariPasien(); } });
+
+    function initSigPad(canvasId, inputId, clearBtnId, statusId, existingData) {
+        var canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var drawing = false, prevX = 0, prevY = 0;
+        ctx.strokeStyle = "#000000"; ctx.lineWidth = 2.4; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        if (existingData && existingData.indexOf('data:image') === 0) {
+            var img = new Image();
+            img.onload = function() { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); };
+            img.src = existingData;
+        }
+        function getPos(c, e) {
+            var rect = c.getBoundingClientRect();
+            var cx = e.clientX || (e.touches && e.touches[0].clientX);
+            var cy = e.clientY || (e.touches && e.touches[0].clientY);
+            return { x: (cx - rect.left) * (c.width / rect.width), y: (cy - rect.top) * (c.height / rect.height) };
+        }
+        function start(x, y) { drawing = true; prevX = x; prevY = y; }
+        function draw(x, y) {
+            if (!drawing) return;
+            ctx.beginPath(); ctx.moveTo(prevX, prevY); ctx.lineTo(x, y); ctx.stroke();
+            prevX = x; prevY = y;
+            $('#' + inputId).val(canvas.toDataURL('image/png'));
+            $('#' + statusId).html('<i class="fa fa-pencil text-primary"></i> Aktif');
+        }
+        function stop() { drawing = false; }
+        $(canvas).on('mousedown', function(e) { var p = getPos(canvas, e.originalEvent); start(p.x, p.y); });
+        $(canvas).on('mousemove', function(e) { var p = getPos(canvas, e.originalEvent); draw(p.x, p.y); });
+        $(window).on('mouseup', stop);
+        canvas.addEventListener('touchstart', function(e) { e.preventDefault(); var p = getPos(canvas, e); start(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchmove', function(e) { e.preventDefault(); var p = getPos(canvas, e); draw(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchend', function(e) { e.preventDefault(); stop(); }, { passive: false });
+        $('#' + clearBtnId).on('click', function() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            $('#' + inputId).val('');
+            $('#' + statusId).html('<span class="text-muted">Dihapus</span>');
+        });
+    }
+
+    initSigPad('canvas_ttd_dpjp', 'ttd_dpjp', 'btn_clear_dpjp', 'status_ttd_dpjp', '{$data.ttd_dpjp}');
+    initSigPad('canvas_ttd_penerima', 'ttd_petugas_penerima', 'btn_clear_penerima', 'status_ttd_penerima', '{$data.ttd_petugas_penerima}');
+});
+</script>

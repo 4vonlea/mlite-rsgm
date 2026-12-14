@@ -1,0 +1,260 @@
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <div class="btn-group pull-right" style="margin-top:-5px;">
+                    <a href="{?=url([ADMIN, 'update_bmt', 'ri05bmanage'])?}" class="btn btn-default btn-sm"><i class="fa fa-arrow-left"></i> Kembali ke Daftar</a>
+                </div>
+                <h3 class="panel-title"><i class="fa fa-pencil-square-o"></i> <strong>FORMULIR RM.RI 05B - INTERVENSI DAN PENGKAJIAN ULANG NYERI</strong></h3>
+            </div>
+            <div class="panel-body">
+                <form action="{?=url([ADMIN, 'update_bmt', 'ri05bsave'])?}" method="POST" class="form-horizontal">
+                    <input type="hidden" name="id" value="{$data.id}">
+
+                    <datalist id="list_petugas">
+                        {loop: $petugas}
+                        <option value="{$value.nama}"></option>
+                        {/loop}
+                    </datalist>
+                    <datalist id="list_non_farm">
+                        <option value="1. Dingin"></option>
+                        <option value="2. Panas"></option>
+                        <option value="3. Posisi"></option>
+                        <option value="4. Pijat"></option>
+                        <option value="5. Musik"></option>
+                        <option value="6. TENS"></option>
+                        <option value="7. Relaksasi dan Pernapasan"></option>
+                    </datalist>
+
+                    <!-- IDENTITAS PASIEN & RUANGAN -->
+                    <div class="panel panel-info">
+                        <div class="panel-heading"><strong>DATA PASIEN &amp; INSTALASI / UNIT / RUANGAN</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">No. Rawat / No. RM</label>
+                                <div class="col-sm-4">
+                                    <div class="input-group">
+                                        <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" required placeholder="No. Rawat atau No. RM">
+                                        <span class="input-group-btn">
+                                            <button class="btn btn-default" type="button" id="btn_cari_pasien"><i class="fa fa-search"></i> Cari</button>
+                                        </span>
+                                    </div>
+                                </div>
+                                <label class="col-sm-2 control-label">No. RM</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="no_rkm_medis" id="no_rkm_medis" class="form-control" value="{$data.no_rkm_medis}" required>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Nama Pasien</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="nama_pasien" id="nama_pasien" class="form-control" value="{$data.nama_pasien}" required>
+                                </div>
+                                <label class="col-sm-2 control-label">L/P &amp; Tgl Lahir</label>
+                                <div class="col-sm-1">
+                                    <input type="text" name="jk" id="jk" class="form-control" value="{$data.jk}" placeholder="L/P">
+                                </div>
+                                <div class="col-sm-3">
+                                    <input type="text" name="tgl_lahir" id="tgl_lahir" class="form-control" value="{$data.tgl_lahir}" placeholder="YYYY-MM-DD">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Instalasi/Unit/Ruangan</label>
+                                <div class="col-sm-10">
+                                    <input type="text" name="instalasi_unit" id="instalasi_unit" class="form-control" value="{$data.instalasi_unit}" placeholder="Contoh: Instalasi Rawat Inap - Ruang Kelas I">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- REFERENSI PEDOMAN -->
+                    <div class="alert alert-info" style="font-size: 12px; padding: 8px 12px;">
+                        <strong>Pedoman Skala Nyeri:</strong> <code>0</code> Tidak Nyeri | <code>1-3</code> Nyeri Ringan (kaji 1x/shift) | <code>4-5 / 4-6</code> Nyeri Sedang (kaji tiap 3 jam) | <code>7-10</code> Nyeri Berat (kaji tiap 1 jam) | Injeksi: 15 mnt | Oral: 1 jam | Skor 0: Dihentikan.<br>
+                        <strong>Intervensi Non Farmakologi:</strong> 1. Dingin | 2. Panas | 3. Posisi | 4. Pijat | 5. Musik | 6. TENS | 7. Relaksasi dan Pernapasan.
+                    </div>
+
+                    <!-- TABEL INTERVENSI & PENGKAJIAN ULANG NYERI -->
+                    <div class="panel panel-default">
+                        <div class="panel-heading">
+                            <div class="pull-right" style="margin-top:-4px;">
+                                <button type="button" class="btn btn-success btn-xs" id="btn_tambah_baris"><i class="fa fa-plus"></i> Tambah Baris Monitoring</button>
+                            </div>
+                            <strong>TABEL MONITORING INTERVENSI DAN PENGKAJIAN ULANG NYERI</strong>
+                        </div>
+                        <div class="panel-body">
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-condensed" id="tbl_records">
+                                    <thead>
+                                        <tr class="active">
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; min-width:110px;">Tgl/Jam</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; width:60px;">Skor<br>Nyeri</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; width:75px;">TD</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; width:58px;">Nadi</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; width:58px;">Napas</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; width:58px;">Suhu</th>
+                                            <th colspan="3" class="text-center">Intervensi Farmakologi</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; min-width:130px;">Intervensi Non<br>Farmakologi</th>
+                                            <th colspan="2" class="text-center">Perawat/Perawat Gigi</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; width:75px;">Waktu<br>Kaji Ulang</th>
+                                            <th rowspan="2" class="text-center" style="vertical-align:middle; width:40px;">#</th>
+                                        </tr>
+                                        <tr class="active">
+                                            <th class="text-center" style="min-width:110px;">Nama Obat</th>
+                                            <th class="text-center" style="min-width:100px;">Dosis &amp; Frek</th>
+                                            <th class="text-center" style="width:60px;">Rute</th>
+                                            <th class="text-center" style="min-width:120px;">Nama</th>
+                                            <th class="text-center" style="width:65px;">Paraf</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {loop: $records}
+                                        <tr>
+                                            <td><input type="text" name="rec_tgl_jam[]" class="form-control input-sm" value="{$value.tgl_jam}" placeholder="dd/mm/yy HH:mm"></td>
+                                            <td><input type="text" name="rec_skor_nyeri[]" class="form-control input-sm text-center" value="{$value.skor_nyeri}" placeholder="0-10"></td>
+                                            <td><input type="text" name="rec_td[]" class="form-control input-sm" value="{$value.td}" placeholder="120/80"></td>
+                                            <td><input type="text" name="rec_nadi[]" class="form-control input-sm" value="{$value.nadi}"></td>
+                                            <td><input type="text" name="rec_napas[]" class="form-control input-sm" value="{$value.napas}"></td>
+                                            <td><input type="text" name="rec_suhu[]" class="form-control input-sm" value="{$value.suhu}"></td>
+                                            <td><input type="text" name="rec_nama_obat[]" class="form-control input-sm" value="{$value.nama_obat}"></td>
+                                            <td><input type="text" name="rec_dosis_frekuensi[]" class="form-control input-sm" value="{$value.dosis_frekuensi}"></td>
+                                            <td><input type="text" name="rec_rute[]" class="form-control input-sm" value="{$value.rute}" placeholder="IV/PO"></td>
+                                            <td><input type="text" name="rec_non_farmakologi[]" list="list_non_farm" class="form-control input-sm" value="{$value.non_farmakologi}"></td>
+                                            <td><input type="text" name="rec_perawat_nama[]" list="list_petugas" class="form-control input-sm" value="{$value.perawat_nama}"></td>
+                                            <td><input type="text" name="rec_perawat_paraf[]" class="form-control input-sm text-center" value="{$value.perawat_paraf}" placeholder="Inisial"></td>
+                                            <td><input type="text" name="rec_waktu_kaji_ulang[]" class="form-control input-sm" value="{$value.waktu_kaji_ulang}" placeholder="HH:mm"></td>
+                                            <td class="text-center"><button type="button" class="btn btn-danger btn-xs btn-del-row"><i class="fa fa-trash"></i></button></td>
+                                        </tr>
+                                        {/loop}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="row" style="margin-top:12px;">
+                                <div class="col-md-5">
+                                    <label class="control-label"><i class="fa fa-pencil text-primary"></i> Paraf Digital Perawat (Opsional - ditampilkan pada kolom Paraf di PDF)</label>
+                                    <div style="border: 2px dashed #999; border-radius: 4px; background: #fafafa; width: 260px; height: 95px; margin-top: 6px;">
+                                        <canvas id="canvas_paraf" width="260" height="95" style="touch-action: none; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                                    </div>
+                                    <input type="hidden" name="ttd_perawat" id="ttd_perawat" value="{$data.ttd_perawat}">
+                                    <div style="margin-top: 4px;">
+                                        <button type="button" class="btn btn-default btn-xs" id="btn_clear_paraf"><i class="fa fa-eraser"></i> Hapus Paraf</button>
+                                        <span id="status_paraf" class="text-success" style="font-size:11px; margin-left:8px;">{if: !empty($data.ttd_perawat)}<i class="fa fa-check-circle"></i> Paraf Tersimpan{/if}</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group m-t-md">
+                        <div class="col-sm-12">
+                            <button type="submit" class="btn btn-primary"><i class="fa fa-save"></i> Simpan Data RM.RI 05B</button>
+                            <a href="{?=url([ADMIN, 'update_bmt', 'ri05bmanage'])?}" class="btn btn-default">Batal</a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+$(document).ready(function() {
+    $('#btn_tambah_baris').on('click', function() {
+        var now = new Date();
+        var pad = function(n) { return n < 10 ? '0' + n : n; };
+        var ts = pad(now.getDate()) + '/' + pad(now.getMonth() + 1) + '/' + String(now.getFullYear()).slice(-2) + ' ' + pad(now.getHours()) + ':' + pad(now.getMinutes());
+        var tr = '<tr>' +
+            '<td><input type="text" name="rec_tgl_jam[]" class="form-control input-sm" value="' + ts + '"></td>' +
+            '<td><input type="text" name="rec_skor_nyeri[]" class="form-control input-sm text-center" placeholder="0-10"></td>' +
+            '<td><input type="text" name="rec_td[]" class="form-control input-sm" placeholder="120/80"></td>' +
+            '<td><input type="text" name="rec_nadi[]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="rec_napas[]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="rec_suhu[]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="rec_nama_obat[]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="rec_dosis_frekuensi[]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="rec_rute[]" class="form-control input-sm" placeholder="IV/PO"></td>' +
+            '<td><input type="text" name="rec_non_farmakologi[]" list="list_non_farm" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="rec_perawat_nama[]" list="list_petugas" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="rec_perawat_paraf[]" class="form-control input-sm text-center" placeholder="Inisial"></td>' +
+            '<td><input type="text" name="rec_waktu_kaji_ulang[]" class="form-control input-sm" placeholder="HH:mm"></td>' +
+            '<td class="text-center"><button type="button" class="btn btn-danger btn-xs btn-del-row"><i class="fa fa-trash"></i></button></td>' +
+            '</tr>';
+        $('#tbl_records tbody').append(tr);
+    });
+
+    $(document).on('click', '.btn-del-row', function() {
+        if ($('#tbl_records tbody tr').length > 1) {
+            $(this).closest('tr').remove();
+        } else {
+            $(this).closest('tr').find('input').val('');
+        }
+    });
+
+    function cariPasien() {
+        var keyword = $('#no_rawat').val().trim();
+        if (!keyword) { alert('Masukkan No. Rawat atau No. RM terlebih dahulu'); return; }
+        $.ajax({
+            url: '{?=url([ADMIN, "update_bmt", "ri05bgetpasien"])?}',
+            type: 'POST',
+            data: { no_rawat: keyword },
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success' && res.data) {
+                    $('#no_rawat').val(res.data.no_rawat);
+                    $('#no_rkm_medis').val(res.data.no_rkm_medis);
+                    $('#nama_pasien').val(res.data.nm_pasien);
+                    $('#jk').val(res.data.jk);
+                    $('#tgl_lahir').val(res.data.tgl_lahir);
+                    if (res.data.nm_bangsal) {
+                        $('#instalasi_unit').val(res.data.nm_bangsal);
+                    }
+                } else {
+                    alert(res.message || 'Data pasien tidak ditemukan');
+                }
+            },
+            error: function() { alert('Gagal mengambil data pasien.'); }
+        });
+    }
+    $('#btn_cari_pasien').on('click', cariPasien);
+    $('#no_rawat').on('keypress', function(e) { if (e.which === 13) { e.preventDefault(); cariPasien(); } });
+
+    var canvas = document.getElementById('canvas_paraf');
+    if (canvas) {
+        var ctx = canvas.getContext('2d');
+        var drawing = false, prevX = 0, prevY = 0;
+        ctx.strokeStyle = "#000000"; ctx.lineWidth = 2.3; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        var existing = '{$data.ttd_perawat}';
+        if (existing && existing.indexOf('data:image') === 0) {
+            var img = new Image();
+            img.onload = function() { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); };
+            img.src = existing;
+        }
+        function getPos(c, e) {
+            var rect = c.getBoundingClientRect();
+            var cx = e.clientX || (e.touches && e.touches[0].clientX);
+            var cy = e.clientY || (e.touches && e.touches[0].clientY);
+            return { x: (cx - rect.left) * (c.width / rect.width), y: (cy - rect.top) * (c.height / rect.height) };
+        }
+        function start(x, y) { drawing = true; prevX = x; prevY = y; }
+        function draw(x, y) {
+            if (!drawing) return;
+            ctx.beginPath(); ctx.moveTo(prevX, prevY); ctx.lineTo(x, y); ctx.stroke();
+            prevX = x; prevY = y;
+            $('#ttd_perawat').val(canvas.toDataURL('image/png'));
+            $('#status_paraf').html('<i class="fa fa-pencil text-primary"></i> Paraf aktif');
+        }
+        function stop() { drawing = false; }
+        $(canvas).on('mousedown', function(e) { var p = getPos(canvas, e.originalEvent); start(p.x, p.y); });
+        $(canvas).on('mousemove', function(e) { var p = getPos(canvas, e.originalEvent); draw(p.x, p.y); });
+        $(window).on('mouseup', stop);
+        canvas.addEventListener('touchstart', function(e) { e.preventDefault(); var p = getPos(canvas, e); start(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchmove', function(e) { e.preventDefault(); var p = getPos(canvas, e); draw(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchend', function(e) { e.preventDefault(); stop(); }, { passive: false });
+        $('#btn_clear_paraf').on('click', function() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            $('#ttd_perawat').val('');
+            $('#status_paraf').html('<span class="text-muted">Dihapus</span>');
+        });
+    }
+});
+</script>

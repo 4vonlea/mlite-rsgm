@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <title>FORMULIR PENILAIAN KRITERIA MASUK RUANG ISOLASI - {$data.no_rawat}</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 8mm 10mm 12mm 10mm;
+            footer: html_docfooter;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 8pt;
+            line-height: 1.24;
+            color: #000;
+            margin: 0;
+            padding: 0;
+        }
+        {if: empty($is_mpdf)}
+        body {
+            background-color: #f4f6f9;
+            padding: 15px 0;
+        }
+        .page {
+            background: #fff;
+            width: 195mm;
+            margin: 0 auto 15px auto;
+            padding: 8mm 10mm;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.15);
+        }
+        {/if}
+        .no-print-toolbar {
+            width: 195mm;
+            margin: 0 auto 10px auto;
+            padding: 8px 12px;
+            background: #2c3e50;
+            color: #fff;
+            border-radius: 4px;
+        }
+        .btn-toolbar {
+            display: inline-block;
+            padding: 5px 12px;
+            font-size: 9pt;
+            font-weight: bold;
+            color: #fff;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            text-decoration: none;
+            margin-right: 5px;
+        }
+        .btn-print { background-color: #27ae60; }
+        .btn-pdf { background-color: #e74c3c; }
+        .btn-close { background-color: #7f8c8d; }
+        @media print {
+            .no-print-toolbar { display: none !important; }
+            body { background: transparent !important; padding: 0 !important; }
+            .page { width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+        }
+        .chk {
+            font-family: "DejaVu Sans", Arial, sans-serif;
+            font-size: 9.2pt;
+            line-height: 1;
+        }
+        .kop-box {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 4px;
+        }
+        .rm-digits {
+            border-collapse: collapse;
+            display: inline-table;
+            vertical-align: middle;
+        }
+        .rm-digits td.box {
+            border: 1px solid #000;
+            width: 14px;
+            height: 15px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 8pt;
+            padding: 0;
+        }
+        .rm-digits td.gap {
+            width: 5px;
+            border: none;
+        }
+        .title-main {
+            text-align: center;
+            font-size: 9.8pt;
+            font-weight: bold;
+            text-transform: uppercase;
+            margin: 4px 0 5px 0;
+        }
+        .sec-title {
+            font-weight: bold;
+            font-size: 8.4pt;
+            margin: 5px 0 2px 0;
+            text-transform: uppercase;
+        }
+        .tbl-grid {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 4px;
+            font-size: 7.7pt;
+        }
+        .tbl-grid th, .tbl-grid td {
+            border: 1px solid #000;
+            padding: 1.8px 5px;
+            vertical-align: middle;
+        }
+        .tbl-grid th {
+            background-color: #e9e9e9;
+            font-weight: bold;
+            text-align: left;
+        }
+        .line-item {
+            margin-bottom: 2.2px;
+        }
+        .ttd-3col {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 5px;
+            font-size: 7.8pt;
+        }
+        .ttd-3col th {
+            border: 1.2px solid #000;
+            background-color: #e9e9e9;
+            padding: 3px 6px;
+            text-align: left;
+            font-weight: bold;
+            width: 33.33%;
+        }
+        .ttd-3col td {
+            border: 1.2px solid #000;
+            padding: 4px 6px;
+            vertical-align: top;
+            height: 92px;
+        }
+        .footer-meta {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 8px;
+            font-size: 7pt;
+            color: #666;
+        }
+    </style>
+</head>
+<body>
+
+{if: empty($is_mpdf)}
+<div class="no-print-toolbar">
+    <button onclick="window.print()" class="btn-toolbar btn-print">Cetak Dokumen</button>
+    <a href="{?=url([ADMIN, 'update_bmt', 'isolasimasukcetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf">Export PDF</a>
+    <button onclick="window.close()" class="btn-toolbar btn-close">Tutup</button>
+</div>
+{/if}
+
+<div class="page">
+    <!-- HEADER KOP & NO RM -->
+    <table class="kop-box">
+        <tr>
+            <td width="63%" style="border: 1.5px solid #000; padding: 3px 6px; vertical-align: middle;">
+                <img src="{$kop_img}" alt="KOP RSGM" style="width: 100%; max-height: 56px; object-fit: contain; display: block;">
+            </td>
+            <td width="37%" style="border: 1.5px solid #000; padding: 3px 6px; vertical-align: middle;">
+                <table style="width: 100%; border-collapse: collapse; font-size: 7.8pt;">
+                    <tr>
+                        <td width="34%" style="padding: 1px 0;"><strong>No. RM</strong></td>
+                        <td width="4%">:</td>
+                        <td>
+                            <table class="rm-digits">
+                                <tr>
+                                    <td class="box">{$rm.rm0}</td><td class="box">{$rm.rm1}</td><td class="gap"></td>
+                                    <td class="box">{$rm.rm2}</td><td class="box">{$rm.rm3}</td><td class="gap"></td>
+                                    <td class="box">{$rm.rm4}</td><td class="box">{$rm.rm5}</td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 1px 0;">Nama Pasien</td>
+                        <td>:</td>
+                        <td><strong>{if: !empty($data.nama_pasien)}{$data.nama_pasien}{else}.......................{/if}</strong> &nbsp; ({if: $data.jk == 'L'}<strong>L</strong>/P{elseif: $data.jk == 'P'}L/<strong>P</strong>{else}L/P{/if})</td>
+                    </tr>
+                    <tr>
+                        <td style="padding: 1px 0;">Tanggal Lahir</td>
+                        <td>:</td>
+                        <td>{if: !empty($data.tgl_lahir)}{$data.tgl_lahir}{else}.............................{/if}</td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <div class="title-main">FORMULIR PENILAIAN KRITERIA MASUK RUANG ISOLASI</div>
+
+    <div class="line-item">
+        Tanggal/jam: {if: !empty($data.tgl_jam)}<strong>{$data.tgl_jam}</strong>{else}..........................{/if}
+        &nbsp;&nbsp; Asal:
+        <span class="chk">{if: $data.asal_unit == 'UGD'}&#9745;{else}&#9744;{/if}</span> UGD &nbsp;
+        <span class="chk">{if: $data.asal_unit == 'Rawat jalan/Oral Diagnosa'}&#9745;{else}&#9744;{/if}</span> Rawat jalan/Oral Diagnosa &nbsp;
+        <span class="chk">{if: $data.asal_unit == 'Rawat inap'}&#9745;{else}&#9744;{/if}</span> Rawat inap &nbsp;
+        <span class="chk">{if: $data.asal_unit == 'Bedah sentral'}&#9745;{else}&#9744;{/if}</span> Bedah sentral
+    </div>
+    <div class="line-item">
+        DPJP: {if: !empty($data.dpjp)}<strong>{$data.dpjp}</strong>{else}...........................................{/if}
+        &nbsp;&nbsp;&nbsp;
+        Dokter penilai: {if: !empty($data.dokter_penilai)}<strong>{$data.dokter_penilai}</strong>{else}...........................................{/if}
+    </div>
+    <div class="line-item">
+        Diagnosis gigi/mulut: {if: !empty($data.diagnosis_gigi_mulut)}<strong>{$data.diagnosis_gigi_mulut}</strong>{else}.....................................................................................................{/if}
+    </div>
+    <div class="line-item">
+        Diagnosis infeksi: {if: !empty($data.diagnosis_infeksi)}<strong>{$data.diagnosis_infeksi}</strong>{else}..................................................{/if}
+        &nbsp;&nbsp;
+        <span class="chk">{if: $data.status_diagnosis_infeksi == 'Suspek'}&#9745;{else}&#9744;{/if}</span> Suspek &nbsp;
+        <span class="chk">{if: $data.status_diagnosis_infeksi == 'Terkonfirmasi'}&#9745;{else}&#9744;{/if}</span> Terkonfirmasi &nbsp;
+        <span class="chk">{if: $data.status_diagnosis_infeksi == 'Lainnya'}&#9745;{else}&#9744;{/if}</span> Lainnya
+    </div>
+
+    <!-- A. PENILAIAN KLINIS DAN FISIOLOGIS -->
+    <div class="sec-title">A. PENILAIAN KLINIS DAN FISIOLOGIS</div>
+    <table class="tbl-grid">
+        <tr>
+            <th width="22%">Parameter</th><th width="28%">Hasil</th>
+            <th width="22%">Parameter</th><th width="28%">Hasil</th>
+        </tr>
+        <tr>
+            <td>Kesadaran</td><td>{if: !empty($data.kesadaran)}{$data.kesadaran}{else}....................{/if}</td>
+            <td>Tekanan darah (mmHg)</td><td>{if: !empty($data.td)}{$data.td}{else}....................{/if}</td>
+        </tr>
+        <tr>
+            <td>GCS</td><td>{if: !empty($data.gcs)}{$data.gcs}{else}....................{/if}</td>
+            <td>Nadi (x/menit)</td><td>{if: !empty($data.nadi)}{$data.nadi}{else}....................{/if}</td>
+        </tr>
+        <tr>
+            <td>RR (x/menit)</td><td>{if: !empty($data.rr)}{$data.rr}{else}....................{/if}</td>
+            <td>Suhu (&deg;C)</td><td>{if: !empty($data.suhu)}{$data.suhu}{else}....................{/if}</td>
+        </tr>
+        <tr>
+            <td>SpO<sub>2</sub> (%)</td><td>{if: !empty($data.spo2)}{$data.spo2}{else}....................{/if}</td>
+            <td>Kebutuhan oksigen</td>
+            <td><span class="chk">{if: $data.kebutuhan_oksigen == 'Tidak'}&#9745;{else}&#9744;{/if}</span> Tidak &nbsp; <span class="chk">{if: $data.kebutuhan_oksigen == 'Ya'}&#9745;{else}&#9744;{/if}</span> Ya</td>
+        </tr>
+        <tr>
+            <td>Jalan napas</td>
+            <td><span class="chk">{if: $data.jalan_napas == 'Paten'}&#9745;{else}&#9744;{/if}</span> Paten &nbsp; <span class="chk">{if: $data.jalan_napas == 'Terancam'}&#9745;{else}&#9744;{/if}</span> Terancam</td>
+            <td>Aliran oksigen (L/menit)</td><td>{if: !empty($data.aliran_oksigen)}{$data.aliran_oksigen}{else}....................{/if}</td>
+        </tr>
+        <tr>
+            <td>Skor EWS sesuai usia</td><td>{if: $data.skor_ews !== ''}<strong>{$data.skor_ews}</strong>{else}....................{/if}</td>
+            <td>Red flag</td>
+            <td><span class="chk">{if: $data.red_flag_status == 'Ada'}&#9745;{else}&#9744;{/if}</span> Ada &nbsp; <span class="chk">{if: $data.red_flag_status == 'Tidak'}&#9745;{else}&#9744;{/if}</span> Tidak</td>
+        </tr>
+        <tr>
+            <td>Jam penilaian EWS</td><td>{if: !empty($data.jam_penilaian_ews)}{$data.jam_penilaian_ews}{else}....................{/if}</td>
+            <td></td><td></td>
+        </tr>
+    </table>
+    <div class="line-item">
+        Red flag:
+        <span class="chk">{if: !empty($det.rf_stridor)}&#9745;{else}&#9744;{/if}</span> stridor/edema progresif &nbsp;
+        <span class="chk">{if: !empty($det.rf_hipoksemia)}&#9745;{else}&#9744;{/if}</span> hipoksemia &nbsp;
+        <span class="chk">{if: !empty($det.rf_syok)}&#9745;{else}&#9744;{/if}</span> syok &nbsp;
+        <span class="chk">{if: !empty($det.rf_penurunan_kesadaran)}&#9745;{else}&#9744;{/if}</span> penurunan kesadaran &nbsp;
+        <span class="chk">{if: !empty($det.rf_lainnya)}&#9745;{else}&#9744;{/if}</span> lainnya: {if: !empty($det.rf_lainnya_ket)}<strong>{$det.rf_lainnya_ket}</strong>{else}..................{/if}
+    </div>
+    <div class="line-item">Jika ada red flag: stabilisasi dan eskalasi segera; EWS bukan skor penularan.</div>
+
+    <!-- B. INDIKASI RAWAT INAP DAN RISIKO TRANSMISI -->
+    <div class="sec-title">B. INDIKASI RAWAT INAP DAN RISIKO TRANSMISI</div>
+    <div class="line-item">
+        <span class="chk">{if: !empty($det.ind_terapi_iv)}&#9745;{else}&#9744;{/if}</span> Terapi IV / infeksi odontogenik &nbsp;
+        <span class="chk">{if: !empty($det.ind_bedah_mendesak)}&#9745;{else}&#9744;{/if}</span> Bedah mulut mendesak &nbsp;
+        <span class="chk">{if: !empty($det.ind_pascaoperasi)}&#9745;{else}&#9744;{/if}</span> Pemantauan pascaoperasi
+    </div>
+    <div class="line-item">
+        <span class="chk">{if: !empty($det.ind_lainnya)}&#9745;{else}&#9744;{/if}</span> Lainnya: {if: !empty($det.ind_lainnya_ket)}<strong>{$det.ind_lainnya_ket}</strong>{else}..........................................{/if} &nbsp;&nbsp;
+        <span class="chk">{if: !empty($det.ind_tidak_ada)}&#9745;{else}&#9744;{/if}</span> Tidak ada indikasi rawat inap
+    </div>
+    <div class="line-item">
+        Gejala:
+        <span class="chk">{if: !empty($det.gej_batuk)}&#9745;{else}&#9744;{/if}</span> Batuk &nbsp;
+        <span class="chk">{if: !empty($det.gej_demam)}&#9745;{else}&#9744;{/if}</span> Demam &nbsp;
+        <span class="chk">{if: !empty($det.gej_ruam)}&#9745;{else}&#9744;{/if}</span> Ruam &nbsp;
+        <span class="chk">{if: !empty($det.gej_diare)}&#9745;{else}&#9744;{/if}</span> Diare &nbsp;
+        <span class="chk">{if: !empty($det.gej_drainase)}&#9745;{else}&#9744;{/if}</span> Drainase tidak terkendali &nbsp;
+        <span class="chk">{if: !empty($det.gej_lainnya)}&#9745;{else}&#9744;{/if}</span> Lainnya: {if: !empty($det.gej_lainnya_ket)}<strong>{$det.gej_lainnya_ket}</strong>{else}..............{/if}
+    </div>
+    <div class="line-item">
+        Onset: {if: !empty($det.onset)}<strong>{$det.onset}</strong>{else}..................{/if} &nbsp;&nbsp;
+        Pajanan/riwayat: {if: !empty($det.pajanan_riwayat)}<strong>{$det.pajanan_riwayat}</strong>{else}....................................{/if} &nbsp;&nbsp;
+        Status imun: {if: !empty($det.status_imun)}<strong>{$det.status_imun}</strong>{else}......................{/if}
+    </div>
+
+    <div style="font-weight: bold; font-size: 7.9pt; margin: 4px 0 2px 0;">SKRINING PENYAKIT MENULAR (centang temuan; isi hasil dan tindak lanjut)</div>
+    <div style="font-size: 7.5pt; line-height: 1.25;">
+        <div class="line-item">
+            TB:
+            <span class="chk">{if: !empty($det.tb_batuk)}&#9745;{else}&#9744;{/if}</span> Batuk (durasi: {if: !empty($det.tb_batuk_durasi)}<strong>{$det.tb_batuk_durasi}</strong>{else}........{/if})
+            <span class="chk">{if: !empty($det.tb_batuk_darah)}&#9745;{else}&#9744;{/if}</span> Batuk darah
+            <span class="chk">{if: !empty($det.tb_demam)}&#9745;{else}&#9744;{/if}</span> Demam
+            <span class="chk">{if: !empty($det.tb_keringat_malam)}&#9745;{else}&#9744;{/if}</span> Keringat malam
+            <span class="chk">{if: !empty($det.tb_bb_turun)}&#9745;{else}&#9744;{/if}</span> BB turun
+            <span class="chk">{if: !empty($det.tb_kontak_erat)}&#9745;{else}&#9744;{/if}</span> Kontak erat TB
+            <span class="chk">{if: !empty($det.tb_riwayat_oat)}&#9745;{else}&#9744;{/if}</span> Riwayat TB/OAT.
+            Hasil: <span class="chk">{if: $det.tb_hasil == 'Terduga'}&#9745;{else}&#9744;{/if}</span> Terduga <span class="chk">{if: $det.tb_hasil == 'Tidak'}&#9745;{else}&#9744;{/if}</span> Tidak <span class="chk">{if: $det.tb_hasil == 'Belum dinilai'}&#9745;{else}&#9744;{/if}</span> Belum dinilai.
+        </div>
+        <div class="line-item">
+            PINERE (infeksi emerging/re-emerging):
+            <span class="chk">{if: !empty($det.pin_demam_ispa)}&#9745;{else}&#9744;{/if}</span> Demam/ISPA akut
+            <span class="chk">{if: !empty($det.pin_ruam)}&#9745;{else}&#9744;{/if}</span> Ruam
+            <span class="chk">{if: !empty($det.pin_pajanan_wabah)}&#9745;{else}&#9744;{/if}</span> Pajanan kasus/wabah
+            <span class="chk">{if: !empty($det.pin_perjalanan)}&#9745;{else}&#9744;{/if}</span> Perjalanan/pajanan hewan relevan.
+            Suspek: <span class="chk">{if: $det.pin_suspek == 'Ya'}&#9745;{else}&#9744;{/if}</span> Ya <span class="chk">{if: $det.pin_suspek == 'Tidak'}&#9745;{else}&#9744;{/if}</span> Tidak <span class="chk">{if: $det.pin_suspek == 'Belum dinilai'}&#9745;{else}&#9744;{/if}</span> Belum dinilai.
+        </div>
+        <div class="line-item">
+            HIV:
+            <span class="chk">{if: !empty($det.hiv_riwayat)}&#9745;{else}&#9744;{/if}</span> Riwayat HIV
+            <span class="chk">{if: !empty($det.hiv_pajanan)}&#9745;{else}&#9744;{/if}</span> Pajanan berisiko
+            <span class="chk">{if: !empty($det.hiv_kandidiasis)}&#9745;{else}&#9744;{/if}</span> Kandidiasis oral/infeksi oportunistik
+            <span class="chk">{if: !empty($det.hiv_tidak_ada)}&#9745;{else}&#9744;{/if}</span> Tidak ditemukan indikasi
+            <span class="chk">{if: !empty($det.hiv_belum)}&#9745;{else}&#9744;{/if}</span> Belum dinilai.
+            Tes sesuai indikasi dan persetujuan: <span class="chk">{if: $det.hiv_tes == 'Reaktif'}&#9745;{else}&#9744;{/if}</span> Reaktif <span class="chk">{if: $det.hiv_tes == 'Nonreaktif'}&#9745;{else}&#9744;{/if}</span> Nonreaktif <span class="chk">{if: $det.hiv_tes == 'Belum tes'}&#9745;{else}&#9744;{/if}</span> Belum tes.
+        </div>
+        <div class="line-item">
+            Lainnya:
+            <span class="chk">{if: !empty($det.lain_diare)}&#9745;{else}&#9744;{/if}</span> Diare
+            <span class="chk">{if: !empty($det.lain_ruam)}&#9745;{else}&#9744;{/if}</span> Ruam/vesikel
+            <span class="chk">{if: !empty($det.lain_sekret)}&#9745;{else}&#9744;{/if}</span> Sekret/luka menular
+            <span class="chk">{if: !empty($det.lain_hepatitis)}&#9745;{else}&#9744;{/if}</span> Hepatitis B/C
+            <span class="chk">{if: !empty($det.lain_lainnya)}&#9745;{else}&#9744;{/if}</span> Lainnya: {if: !empty($det.lain_ket)}<strong>{$det.lain_ket}</strong>{else}........{/if}
+            <span class="chk">{if: !empty($det.lain_tidak_ada)}&#9745;{else}&#9744;{/if}</span> Tidak ditemukan
+            <span class="chk">{if: !empty($det.lain_belum)}&#9745;{else}&#9744;{/if}</span> Belum dinilai.
+        </div>
+        <div class="line-item">
+            Tindak lanjut:
+            <span class="chk">{if: !empty($det.tl_pemeriksaan)}&#9745;{else}&#9744;{/if}</span> Pemeriksaan lanjutan
+            <span class="chk">{if: !empty($det.tl_konsultasi_ppi)}&#9745;{else}&#9744;{/if}</span> Konsultasi/PPI
+            <span class="chk">{if: !empty($det.tl_kewaspadaan)}&#9745;{else}&#9744;{/if}</span> Kewaspadaan tambahan
+            <span class="chk">{if: !empty($det.tl_standar)}&#9745;{else}&#9744;{/if}</span> Standar. HIV/HBV/HCV saja bukan indikasi isolasi; hasil HIV dijaga kerahasiaannya.
+        </div>
+    </div>
+
+    <div class="line-item" style="margin-top: 2px;">
+        Rute:
+        <span class="chk">{if: !empty($det.rute_kontak)}&#9745;{else}&#9744;{/if}</span> Kontak &nbsp;
+        <span class="chk">{if: !empty($det.rute_droplet)}&#9745;{else}&#9744;{/if}</span> Droplet &nbsp;
+        <span class="chk">{if: !empty($det.rute_airborne)}&#9745;{else}&#9744;{/if}</span> Airborne &nbsp;
+        <span class="chk">{if: !empty($det.rute_kombinasi)}&#9745;{else}&#9744;{/if}</span> Kombinasi: {if: !empty($det.rute_kombinasi_ket)}<strong>{$det.rute_kombinasi_ket}</strong>{else}................{/if} &nbsp;
+        <span class="chk">{if: !empty($det.rute_standar)}&#9745;{else}&#9744;{/if}</span> Standar saja
+    </div>
+
+    <table class="tbl-grid">
+        <tr>
+            <th width="25%">Pemeriksaan objektif sesuai indikasi</th>
+            <th width="13%">Tanggal</th>
+            <th width="48%">Hasil</th>
+            <th width="14%">Status</th>
+        </tr>
+        <tr>
+            <td style="height: 24px;">Pemeriksaan laboratorium</td>
+            <td>{$det.lab_tgl}</td>
+            <td>{$det.lab_hasil}</td>
+            <td>{$det.lab_status}</td>
+        </tr>
+        <tr>
+            <td style="height: 24px;">Radiologi / temuan klinis spesifik</td>
+            <td>{$det.rad_tgl}</td>
+            <td>{$det.rad_hasil}</td>
+            <td>{$det.rad_status}</td>
+        </tr>
+        <tr>
+            <td style="height: 24px;">Terapi infeksi dan tanggal mulai</td>
+            <td>{$det.terapi_tgl}</td>
+            <td>{$det.terapi_hasil}</td>
+            <td>{$det.terapi_status}</td>
+        </tr>
+    </table>
+
+    <!-- C. KELAYAKAN PENEMPATAN DAN KEPUTUSAN MASUK -->
+    <div class="sec-title">C. KELAYAKAN PENEMPATAN DAN KEPUTUSAN MASUK</div>
+    <table class="tbl-grid">
+        <tr>
+            <th width="50%">Kriteria</th>
+            <th width="7%">Ya</th>
+            <th width="8%">Tidak</th>
+            <th width="35%">Catatan</th>
+        </tr>
+        <tr><td>Indikasi rawat inap terpenuhi</td><td><span class="chk">{if: $det.c1_status == 'Ya'}&#9745;{else}&#9744;{/if}</span></td><td><span class="chk">{if: $det.c1_status == 'Tidak'}&#9745;{else}&#9744;{/if}</span></td><td>{if: !empty($det.c1_catatan)}{$det.c1_catatan}{else}.......................{/if}</td></tr>
+        <tr><td>Perlu isolasi berdasarkan transmisi</td><td><span class="chk">{if: $det.c2_status == 'Ya'}&#9745;{else}&#9744;{/if}</span></td><td><span class="chk">{if: $det.c2_status == 'Tidak'}&#9745;{else}&#9744;{/if}</span></td><td>{if: !empty($det.c2_catatan)}{$det.c2_catatan}{else}.......................{/if}</td></tr>
+        <tr><td>Kondisi klinis sesuai kemampuan ruang</td><td><span class="chk">{if: $det.c3_status == 'Ya'}&#9745;{else}&#9744;{/if}</span></td><td><span class="chk">{if: $det.c3_status == 'Tidak'}&#9745;{else}&#9744;{/if}</span></td><td>{if: !empty($det.c3_catatan)}{$det.c3_catatan}{else}.......................{/if}</td></tr>
+        <tr><td>Ruang, APD, SDM dan ventilasi sesuai rute</td><td><span class="chk">{if: $det.c4_status == 'Ya'}&#9745;{else}&#9744;{/if}</span></td><td><span class="chk">{if: $det.c4_status == 'Tidak'}&#9745;{else}&#9744;{/if}</span></td><td>{if: !empty($det.c4_catatan)}{$det.c4_catatan}{else}.......................{/if}</td></tr>
+        <tr><td>Koordinasi DPJP dan PPI/IPCN</td><td><span class="chk">{if: $det.c5_status == 'Ya'}&#9745;{else}&#9744;{/if}</span></td><td><span class="chk">{if: $det.c5_status == 'Tidak'}&#9745;{else}&#9744;{/if}</span></td><td>{if: !empty($det.c5_catatan)}{$det.c5_catatan}{else}.......................{/if}</td></tr>
+    </table>
+
+    <div class="line-item">
+        Preop:
+        <span class="chk">{if: $det.preop == 'Tidak relevan'}&#9745;{else}&#9744;{/if}</span> Tidak relevan &nbsp;
+        <span class="chk">{if: $det.preop == 'Elektif ditunda'}&#9745;{else}&#9744;{/if}</span> Elektif ditunda &nbsp;
+        <span class="chk">{if: $det.preop == 'Mendesak, PPI/anestesi siap'}&#9745;{else}&#9744;{/if}</span> Mendesak, PPI/anestesi siap &nbsp;
+        <span class="chk">{if: $det.preop == 'Rujuk'}&#9745;{else}&#9744;{/if}</span> Rujuk
+    </div>
+
+    <div style="page-break-before: always;"></div>
+
+    <div class="line-item" style="margin-top: 4px;">
+        Keputusan:
+        <span class="chk">{if: $data.keputusan_masuk == 'Masuk isolasi'}&#9745;{else}&#9744;{/if}</span> Masuk isolasi &nbsp;
+        <span class="chk">{if: $data.keputusan_masuk == 'Tidak indikasi'}&#9745;{else}&#9744;{/if}</span> Tidak indikasi &nbsp;
+        <span class="chk">{if: $data.keputusan_masuk == 'Pisah sementara/rujuk'}&#9745;{else}&#9744;{/if}</span> Pisah sementara/rujuk &nbsp;
+        <span class="chk">{if: $data.keputusan_masuk == 'Eskalasi intensif'}&#9745;{else}&#9744;{/if}</span> Eskalasi intensif
+    </div>
+    <div class="line-item">
+        Alasan/jenis ruang: {if: !empty($data.alasan_jenis_ruang)}<strong>{$data.alasan_jenis_ruang}</strong>{else}..................................................................................................................{/if}
+    </div>
+    <div class="line-item">
+        Jam masuk: {if: !empty($data.jam_masuk)}<strong>{$data.jam_masuk}</strong>{else}....................{/if} &nbsp;&nbsp;
+        Target evaluasi: {if: !empty($data.target_evaluasi)}<strong>{$data.target_evaluasi}</strong>{else}....................{/if} &nbsp;&nbsp;
+        Edukasi/SBAR/RME: <span class="chk">{if: !empty($data.edukasi_sbar_rme)}&#9745;{else}&#9744;{/if}</span> Dilakukan
+    </div>
+
+    <table class="ttd-3col">
+        <tr>
+            <th>Dokter penilai</th>
+            <th>DPJP</th>
+            <th>PPI/IPCN (koordinasi)</th>
+        </tr>
+        <tr>
+            <td>
+                <div>Nama: {if: !empty($data.dokter_penilai_nama)}<strong>{$data.dokter_penilai_nama}</strong>{else}.............................{/if}</div>
+                <div>Jam: {if: !empty($data.dokter_penilai_jam)}{$data.dokter_penilai_jam}{else}.............................{/if}</div>
+                <div>TTD/autentikasi:</div>
+                <div style="margin-top: 4px; text-align: center;">
+                    {if: !empty($data.ttd_dokter_penilai)}
+                    <img src="{$data.ttd_dokter_penilai}" style="max-height: 46px; max-width: 130px;" alt="TTD Penilai">
+                    {/if}
+                </div>
+            </td>
+            <td>
+                <div>Nama: {if: !empty($data.dpjp_nama)}<strong>{$data.dpjp_nama}</strong>{else}.............................{/if}</div>
+                <div>Jam: {if: !empty($data.dpjp_jam)}{$data.dpjp_jam}{else}.............................{/if}</div>
+                <div>TTD/autentikasi:</div>
+                <div style="margin-top: 4px; text-align: center;">
+                    {if: !empty($data.ttd_dpjp)}
+                    <img src="{$data.ttd_dpjp}" style="max-height: 46px; max-width: 130px;" alt="TTD DPJP">
+                    {/if}
+                </div>
+            </td>
+            <td>
+                <div>Nama: {if: !empty($data.ppi_nama)}<strong>{$data.ppi_nama}</strong>{else}.............................{/if}</div>
+                <div>Jam: {if: !empty($data.ppi_jam)}{$data.ppi_jam}{else}.............................{/if}</div>
+                <div>Catatan: {if: !empty($data.ppi_catatan)}{$data.ppi_catatan}{/if}</div>
+            </td>
+        </tr>
+    </table>
+
+    {if: !empty($is_mpdf)}
+    <htmlpagefooter name="docfooter">
+        <table style="width: 100%; font-size: 7pt; color: #666; border-collapse: collapse;">
+            <tr>
+                <td align="left">RSGM/Rev.__/20__</td>
+                <td align="right">RM.RI-__ (a) Hal {PAGENO} - {nbpg}</td>
+            </tr>
+        </table>
+    </htmlpagefooter>
+    {else}
+    <table class="footer-meta">
+        <tr>
+            <td align="left">RSGM/Rev.__/20__</td>
+            <td align="right">RM.RI-__ (a)</td>
+        </tr>
+    </table>
+    {/if}
+</div>
+
+</body>
+</html>
