@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Perincian Biaya Penunjang (Laboratorium) - {?=isset_or($identitas_kode)?}</title>
+<style>
+  @page {
+    size: A4 portrait;
+    margin: 12mm 16mm 14mm 16mm;
+  }
+  * {
+    box-sizing: border-box;
+  }
+  body {
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 10.5pt;
+    color: #000;
+    margin: 0;
+    padding: 0;
+    background: #fff;
+  }
+  .no-print-bar {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 8px 16px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: #475569;
+  }
+  .no-print-btn {
+    background: #0f766e;
+    color: #fff;
+    border: none;
+    border-radius: 6px;
+    padding: 6px 14px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .no-print-btn:hover {
+    background: #115e59;
+  }
+  .sheet {
+    position: relative;
+    width: 100%;
+    max-width: 185mm;
+    margin: 0 auto;
+    padding: 4mm 2mm 8mm 2mm;
+    min-height: 255mm;
+  }
+  .sheet.page-break {
+    page-break-after: always;
+    break-after: page;
+    border-bottom: 1px dashed #cbd5e1;
+    margin-bottom: 16px;
+  }
+  .watermark {
+    position: absolute;
+    top: 52%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    width: 320px;
+    opacity: 0.05;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .content {
+    position: relative;
+    z-index: 1;
+  }
+  .kop-wrap {
+    width: 100%;
+    margin-bottom: 8px;
+  }
+  .kop-wrap img {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+  .kop-line {
+    border: none;
+    border-top: 2px solid #000;
+    margin: 4px 0 12px 0;
+  }
+  .judul {
+    text-align: center;
+    font-size: 13pt;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin: 0 0 14px 0;
+  }
+  .id-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 14px;
+    font-size: 10.5pt;
+  }
+  .id-table td {
+    padding: 3px 2px;
+    vertical-align: bottom;
+  }
+  .id-table .lbl {
+    width: 68px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .id-table .sep {
+    width: 12px;
+    text-align: center;
+  }
+  .id-table .val-left {
+    width: 52%;
+    padding-right: 12px;
+  }
+  .id-table .lbl-right {
+    width: 68px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .dotted-val {
+    display: inline-block;
+    border-bottom: 1px dotted #000;
+    min-width: 72%;
+    padding: 0 4px 1px 2px;
+  }
+  .dotted-val-full {
+    display: block;
+    border-bottom: 1px dotted #000;
+    width: 100%;
+    padding: 0 4px 1px 2px;
+  }
+  .jk-wrap {
+    display: inline-block;
+    margin-left: 8px;
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .jk-opt {
+    display: inline-block;
+    padding: 0 5px;
+    line-height: 1.35;
+  }
+  .jk-opt.selected {
+    border: 1.6px solid #000;
+    border-radius: 50%;
+  }
+  .penunjang-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 10.5pt;
+    border: 1.8px solid #000;
+  }
+  .penunjang-table th {
+    border: 1.5px solid #000;
+    padding: 7px 10px;
+    text-align: center;
+    font-weight: bold;
+    font-size: 11pt;
+  }
+  .penunjang-table td {
+    border-left: 1.5px solid #000;
+    border-right: 1.5px solid #000;
+    padding: 4px 14px;
+    vertical-align: bottom;
+  }
+  .col-jenis {
+    width: 60%;
+  }
+  .col-tarif {
+    width: 40%;
+  }
+  .sub-section {
+    font-weight: bold;
+    padding-top: 12px !important;
+    padding-bottom: 6px !important;
+  }
+  .item-line {
+    border-bottom: 1px dotted #000;
+    min-height: 20px;
+    padding: 2px 4px 2px 14px;
+  }
+  .tarif-line {
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+    min-height: 20px;
+    padding-bottom: 2px;
+  }
+  .tarif-rp {
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .tarif-num {
+    flex: 1;
+    border-bottom: 1px dotted #000;
+    padding: 0 4px 1px 6px;
+    font-variant-numeric: tabular-nums;
+  }
+  .spacer-row td {
+    height: 12px;
+  }
+  .total-row td {
+    border-top: 1.8px solid #000 !important;
+    border-bottom: 1.8px solid #000 !important;
+    padding: 8px 14px !important;
+    font-weight: bold;
+    font-size: 11pt;
+  }
+  .terbilang-row {
+    margin-top: 10px;
+    font-size: 10.5pt;
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+  }
+  .terbilang-lbl {
+    font-weight: bold;
+    white-space: nowrap;
+  }
+  .terbilang-val {
+    flex: 1;
+    border-bottom: 1px dotted #000;
+    padding: 0 6px 1px 4px;
+    font-style: italic;
+  }
+  .footnote {
+    margin-top: 5px;
+    font-size: 9pt;
+  }
+  .status-note {
+    margin-top: 4px;
+    font-size: 9pt;
+    color: #334155;
+  }
+  .ttd-date {
+    text-align: right;
+    margin-top: 18px;
+    padding-right: 18px;
+    font-size: 10.5pt;
+  }
+  .ttd-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 6px;
+    font-size: 10.5pt;
+  }
+  .ttd-table td {
+    width: 50%;
+    text-align: center;
+    vertical-align: top;
+    padding: 0 12px;
+  }
+  .ttd-space {
+    height: 68px;
+  }
+  .ttd-name {
+    display: inline-block;
+    min-width: 210px;
+    border-bottom: 1px dotted #000;
+    padding: 0 8px 1px 8px;
+  }
+  .ttd-nip {
+    margin-top: 4px;
+    font-size: 9.5pt;
+  }
+  @media print {
+    .no-print-bar {
+      display: none !important;
+    }
+    .sheet {
+      max-width: 100%;
+      padding: 0;
+      min-height: 0;
+    }
+    .sheet.page-break {
+      border-bottom: none;
+      margin-bottom: 0;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="no-print-bar">
+  <span><strong>Pratinjau Perincian Biaya Penunjang (Laboratorium)</strong> &mdash; Otomatis 2 Rangkap</span>
+  <button type="button" class="no-print-btn" id="btnPrintKuitansiLab">&#128424; Cetak 2 Rangkap</button>
+</div>
+
+{loop: $rangkap_list}
+<div class="sheet{if: $value == 1} page-break{/if}">
+  <img class="watermark" src="{?=url()?}/assets/img/logo_rsgm_gha.png" alt="">
+  <div class="content">
+    <div class="kop-wrap">
+      <img src="{?=url()?}/assets/img/KOP-SURAT.png" alt="Kop Surat RSGM Gusti Hasan Aman">
+    </div>
+    <hr class="kop-line">
+
+    <div class="judul">PERINCIAN BIAYA PENUNJANG</div>
+
+    <table class="id-table">
+      <tr>
+        <td class="lbl">Nama</td>
+        <td class="sep">:</td>
+        <td class="val-left">
+          <span class="dotted-val">{?=isset_or($nama_pasien, '-')?}</span>
+          <span class="jk-wrap">
+            <span class="jk-opt{if: isset($jk) && $jk == 'L'} selected{/if}">L</span>/<span class="jk-opt{if: isset($jk) && $jk == 'P'} selected{/if}">P</span>
+          </span>
+        </td>
+        <td class="lbl-right">Tanggal</td>
+        <td class="sep">:</td>
+        <td><span class="dotted-val-full">{?=isset_or($tanggal_kuitansi)?}</span></td>
+      </tr>
+      <tr>
+        <td class="lbl">{?=isset_or($identitas_label, 'No. MR')?}</td>
+        <td class="sep">:</td>
+        <td class="val-left"><span class="dotted-val-full">{?=isset_or($identitas_kode, '-')?}</span></td>
+        <td class="lbl-right">Umur</td>
+        <td class="sep">:</td>
+        <td><span class="dotted-val-full">{?=isset_or($umur_teks, '-')?}</span></td>
+      </tr>
+      <tr>
+        <td class="lbl">Alamat</td>
+        <td class="sep">:</td>
+        <td colspan="4"><span class="dotted-val-full">{?=isset_or($alamat, '-')?}</span></td>
+      </tr>
+    </table>
+
+    <table class="penunjang-table">
+      <thead>
+        <tr>
+          <th class="col-jenis">Jenis Penunjang</th>
+          <th class="col-tarif">Tarif</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td class="sub-section">1. Laboratorium</td>
+          <td class="sub-section">&nbsp;</td>
+        </tr>
+        {loop: $lab_rows as $row}
+        <tr>
+          <td><div class="item-line">{?=isset_or($row.nama, '')?}</div></td>
+          <td>
+            <div class="tarif-line">
+              <span class="tarif-rp">Rp.</span>
+              <span class="tarif-num">{?=isset_or($row.tarif_rp, '')?}</span>
+            </div>
+          </td>
+        </tr>
+        {/loop}
+        {if: isset($potongan_raw) && $potongan_raw > 0}
+        <tr>
+          <td><div class="item-line" style="font-style:italic;">Potongan / Diskon</div></td>
+          <td>
+            <div class="tarif-line">
+              <span class="tarif-rp">Rp.</span>
+              <span class="tarif-num">- {?=isset_or($potongan_rp)?}</span>
+            </div>
+          </td>
+        </tr>
+        {/if}
+        <tr class="spacer-row">
+          <td></td>
+          <td></td>
+        </tr>
+        <tr class="total-row">
+          <td style="text-align:center;">Total</td>
+          <td>
+            <div class="tarif-line" style="padding-bottom:0;">
+              <span class="tarif-rp">Rp.</span>
+              <span class="tarif-num" style="border-bottom:none;">{?=isset_or($grand_total_rp, '0')?}</span>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="terbilang-row">
+      <span class="terbilang-lbl">( Terbilang :</span>
+      <span class="terbilang-val">{?=isset_or($terbilang_teks)?}</span>
+      <span class="terbilang-lbl">)</span>
+    </div>
+    <div class="footnote">*) Biaya tsb diluar obat-obatan</div>
+    {if: !empty($status_bayar_teks)}
+    <div class="status-note">{?=isset_or($status_bayar_teks)?}</div>
+    {/if}
+
+    <div class="ttd-date">
+      {?=isset_or($kota_rs, 'Banjarmasin')?}, {?=isset_or($tanggal_indo)?}
+    </div>
+
+    <table class="ttd-table">
+      <tr>
+        <td>
+          Mengetahui Dokter,
+          <div class="ttd-space"></div>
+          ( <span class="ttd-name">{?=isset_or($nama_dokter, '')?}</span> )
+          <div class="ttd-nip">NIP. {?=isset_or($nip_dokter, '....................................')?}</div>
+        </td>
+        <td>
+          {?=isset_or($label_petugas, 'Petugas Laboratorium,')?}
+          <div class="ttd-space"></div>
+          ( <span class="ttd-name">{?=isset_or($nama_petugas, '')?}</span> )
+          <div class="ttd-nip">NIP. {?=isset_or($nip_petugas, '....................................')?}</div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</div>
+{/loop}
+
+<script>
+(function() {
+  var btn = document.getElementById('btnPrintKuitansiLab');
+  if (btn) btn.addEventListener('click', function() { window.print(); });
+})();
+</script>
+</body>
+</html>

@@ -672,6 +672,29 @@
                   </li>
                   {/if}
                   {/loop}
+                  {if: $mlite.csul_access}
+                  <li role="separator" class="divider"></li>
+                  <li class="dropdown-submenu">
+                    <a href="#" class="dropdown-item rsgm-submenu-folder" role="button" aria-expanded="false">
+                      <i class="fa fa-user-plus rsgm-dd-ico"></i>
+                      <span>APS</span>
+                    </a>
+                    <ul class="dropdown-menu">
+                      <li>
+                        <a href="{?=url([ADMIN, 'rawat_jalan', 'apscsu'])?}" class="dropdown-item">
+                          <i class="fa fa-angle-right rsgm-dd-subico"></i>
+                          <span>CSU / CSSD</span>
+                        </a>
+                      </li>
+                      <li>
+                        <a href="{?=url([ADMIN, 'rawat_jalan', 'apslaundry'])?}" class="dropdown-item">
+                          <i class="fa fa-angle-right rsgm-dd-subico"></i>
+                          <span>Laundry</span>
+                        </a>
+                      </li>
+                    </ul>
+                  </li>
+                  {/if}
                 </ul>
               </li>
 

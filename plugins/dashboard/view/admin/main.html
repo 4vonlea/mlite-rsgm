@@ -1,107 +1,838 @@
 <style>
-  html {
-    height: 0;
-    background: url('{?=url()?}/{?=isset_or($settings.wallpaper)?}') no-repeat center center fixed;
-    -webkit-background-size: cover;
-    -moz-background-size: cover;
-    -o-background-size: cover;
-    background-size: cover;
+  html, body {
+    min-height: 100%;
+    margin: 0;
   }
-
   body {
-    height: 0;
+    background: url('{?=url()?}/{?=isset_or($settings.wallpaper)?}') no-repeat center center fixed !important;
+    background-size: cover !important;
+  }
+  .rsgm-dash-stage {
+    position: relative;
+    min-height: 100vh;
+    padding: 96px 24px 88px 24px;
+    background: linear-gradient(180deg, rgba(15, 23, 42, .14) 0%, rgba(15, 23, 42, .06) 45%, rgba(15, 23, 42, .22) 100%);
+  }
+  .rsgm-dash-inner {
+    max-width: 1120px;
+    margin: 0 auto;
   }
 
-  #content-wrapper {
-    top: 0;
+  /* Glass Surface */
+  .rsgm-glass {
+    background: rgba(255, 255, 255, .84);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    border: 1px solid rgba(255, 255, 255, .72);
+    box-shadow: 0 8px 28px rgba(15, 23, 42, .10);
+  }
+
+  /* Compact Top Bar (Tanpa Sapaan) */
+  .rsgm-dash-bar {
+    position: relative;
+    z-index: 50;
+    overflow: visible;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    padding: 10px 16px;
+    border-radius: 12px;
+    margin-bottom: 14px;
+  }
+  .rsgm-dash-bar .selectator_element {
+    min-width: 230px !important;
+    min-height: 29px !important;
+    padding: 4px 28px 4px 10px !important;
+    border-radius: 7px !important;
+    font-size: 12px !important;
+    position: relative;
+    z-index: 60;
+  }
+  .rsgm-dash-bar .selectator_options {
+    z-index: 80 !important;
+    box-shadow: 0 10px 26px rgba(15, 23, 42, .16) !important;
+    border-radius: 0 0 8px 8px !important;
+  }
+  .rsgm-dash-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .rsgm-dash-role {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 11px;
+    border-radius: 20px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 700;
+  }
+  .rsgm-dash-scope {
+    font-size: 12px;
+    color: #334155;
+    font-weight: 500;
+  }
+  .rsgm-dash-bar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: #334155;
+  }
+  .rsgm-dash-clock {
+    padding: 3px 9px;
+    border-radius: 7px;
+    background: rgba(241, 245, 249, .9);
+    border: 1px solid #e2e8f0;
+    font-weight: 700;
+    color: #0f172a;
+    font-variant-numeric: tabular-nums;
+  }
+  .rsgm-dash-refresh {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+    border-radius: 7px;
+    padding: 3px 9px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .rsgm-dash-refresh:hover {
+    background: #f8fafc;
+    color: #1d4ed8;
+    border-color: #93c5fd;
+  }
+  .rsgm-dash-preview-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 14px;
+    background: #fef3c7;
+    border: 1px solid #fcd34d;
+    color: #92400e;
+    font-size: 10.5px;
+    font-weight: 700;
+  }
+  .rsgm-dash-select {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #1e293b;
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    height: 27px;
+    cursor: pointer;
+  }
+
+  /* 4 Compact KPI Tiles */
+  .rsgm-kpi-grid {
+    position: relative;
+    z-index: 1;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+    margin-bottom: 12px;
+  }
+  .rsgm-kpi-tile {
+    border-radius: 12px;
+    padding: 12px 14px;
+    position: relative;
+  }
+  .rsgm-kpi-tile.accent-blue { border-left: 3.5px solid #2563eb; }
+  .rsgm-kpi-tile.accent-teal { border-left: 3.5px solid #0d9488; }
+  .rsgm-kpi-tile.accent-amber { border-left: 3.5px solid #f59e0b; }
+  .rsgm-kpi-tile.accent-emerald { border-left: 3.5px solid #10b981; }
+  .rsgm-kpi-tile.accent-indigo { border-left: 3.5px solid #4f46e5; }
+  .rsgm-kpi-tile.accent-rose { border-left: 3.5px solid #e11d48; }
+  .rsgm-kpi-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+  }
+  .rsgm-kpi-lbl {
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    color: #475569;
+  }
+  .rsgm-kpi-ico {
+    font-size: 13px;
+    color: #64748b;
+  }
+  .rsgm-kpi-tile.accent-blue .rsgm-kpi-ico { color: #2563eb; }
+  .rsgm-kpi-tile.accent-teal .rsgm-kpi-ico { color: #0d9488; }
+  .rsgm-kpi-tile.accent-amber .rsgm-kpi-ico { color: #d97706; }
+  .rsgm-kpi-tile.accent-emerald .rsgm-kpi-ico { color: #059669; }
+  .rsgm-kpi-tile.accent-indigo .rsgm-kpi-ico { color: #4f46e5; }
+  .rsgm-kpi-tile.accent-rose .rsgm-kpi-ico { color: #e11d48; }
+  .rsgm-kpi-val {
+    font-size: 20px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 4px 0 2px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+  .rsgm-kpi-sub {
+    font-size: 11px;
+    color: #475569;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Single Compact Main Card */
+  .rsgm-main-card {
+    position: relative;
+    z-index: 1;
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .rsgm-main-head {
+    padding: 10px 16px;
+    background: rgba(248, 250, 252, .85);
+    border-bottom: 1px solid rgba(226, 232, 240, .85);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rsgm-main-tabs {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .rsgm-tab-btn {
+    border: 1px solid transparent;
     background: transparent;
+    color: #475569;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 7px;
+    cursor: pointer;
+  }
+  .rsgm-tab-btn.active {
+    background: #2563eb;
+    color: #fff;
+  }
+  .rsgm-main-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .rsgm-main-body {
+    padding: 14px 16px;
+  }
+  .rsgm-exec-grid {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  .rsgm-subhead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #475569;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    margin-bottom: 8px;
+  }
+  .rsgm-legend {
+    display: inline-flex;
+    gap: 10px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+  }
+  .rsgm-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+    margin-right: 4px;
+  }
+  .rsgm-poli-item { margin-bottom: 8px; }
+  .rsgm-poli-item:last-child { margin-bottom: 0; }
+  .rsgm-poli-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #1e293b;
+    margin-bottom: 2px;
+  }
+  .rsgm-poli-track {
+    height: 6px;
+    background: rgba(226, 232, 240, .85);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .rsgm-poli-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #2563eb, #0ea5e9);
+    border-radius: 6px;
+  }
+  .rsgm-aps-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #cbd5e1;
+  }
+  .rsgm-aps-pill {
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(241, 245, 249, .95);
+    border: 1px solid #e2e8f0;
+    color: #334155;
   }
 
-  .dashboard_wall {
-    position: fixed;
-    bottom: 120px;
-    left: 80px;
+  /* Compact Table */
+  .rsgm-tbl {
     width: 100%;
-    color: {?=isset_or($settings.text_color)?} !important;
+    border-collapse: collapse;
+    font-size: 12px;
   }
-
-  p.title {
-    position: absolute;
-    bottom: 30px;
-    left: 140px;
-    font-size: 32px;
-    text-shadow: -1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff;
+  .rsgm-tbl th {
+    text-align: left;
+    padding: 7px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #475569;
+    border-bottom: 1px solid #e2e8f0;
+    background: rgba(248, 250, 252, .65);
   }
-
-  p.alamat {
-    position: absolute;
-    bottom: 0px;
-    left: 140px;
-    font-size: 16px;
-    text-shadow: -1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff;
+  .rsgm-tbl td {
+    padding: 7px 10px;
+    color: #1e293b;
+    border-bottom: 1px solid rgba(226, 232, 240, .65);
   }
-
-  @media (max-width: 600px) {
-    .dashboard_wall {
-      position: fixed;
-      bottom: 100px;
-      left: 0px;
-      min-width: 600px;
-    }
-
-    img.logo {
-      width: 80px;
-    }
-
-    p.title {
-      position: absolute;
-      bottom: 20px;
-      left: 80px;
-      font-size: 18px;
-      text-shadow: -1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff;
-    }
-
-    p.alamat {
-      position: absolute;
-      bottom: 10px;
-      left: 80px;
-      font-size: 10px;
-      text-shadow: -1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff;
-    }
+  .rsgm-tbl tr:last-child td { border-bottom: none; }
+  .rsgm-badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 14px;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
   }
+  .rsgm-badge-warn { background: #fef3c7; color: #92400e; }
+  .rsgm-badge-ok { background: #d1fae5; color: #065f46; }
+  .rsgm-badge-info { background: #e0e7ff; color: #3730a3; }
+  .rsgm-badge-muted { background: #f1f5f9; color: #475569; }
 
-  @media (max-width: 768px) and (min-width: 601px) {
-    .dashboard_wall {
-      position: fixed;
-      bottom: 100px;
-      left: 0px;
-      min-width: 600px;
-    }
-
-    img.logo {
-      width: 80px;
-    }
-
-    p.title {
-      position: absolute;
-      bottom: 20px;
-      left: 80px;
-      font-size: 18px;
-      text-shadow: -1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff;
-    }
-
-    p.alamat {
-      position: absolute;
-      bottom: 10px;
-      left: 80px;
-      font-size: 10px;
-      text-shadow: -1px -1px 0 #ffffff, 1px -1px 0 #ffffff, -1px 1px 0 #ffffff, 1px 1px 0 #ffffff;
-    }
+  @media (max-width: 991px) {
+    .rsgm-dash-stage { padding: 78px 14px 72px 14px; }
+    .rsgm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rsgm-exec-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 575px) {
+    .rsgm-kpi-grid { grid-template-columns: 1fr; }
   }
 </style>
 
-<div class="dashboard_wall">
-  <img src="{?=url()?}/{?=isset_or($settings.logo)?}" class="logo" width="120px" alt="">
-  <p class="title">{?=isset_or($settings.nama_instansi)?}</p>
-  <p class="alamat">{?=isset_or($settings.alamat)?} - {?=isset_or($settings.kota)?} - {?=isset_or($settings.propinsi)?}</p>
+<div class="rsgm-dash-stage">
+  <div class="rsgm-dash-inner">
+    <!-- Top Compact Bar (Tanpa Sapaan) -->
+    <div class="rsgm-glass rsgm-dash-bar">
+      <div class="rsgm-dash-bar-left">
+        <span class="rsgm-dash-role">
+          <i class="fa fa-th-large"></i> <span id="dashRoleBadgeText">{?=isset_or($role_label, 'Pengguna')?}</span>
+        </span>
+        <span class="rsgm-dash-preview-pill" id="dashPreviewBadge" style="display:none;">Mode Pantau</span>
+        <span class="rsgm-dash-scope" id="dashScopeNote">{?=isset_or($settings.nama_instansi, 'RSGM')?}</span>
+      </div>
+      <div class="rsgm-dash-bar-right">
+        {if: !empty($can_preview_roles)}
+        <select id="dashPreviewRole" class="rsgm-dash-select" title="Pantau tampilan Beranda role lain">
+          {loop: $preview_roles}
+          <option value="{?=isset_or($value.code)?}">Pantau: {?=isset_or($value.label)?}</option>
+          {/loop}
+        </select>
+        {/if}
+        <button type="button" class="rsgm-dash-refresh" id="btnDashRefresh">
+          <i class="fa fa-refresh" id="dashRefreshIcon"></i> Refresh
+        </button>
+      </div>
+    </div>
+
+    <div id="dashAlertBox" class="alert alert-danger" style="display:none;border-radius:10px;margin-bottom:12px;"></div>
+
+    <!-- 4 KPI Ringkas -->
+    <div class="rsgm-kpi-grid" id="dashKpiRow" style="margin-bottom:14px;">
+      <div class="rsgm-glass rsgm-kpi-tile accent-blue">
+        <div class="rsgm-kpi-lbl">Memuat...</div>
+        <div class="rsgm-kpi-val">&mdash;</div>
+      </div>
+    </div>
+
+    <!-- 1 Panel Utama Ringkas (Bertab untuk Admin/Manajemen, Daftar Ringkas untuk Role Lain) -->
+    <div class="rsgm-glass rsgm-main-card">
+      <div class="rsgm-main-head">
+        <div class="rsgm-main-tabs" id="dashMainTabs" style="{if: empty($show_exec_charts)}display:none;{/if}">
+          <button type="button" class="rsgm-tab-btn active" data-tab="exec">
+            <i class="fa fa-bar-chart"></i> Tren 7 Hari &amp; Poliklinik
+          </button>
+          <button type="button" class="rsgm-tab-btn" data-tab="table">
+            <i class="fa fa-list-ul"></i> <span id="dashTableTabLabel">Pendaftaran Hari Ini</span>
+          </button>
+        </div>
+        <span class="rsgm-main-title" id="dashSingleTitleWrap" style="{if: !empty($show_exec_charts)}display:none;{/if}">
+          <i class="fa fa-list-ul text-primary"></i>
+          <span id="dashTableTitle">Antrian / Aktivitas Hari Ini</span>
+        </span>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <a href="#" id="dashTableActionLink" class="btn btn-primary btn-xs" style="border-radius:7px;display:none;">
+            Buka Halaman
+          </a>
+          <button type="button" class="rsgm-dash-refresh" id="btnToggleCardBody" title="Sembunyikan / Tampilkan panel">
+            <i class="fa fa-chevron-up" id="dashCollapseIcon"></i>
+          </button>
+        </div>
+      </div>
+
+      <div id="dashMainBodyWrap">
+        <div class="rsgm-main-body" id="dashPaneExec" style="{if: empty($show_exec_charts)}display:none;{/if}">
+          <div class="rsgm-exec-grid">
+            <div>
+              <div class="rsgm-subhead">
+                <span>Kunjungan 7 Hari Terakhir</span>
+                <span class="rsgm-legend">
+                  <span><span class="rsgm-dot" style="background:#2563eb;"></span>Ralan &amp; IGD</span>
+                  <span><span class="rsgm-dot" style="background:#0d9488;"></span>APS</span>
+                </span>
+              </div>
+              <div id="dashTrendChartWrap" style="width:100%;min-height:155px;"></div>
+            </div>
+            <div>
+              <div class="rsgm-subhead"><span>Poliklinik Teramai Hari Ini</span></div>
+              <div id="dashTopPoliWrap">
+                <div class="text-muted" style="font-size:12px;">Memuat data...</div>
+              </div>
+              <div id="dashApsMiniWrap"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="dashPaneTable" style="{if: !empty($show_exec_charts)}display:none;{/if}overflow-x:auto;">
+          <table class="rsgm-tbl">
+            <thead id="dashTableHead"></thead>
+            <tbody id="dashTableBody">
+              <tr><td class="text-center text-muted" style="padding:16px;">Memuat ringkasan...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
+
+<script>
+(function() {
+  var URL_SUMMARY = '{?=isset_or($url_summary)?}';
+
+  function renderKpis(kpis) {
+    var row = document.getElementById('dashKpiRow');
+    row.replaceChildren();
+    (kpis || []).forEach(function(k) {
+      var tile = document.createElement('div');
+      tile.className = 'rsgm-glass rsgm-kpi-tile accent-' + (k.accent || 'blue');
+
+      var top = document.createElement('div');
+      top.className = 'rsgm-kpi-top';
+
+      var lbl = document.createElement('div');
+      lbl.className = 'rsgm-kpi-lbl';
+      lbl.textContent = k.label || '';
+
+      var ico = document.createElement('i');
+      ico.className = 'fa ' + (k.icon || 'fa-circle') + ' rsgm-kpi-ico';
+
+      top.appendChild(lbl);
+      top.appendChild(ico);
+
+      var val = document.createElement('div');
+      val.className = 'rsgm-kpi-val';
+      val.textContent = k.value !== undefined ? String(k.value) : '0';
+
+      var sub = document.createElement('div');
+      sub.className = 'rsgm-kpi-sub';
+      sub.textContent = k.sub || '';
+      sub.title = k.sub || '';
+
+      tile.appendChild(top);
+      tile.appendChild(val);
+      tile.appendChild(sub);
+      row.appendChild(tile);
+    });
+  }
+
+  function renderTrendChart(days) {
+    var wrap = document.getElementById('dashTrendChartWrap');
+    if (!wrap) return;
+    wrap.replaceChildren();
+    if (!Array.isArray(days) || days.length === 0) {
+      var p = document.createElement('div');
+      p.className = 'text-center text-muted';
+      p.style.padding = '24px 0';
+      p.textContent = 'Belum ada data kunjungan 7 hari terakhir.';
+      wrap.appendChild(p);
+      return;
+    }
+
+    var svgNS = 'http://www.w3.org/2000/svg';
+    var W = 520, H = 165;
+    var padL = 30, padR = 10, padT = 18, padB = 28;
+    var plotW = W - padL - padR;
+    var plotH = H - padT - padB;
+
+    var maxVal = 4;
+    days.forEach(function(d) {
+      var m = Math.max(Number(d.reg) || 0, Number(d.aps) || 0);
+      if (m > maxVal) maxVal = m;
+    });
+    maxVal = Math.ceil(maxVal * 1.15);
+
+    var svg = document.createElementNS(svgNS, 'svg');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.style.width = '100%';
+    svg.style.height = 'auto';
+    svg.style.display = 'block';
+
+    for (var g = 0; g <= 3; g++) {
+      var yPos = padT + (plotH * g / 3);
+      var line = document.createElementNS(svgNS, 'line');
+      line.setAttribute('x1', String(padL));
+      line.setAttribute('x2', String(W - padR));
+      line.setAttribute('y1', String(yPos));
+      line.setAttribute('y2', String(yPos));
+      line.setAttribute('stroke', g === 3 ? '#cbd5e1' : 'rgba(203,213,225,.45)');
+      line.setAttribute('stroke-width', '1');
+      svg.appendChild(line);
+
+      var tickVal = Math.round(maxVal * (3 - g) / 3);
+      var tLbl = document.createElementNS(svgNS, 'text');
+      tLbl.setAttribute('x', String(padL - 5));
+      tLbl.setAttribute('y', String(yPos + 3));
+      tLbl.setAttribute('text-anchor', 'end');
+      tLbl.setAttribute('fill', '#64748b');
+      tLbl.setAttribute('font-size', '9.5');
+      tLbl.textContent = String(tickVal);
+      svg.appendChild(tLbl);
+    }
+
+    var slotW = plotW / days.length;
+    var barW = Math.min(20, Math.floor(slotW * 0.34));
+
+    days.forEach(function(d, i) {
+      var reg = Number(d.reg) || 0;
+      var aps = Number(d.aps) || 0;
+      var cx = padL + slotW * i + slotW / 2;
+
+      var regH = maxVal > 0 ? Math.max(reg > 0 ? 3 : 0, (reg / maxVal) * plotH) : 0;
+      var apsH = maxVal > 0 ? Math.max(aps > 0 ? 3 : 0, (aps / maxVal) * plotH) : 0;
+
+      var r1 = document.createElementNS(svgNS, 'rect');
+      r1.setAttribute('x', String(cx - barW - 2));
+      r1.setAttribute('y', String(padT + plotH - regH));
+      r1.setAttribute('width', String(barW));
+      r1.setAttribute('height', String(regH));
+      r1.setAttribute('rx', '3');
+      r1.setAttribute('fill', '#2563eb');
+      var t1 = document.createElementNS(svgNS, 'title');
+      t1.textContent = d.label + ' — Ralan & IGD: ' + reg;
+      r1.appendChild(t1);
+      svg.appendChild(r1);
+
+      if (reg > 0) {
+        var v1 = document.createElementNS(svgNS, 'text');
+        v1.setAttribute('x', String(cx - barW / 2 - 2));
+        v1.setAttribute('y', String(padT + plotH - regH - 3));
+        v1.setAttribute('text-anchor', 'middle');
+        v1.setAttribute('fill', '#1d4ed8');
+        v1.setAttribute('font-size', '9.5');
+        v1.setAttribute('font-weight', '700');
+        v1.textContent = String(reg);
+        svg.appendChild(v1);
+      }
+
+      var r2 = document.createElementNS(svgNS, 'rect');
+      r2.setAttribute('x', String(cx + 2));
+      r2.setAttribute('y', String(padT + plotH - apsH));
+      r2.setAttribute('width', String(barW));
+      r2.setAttribute('height', String(apsH));
+      r2.setAttribute('rx', '3');
+      r2.setAttribute('fill', '#0d9488');
+      var t2 = document.createElementNS(svgNS, 'title');
+      t2.textContent = d.label + ' — APS: ' + aps;
+      r2.appendChild(t2);
+      svg.appendChild(r2);
+
+      if (aps > 0) {
+        var v2 = document.createElementNS(svgNS, 'text');
+        v2.setAttribute('x', String(cx + barW / 2 + 2));
+        v2.setAttribute('y', String(padT + plotH - apsH - 3));
+        v2.setAttribute('text-anchor', 'middle');
+        v2.setAttribute('fill', '#0f766e');
+        v2.setAttribute('font-size', '9.5');
+        v2.setAttribute('font-weight', '700');
+        v2.textContent = String(aps);
+        svg.appendChild(v2);
+      }
+
+      var xl = document.createElementNS(svgNS, 'text');
+      xl.setAttribute('x', String(cx));
+      xl.setAttribute('y', String(H - 8));
+      xl.setAttribute('text-anchor', 'middle');
+      xl.setAttribute('fill', '#334155');
+      xl.setAttribute('font-size', '10');
+      xl.setAttribute('font-weight', i === days.length - 1 ? '700' : '500');
+      xl.textContent = d.label || d.tgl;
+      svg.appendChild(xl);
+    });
+
+    wrap.appendChild(svg);
+  }
+
+  function renderExecSide(topPoli, apsUnits) {
+    var poliWrap = document.getElementById('dashTopPoliWrap');
+    var apsWrap = document.getElementById('dashApsMiniWrap');
+    if (!poliWrap) return;
+
+    poliWrap.replaceChildren();
+    if (!Array.isArray(topPoli) || topPoli.length === 0) {
+      var em = document.createElement('div');
+      em.className = 'text-muted';
+      em.style.fontSize = '12px';
+      em.textContent = 'Belum ada kunjungan poliklinik hari ini.';
+      poliWrap.appendChild(em);
+    } else {
+      var list = topPoli.slice(0, 5);
+      var maxC = list.reduce(function(m, p) { return Math.max(m, Number(p.cnt) || 0); }, 1);
+      list.forEach(function(p) {
+        var item = document.createElement('div');
+        item.className = 'rsgm-poli-item';
+        var row = document.createElement('div');
+        row.className = 'rsgm-poli-row';
+        var nm = document.createElement('span');
+        nm.textContent = p.nm_poli;
+        var cnt = document.createElement('strong');
+        cnt.textContent = String(p.cnt);
+        row.appendChild(nm);
+        row.appendChild(cnt);
+
+        var trk = document.createElement('div');
+        trk.className = 'rsgm-poli-track';
+        var fill = document.createElement('div');
+        fill.className = 'rsgm-poli-fill';
+        fill.style.width = Math.max(8, Math.round(((Number(p.cnt) || 0) / maxC) * 100)) + '%';
+        trk.appendChild(fill);
+
+        item.appendChild(row);
+        item.appendChild(trk);
+        poliWrap.appendChild(item);
+      });
+    }
+
+    if (apsWrap) {
+      apsWrap.replaceChildren();
+      if (Array.isArray(apsUnits) && apsUnits.length > 0) {
+        var bar = document.createElement('div');
+        bar.className = 'rsgm-aps-row';
+        apsUnits.forEach(function(u) {
+          var pill = document.createElement('span');
+          pill.className = 'rsgm-aps-pill';
+          pill.textContent = 'APS ' + u.label + ': ' + (u.cnt || 0);
+          bar.appendChild(pill);
+        });
+        apsWrap.appendChild(bar);
+      }
+    }
+  }
+
+  function renderTable(tbl) {
+    var titleEl = document.getElementById('dashTableTitle');
+    if (titleEl) titleEl.textContent = (tbl && tbl.title) || 'Aktivitas Hari Ini';
+    var tabLbl = document.getElementById('dashTableTabLabel');
+    if (tabLbl) tabLbl.textContent = (tbl && tbl.title) || 'Pendaftaran Hari Ini';
+
+    var actLink = document.getElementById('dashTableActionLink');
+    if (tbl && tbl.action_label && tbl.action_url && tbl.action_url !== '#') {
+      actLink.textContent = tbl.action_label;
+      actLink.href = tbl.action_url;
+      actLink.style.display = 'inline-block';
+    } else {
+      actLink.style.display = 'none';
+    }
+
+    var thead = document.getElementById('dashTableHead');
+    var tbody = document.getElementById('dashTableBody');
+    thead.replaceChildren();
+    tbody.replaceChildren();
+
+    var cols = (tbl && Array.isArray(tbl.columns)) ? tbl.columns : [];
+    if (cols.length > 0) {
+      var trH = document.createElement('tr');
+      cols.forEach(function(c) {
+        var th = document.createElement('th');
+        th.textContent = c;
+        trH.appendChild(th);
+      });
+      thead.appendChild(trH);
+    }
+
+    var rows = (tbl && Array.isArray(tbl.rows)) ? tbl.rows.slice(0, 6) : [];
+    if (rows.length === 0) {
+      var trE = document.createElement('tr');
+      var tdE = document.createElement('td');
+      tdE.colSpan = Math.max(1, cols.length);
+      tdE.className = 'text-center text-muted';
+      tdE.style.padding = '16px';
+      tdE.textContent = (tbl && tbl.empty_text) || 'Tidak ada data hari ini.';
+      trE.appendChild(tdE);
+      tbody.appendChild(trE);
+      return;
+    }
+
+    rows.forEach(function(r) {
+      var tr = document.createElement('tr');
+      var cells = Array.isArray(r.cells) ? r.cells : [];
+      var badge = r.badge || null;
+      cells.forEach(function(val, idx) {
+        var td = document.createElement('td');
+        if (badge && badge.col === idx) {
+          var sp = document.createElement('span');
+          sp.className = 'rsgm-badge rsgm-badge-' + (badge.tone || 'muted');
+          sp.textContent = badge.text || val;
+          td.appendChild(sp);
+        } else {
+          td.textContent = val;
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  function applyCardMode(hasExec) {
+    var tabs = document.getElementById('dashMainTabs');
+    var singleTitle = document.getElementById('dashSingleTitleWrap');
+    var paneExec = document.getElementById('dashPaneExec');
+    var paneTable = document.getElementById('dashPaneTable');
+    if (hasExec) {
+      if (tabs) tabs.style.display = 'inline-flex';
+      if (singleTitle) singleTitle.style.display = 'none';
+      document.querySelectorAll('#dashMainTabs .rsgm-tab-btn').forEach(function(b) {
+        b.classList.toggle('active', b.getAttribute('data-tab') === 'exec');
+      });
+      if (paneExec) paneExec.style.display = 'block';
+      if (paneTable) paneTable.style.display = 'none';
+    } else {
+      if (tabs) tabs.style.display = 'none';
+      if (singleTitle) singleTitle.style.display = 'inline-flex';
+      if (paneExec) paneExec.style.display = 'none';
+      if (paneTable) paneTable.style.display = 'block';
+    }
+  }
+
+  function loadSummary() {
+    var ico = document.getElementById('dashRefreshIcon');
+    var alertEl = document.getElementById('dashAlertBox');
+    var previewSel = document.getElementById('dashPreviewRole');
+    var reqUrl = URL_SUMMARY;
+    if (previewSel && previewSel.value && previewSel.value !== 'admin') {
+      reqUrl += (reqUrl.indexOf('?') >= 0 ? '&' : '?') + 'preview_role=' + encodeURIComponent(previewSel.value);
+    }
+
+    ico.classList.add('fa-spin');
+    fetch(reqUrl, { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (!res || res.status !== 'success') {
+          alertEl.textContent = (res && res.message) || 'Gagal memuat data beranda.';
+          alertEl.style.display = 'block';
+          return;
+        }
+        alertEl.style.display = 'none';
+        if (res.role_label) {
+          document.getElementById('dashRoleBadgeText').textContent = res.role_label;
+        }
+        var prevBadge = document.getElementById('dashPreviewBadge');
+        if (prevBadge) {
+          prevBadge.style.display = res.is_preview ? 'inline-block' : 'none';
+        }
+        if (res.scope_note) {
+          document.getElementById('dashScopeNote').textContent = res.scope_note;
+        }
+        renderKpis(res.kpis || []);
+        var hasExec = Boolean(res.exec);
+        applyCardMode(hasExec);
+        if (hasExec) {
+          renderTrendChart(res.exec.trend_7d || []);
+          renderExecSide(res.exec.top_poli || [], res.exec.aps_units || []);
+        }
+        renderTable(res.table || {});
+      })
+      .catch(function() {
+        alertEl.textContent = 'Terjadi kesalahan koneksi saat memuat beranda.';
+        alertEl.style.display = 'block';
+      })
+      .finally(function() {
+        ico.classList.remove('fa-spin');
+      });
+  }
+
+  var previewSelectEl = document.getElementById('dashPreviewRole');
+  if (previewSelectEl) {
+    if (window.jQuery) {
+      window.jQuery(previewSelectEl).on('change', loadSummary);
+    } else {
+      previewSelectEl.addEventListener('change', loadSummary);
+    }
+  }
+
+  // Tab switch (Admin / Manajemen)
+  document.querySelectorAll('#dashMainTabs .rsgm-tab-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#dashMainTabs .rsgm-tab-btn').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      var tab = btn.getAttribute('data-tab');
+      var paneExec = document.getElementById('dashPaneExec');
+      var paneTable = document.getElementById('dashPaneTable');
+      if (paneExec) paneExec.style.display = tab === 'exec' ? 'block' : 'none';
+      if (paneTable) paneTable.style.display = tab === 'table' ? 'block' : 'none';
+    });
+  });
+
+  // Toggle collapse panel utama agar wallpaper makin lega bila diinginkan
+  document.getElementById('btnToggleCardBody').addEventListener('click', function() {
+    var bodyWrap = document.getElementById('dashMainBodyWrap');
+    var ico = document.getElementById('dashCollapseIcon');
+    var isHidden = bodyWrap.style.display === 'none';
+    bodyWrap.style.display = isHidden ? 'block' : 'none';
+    ico.className = isHidden ? 'fa fa-chevron-up' : 'fa fa-chevron-down';
+  });
+
+  document.getElementById('btnDashRefresh').addEventListener('click', loadSummary);
+  loadSummary();
+})();
+</script>

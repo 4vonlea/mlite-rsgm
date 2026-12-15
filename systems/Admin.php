@@ -73,6 +73,8 @@ class Admin extends Main
         $this->assign['laboratorium_access'] = ($access == 'all') || in_array('laboratorium', explode(',', $access)) ? true : false;
         $this->assign['module_radiologi'] = $this->db('mlite_modules')->where('dir', 'radiologi')->oneArray();
         $this->assign['radiologi_access'] = ($access == 'all') || in_array('radiologi', explode(',', $access)) ? true : false;
+        $this->assign['module_kasir_rawat_jalan'] = $this->db('mlite_modules')->where('dir', 'kasir_rawat_jalan')->oneArray();
+        $this->assign['kasir_rawat_jalan_access'] = ($access == 'all') || in_array('kasir_rawat_jalan', explode(',', $access)) ? true : false;
 
         $this->assign['dokter_igd_access'] = ($access == 'all') || in_array('dokter_igd', explode(',', $access)) ? true : false;
         $this->assign['dokter_ralan_access'] = ($access == 'all') || in_array('dokter_ralan', explode(',', $access)) ? true : false;
@@ -88,6 +90,8 @@ class Admin extends Main
 
         // Hak Akses Admin & Gabung RM
         $this->assign['is_admin'] = ($access == 'all') || ($this->getUserInfo('role', $id) == 'admin') || ($id == 1);
+        $userCaps = array_map('trim', explode(',', (string)$this->getUserInfo('cap', $id)));
+        $this->assign['csul_access'] = $this->assign['is_admin'] || in_array('CSUL', $userCaps, true);
         $this->assign['can_merge_rm'] = \Systems\Lib\PasienMergeService::canManageMerge($this);
         $this->assign['rme_categories'] = [];
         $this->assign['locked_user'] = empty($_SESSION['mlite_user']) ? $this->getLockedUserFromCookie() : null;

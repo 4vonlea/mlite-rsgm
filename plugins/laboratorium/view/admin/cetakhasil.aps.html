@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <title>Hasil Pemeriksaan Laboratorium - {?=isset_or($trx.nama_pasien)?}</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link href="{?=url()?}/assets/css/bootstrap.min.css" rel="stylesheet" type="text/css">
+  <link href="{?=url()?}/assets/css/font-awesome.css" rel="stylesheet" type="text/css">
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 8mm 10mm 8mm 10mm;
+    }
+    body {
+      background-color: #f1f5f9;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 10.5px;
+      color: #000000;
+      margin: 0;
+      padding: 15px;
+    }
+    .sheet {
+      background: #ffffff;
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      padding: 10mm 12mm;
+      box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+      box-sizing: border-box;
+      position: relative;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .table-hasil {
+      margin-top: 6px;
+      margin-bottom: 6px;
+      border: 1px solid #000;
+    }
+    .table-hasil th {
+      background-color: #f2e8dc;
+      border: 1px solid #000;
+      padding: 4px 6px;
+      font-size: 10px;
+      font-weight: bold;
+      color: #000;
+    }
+    .table-hasil td {
+      border: 1px solid #000;
+      padding: 3px 6px;
+      font-size: 10px;
+      vertical-align: middle;
+      color: #000;
+    }
+    .floating-bar {
+      position: fixed;
+      bottom: 25px;
+      right: 25px;
+      z-index: 9999;
+      display: flex;
+      gap: 10px;
+      box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+      border-radius: 30px;
+      background: rgba(255, 255, 255, 0.95);
+      padding: 8px 15px;
+      backdrop-filter: blur(4px);
+    }
+    @media print {
+      body {
+        background: none;
+        padding: 0;
+        margin: 0;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      .sheet {
+        box-shadow: none;
+        margin: 0;
+        width: 100%;
+        min-height: auto;
+        padding: 0;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Floating Actions -->
+  <div class="floating-bar no-print">
+    <button type="button" id="btnPrintHasilAps" class="btn btn-primary btn-sm" style="border-radius: 20px; font-weight: bold; padding: 6px 18px;">
+      <i class="fa fa-print"></i> Cetak Dokumen
+    </button>
+    <a href="{?=isset_or($pdf_url)?}" target="_blank" class="btn btn-info btn-sm" style="border-radius: 20px; font-weight: bold; padding: 6px 16px;">
+      <i class="fa fa-file-pdf-o"></i> Buka PDF
+    </a>
+    <button type="button" id="btnCloseHasilAps" class="btn btn-default btn-sm" style="border-radius: 20px;">
+      <i class="fa fa-times"></i> Tutup
+    </button>
+  </div>
+
+  <div class="sheet" id="faktur">
+    <!-- Kop Surat Resmi RSGM GHA -->
+    <div style="margin-bottom: 8px;">
+      <img src="{?=url()?}/assets/img/KOP-SURAT.png" alt="Kop Surat" style="width: 100%; height: auto; display: block;">
+    </div>
+
+    <!-- Kotak Informasi Pasien & Pemeriksaan (Seimbang Kiri-Kanan, Tanpa Duplikat) -->
+    <div style="border: 1px solid #000; padding: 6px 10px; margin-bottom: 8px;">
+      <table style="width: 100%; font-size: 9.5px; border-collapse: collapse; line-height: 1.4;">
+        <tr>
+          <!-- Kolom Kiri (6 baris) -->
+          <td width="52%" style="vertical-align: top; padding-right: 12px;">
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td width="95px" style="font-weight: bold; vertical-align: top;">NO. APS</td>
+                <td width="10px" style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;"><strong>{?=isset_or($trx.no_aps, '-')?}</strong></td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">NAMA</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;"><strong>{?=strtoupper(isset_or($trx.nama_pasien, '-'))?}</strong></td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">TTL / UMUR</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{?=isset_or($ttl_umur, '-')?}</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">JENIS KELAMIN</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{?=isset_or($jk_label, '-')?}</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">NO. TELEPON</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{if: !empty($trx.no_tlp)}{?=isset_or($trx.no_tlp)?}{else}-{/if}</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">ALAMAT</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{?=isset_or($trx.alamat, '-')?}</td>
+              </tr>
+            </table>
+          </td>
+
+          <!-- Kolom Kanan (6 baris) -->
+          <td width="48%" style="vertical-align: top;">
+            <table style="width: 100%; border-collapse: collapse;">
+              <tr>
+                <td width="115px" style="font-weight: bold; vertical-align: top;">TANGGAL PERIKSA</td>
+                <td width="10px" style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{?=isset_or($tgl_periksa_fmt, '-')?}</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">TANGGAL HASIL</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{?=isset_or($tgl_hasil, '-')?}</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">JENIS LAYANAN</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">APS (ATAS PERMINTAAN SENDIRI)</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">DOKTER PENGIRIM</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{if: !empty($trx.dokter_pengirim)}{?=isset_or($trx.dokter_pengirim)?}{else}Atas Permintaan Sendiri{/if}</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">DOKTER PJ LAB</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{?=isset_or($pj_nama, '-')?}</td>
+              </tr>
+              <tr>
+                <td style="font-weight: bold; vertical-align: top;">KET. KLINIS</td>
+                <td style="vertical-align: top;">:</td>
+                <td style="vertical-align: top;">{if: !empty($trx.catatan)}{?=isset_or($trx.catatan)?}{else}-{/if}</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+    </div>
+
+    <!-- Judul Dokumen -->
+    <div style="text-align: center; margin: 8px 0 6px 0;">
+      <span style="font-size: 11px; font-weight: bold; text-decoration: underline; letter-spacing: 0.5px;">HASIL PEMERIKSAAN LABORATORIUM</span>
+    </div>
+
+    <!-- Tabel Hasil Pemeriksaan (Kolom & Warna Identik RSGM) -->
+    <table class="table-hasil">
+      <thead>
+        <tr>
+          <th width="28%" style="text-align: left;">JENIS PEMERIKSAAN</th>
+          <th width="24%" style="text-align: center;">HASIL</th>
+          <th width="22%" style="text-align: center;">NILAI RUJUKAN</th>
+          <th width="13%" style="text-align: center;">SATUAN</th>
+          <th width="13%" style="text-align: center;">KETERANGAN</th>
+        </tr>
+      </thead>
+      <tbody>
+        {if: empty($items)}
+        <tr>
+          <td colspan="5" style="text-align: center; padding: 15px; color: #475569;">
+            Belum ada hasil pemeriksaan laboratorium untuk pasien ini.
+          </td>
+        </tr>
+        {else}
+        {loop: $items as $grp}
+        <tr style="background-color: #f0f6fa;">
+          <td colspan="5" style="border: 1px solid #000; padding: 3px 6px; font-weight: bold; color: #b91c1c; font-size: 10px; text-transform: uppercase;">
+            {?=strtoupper(isset_or($grp.nm_perawatan, ''))?}
+          </td>
+        </tr>
+        {loop: $grp.hasil as $h}
+        <tr>
+          <td style="padding: 2.5px 6px; font-size: 9.5px;">{?=isset_or($h.pemeriksaan, '-')?}</td>
+          <td style="padding: 2.5px 6px; text-align: center; font-size: 9.5px;">
+            {if: !empty($h.is_abnormal)}
+              <span style="color: #dc2626; font-weight: bold;">{?=isset_or($h.hasil_formatted, '-')?}</span>
+            {else}
+              <span>{if: isset($h.nilai) && $h.nilai !== ''}{?=$h.nilai?}{else}-{/if}</span>
+            {/if}
+          </td>
+          <td style="padding: 2.5px 6px; text-align: center; font-size: 9.5px;">{?=isset_or($h.nilai_rujukan, '-')?}</td>
+          <td style="padding: 2.5px 6px; text-align: center; font-size: 9.5px;">{?=isset_or($h.satuan, '-')?}</td>
+          <td style="padding: 2.5px 6px; text-align: center; font-size: 9.5px;">{?=isset_or($h.keterangan, '')?}</td>
+        </tr>
+        {/loop}
+        {/loop}
+        {/if}
+      </tbody>
+    </table>
+
+    <!-- Catatan Kesan, Saran, dan Keterangan Laboratorium -->
+    <table style="width: 100%; margin-top: 6px; font-size: 9.5px; border-collapse: collapse; line-height: 1.35;">
+      <tr>
+        <td width="45px" style="vertical-align: top; font-weight: bold;">Kesan</td>
+        <td width="8px" style="vertical-align: top;">:</td>
+        <td style="vertical-align: top;">{if: !empty($trx.kesan)}{?=isset_or($trx.kesan)?}{else}-{/if}</td>
+      </tr>
+      <tr>
+        <td style="vertical-align: top; font-weight: bold; padding-top: 3px;">Saran</td>
+        <td style="vertical-align: top; padding-top: 3px;">:</td>
+        <td style="vertical-align: top; padding-top: 3px;">{if: !empty($trx.saran)}{?=isset_or($trx.saran)?}{else}-{/if}</td>
+      </tr>
+    </table>
+
+    <div style="margin-top: 6px; font-size: 9px; line-height: 1.3; color: #000;">
+      <strong>Ket :</strong><br>
+      Jika sekiranya ada keraguan tentang hasil pemeriksaan, diharapkan segera menghubungi Laboratorium Klinik RSGM Gusti Hasan Aman Prov. Kalimantan Selatan
+    </div>
+
+    <!-- Tanda Tangan Resmi -->
+    <table style="width: 100%; margin-top: 15px; border-collapse: collapse;">
+      <tr>
+        <td width="55%" style="vertical-align: top;">
+          <div style="border: 1px solid #000; width: 310px; padding: 6px 10px; text-align: center; font-size: 9.5px;">
+            <div style="font-weight: bold; margin-bottom: 5px;">Penanggung Jawab / Expertise</div>
+            {if: !empty($qr_pj)}
+              <div style="margin: 4px 0;">
+                <img src="{?=$qr_pj?}" style="width: 65px; height: 65px; display: block; margin: 0 auto;" alt="QR TTD Expertise">
+                <div style="font-size: 8px; color: #166534; font-weight: bold; margin-top: 2px;">Ditandatangani Secara Elektronik</div>
+                <div style="font-size: 7.5px; color: #555;">{?=isset_or($tgl_hasil, '-')?}</div>
+              </div>
+            {else}
+              <div style="height: 48px;"></div>
+            {/if}
+            <div style="font-weight: bold; text-decoration: underline;">{?=isset_or($pj_nama, '-')?}</div>
+            {if: !empty($pj_sip)}
+            <div style="font-size: 8.5px; margin-top: 2px;">SIP. {?=isset_or($pj_sip)?}</div>
+            {/if}
+          </div>
+        </td>
+        <td width="45%" style="vertical-align: top; text-align: center; font-size: 9.5px;">
+          <div style="margin-bottom: 2px;">Tanggal : {?=isset_or($tgl_cetak, '-')?}</div>
+          <div style="font-weight: bold; margin-bottom: 6px;">Petugas Pelaksana</div>
+          {if: !empty($qr_analis)}
+            <img src="{?=$qr_analis?}" style="width: 60px; height: 60px; display: block; margin: 4px auto;" alt="QR Petugas">
+          {else}
+            <div style="height: 45px;"></div>
+          {/if}
+          <div style="font-weight: bold; text-decoration: underline;">{?=isset_or($analis_nama, '-')?}</div>
+          {if: !empty($analis_sip)}
+          <div style="font-size: 8.5px; margin-top: 2px;">{?=isset_or($analis_sip)?}</div>
+          {/if}
+        </td>
+      </tr>
+    </table>
+  </div>
+
+  <script>
+  (function() {
+    var btnP = document.getElementById('btnPrintHasilAps');
+    if (btnP) btnP.addEventListener('click', function() { window.print(); });
+    var btnC = document.getElementById('btnCloseHasilAps');
+    if (btnC) btnC.addEventListener('click', function() { window.close(); });
+  })();
+  </script>
+</body>
+</html>
