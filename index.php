@@ -1,6 +1,7 @@
 <?php
 // mLITE Entry Point - Compatible with PHP 7.4 - 8.3+
 header('Content-Type: text/html; charset=utf-8');
+header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex');
 
 // Handle HTTPS forwarding from proxy/load balancer
 if (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https') {

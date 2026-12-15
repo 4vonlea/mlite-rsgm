@@ -7,6 +7,7 @@
 try {
     ob_start();
     header('Content-Type: text/html; charset=utf-8');
+    header('X-Robots-Tag: noindex, nofollow, noarchive, nosnippet, noimageindex');
 
     // CORS Headers
     header("Access-Control-Allow-Origin: *");

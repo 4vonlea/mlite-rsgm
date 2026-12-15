@@ -1,6 +1,11 @@
 # Prevent directory listings
 Options -Indexes
 
+# Prevent search engines from indexing admin routes
+<IfModule mod_headers.c>
+    Header always set X-Robots-Tag "noindex, nofollow, noarchive, nosnippet, noimageindex"
+</IfModule>
+
 # URL rewrites
 <IfModule mod_rewrite.c>
     RewriteEngine On
