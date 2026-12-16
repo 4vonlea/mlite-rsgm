@@ -1,0 +1,856 @@
+<style>
+    .icu-grid-wrap {
+        overflow-x: auto;
+        border: 1px solid #ccc;
+        margin-bottom: 15px;
+    }
+    .tbl-icu-grid {
+        min-width: 1500px;
+        margin-bottom: 0;
+        font-size: 11px;
+    }
+    .tbl-icu-grid th, .tbl-icu-grid td {
+        padding: 2px !important;
+        vertical-align: middle !important;
+    }
+    .tbl-icu-grid th.sticky-col,
+    .tbl-icu-grid td.sticky-col {
+        position: sticky;
+        left: 0;
+        background: #f9fafb;
+        z-index: 2;
+        min-width: 240px;
+        max-width: 260px;
+        border-right: 2px solid #888;
+        padding: 3px 6px !important;
+    }
+    .tbl-icu-grid tr.sec-bar td {
+        background: #146c43 !important;
+        color: #fff !important;
+        font-weight: bold;
+        padding: 4px 8px !important;
+    }
+    .tbl-icu-grid input.cell-hr {
+        width: 48px;
+        height: 22px;
+        padding: 1px 2px;
+        font-size: 11px;
+        text-align: center;
+        border: 1px solid #d0d7de;
+        border-radius: 2px;
+    }
+    .tbl-icu-grid input.cell-hr:focus {
+        border-color: #146c43;
+        background: #eefaf3;
+        outline: none;
+    }
+    .nav-tabs > li > a {
+        font-weight: bold;
+    }
+</style>
+
+<style>
+.rsgm-reg-form .rsgm-reg-body .panel {
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    box-shadow: none;
+    margin-bottom: 14px;
+    background: #ffffff;
+}
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-heading {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    color: #0f172a;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 14px;
+    border-radius: 7px 7px 0 0;
+}
+.rsgm-reg-form .rsgm-reg-body .panel-info > .panel-heading { border-left: 4px solid #2563eb; color: #1e3a8a; background: #eff6ff; }
+.rsgm-reg-form .rsgm-reg-body .panel-success > .panel-heading { border-left: 4px solid #16a34a; color: #166534; background: #f0fdf4; }
+.rsgm-reg-form .rsgm-reg-body .panel-warning > .panel-heading { border-left: 4px solid #d97706; color: #92400e; background: #fffbeb; }
+.rsgm-reg-form .rsgm-reg-body .panel-danger > .panel-heading { border-left: 4px solid #dc2626; color: #991b1b; background: #fef2f2; }
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-body { padding: 14px; }
+.rsgm-reg-form .form-horizontal .control-label { font-size: 12px; color: #334155; font-weight: 600; }
+</style>
+<div id="form_soap" class="rsgm-reg-form clearfix">
+    <form action="{?=url([ADMIN, 'form_rme', 'observasiicusave'])?}" method="POST" id="frm_observasi_icu" class="form-horizontal">
+        <input type="hidden" name="id" value="{$data.id}">
+
+        <div class="rsgm-soap-flex-row clearfix">
+            <!-- KOLOM KIRI (3): SIDEBAR IDENTITAS PASIEN -->
+            <div class="col-md-3">
+                <div class="rsgm-reg-shell rsgm-patient-side-shell">
+                    <div class="rsgm-reg-header">
+                        <h4 class="rsgm-reg-title">
+                            <span class="rsgm-reg-icon"><i class="fa fa-id-card-o text-primary"></i></span>
+                            <span>Data Pasien</span>
+                        </h4>
+                        <span class="rsgm-reg-badge-hint hidden-xs">Identitas</span>
+                    </div>
+
+                    <div class="rsgm-reg-body">
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="no_rawat" class="rsgm-compact-label"><i class="fa fa-hashtag text-muted"></i> No. Rawat <span class="text-danger">*</span></label>
+                            {if: !empty($data.no_rawat)}
+                            <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" readonly style="background-color: #f8fafc; font-weight: 700; color: #1d4ed8; border-radius: 6px; height: 34px;">
+                            {else}
+                            <div class="input-group">
+                                <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" placeholder="No. Rawat / No. RM" required autocomplete="off" style="font-weight: 700; color: #1d4ed8;">
+                                <span class="input-group-btn">
+                                    <button type="button" class="btn btn-default" id="btn_cari_pasien" title="Cari / Muat Data Pasien" style="border: 1px solid #cbd5e1; border-left: 0; border-radius: 0 6px 6px 0; height: 34px;">
+                                        <i class="fa fa-search text-primary"></i>
+                                    </button>
+                                </span>
+                            </div>
+                            {/if}
+                        </div>
+                        <div id="rsgm_patient_lookup_msg" style="display:none; font-size:11px; margin-bottom:8px; padding:6px 8px; border-radius:5px;"></div>
+
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="no_rkm_medis" class="rsgm-compact-label"><i class="fa fa-address-card-o text-muted"></i> Nomor Rekam Medis</label>
+                            <input type="text" name="no_rkm_medis" id="no_rkm_medis" class="form-control" placeholder="Nomor RM" value="{$data.no_rkm_medis}" readonly style="background-color: #f8fafc; font-weight: 700;">
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="nama_pasien" class="rsgm-compact-label"><i class="fa fa-user-o text-muted"></i> Nama Pasien <span class="text-danger">*</span></label>
+                            <input type="text" name="nama_pasien" id="nama_pasien" class="form-control" placeholder="Nama lengkap pasien" value="{$data.nama_pasien}" required readonly style="background-color: #f8fafc; font-weight: 700; color: #0f172a;">
+                        </div>
+                        <div class="row" style="margin-left: -4px; margin-right: -4px;">
+                            <div class="col-xs-6" style="padding-left: 4px; padding-right: 4px;">
+                                <div class="form-group" style="margin-bottom: 10px;">
+                                    <label class="rsgm-compact-label"><i class="fa fa-venus-mars text-muted"></i> Gender</label>
+                                    <select name="jk" id="jk" class="form-control" style="background-color: #f8fafc; font-weight: 600;">
+                                        <option value="">-</option>
+                                        <option value="L" {if: $data.jk == 'L'}selected{/if}>L</option>
+                                        <option value="P" {if: $data.jk == 'P'}selected{/if}>P</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-xs-6" style="padding-left: 4px; padding-right: 4px;">
+                                <div class="form-group" style="margin-bottom: 10px;">
+                                    <label class="rsgm-compact-label"><i class="fa fa-birthday-cake text-muted"></i> Umur</label>
+                                    <input type="text" name="umur" id="umur" class="form-control" value="{$data.umur}" placeholder="Umur" style="background-color: #f8fafc; font-weight: 600;">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label class="rsgm-compact-label"><i class="fa fa-map-marker text-muted"></i> Alamat</label>
+                            <input type="text" name="alamat" id="alamat" class="form-control" value="{$data.alamat}" style="background-color: #f8fafc;">
+                        </div>
+                        <div class="alert alert-info" style="font-size: 11px; padding: 10px; margin-bottom: 0; line-height: 1.45; border-radius: 6px;">
+                            <i class="fa fa-info-circle text-primary"></i> Pemantauan hemodinamik 24 jam, respirasi, balance cairan, laboratorium serial, APACHE II, BPS, Morse, CCPOT, dan bundle PPI.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KOLOM KANAN (9): WORKSTATION FORMULIR -->
+            <div class="col-md-9">
+                <div class="rsgm-reg-shell">
+                    <div class="rsgm-reg-header">
+                        <h4 class="rsgm-reg-title">
+                            <span class="rsgm-reg-icon"><i class="fa fa-line-chart text-danger"></i></span>
+                            <span>Lembar Observasi Intensive Care Unit (ICU) 24 Jam</span>
+                        </h4>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span class="rsgm-reg-badge-hint hidden-xs"><i class="fa fa-hospital-o"></i> Observasi ICU</span>
+                        </div>
+                    </div>
+
+                    <div class="rsgm-reg-body">
+<datalist id="list_dokter_icu">
+                        {loop: $dokter}
+                        <option value="{$value.nm_dokter}"></option>
+                        {/loop}
+                    </datalist>
+
+                    <ul class="nav nav-tabs" role="tablist" style="margin-bottom: 15px;">
+                        <li role="presentation" class="active"><a href="#tab_identitas" aria-controls="tab_identitas" role="tab" data-toggle="tab"><i class="fa fa-id-card-o"></i> 1. Identitas &amp; Info ICU</a></li>
+                        <li role="presentation"><a href="#tab_hal1" aria-controls="tab_hal1" role="tab" data-toggle="tab"><i class="fa fa-line-chart"></i> 2. Hal. Depan: Pemantauan 24 Jam</a></li>
+                        <li role="presentation"><a href="#tab_hal2_tindakan" aria-controls="tab_hal2_tindakan" role="tab" data-toggle="tab"><i class="fa fa-check-square-o"></i> 3. Hal. Belakang: Tindakan, Lab &amp; Nutrisi</a></li>
+                        <li role="presentation"><a href="#tab_hal2_catatan" aria-controls="tab_hal2_catatan" role="tab" data-toggle="tab"><i class="fa fa-file-text-o"></i> 4. Instruksi Dokter &amp; Catatan Perawat</a></li>
+                        <li role="presentation"><a href="#tab_hal2_skor" aria-controls="tab_hal2_skor" role="tab" data-toggle="tab"><i class="fa fa-calculator"></i> 5. Skor Klinis, Bundle Care &amp; Petugas</a></li>
+                    </ul>
+
+                    <div class="tab-content">
+                        <!-- TAB 1: IDENTITAS & INFO ICU -->
+                        <div role="tabpanel" class="tab-pane active" id="tab_identitas">
+                            <div class="panel panel-info">
+                                <div class="panel-heading"><strong>DATA IDENTITAS PASIEN &amp; ADMISI ICU (5 BARIS HEADER)</strong></div>
+                                <div class="panel-body">
+                                    <div class="form-group">
+                                        <label class="col-sm-2 control-label">TB / BB / TBW</label>
+                                        <div class="col-sm-4">
+                                            <div class="row">
+                                                <div class="col-xs-4"><input type="text" name="tb" id="tb" class="form-control" value="{$data.tb}" placeholder="TB (cm)"></div>
+                                                <div class="col-xs-4"><input type="text" name="bb" id="bb" class="form-control" value="{$data.bb}" placeholder="BB (kg)"></div>
+                                                <div class="col-xs-4"><input type="text" name="tbw" id="tbw" class="form-control" value="{$data.tbw}" placeholder="TBW (kg)"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="col-sm-2 control-label">Tanggal &amp; Tgl MRS</label>
+                                        <div class="col-sm-2">
+                                            <input type="date" name="tanggal" class="form-control" value="{$data.tanggal}" title="Tanggal">
+                                        </div>
+                                        <div class="col-sm-2">
+                                            <input type="date" name="tanggal_mrs" id="tanggal_mrs" class="form-control" value="{$data.tanggal_mrs}" title="Tanggal MRS">
+                                        </div>
+                                        <label class="col-sm-2 control-label">Tgl Masuk ICU &amp; Hari</label>
+                                        <div class="col-sm-2">
+                                            <input type="date" name="tanggal_masuk_icu" class="form-control" value="{$data.tanggal_masuk_icu}">
+                                        </div>
+                                        <div class="col-sm-2">
+                                            <input type="text" name="hari_icu" class="form-control" value="{$data.hari_icu}" placeholder="Hari ICU ke-">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="col-sm-2 control-label">Gol. Darah &amp; Risiko Jatuh</label>
+                                        <div class="col-sm-2">
+                                            <input type="text" name="golongan_darah" id="golongan_darah" class="form-control" value="{$data.golongan_darah}" placeholder="Gol. Darah">
+                                        </div>
+                                        <div class="col-sm-2">
+                                            <select name="risiko_jatuh" class="form-control">
+                                                <option value="">- Risiko Jatuh -</option>
+                                                <option value="Rendah" {if: $data.risiko_jatuh == 'Rendah'}selected{/if}>Rendah</option>
+                                                <option value="Sedang" {if: $data.risiko_jatuh == 'Sedang'}selected{/if}>Sedang</option>
+                                                <option value="Tinggi" {if: $data.risiko_jatuh == 'Tinggi'}selected{/if}>Tinggi</option>
+                                            </select>
+                                        </div>
+                                        <label class="col-sm-2 control-label">Kiriman Dari &amp; Kelas</label>
+                                        <div class="col-sm-2">
+                                            <input type="text" name="kiriman_dari" class="form-control" value="{$data.kiriman_dari}" placeholder="UGD / IBS / Ranap">
+                                        </div>
+                                        <div class="col-sm-2">
+                                            <input type="text" name="kelas" class="form-control" value="{$data.kelas}" placeholder="Kelas">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="col-sm-2 control-label">Diagnosa</label>
+                                        <div class="col-sm-4">
+                                            <input type="text" name="diagnosa" class="form-control" value="{$data.diagnosa}" placeholder="Diagnosa medis ICU">
+                                        </div>
+                                        <label class="col-sm-2 control-label">Nama DPJP</label>
+                                        <div class="col-sm-4">
+                                            <input type="text" name="dpjp" id="dpjp" list="list_dokter_icu" class="form-control" value="{$data.dpjp}" placeholder="Dokter Penanggung Jawab">
+                                        </div>
+                                    </div>
+
+                                    <div class="form-group">
+                                        <label class="col-sm-2 control-label">Tgl Observasi &amp; Jam Mulai</label>
+                                        <div class="col-sm-2">
+                                            <input type="date" name="tanggal_observasi" class="form-control" value="{$data.tanggal_observasi}">
+                                        </div>
+                                        <div class="col-sm-2">
+                                            <input type="text" name="jam_mulai" class="form-control" value="{$data.jam_mulai}" placeholder="07:00">
+                                        </div>
+                                        <label class="col-sm-2 control-label">Ruang/Bed &amp; Ket.</label>
+                                        <div class="col-sm-2">
+                                            <input type="text" name="ruang_bed" class="form-control" value="{$data.ruang_bed}" placeholder="ICU / Bed 01">
+                                        </div>
+                                        <div class="col-sm-2">
+                                            <input type="text" name="keterangan" class="form-control" value="{$data.keterangan}" placeholder="Keterangan">
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TAB 2: HALAMAN DEPAN - PEMANTAUAN 24 JAM (07.00 - 06.00) -->
+                        <div role="tabpanel" class="tab-pane" id="tab_hal1">
+                            <div class="alert alert-success" style="padding: 8px 12px; margin-bottom: 10px;">
+                                <i class="fa fa-info-circle"></i> <strong>Grafik Hemodinamik Otomatis:</strong> Nilai <em>TD Sistolik, TD Diastolik, MAP, HR/Nadi, Suhu, dan RR</em> yang diisi di bawah ini akan otomatis digambar menjadi kurva/titik pada area grafik kertas milimeter halaman depan PDF. Geser tabel ke kanan untuk jam 07 s.d. 06.
+                            </div>
+
+                            <div class="icu-grid-wrap">
+                                <table class="table table-bordered table-condensed tbl-icu-grid">
+                                    <thead>
+                                        <tr class="success">
+                                            <th class="sticky-col">PARAMETER PEMANTAUAN 24 JAM</th>
+                                            {loop: $hours}
+                                            <th class="text-center">{$value}</th>
+                                            {/loop}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <tr class="sec-bar">
+                                            <td colspan="25">GRAFIK HEMODINAMIK (TD, MAP, HR, SUHU, RR, CVP)</td>
+                                        </tr>
+                                        {loop: $hemoRows}
+                                        <tr>
+                                            <td class="sticky-col"><strong>{$value.label}</strong></td>
+                                            {loop: $value.cells as $c}
+                                            <td class="text-center">
+                                                <input type="text" name="hemo[{$value.key}][{$c.hr}]" value="{$c.val}" class="cell-hr">
+                                            </td>
+                                            {/loop}
+                                        </tr>
+                                        {/loop}
+
+                                        {loop: $p1Sections}
+                                        {if: $value.has_title}
+                                        <tr class="sec-bar">
+                                            <td colspan="25">{$value.title}</td>
+                                        </tr>
+                                        {/if}
+                                        {loop: $value.rows as $r}
+                                        <tr>
+                                            <td class="sticky-col">
+                                                {if: $r.has_custom_label}
+                                                <div style="display:flex; align-items:center; gap:4px;">
+                                                    <span style="white-space:nowrap; font-size:10px; font-weight:bold;">{$r.base_label}</span>
+                                                    <input type="text" name="p1_rows[{$r.key}][label]" value="{$r.custom_name}" class="form-control input-sm" style="height:20px; padding:1px 4px; font-size:10px;" placeholder="Nama cairan/obat">
+                                                </div>
+                                                {else}
+                                                <strong {if: $r.red_text}style="color:#b02a37;"{/if}>{$r.base_label}</strong>
+                                                {/if}
+                                            </td>
+                                            {loop: $r.cells as $c}
+                                            <td class="text-center">
+                                                <input type="text" name="p1_rows[{$r.key}][{$c.hr}]" value="{$c.val}" class="cell-hr">
+                                            </td>
+                                            {/loop}
+                                        </tr>
+                                        {/loop}
+                                        {/loop}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <!-- TAB 3: HALAMAN BELAKANG - TINDAKAN KEPERAWATAN, LAB SERIAL, PENUNJANG, CAIRAN & NUTRISI -->
+                        <div role="tabpanel" class="tab-pane" id="tab_hal2_tindakan">
+                            <h4><strong>A. Tindakan Keperawatan — Jam Pelaksanaan</strong> <small>(isi "v" atau nilai singkat pada jam pelaksanaan)</small></h4>
+                            <div class="icu-grid-wrap">
+                                <table class="table table-bordered table-condensed tbl-icu-grid">
+                                    <thead>
+                                        <tr class="info">
+                                            <th class="sticky-col">No. &amp; Tindakan Keperawatan</th>
+                                            {loop: $hours}
+                                            <th class="text-center">{$value}</th>
+                                            {/loop}
+                                            <th class="text-center">Jam</th>
+                                            <th class="text-center">Paraf</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {loop: $tindakanRows}
+                                        <tr>
+                                            <td class="sticky-col">{$value.no}. {$value.label}</td>
+                                            {loop: $value.cells as $c}
+                                            <td class="text-center"><input type="text" name="tindakan[{$value.no}][{$c.hr}]" value="{$c.val}" class="cell-hr"></td>
+                                            {/loop}
+                                            <td><input type="text" name="tindakan[{$value.no}][jam]" value="{$value.jam}" class="cell-hr" style="width:60px;"></td>
+                                            <td><input type="text" name="tindakan[{$value.no}][paraf]" value="{$value.paraf}" class="cell-hr" style="width:55px;"></td>
+                                        </tr>
+                                        {/loop}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <h4><strong>B. Laboratorium Serial</strong></h4>
+                            <div class="icu-grid-wrap">
+                                <table class="table table-bordered table-condensed tbl-icu-grid">
+                                    <thead>
+                                        <tr class="info">
+                                            <th class="sticky-col">No. &amp; Parameter Lab Serial</th>
+                                            {loop: $hours}
+                                            <th class="text-center">{$value}</th>
+                                            {/loop}
+                                            <th class="text-center">Jam</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {loop: $labSerialRows}
+                                        <tr>
+                                            <td class="sticky-col">
+                                                {if: $value.is_editable_label}
+                                                <input type="text" name="lab_serial[{$value.no}][label]" value="{$value.label}" class="form-control input-sm" style="height:22px; font-size:11px;" placeholder="Parameter lab {$value.no}...">
+                                                {else}
+                                                {$value.no}. {$value.label}
+                                                <input type="hidden" name="lab_serial[{$value.no}][label]" value="{$value.label}">
+                                                {/if}
+                                            </td>
+                                            {loop: $value.cells as $c}
+                                            <td class="text-center"><input type="text" name="lab_serial[{$value.no}][{$c.hr}]" value="{$c.val}" class="cell-hr"></td>
+                                            {/loop}
+                                            <td><input type="text" name="lab_serial[{$value.no}][jam]" value="{$value.jam}" class="cell-hr" style="width:60px;"></td>
+                                        </tr>
+                                        {/loop}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <h4><strong>C. Pemeriksaan Penunjang dan Data Laboratorium</strong></h4>
+                            <div class="icu-grid-wrap">
+                                <table class="table table-bordered table-condensed tbl-icu-grid">
+                                    <thead>
+                                        <tr class="info">
+                                            <th class="sticky-col">No. &amp; Pemeriksaan / Hasil / Tanggal-Jam</th>
+                                            {loop: $hours}
+                                            <th class="text-center">{$value}</th>
+                                            {/loop}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {loop: $penunjangRows}
+                                        <tr>
+                                            <td class="sticky-col">
+                                                {if: $value.is_editable_label}
+                                                <input type="text" name="penunjang[{$value.no}][label]" value="{$value.label}" class="form-control input-sm" style="height:22px; font-size:11px;" placeholder="Pemeriksaan {$value.no}...">
+                                                {else}
+                                                {$value.no}. {$value.label}
+                                                <input type="hidden" name="penunjang[{$value.no}][label]" value="{$value.label}">
+                                                {/if}
+                                            </td>
+                                            {loop: $value.cells as $c}
+                                            <td class="text-center"><input type="text" name="penunjang[{$value.no}][{$c.hr}]" value="{$c.val}" class="cell-hr"></td>
+                                            {/loop}
+                                        </tr>
+                                        {/loop}
+                                    </tbody>
+                                </table>
+                            </div>
+
+                            <div class="panel panel-info">
+                                <div class="panel-heading"><strong>D. CAIRAN DAN NUTRISI / ALAT TERPASANG</strong></div>
+                                <div class="panel-body">
+                                    <div class="row">
+                                        <div class="col-md-3">
+                                            <h5><strong>Masalah / Status Nutrisi</strong></h5>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[masalah]" value="{$cairan.masalah}" class="form-control input-sm" placeholder="Masalah nutrisi"></div></div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[status_nutrisi]" value="{$cairan.status_nutrisi}" class="form-control input-sm" placeholder="Status nutrisi"></div></div>
+                                            <div class="form-group">
+                                                <div class="col-xs-6"><input type="text" name="cairan[bb]" value="{$cairan.bb}" class="form-control input-sm" placeholder="BB (kg)"></div>
+                                                <div class="col-xs-6"><input type="text" name="cairan[total_kalori]" value="{$cairan.total_kalori}" class="form-control input-sm" placeholder="Kalori (kkal/24j)"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <div class="col-xs-6"><input type="text" name="cairan[target_cairan]" value="{$cairan.target_cairan}" class="form-control input-sm" placeholder="Target mL/24j"></div>
+                                                <div class="col-xs-6"><input type="text" name="cairan[balance_cairan]" value="{$cairan.balance_cairan}" class="form-control input-sm" placeholder="Balance mL/24j"></div>
+                                            </div>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <h5><strong>Enteral</strong></h5>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[enteral_vol]" value="{$cairan.enteral_vol}" class="form-control input-sm" placeholder="Volume (mL)"></div></div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[enteral_kalori]" value="{$cairan.enteral_kalori}" class="form-control input-sm" placeholder="Kalori (kkal)"></div></div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[enteral_protein]" value="{$cairan.enteral_protein}" class="form-control input-sm" placeholder="Protein (g)"></div></div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[enteral_lemak]" value="{$cairan.enteral_lemak}" class="form-control input-sm" placeholder="Lemak (g)"></div></div>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <h5><strong>Parenteral</strong></h5>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[parenteral_vol]" value="{$cairan.parenteral_vol}" class="form-control input-sm" placeholder="Volume (mL)"></div></div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[parenteral_kalori]" value="{$cairan.parenteral_kalori}" class="form-control input-sm" placeholder="Kalori (kkal)"></div></div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[parenteral_protein]" value="{$cairan.parenteral_protein}" class="form-control input-sm" placeholder="Protein (g)"></div></div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[parenteral_lemak]" value="{$cairan.parenteral_lemak}" class="form-control input-sm" placeholder="Lemak (g)"></div></div>
+                                        </div>
+                                        <div class="col-md-3">
+                                            <h5><strong>Alat Terpasang</strong></h5>
+                                            <div class="form-group"><div class="col-sm-12"><textarea name="cairan[alat_terpasang]" rows="2" class="form-control input-sm" placeholder="IV line / CVC / ETT / NGT / Kateter...">{$cairan.alat_terpasang}</textarea></div></div>
+                                            <div class="form-group">
+                                                <div class="col-xs-6"><input type="text" name="cairan[ukuran]" value="{$cairan.ukuran}" class="form-control input-sm" placeholder="Ukuran"></div>
+                                                <div class="col-xs-6"><input type="text" name="cairan[lokasi]" value="{$cairan.lokasi}" class="form-control input-sm" placeholder="Lokasi"></div>
+                                            </div>
+                                            <div class="form-group"><div class="col-sm-12"><input type="text" name="cairan[tanggal]" value="{$cairan.tanggal}" class="form-control input-sm" placeholder="Tanggal pasang (dd-mm-yyyy)"></div></div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TAB 4: INSTRUKSI DOKTER & CATATAN KEPERAWATAN -->
+                        <div role="tabpanel" class="tab-pane" id="tab_hal2_catatan">
+                            <div class="panel panel-default">
+                                <div class="panel-heading">
+                                    <button type="button" class="btn btn-success btn-xs pull-right" id="btn_add_catatan"><i class="fa fa-plus"></i> Tambah Baris Catatan</button>
+                                    <strong>INSTRUKSI DOKTER &amp; CATATAN KEPERAWATAN (3 SHIFT / KOLOM PERAWAT)</strong>
+                                </div>
+                                <div class="panel-body">
+                                    <div class="table-responsive">
+                                        <table class="table table-bordered table-condensed" id="tbl_catatan">
+                                            <thead>
+                                                <tr class="info">
+                                                    <th width="6%">Jam</th>
+                                                    <th width="20%">Instruksi Dokter / Nama / Paraf</th>
+                                                    <th width="6%">Jam</th>
+                                                    <th width="20%">Catatan Perawat I (Pagi)</th>
+                                                    <th width="6%">Jam</th>
+                                                    <th width="20%">Catatan Perawat II (Sore)</th>
+                                                    <th width="6%">Jam</th>
+                                                    <th width="16%">Catatan Perawat III (Malam)</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody>
+                                                {loop: $catatanForm}
+                                                <tr>
+                                                    <td><input type="text" name="catatan[{$value.idx}][jam_dokter]" value="{$value.jam_dokter}" class="form-control input-sm" placeholder="07:00"></td>
+                                                    <td><input type="text" name="catatan[{$value.idx}][instruksi_dokter]" value="{$value.instruksi_dokter}" class="form-control input-sm"></td>
+                                                    <td><input type="text" name="catatan[{$value.idx}][jam_p1]" value="{$value.jam_p1}" class="form-control input-sm" placeholder="08:00"></td>
+                                                    <td><input type="text" name="catatan[{$value.idx}][catatan_p1]" value="{$value.catatan_p1}" class="form-control input-sm"></td>
+                                                    <td><input type="text" name="catatan[{$value.idx}][jam_p2]" value="{$value.jam_p2}" class="form-control input-sm" placeholder="14:00"></td>
+                                                    <td><input type="text" name="catatan[{$value.idx}][catatan_p2]" value="{$value.catatan_p2}" class="form-control input-sm"></td>
+                                                    <td><input type="text" name="catatan[{$value.idx}][jam_p3]" value="{$value.jam_p3}" class="form-control input-sm" placeholder="21:00"></td>
+                                                    <td><input type="text" name="catatan[{$value.idx}][catatan_p3]" value="{$value.catatan_p3}" class="form-control input-sm"></td>
+                                                </tr>
+                                                {/loop}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- TAB 5: SKOR KLINIS, BUNDLE CARE, GCS & PETUGAS -->
+                        <div role="tabpanel" class="tab-pane" id="tab_hal2_skor">
+                            <div class="row">
+                                <div class="col-md-4">
+                                    <div class="panel panel-info">
+                                        <div class="panel-heading"><strong>APACHE II SCORE &amp; GCS RINGKASAN</strong></div>
+                                        <div class="panel-body">
+                                            <div class="form-group">
+                                                <label class="col-sm-6 control-label">A. APS (12 Variabel)</label>
+                                                <div class="col-sm-6"><input type="text" name="apache[aps]" id="ap_aps" value="{$apache.aps}" class="form-control input-sm calc-apache"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-sm-6 control-label">B. Skor Usia</label>
+                                                <div class="col-sm-6"><input type="text" name="apache[usia]" id="ap_usia" value="{$apache.usia}" class="form-control input-sm calc-apache"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-sm-6 control-label">C. Penyakit Kronis</label>
+                                                <div class="col-sm-6"><input type="text" name="apache[kronis]" id="ap_kronis" value="{$apache.kronis}" class="form-control input-sm calc-apache"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-sm-6 control-label"><strong>TOTAL APACHE II</strong></label>
+                                                <div class="col-sm-6"><input type="text" name="apache[total]" id="ap_total" value="{$apache.total}" class="form-control input-sm"></div>
+                                            </div>
+                                            <hr>
+                                            <h5><strong>Ringkasan GCS &amp; Sedasi</strong></h5>
+                                            <div class="form-group">
+                                                <div class="col-xs-3"><input type="text" name="gcs_ringkasan[e]" value="{?=htmlspecialchars($gcsRingkasan['e'] ?? '', ENT_QUOTES, 'UTF-8')?}" class="form-control input-sm" placeholder="E"></div>
+                                                <div class="col-xs-3"><input type="text" name="gcs_ringkasan[v]" value="{?=htmlspecialchars($gcsRingkasan['v'] ?? '', ENT_QUOTES, 'UTF-8')?}" class="form-control input-sm" placeholder="V"></div>
+                                                <div class="col-xs-3"><input type="text" name="gcs_ringkasan[m]" value="{?=htmlspecialchars($gcsRingkasan['m'] ?? '', ENT_QUOTES, 'UTF-8')?}" class="form-control input-sm" placeholder="M"></div>
+                                                <div class="col-xs-3"><input type="text" name="gcs_ringkasan[total]" value="{$gcsRingkasan.total}" class="form-control input-sm" placeholder="Total"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <div class="col-sm-12">
+                                                    <input type="text" name="nrs_sedasi" value="{$nrsSedasi}" class="form-control input-sm" placeholder="Catatan NRS / Skor Sedasi Ramsay">
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    <div class="panel panel-info">
+                                        <div class="panel-heading"><strong>BPS, MORSE FALL SCALE &amp; CCPOT</strong></div>
+                                        <div class="panel-body">
+                                            <h5><strong>BPS (Behavioural Pain Scale)</strong></h5>
+                                            <div class="form-group">
+                                                <div class="col-xs-3"><input type="text" name="bps[wajah]" value="{$bps.wajah}" class="form-control input-sm" placeholder="Wajah 1-4" title="Ekspresi Wajah"></div>
+                                                <div class="col-xs-3"><input type="text" name="bps[ekstremitas]" value="{$bps.ekstremitas}" class="form-control input-sm" placeholder="Ekstr 1-4" title="Gerak Ekstremitas Atas"></div>
+                                                <div class="col-xs-3"><input type="text" name="bps[ventilator]" value="{$bps.ventilator}" class="form-control input-sm" placeholder="Vent 1-4" title="Kepatuhan Ventilator"></div>
+                                                <div class="col-xs-3"><input type="text" name="bps[total]" value="{$bps.total}" class="form-control input-sm" placeholder="Total"></div>
+                                            </div>
+                                            <hr style="margin:8px 0;">
+                                            <h5><strong>Morse Fall Scale — Dewasa</strong></h5>
+                                            <div class="form-group">
+                                                <label class="col-xs-7 control-label" style="text-align:left;">Riwayat jatuh (0/25)</label>
+                                                <div class="col-xs-5"><input type="text" name="morse[riwayat_jatuh]" value="{$morse.riwayat_jatuh}" class="form-control input-sm"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-xs-7 control-label" style="text-align:left;">Diagnosis sekunder (0/15)</label>
+                                                <div class="col-xs-5"><input type="text" name="morse[diagnosis_sekunder]" value="{$morse.diagnosis_sekunder}" class="form-control input-sm"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-xs-7 control-label" style="text-align:left;">Alat bantu (0/15/30)</label>
+                                                <div class="col-xs-5"><input type="text" name="morse[alat_bantu]" value="{$morse.alat_bantu}" class="form-control input-sm"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-xs-7 control-label" style="text-align:left;">Terapi IV / heparin (0/20)</label>
+                                                <div class="col-xs-5"><input type="text" name="morse[terapi_iv]" value="{$morse.terapi_iv}" class="form-control input-sm"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-xs-7 control-label" style="text-align:left;">Gaya berjalan (0/10/20)</label>
+                                                <div class="col-xs-5"><input type="text" name="morse[gaya_berjalan]" value="{$morse.gaya_berjalan}" class="form-control input-sm"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-xs-7 control-label" style="text-align:left;">Status mental (0/15)</label>
+                                                <div class="col-xs-5"><input type="text" name="morse[status_mental]" value="{$morse.status_mental}" class="form-control input-sm"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="col-xs-7 control-label" style="text-align:left;"><strong>TOTAL MORSE</strong></label>
+                                                <div class="col-xs-5"><input type="text" name="morse[total]" value="{$morse.total}" class="form-control input-sm"></div>
+                                            </div>
+                                            <hr style="margin:8px 0;">
+                                            <h5><strong>CCPOT (Pengkajian Nyeri ICU, 0–8)</strong></h5>
+                                            <div class="form-group">
+                                                <div class="col-xs-4"><input type="text" name="ccpot[wajah]" value="{$ccpot.wajah}" class="form-control input-sm" placeholder="Wajah 0-2"></div>
+                                                <div class="col-xs-4"><input type="text" name="ccpot[tubuh]" value="{$ccpot.tubuh}" class="form-control input-sm" placeholder="Tubuh 0-2"></div>
+                                                <div class="col-xs-4"><input type="text" name="ccpot[otot]" value="{$ccpot.otot}" class="form-control input-sm" placeholder="Otot 0-2"></div>
+                                            </div>
+                                            <div class="form-group">
+                                                <div class="col-xs-4"><input type="text" name="ccpot[ventilator]" value="{$ccpot.ventilator}" class="form-control input-sm" placeholder="Vent 0-2"></div>
+                                                <div class="col-xs-4"><input type="text" name="ccpot[vokalisasi]" value="{$ccpot.vokalisasi}" class="form-control input-sm" placeholder="Vokal 0-2"></div>
+                                                <div class="col-xs-4"><input type="text" name="ccpot[total]" value="{$ccpot.total}" class="form-control input-sm" placeholder="Total /8"></div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-5">
+                                    <div class="panel panel-info">
+                                        <div class="panel-heading">
+                                            <button type="button" class="btn btn-default btn-xs pull-right" id="btn_bundle_all_ya">Set Semua "Ya"</button>
+                                            <strong>BUNDLE CARE - CEKLIS PENCEGAHAN INFEKSI</strong>
+                                        </div>
+                                        <div class="panel-body" style="max-height: 520px; overflow-y: auto;">
+                                            <table class="table table-bordered table-condensed" style="font-size:11px;">
+                                                <thead>
+                                                    <tr class="active"><th colspan="2">BUNDLE ISK - KATETER URINE</th></tr>
+                                                </thead>
+                                                <tbody>
+                                                    {loop: $bundleIsk}
+                                                    <tr>
+                                                        <td>{$value.label}</td>
+                                                        <td width="110" class="text-center">
+                                                            <label class="radio-inline"><input type="radio" name="bundle_isk[{$value.no}]" value="Ya" class="bundle-ya" {if: $value.val == 'Ya'}checked{/if}> Ya</label>
+                                                            <label class="radio-inline"><input type="radio" name="bundle_isk[{$value.no}]" value="Tidak" {if: $value.val == 'Tidak'}checked{/if}> Tdk</label>
+                                                        </td>
+                                                    </tr>
+                                                    {/loop}
+                                                    <tr class="active"><th colspan="2">BUNDLE CVC - AKSES VENA SENTRAL</th></tr>
+                                                    {loop: $bundleCvc}
+                                                    <tr>
+                                                        <td>{$value.label}</td>
+                                                        <td class="text-center">
+                                                            <label class="radio-inline"><input type="radio" name="bundle_cvc[{$value.no}]" value="Ya" class="bundle-ya" {if: $value.val == 'Ya'}checked{/if}> Ya</label>
+                                                            <label class="radio-inline"><input type="radio" name="bundle_cvc[{$value.no}]" value="Tidak" {if: $value.val == 'Tidak'}checked{/if}> Tdk</label>
+                                                        </td>
+                                                    </tr>
+                                                    {/loop}
+                                                </tbody>
+                                            </table>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div class="col-md-3">
+                                    <div class="panel panel-info">
+                                        <div class="panel-heading"><strong>PETUGAS &amp; PARAF</strong></div>
+                                        <div class="panel-body">
+                                            <div class="form-group">
+                                                <div class="col-sm-12">
+                                                    <label>Nama Petugas / Perawat ICU</label>
+                                                    <input type="text" name="nama_petugas" class="form-control" value="{$data.nama_petugas}" placeholder="Nama terang petugas">
+                                                </div>
+                                            </div>
+                                            <div class="form-group">
+                                                <div class="col-sm-12">
+                                                    <label>Paraf / Tanda Tangan Petugas</label>
+                                                    <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
+    <div id="sign_container_obs_icu_petugas" style="min-height: 78px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 6px;">
+        {if: !empty($data.ttd_petugas)}
+            {if: strlen($data.ttd_petugas) == 64}
+                <div class="rsgm-tte-verified-card">
+                    <div style="color: #16a34a; font-weight: 700; font-size: 11px; margin-bottom: 3px;">
+                        <i class="fa fa-check-circle"></i> Terverifikasi TTE
+                    </div>
+                    <div id="qr_obs_icu_petugas" style="margin: 4px auto; width: 70px; height: 70px;"></div>
+                    <div style="font-weight: 700; font-size: 11px; color: #0f172a;">{$data.nama_petugas}</div>
+                    <a href="{?=url(['esignature', 'verify', $data.ttd_petugas])?}" target="_blank" style="font-size: 9px; color: #2563eb; text-decoration: underline;">Verifikasi Legalitas</a>
+                </div>
+                <script>
+                    jQuery(document).ready(function($) {
+                        if ($.fn.qrcode) {
+                            $('#qr_obs_icu_petugas').qrcode({ width: 70, height: 70, text: "{?=url(['esignature', 'verify', $data.ttd_petugas])?}" });
+                        }
+                    });
+                </script>
+            {else}
+                <img src="{$data.ttd_petugas}" style="max-height: 70px; max-width: 100%;" alt="TTD">
+            {/if}
+        {else}
+            <div style="color: #94a3b8; font-size: 11.5px; font-style: italic; padding: 6px;">
+                <i class="fa fa-clock-o" style="display: block; font-size: 18px; margin-bottom: 3px; color: #cbd5e1;"></i>
+                Belum Ditandatangani (TTE)
+            </div>
+        {/if}
+    </div>
+    <input type="hidden" name="ttd_petugas" id="ttd_petugas" value="{$data.ttd_petugas}">
+    <button type="button" class="btn btn-primary btn-xs btn-tte-rme"
+        data-ref_type="observasi_icu_petugas"
+        data-ref_id="{$data.no_rawat}"
+        data-signer_name="{$data.nama_petugas}"
+        data-signer_role="Perawat ICU"
+        data-target_input="ttd_petugas"
+        data-container_id="sign_container_obs_icu_petugas"
+        style="border-radius: 6px; font-weight: 600; width: 100%; padding: 6px 10px;">
+        <i class="fa fa-lock"></i> {if: !empty($data.ttd_petugas)}TTE Ulang{else}TTE Petugas ICU{/if}
+    </button>
+</div>
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <div class="rsgm-reg-footer">
+                        <div>
+                            <a href="{?=url([ADMIN, 'form_rme', 'observasiicumanage'])?}" class="btn btn-default" style="border-radius: 6px;">
+                                <i class="fa fa-arrow-left"></i> Kembali ke Daftar
+                            </a>
+                        </div>
+                        <div class="rsgm-reg-actions">
+                            {if: !empty($data.id)}
+                            <a href="{?=url([ADMIN, 'form_rme', 'observasiicucetak'])?}&id={$data.id}" target="_blank" class="btn btn-info" style="font-weight: 600; border-radius: 6px;" title="Cetak Dokumen">
+                                <i class="fa fa-print"></i> Cetak
+                            </a>
+                            <a href="{?=url([ADMIN, 'form_rme', 'observasiicucetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn btn-danger" style="font-weight: 600; border-radius: 6px;" title="Unduh PDF">
+                                <i class="fa fa-file-pdf-o"></i> Unduh PDF
+                            </a>
+                            {/if}
+                            <button type="submit" class="btn btn-primary" style="font-weight: 700; border-radius: 6px;">
+                                <i class="fa fa-save"></i> Simpan Lembar Observasi ICU
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+$(document).ready(function() {
+    function rsgmShowLookupMsg(msg, isError) {
+        var $box = $('#rsgm_patient_lookup_msg');
+        if ($box.length) {
+            $box.text(msg || '').css({
+                background: isError ? '#fef2f2' : '#f0fdf4',
+                color: isError ? '#991b1b' : '#166534',
+                border: isError ? '1px solid #fecaca' : '1px solid #bbf7d0'
+            }).show();
+        }
+    }
+
+    function cariPasien() {
+        var keyword = $('#no_rawat').val().trim();
+        if (!keyword) { rsgmShowLookupMsg('Masukkan No. Rawat atau No. RM terlebih dahulu', true); return; }
+        $.ajax({
+            url: '{?=url([ADMIN, "form_rme", "observasiicugetpasien"])?}',
+            type: 'POST',
+            data: { no_rawat: keyword },
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success' && res.data) {
+                    $('#no_rawat').val(res.data.no_rawat);
+                    $('#no_rkm_medis').val(res.data.no_rkm_medis);
+                    $('#nama_pasien').val(res.data.nm_pasien);
+                    $('#jk').val(res.data.jk);
+                    if (res.data.umurdaftar) $('#umur').val(res.data.umurdaftar);
+                    if (res.data.alamat) $('#alamat').val(res.data.alamat);
+                    if (res.data.gol_darah && res.data.gol_darah !== '-') $('#golongan_darah').val(res.data.gol_darah);
+                    if (res.data.tgl_registrasi) $('#tanggal_mrs').val(res.data.tgl_registrasi);
+                    if (!$('#dpjp').val() && res.data.nm_dokter) $('#dpjp').val(res.data.nm_dokter);
+                } else {
+                    rsgmShowLookupMsg(res.message || 'Data pasien tidak ditemukan', true);
+                }
+            },
+            error: function() { rsgmShowLookupMsg('Gagal mengambil data pasien.', true); }
+        });
+    }
+    $('#btn_cari_pasien').on('click', cariPasien);
+    $('#no_rawat').on('keypress', function(e) { if (e.which === 13) { e.preventDefault(); cariPasien(); } });
+
+    $('#bb').on('change blur', function() {
+        var bb = parseFloat($(this).val());
+        if (!isNaN(bb) && bb > 0 && !$('#tbw').val()) {
+            var jk = $('#jk').val();
+            var factor = (jk === 'L') ? 0.6 : 0.55;
+            $('#tbw').val((bb * factor).toFixed(1));
+        }
+    });
+
+    $('.calc-apache').on('keyup change', function() {
+        var a = parseInt($('#ap_aps').val(), 10) || 0;
+        var b = parseInt($('#ap_usia').val(), 10) || 0;
+        var c = parseInt($('#ap_kronis').val(), 10) || 0;
+        if ($('#ap_aps').val() !== '' || $('#ap_usia').val() !== '' || $('#ap_kronis').val() !== '') {
+            $('#ap_total').val(a + b + c);
+        }
+    });
+
+    $('#btn_bundle_all_ya').on('click', function() {
+        $('.bundle-ya').prop('checked', true);
+    });
+
+    $('#btn_add_catatan').on('click', function() {
+        var idx = $('#tbl_catatan tbody tr').length;
+        var tr = '<tr>' +
+            '<td><input type="text" name="catatan['+idx+'][jam_dokter]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="catatan['+idx+'][instruksi_dokter]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="catatan['+idx+'][jam_p1]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="catatan['+idx+'][catatan_p1]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="catatan['+idx+'][jam_p2]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="catatan['+idx+'][catatan_p2]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="catatan['+idx+'][jam_p3]" class="form-control input-sm"></td>' +
+            '<td><input type="text" name="catatan['+idx+'][catatan_p3]" class="form-control input-sm"></td>' +
+            '</tr>';
+        $('#tbl_catatan tbody').append(tr);
+    });
+
+    (function() {
+        var canvas = document.getElementById('canvas_ttd_petugas');
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var drawing = false, prevX = 0, prevY = 0;
+        ctx.strokeStyle = "#000000"; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.lineCap = "round";
+        var existingData = '{$data.ttd_petugas}';
+        if (existingData && existingData.indexOf('data:image') === 0) {
+            var img = new Image();
+            img.onload = function() { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); };
+            img.src = existingData;
+        }
+        function getPos(c, e) {
+            var rect = c.getBoundingClientRect();
+            var cx = e.clientX || (e.touches && e.touches[0].clientX);
+            var cy = e.clientY || (e.touches && e.touches[0].clientY);
+            return { x: (cx - rect.left) * (c.width / rect.width), y: (cy - rect.top) * (c.height / rect.height) };
+        }
+        function start(x, y) { drawing = true; prevX = x; prevY = y; }
+        function draw(x, y) {
+            if (!drawing) return;
+            ctx.beginPath(); ctx.moveTo(prevX, prevY); ctx.lineTo(x, y); ctx.stroke();
+            prevX = x; prevY = y;
+            $('#ttd_petugas').val(canvas.toDataURL('image/png'));
+            $('#status_ttd_petugas').html('<span class="text-primary">Aktif</span>');
+        }
+        function stop() { drawing = false; }
+        $(canvas).on('mousedown', function(e) { var p = getPos(canvas, e.originalEvent); start(p.x, p.y); });
+        $(canvas).on('mousemove', function(e) { var p = getPos(canvas, e.originalEvent); draw(p.x, p.y); });
+        $(window).on('mouseup', stop);
+        canvas.addEventListener('touchstart', function(e) { e.preventDefault(); var p = getPos(canvas, e); start(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchmove', function(e) { e.preventDefault(); var p = getPos(canvas, e); draw(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchend', function(e) { e.preventDefault(); stop(); }, { passive: false });
+        $('#btn_clear_ttd').on('click', function() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            $('#ttd_petugas').val('');
+            $('#status_ttd_petugas').text('Dihapus');
+        });
+    })();
+
+    function syncRmeTteMeta() {
+        var nr = ($('#no_rawat').val() || '').trim();
+        var sn_observasi_icu_petugas = ($('input[name="nama_petugas"]').val() || '').trim();
+        $('.btn-tte-rme[data-ref_type="observasi_icu_petugas"]').attr('data-ref_id', nr);
+        if (sn_observasi_icu_petugas) $('.btn-tte-rme[data-ref_type="observasi_icu_petugas"]').attr('data-signer_name', sn_observasi_icu_petugas);
+    }
+    $('#no_rawat, input[name="nama_petugas"]').on('input change blur', syncRmeTteMeta);
+    syncRmeTteMeta();
+});
+</script>

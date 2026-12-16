@@ -1,0 +1,74 @@
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <div class="btn-group pull-right" style="margin-top:-5px;">
+                    <a href="{?=url([ADMIN, 'form_rme', 'formdpjpform'])?}" class="btn btn-primary btn-sm"><i class="fa fa-plus"></i> Tambah Form DPJP</a>
+                </div>
+                <h3 class="panel-title"><i class="fa fa-user-md"></i> <strong>FORM DOKTER PENANGGUNG JAWAB PELAYANAN (DPJP)</strong></h3>
+            </div>
+            <div class="panel-body">
+                <form method="GET" action="{?=url([ADMIN, 'form_rme', 'formdpjpmanage'])?}" class="form-inline m-b-md">
+                    <div class="form-group">
+                        <input type="text" name="cari" class="form-control input-sm" placeholder="No. Rawat / No. RM / Nama / DPJP" value="{$cari}">
+                    </div>
+                    <button type="submit" class="btn btn-default btn-sm"><i class="fa fa-search"></i> Cari</button>
+                    {if: !empty($cari)}
+                    <a href="{?=url([ADMIN, 'form_rme', 'formdpjpmanage'])?}" class="btn btn-link btn-sm">Reset</a>
+                    {/if}
+                </form>
+
+                <div class="table-responsive">
+                    <table class="table table-bordered table-striped table-hover">
+                        <thead>
+                            <tr class="info">
+                                <th width="4%" class="text-center">No</th>
+                                <th width="14%">No. Rawat</th>
+                                <th width="8%">No. RM</th>
+                                <th width="16%">Nama Pasien</th>
+                                <th width="20%">Diagnosa</th>
+                                <th width="16%">DPJP</th>
+                                <th width="12%">Peralihan DPJP</th>
+                                <th width="10%" class="text-center">Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {if: !empty($data)}
+                            {loop: $data}
+                            <tr>
+                                <td class="text-center">{?= $key + 1 ?}</td>
+                                <td><strong>{$value.no_rawat}</strong></td>
+                                <td>{$value.no_rkm_medis}</td>
+                                <td>{$value.nama_pasien} ({$value.jk})</td>
+                                <td>{$value.diagnosa}</td>
+                                <td><strong>{$value.dpjp}</strong></td>
+                                <td>
+                                    {if: !empty($value.peralihan_dpjp_baru)}
+                                    <span class="label label-warning">Beralih</span><br>
+                                    <small>{$value.peralihan_dpjp_baru}</small>
+                                    {else}
+                                    <span class="text-muted">-</span>
+                                    {/if}
+                                </td>
+                                <td class="text-center">
+                                    <div class="btn-group btn-group-xs">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'formdpjpcetak'])?}&id={$value.id}" target="_blank" class="btn btn-default" title="Cetak HTML"><i class="fa fa-print"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'formdpjpcetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-danger" title="Export PDF"><i class="fa fa-file-pdf-o"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'formdpjpform'])?}&id={$value.id}" class="btn btn-warning" title="Edit Data"><i class="fa fa-edit"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'formdpjphapus'])?}&id={$value.id}" onclick="return confirm('Hapus data Form Dokter Penanggung Jawab Pelayanan (DPJP) ini?')" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
+                                    </div>
+                                </td>
+                            </tr>
+                            {/loop}
+                            {else}
+                            <tr>
+                                <td colspan="8" class="text-center text-muted">Belum ada data Form Dokter Penanggung Jawab Pelayanan (DPJP).</td>
+                            </tr>
+                            {/if}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

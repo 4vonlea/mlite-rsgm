@@ -648,7 +648,15 @@ class Admin extends AdminModule
             'rj11' => 'medis,paramedis',
             'rmgd3_triase' => 'paramedis',
             'rmgd5_medis_gigi' => 'medis',
-            'rmgd6_medis_umum' => 'medis'
+            'rmgd6_medis_umum' => 'medis',
+            'lampiran_penjelasan_perkiraan_biaya' => 'pasien,medis,paramedis,rekammedis',
+            'icu_kriteria_masuk' => 'medis',
+            'icu_kriteria_keluar' => 'medis,paramedis',
+            'kriteria_masuk_isolasi' => 'medis,paramedis',
+            'kriteria_keluar_isolasi' => 'medis,paramedis',
+            'ri05b_intervensi_nyeri' => 'paramedis,medis',
+            'form_dpjp_pelayanan' => 'medis',
+            'lembar_observasi_icu' => 'paramedis,medis'
         ];
 
         try {
@@ -4242,6 +4250,86 @@ public function getPatientContext($no_rawat)
     'route_manage' => 'rj04manage',
     'template' => 'rj04/cetak.html',
   ),
+  'penjelasanbiayacetak' =>
+  array (
+    'kode' => 'L_BIAYA_RANAP',
+    'nama' => 'Lampiran - Lembar Penjelasan Perkiraan Biaya dan Hak Kelas Rawat Inap',
+    'table' => 'rm_lampiran_penjelasan_perkiraan_biaya',
+    'route_form' => 'penjelasanbiayaform',
+    'route_cetak' => 'penjelasanbiayacetak',
+    'route_manage' => 'penjelasanbiayamanage',
+    'template' => 'lampiran_penjelasan_perkiraan_biaya/cetak.html',
+  ),
+  'icumasukcetak' =>
+  array (
+    'kode' => 'ICU_MASUK',
+    'nama' => 'Formulir Penilaian Kriteria Masuk Ruang Rawat Intensif (ICU)',
+    'table' => 'rm_icu_kriteria_masuk',
+    'route_form' => 'icumasukform',
+    'route_cetak' => 'icumasukcetak',
+    'route_manage' => 'icumasukmanage',
+    'template' => 'icu_kriteria_masuk/cetak.html',
+  ),
+  'icukeluarcetak' =>
+  array (
+    'kode' => 'ICU_KELUAR',
+    'nama' => 'Lembar Penilaian Kriteria Keluar ICU / Transfer ke Rawat Inap',
+    'table' => 'rm_icu_kriteria_keluar',
+    'route_form' => 'icukeluarform',
+    'route_cetak' => 'icukeluarcetak',
+    'route_manage' => 'icukeluarmanage',
+    'template' => 'icu_kriteria_keluar/cetak.html',
+  ),
+  'isolasimasukcetak' =>
+  array (
+    'kode' => 'ISO_MASUK',
+    'nama' => 'Formulir Penilaian Kriteria Masuk Ruang Isolasi',
+    'table' => 'rm_kriteria_masuk_isolasi',
+    'route_form' => 'isolasimasukform',
+    'route_cetak' => 'isolasimasukcetak',
+    'route_manage' => 'isolasimasukmanage',
+    'template' => 'kriteria_masuk_isolasi/cetak.html',
+  ),
+  'isolasikeluarcetak' =>
+  array (
+    'kode' => 'ISO_KELUAR',
+    'nama' => 'Lembar Penilaian Kriteria Keluar Ruang Isolasi',
+    'table' => 'rm_kriteria_keluar_isolasi',
+    'route_form' => 'isolasikeluarform',
+    'route_cetak' => 'isolasikeluarcetak',
+    'route_manage' => 'isolasikeluarmanage',
+    'template' => 'kriteria_keluar_isolasi/cetak.html',
+  ),
+  'ri05bcetak' =>
+  array (
+    'kode' => 'RI05B',
+    'nama' => 'RM.RI 05B - Intervensi dan Pengkajian Ulang Nyeri',
+    'table' => 'rm_ri05b_intervensi_nyeri',
+    'route_form' => 'ri05bform',
+    'route_cetak' => 'ri05bcetak',
+    'route_manage' => 'ri05bmanage',
+    'template' => 'ri05b_intervensi_nyeri/cetak.html',
+  ),
+  'formdpjpcetak' =>
+  array (
+    'kode' => 'DPJP_PELAYANAN',
+    'nama' => 'Form Dokter Penanggung Jawab Pelayanan (DPJP)',
+    'table' => 'rm_form_dpjp_pelayanan',
+    'route_form' => 'formdpjpform',
+    'route_cetak' => 'formdpjpcetak',
+    'route_manage' => 'formdpjpmanage',
+    'template' => 'form_dpjp_pelayanan/cetak.html',
+  ),
+  'observasiicucetak' =>
+  array (
+    'kode' => 'OBS_ICU',
+    'nama' => 'Form Lembar Observasi Intensive Care Unit (ICU)',
+    'table' => 'rm_lembar_observasi_icu',
+    'route_form' => 'observasiicuform',
+    'route_cetak' => 'observasiicucetak',
+    'route_manage' => 'observasiicumanage',
+    'template' => 'lembar_observasi_icu/cetak.html',
+  ),
 );
         }
         return $rmeFormsMap;
@@ -4980,6 +5068,178 @@ public function getPatientContext($no_rawat)
             }
         }
 
+        // Extra view variables untuk RI03 & 8 formulir baru (Penjelasan Biaya, ICU, Isolasi, RI05B, DPJP, Observasi ICU)
+        $extraFormVars = [];
+        $rawRmForBoxes = preg_replace('/[^0-9]/', '', (string)($prepData['no_rkm_medis'] ?? ''));
+        $normRmBoxes = $rawRmForBoxes !== '' ? str_pad($rawRmForBoxes, 6, '0', STR_PAD_LEFT) : '';
+        $rmDigitMap = [
+            'rm0' => $normRmBoxes[0] ?? '', 'rm1' => $normRmBoxes[1] ?? '',
+            'rm2' => $normRmBoxes[2] ?? '', 'rm3' => $normRmBoxes[3] ?? '',
+            'rm4' => $normRmBoxes[4] ?? '', 'rm5' => $normRmBoxes[5] ?? ''
+        ];
+        if ($routeCetak === 'ri03cetak') {
+            $prepData['jam_fmt'] = (!empty($prepData['jam']) && preg_match('/^(\d{2}:\d{2}):00$/', (string)$prepData['jam'], $jm)) ? $jm[1] : ($prepData['jam'] ?? '');
+            $prepData['tgl_lahir_fmt'] = (!empty($prepData['tgl_lahir']) && $prepData['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData['tgl_lahir'])) : ($prepData['tgl_lahir'] ?? '');
+            $extraFormVars['rm'] = $rmDigitMap;
+        } elseif ($routeCetak === 'penjelasanbiayacetak') {
+            $prepData['ttd_petugas_admisi'] = $this->sanitizeSignatureValue($prepData['ttd_petugas_admisi'] ?? '', true);
+            $prepData['ttd_pasien_keluarga'] = $this->sanitizeSignatureValue($prepData['ttd_pasien_keluarga'] ?? '', false);
+            $tteBiayaAdmisi = $this->resolveEsignature('penjelasan_biaya_admisi', [$reqId, $no_rawat], 'Petugas Admisi', $prepData['ttd_petugas_admisi'] ?? '');
+            $ttePetugasAdmisiLive = $tteBiayaAdmisi;
+        } elseif ($routeCetak === 'icumasukcetak') {
+            $prepData['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($prepData['ttd_dokter_penilai'] ?? '', true);
+            $prepData['ttd_dpjp_icu'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp_icu'] ?? '', true);
+            $ttePenilai = $this->resolveEsignature('icu_masuk_penilai', [$reqId, $no_rawat], 'Dokter Penilai ICU', $prepData['ttd_dokter_penilai'] ?? '');
+            $tteDpjpIcu = $this->resolveEsignature('icu_masuk_dpjp', [$reqId, $no_rawat], 'DPJP ICU', $prepData['ttd_dpjp_icu'] ?? '');
+            $extraFormVars = [
+                'rm' => $rmDigitMap,
+                'qr_dokter_penilai' => $ttePenilai['qr_data_uri'] ?? '',
+                'qr_dpjp_icu' => $tteDpjpIcu['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'icukeluarcetak') {
+            $prepData['ttd_dpjp_keluar'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp_keluar'] ?? '', true);
+            $prepData['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($prepData['ttd_petugas_penerima'] ?? '', true);
+            $tteDpjpKeluar = $this->resolveEsignature('icu_keluar_dpjp', [$reqId, $no_rawat], 'DPJP ICU', $prepData['ttd_dpjp_keluar'] ?? '');
+            $ttePenerima = $this->resolveEsignature('icu_keluar_penerima', [$reqId, $no_rawat], 'Petugas Penerima', $prepData['ttd_petugas_penerima'] ?? '');
+            $extraFormVars = [
+                'rm' => $rmDigitMap,
+                'qr_dpjp_keluar' => $tteDpjpKeluar['qr_data_uri'] ?? '',
+                'qr_petugas_penerima' => $ttePenerima['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'isolasimasukcetak') {
+            $parsedDet = !empty($prepData['detail_json']) && is_string($prepData['detail_json'])
+                ? json_decode($prepData['detail_json'], true)
+                : (!empty($prepData['det']) && is_array($prepData['det']) ? $prepData['det'] : []);
+            $detLive = array_merge($this->getDefaultIsolasiMasukDetail(), is_array($parsedDet) ? $parsedDet : []);
+            $prepData['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($prepData['ttd_dokter_penilai'] ?? '', true);
+            $prepData['ttd_dpjp'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp'] ?? '', true);
+            $tteIsoPenilai = $this->resolveEsignature('isolasi_masuk_penilai', [$reqId, $no_rawat], 'Dokter Penilai', $prepData['ttd_dokter_penilai'] ?? '');
+            $tteIsoDpjp = $this->resolveEsignature('isolasi_masuk_dpjp', [$reqId, $no_rawat], 'DPJP', $prepData['ttd_dpjp'] ?? '');
+            $extraFormVars = [
+                'det' => $detLive,
+                'rm' => $rmDigitMap,
+                'qr_dokter_penilai' => $tteIsoPenilai['qr_data_uri'] ?? '',
+                'qr_dpjp' => $tteIsoDpjp['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'isolasikeluarcetak') {
+            $paramLabels = $this->getIsolasiKeluarParamLabels();
+            $parsedEval = !empty($prepData['evaluasi_json']) && is_string($prepData['evaluasi_json'])
+                ? json_decode($prepData['evaluasi_json'], true)
+                : (!empty($prepData['eval']) && is_array($prepData['eval']) ? $prepData['eval'] : []);
+            $parsedEval = is_array($parsedEval) ? $parsedEval : [];
+            $evalRows1 = [];
+            $evalRows2 = [];
+            foreach ($paramLabels as $idx => $lbl) {
+                $rowVal = is_array($parsedEval[$idx] ?? null) ? $parsedEval[$idx] : [];
+                $item = [
+                    'label' => $lbl,
+                    'hasil' => $rowVal['hasil'] ?? '',
+                    'tgljam' => $rowVal['tgljam'] ?? '',
+                    'catatan' => $rowVal['catatan'] ?? ''
+                ];
+                if ($idx < 18) {
+                    $evalRows1[] = $item;
+                } else {
+                    $evalRows2[] = $item;
+                }
+            }
+            $parsedChk = !empty($prepData['checklist_json']) && is_string($prepData['checklist_json'])
+                ? json_decode($prepData['checklist_json'], true)
+                : (!empty($prepData['chk']) && is_array($prepData['chk']) ? $prepData['chk'] : []);
+            $chkLive = array_merge($this->getDefaultIsolasiKeluarChecklist(), is_array($parsedChk) ? $parsedChk : []);
+            $prepData['ttd_dpjp'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp'] ?? '', true);
+            $prepData['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($prepData['ttd_petugas_penerima'] ?? '', true);
+            $tteIsoKelDpjp = $this->resolveEsignature('isolasi_keluar_dpjp', [$reqId, $no_rawat], 'DPJP', $prepData['ttd_dpjp'] ?? '');
+            $tteIsoKelPen = $this->resolveEsignature('isolasi_keluar_penerima', [$reqId, $no_rawat], 'Petugas Penerima', $prepData['ttd_petugas_penerima'] ?? '');
+            $extraFormVars = [
+                'evalRows1' => $evalRows1,
+                'evalRows2' => $evalRows2,
+                'chk' => $chkLive,
+                'rm' => $rmDigitMap,
+                'qr_dpjp' => $tteIsoKelDpjp['qr_data_uri'] ?? '',
+                'qr_petugas_penerima' => $tteIsoKelPen['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'ri05bcetak') {
+            $recsLive = [];
+            if (!empty($prepData['records_json']) && is_string($prepData['records_json'])) {
+                $recsLive = json_decode($prepData['records_json'], true) ?: [];
+            } elseif (!empty($_POST['rec_tgl_jam']) && is_array($_POST['rec_tgl_jam'])) {
+                foreach ($_POST['rec_tgl_jam'] as $i => $tj) {
+                    $recsLive[] = [
+                        'tgl_jam' => trim((string)$tj),
+                        'skor_nyeri' => trim((string)($_POST['rec_skor_nyeri'][$i] ?? '')),
+                        'td' => trim((string)($_POST['rec_td'][$i] ?? '')),
+                        'nadi' => trim((string)($_POST['rec_nadi'][$i] ?? '')),
+                        'napas' => trim((string)($_POST['rec_napas'][$i] ?? '')),
+                        'suhu' => trim((string)($_POST['rec_suhu'][$i] ?? '')),
+                        'nama_obat' => trim((string)($_POST['rec_nama_obat'][$i] ?? '')),
+                        'dosis_frekuensi' => trim((string)($_POST['rec_dosis_frekuensi'][$i] ?? '')),
+                        'rute' => trim((string)($_POST['rec_rute'][$i] ?? '')),
+                        'non_farmakologi' => trim((string)($_POST['rec_non_farmakologi'][$i] ?? '')),
+                        'perawat_nama' => trim((string)($_POST['rec_perawat_nama'][$i] ?? '')),
+                        'perawat_paraf' => trim((string)($_POST['rec_perawat_paraf'][$i] ?? '')),
+                        'waktu_kaji_ulang' => trim((string)($_POST['rec_waktu_kaji_ulang'][$i] ?? ''))
+                    ];
+                }
+            }
+            $paddedLive = [];
+            $totalR = max(16, count($recsLive));
+            for ($i = 0; $i < $totalR; $i++) {
+                if (isset($recsLive[$i])) {
+                    $r = $recsLive[$i];
+                    $r['has_data'] = true;
+                    $paddedLive[] = $r;
+                } else {
+                    $paddedLive[] = [
+                        'has_data' => false, 'tgl_jam' => '', 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                        'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                        'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                        'waktu_kaji_ulang' => ''
+                    ];
+                }
+            }
+            $prepData['tgl_lahir_fmt'] = (!empty($prepData['tgl_lahir']) && $prepData['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData['tgl_lahir'])) : ($prepData['tgl_lahir'] ?? '');
+            $prepData['ttd_perawat'] = $this->sanitizeSignatureValue($prepData['ttd_perawat'] ?? '', true);
+            $tteRi05b = $this->resolveEsignature('ri05b_perawat', [$reqId, $no_rawat], 'Perawat Pelaksana', $prepData['ttd_perawat'] ?? '');
+            $prepData['qr_perawat'] = $tteRi05b['qr_data_uri'] ?? '';
+            $extraFormVars = [
+                'paddedRows' => $paddedLive,
+                'rm' => $rmDigitMap
+            ];
+        } elseif ($routeCetak === 'formdpjpcetak') {
+            $timLive = !empty($prepData['tim_dpjp_json']) && is_string($prepData['tim_dpjp_json']) ? (json_decode($prepData['tim_dpjp_json'], true) ?: []) : [];
+            $rbLive = !empty($prepData['rawat_bersama_json']) && is_string($prepData['rawat_bersama_json']) ? (json_decode($prepData['rawat_bersama_json'], true) ?: []) : [];
+            while (count($timLive) < 4) { $timLive[] = ['nama' => '', 'tanggal' => '']; }
+            while (count($rbLive) < 3) { $rbLive[] = ['nama' => '', 'tanggal' => '']; }
+            $prepData['tgl_lahir_fmt'] = (!empty($prepData['tgl_lahir']) && $prepData['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData['tgl_lahir'])) : ($prepData['tgl_lahir'] ?? '');
+            $prepData['ttd_dpjp'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp'] ?? '', true);
+            $prepData['ttd_peralihan_utama'] = $this->sanitizeSignatureValue($prepData['ttd_peralihan_utama'] ?? '', true);
+            $prepData['ttd_peralihan_baru'] = $this->sanitizeSignatureValue($prepData['ttd_peralihan_baru'] ?? '', true);
+            $tteDpjpUtama = $this->resolveEsignature('form_dpjp_utama', [$reqId, $no_rawat], 'DPJP Utama', $prepData['ttd_dpjp'] ?? '');
+            $ttePeralihan1 = $this->resolveEsignature('form_dpjp_peralihan_utama', [$reqId, $no_rawat], 'DPJP Sebelumnya', $prepData['ttd_peralihan_utama'] ?? '');
+            $ttePeralihan2 = $this->resolveEsignature('form_dpjp_peralihan_baru', [$reqId, $no_rawat], 'DPJP Peralihan', $prepData['ttd_peralihan_baru'] ?? '');
+            $extraFormVars = [
+                'tim' => array_slice($timLive, 0, 4),
+                'rb' => array_slice($rbLive, 0, 3),
+                'rm' => $rmDigitMap,
+                'qr_dpjp' => $tteDpjpUtama['qr_data_uri'] ?? '',
+                'qr_peralihan_utama' => $ttePeralihan1['qr_data_uri'] ?? '',
+                'qr_peralihan_baru' => $ttePeralihan2['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'observasiicucetak') {
+            foreach (['tanggal', 'tanggal_mrs', 'tanggal_masuk_icu', 'tanggal_observasi'] as $dtF) {
+                $prepData[$dtF . '_fmt'] = (!empty($prepData[$dtF]) && $prepData[$dtF] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData[$dtF])) : '';
+            }
+            $prepData['ttd_petugas'] = $this->sanitizeSignatureValue($prepData['ttd_petugas'] ?? '', true);
+            $tteObsIcu = $this->resolveEsignature('observasi_icu_petugas', [$reqId, $no_rawat], 'Perawat ICU', $prepData['ttd_petugas'] ?? '');
+            $prepData['qr_petugas'] = $tteObsIcu['qr_data_uri'] ?? '';
+            $obsVars = $this->prepareObservasiIcuViewData($prepData);
+            $extraFormVars = array_merge($obsVars, [
+                'logo_left' => $is_mpdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_pemprov_kalsel.png' : url('assets/img/logo_pemprov_kalsel.png')) : url('assets/img/logo_pemprov_kalsel.png'),
+                'logo_right' => $is_mpdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_gha_rsgm.png' : url('assets/img/logo_gha_rsgm.png')) : url('assets/img/logo_gha_rsgm.png'),
+            ]);
+        }
+
         $logo_rs = $this->settings->get('settings.logo');
         $logo_rs_url = !empty($logo_rs) ? ($is_mpdf ? BASE_DIR . '/' . ltrim($logo_rs, '/') : url($logo_rs)) : ($is_mpdf ? BASE_DIR . '/assets/img/logo.png' : url('assets/img/logo.png'));
         $logo_prov_url = $is_mpdf && is_file(BASE_DIR . '/assets/img/kalsel.png') ? BASE_DIR . '/assets/img/kalsel.png' : url('assets/img/kalsel.png');
@@ -5068,6 +5328,9 @@ public function getPatientContext($no_rawat)
         if (is_array($rmgd3LiveVars)) {
             $viewData = array_merge($viewData, $rmgd3LiveVars);
         }
+        if (!empty($extraFormVars)) {
+            $viewData = array_merge($viewData, $extraFormVars);
+        }
 
         $html = $this->draw($template, $viewData);
 
@@ -5079,6 +5342,8 @@ public function getPatientContext($no_rawat)
             }
             if ($routeCetak === 'ans5cetak') {
                 $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4-L', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5];
+            } elseif ($routeCetak === 'observasiicucetak') {
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => [210, 330], 'orientation' => 'P', 'margin_left' => 6, 'margin_right' => 6, 'margin_top' => 5, 'margin_bottom' => 5, 'default_font' => 'arial'];
             } elseif ($routeCetak === 'ewscetak' || $routeCetak === 'ewsanakcetak') {
                 $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'P', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5];
             } else {
@@ -14119,10 +14384,25 @@ if (ob_get_length()) {
             $data[$f] = $this->padRiCetakRows($data[$f] ?? [], 0, ['nama' => '', 'jumlah' => '']);
         }
 
+        $rawRm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($rawRm !== '') {
+            $norm = str_pad($rawRm, 6, '0', STR_PAD_LEFT);
+            $rm = [
+                'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+                'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+                'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+            ];
+        } else {
+            $rm = ['rm0' => '', 'rm1' => '', 'rm2' => '', 'rm3' => '', 'rm4' => '', 'rm5' => ''];
+        }
+
+        $data['jam_fmt'] = (!empty($data['jam']) && preg_match('/^(\d{2}:\d{2}):00$/', (string)$data['jam'], $jm)) ? $jm[1] : ($data['jam'] ?? '');
+        $data['tgl_lahir_fmt'] = (!empty($data['tgl_lahir']) && $data['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($data['tgl_lahir'])) : ($data['tgl_lahir'] ?? '');
+
         $data['kop_img'] = !empty($_GET['pdf']) ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
         $is_mpdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
         $data = $this->prepareCetakData($data, 'ri03/cetak.html');
-        $this->outputRiCetakView('ri03/cetak.html', ['data' => $data, 'kop_img' => $data['kop_img'], 'is_mpdf' => $is_mpdf], 'RM_RI03', $data, $is_mpdf);
+        $this->outputRiCetakView('ri03/cetak.html', ['data' => $data, 'rm' => $rm, 'kop_img' => $data['kop_img'], 'is_mpdf' => $is_mpdf], 'RM_RI03', $data, $is_mpdf);
     }
 
     // ============================================================
@@ -16529,7 +16809,7 @@ if (ob_get_length()) {
         $data = $this->db('rm_surat_pulang_aps')
             ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_surat_pulang_aps.no_rawat')
             ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
-            ->select('rm_surat_pulang_aps.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_pasien, pasien.tgl_lahir as tgl_lahir_pasien, pasien.umur')
+            ->select('rm_surat_pulang_aps.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_pasien, pasien.tmp_lahir, pasien.tgl_lahir as tgl_lahir_pasien, pasien.umur')
             ->where('rm_surat_pulang_aps.id', $id)
             ->oneArray();
         
@@ -30683,5 +30963,3293 @@ if (ob_get_length()) {
     public function anyRj04cetak() { return $this->renderRajalCetak('rj04', 'RM_RJ_04_Asesmen_Medis_Gigi'); }
     public function getRj04cetak() { return $this->renderRajalCetak('rj04', 'RM_RJ_04_Asesmen_Medis_Gigi'); }
     public function postRj04cetak() { return $this->renderRajalCetak('rj04', 'RM_RJ_04_Asesmen_Medis_Gigi'); }
+
+    // ============================================================
+    // LAMPIRAN - LEMBAR PENJELASAN PERKIRAAN BIAYA DAN HAK KELAS RAWAT INAP
+    // ============================================================
+
+    public function anyPenjelasanbiayamanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_lampiran_penjelasan_perkiraan_biaya');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('lampiran_penjelasan_perkiraan_biaya/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getPenjelasanbiayamanage()
+    {
+        return $this->anyPenjelasanbiayamanage();
+    }
+
+    public function anyPenjelasanbiayaform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'reg_periksa.p_jawab',
+                        'reg_periksa.hubunganpj',
+                        'pasien.nm_pasien'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'tanggal_jam' => date('d-m-Y H:i'),
+                'jenis_penjaminan' => 'Umum/non-BPJS',
+                'penjaminan_lainnya' => '',
+                'pilihan_kelas_kamar' => '',
+                'tarif_kamar_per_malam' => 0,
+                'perkiraan_lama_rawat' => 0,
+                'perkiraan_biaya_kamar' => 0,
+                'perkiraan_biaya_tindakan' => 0,
+                'perkiraan_biaya_obat' => 0,
+                'perkiraan_biaya_pemeriksaan' => 0,
+                'perkiraan_biaya_lainnya' => 0,
+                'total_perkiraan_biaya' => 0,
+                'bpjs_status_kepesertaan' => '',
+                'bpjs_segmen' => '',
+                'bpjs_segmen_lainnya' => '',
+                'bpjs_hak_kelas' => '',
+                'bpjs_kris_ketentuan' => '',
+                'bpjs_kelas_penempatan' => '',
+                'bpjs_pilihan_pasien' => '',
+                'bpjs_pilihan_lainnya' => '',
+                'konfirmasi_tgljam' => date('d-m-Y H:i'),
+                'nip_petugas_admisi' => '',
+                'nama_petugas_admisi' => '',
+                'ttd_petugas_admisi' => '',
+                'nama_pasien_keluarga' => $pasien['p_jawab'] ?? ($pasien['nm_pasien'] ?? ''),
+                'hubungan_keluarga' => $pasien['hubunganpj'] ?? 'Pasien Sendiri',
+                'ttd_pasien_keluarga' => ''
+            ];
+        }
+
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('lampiran_penjelasan_perkiraan_biaya/form.html', [
+            'data' => $data,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getPenjelasanbiayaform()
+    {
+        return $this->anyPenjelasanbiayaform();
+    }
+
+    public function postPenjelasanbiayagetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'reg_periksa.p_jawab',
+                'reg_periksa.hubunganpj',
+                'pasien.nm_pasien'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyPenjelasanbiayagetpasien()
+    {
+        return $this->postPenjelasanbiayagetpasien();
+    }
+
+    public function postPenjelasanbiayasave()
+    {
+        $id = trim($_POST['id'] ?? '');
+        $jenis_penjaminan = trim($_POST['jenis_penjaminan'] ?? '');
+        $tarif_kamar = (float)($_POST['tarif_kamar_per_malam'] ?? 0);
+        $lama_rawat = (int)($_POST['perkiraan_lama_rawat'] ?? 0);
+        $biaya_kamar = $tarif_kamar * $lama_rawat;
+        $biaya_tindakan = (float)($_POST['perkiraan_biaya_tindakan'] ?? 0);
+        $biaya_obat = (float)($_POST['perkiraan_biaya_obat'] ?? 0);
+        $biaya_pemeriksaan = (float)($_POST['perkiraan_biaya_pemeriksaan'] ?? 0);
+        $biaya_lainnya = (float)($_POST['perkiraan_biaya_lainnya'] ?? 0);
+        $total_biaya = $biaya_kamar + $biaya_tindakan + $biaya_obat + $biaya_pemeriksaan + $biaya_lainnya;
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'tanggal_jam' => trim($_POST['tanggal_jam'] ?? ''),
+            'jenis_penjaminan' => $jenis_penjaminan,
+            'penjaminan_lainnya' => trim($_POST['penjaminan_lainnya'] ?? ''),
+            'pilihan_kelas_kamar' => trim($_POST['pilihan_kelas_kamar'] ?? ''),
+            'tarif_kamar_per_malam' => $tarif_kamar,
+            'perkiraan_lama_rawat' => $lama_rawat,
+            'perkiraan_biaya_kamar' => $biaya_kamar,
+            'perkiraan_biaya_tindakan' => $biaya_tindakan,
+            'perkiraan_biaya_obat' => $biaya_obat,
+            'perkiraan_biaya_pemeriksaan' => $biaya_pemeriksaan,
+            'perkiraan_biaya_lainnya' => $biaya_lainnya,
+            'total_perkiraan_biaya' => $total_biaya,
+            'bpjs_status_kepesertaan' => trim($_POST['bpjs_status_kepesertaan'] ?? ''),
+            'bpjs_segmen' => trim($_POST['bpjs_segmen'] ?? ''),
+            'bpjs_segmen_lainnya' => trim($_POST['bpjs_segmen_lainnya'] ?? ''),
+            'bpjs_hak_kelas' => trim($_POST['bpjs_hak_kelas'] ?? ''),
+            'bpjs_kris_ketentuan' => trim($_POST['bpjs_kris_ketentuan'] ?? ''),
+            'bpjs_kelas_penempatan' => trim($_POST['bpjs_kelas_penempatan'] ?? ''),
+            'bpjs_pilihan_pasien' => trim($_POST['bpjs_pilihan_pasien'] ?? ''),
+            'bpjs_pilihan_lainnya' => trim($_POST['bpjs_pilihan_lainnya'] ?? ''),
+            'konfirmasi_tgljam' => trim($_POST['konfirmasi_tgljam'] ?? ''),
+            'nip_petugas_admisi' => trim($_POST['nip_petugas_admisi'] ?? ''),
+            'nama_petugas_admisi' => trim($_POST['nama_petugas_admisi'] ?? ''),
+            'ttd_petugas_admisi' => !empty($_POST['ttd_petugas_admisi']) ? $_POST['ttd_petugas_admisi'] : null,
+            'nama_pasien_keluarga' => trim($_POST['nama_pasien_keluarga'] ?? ''),
+            'hubungan_keluarga' => trim($_POST['hubungan_keluarga'] ?? ''),
+            'ttd_pasien_keluarga' => !empty($_POST['ttd_pasien_keluarga']) ? $_POST['ttd_pasien_keluarga'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Lembar Penjelasan Perkiraan Biaya berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->save($data);
+            $latestSaved = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Lembar Penjelasan Perkiraan Biaya berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'penjelasanbiayamanage']));
+    }
+
+    public function anyPenjelasanbiayasave()
+    {
+        return $this->postPenjelasanbiayasave();
+    }
+
+    public function anyPenjelasanbiayahapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->delete();
+            $this->notify('success', 'Data Lembar Penjelasan Perkiraan Biaya berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'penjelasanbiayamanage']));
+    }
+
+    public function getPenjelasanbiayahapus()
+    {
+        return $this->anyPenjelasanbiayahapus();
+    }
+
+    public function anyPenjelasanbiayacetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('penjelasanbiayacetak');
+        }
+
+        $data = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('penjelasanbiayacetak');
+        }
+
+        foreach (['ttd_petugas_admisi', 'ttd_pasien_keluarga'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $data['ttd_petugas_admisi'] = $this->sanitizeSignatureValue($data['ttd_petugas_admisi'] ?? '', true);
+        $tte_ttd_petugas_admisi = $this->resolveEsignature('penjelasan_biaya_admisi', [$id, $data['no_rawat'] ?? ''], 'Petugas Admisi', $data['ttd_petugas_admisi'] ?? '');
+        $data['ttd_pasien_keluarga'] = $this->sanitizeSignatureValue($data['ttd_pasien_keluarga'] ?? '', false);
+
+        $html = $this->draw('lampiran_penjelasan_perkiraan_biaya/cetak.html', [
+            'data' => $data,
+            'qr_petugas_admisi' => $tte_ttd_petugas_admisi['qr_data_uri'] ?? '',
+            'tte_petugas_admisi' => $tte_ttd_petugas_admisi,
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 12,
+                'margin_right' => 12,
+                'margin_top' => 10,
+                'margin_bottom' => 10,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('Penjelasan_Perkiraan_Biaya_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getPenjelasanbiayacetak()
+    {
+        return $this->anyPenjelasanbiayacetak();
+    }
+
+    public function postPenjelasanbiayacetak()
+    {
+        return $this->anyPenjelasanbiayacetak();
+    }
+
+    // ============================================================
+    // ICU 1 - FORMULIR PENILAIAN KRITERIA MASUK DAN KELUAR RUANG RAWAT INTENSIF (ICU)
+    // ============================================================
+
+    public function anyIcumasukmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_icu_kriteria_masuk');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('icu_kriteria_masuk/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIcumasukmanage()
+    {
+        return $this->anyIcumasukmanage();
+    }
+
+    public function anyIcumasukform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_icu_kriteria_masuk')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_icu_kriteria_masuk')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam_penilaian' => date('d-m-Y H:i'),
+                'asal_unit' => 'UGD',
+                'asal_unit_lainnya' => '',
+                'dpjp' => '',
+                'dokter_penilai_icu' => '',
+                'diagnosis_utama' => '',
+                'kesadaran' => 'Compos Mentis',
+                'td_sistolik' => '',
+                'td_diastolik' => '',
+                'gcs_e' => '4',
+                'gcs_v' => '5',
+                'gcs_m' => '6',
+                'gcs_total' => '15',
+                'map' => '',
+                'frekuensi_napas' => '',
+                'nadi' => '',
+                'spo2' => '',
+                'suhu' => '',
+                'kebutuhan_oksigen' => 'Tidak',
+                'sirkulasi' => 'Stabil',
+                'aliran_oksigen' => '',
+                'vasopresor' => 'Tidak',
+                'vasopresor_ket' => '',
+                'jalan_napas' => 'Paten',
+                'inotropik' => 'Tidak',
+                'inotropik_ket' => '',
+                'ventilasi' => 'Spontan',
+                'skrining_1' => 0, 'skrining_2' => 0, 'skrining_3' => 0, 'skrining_4' => 0,
+                'skrining_5' => 0, 'skrining_6' => 0, 'skrining_7' => 0, 'skrining_7_ket' => '',
+                'news2_total' => 0,
+                'news2_skor3_tunggal' => 'Tidak',
+                'red_flag_klinis' => 'Tidak',
+                'news2_rr' => 0, 'news2_spo2' => 0, 'news2_oksigen' => 0, 'news2_td' => 0,
+                'news2_nadi' => 0, 'news2_kesadaran' => 0, 'news2_suhu' => 0,
+                'news2_skor3_satu_param' => 'Tidak',
+                'news2_skala_spo2' => '1',
+                'rf_1' => 'Tidak', 'rf_2' => 'Tidak', 'rf_3' => 'Tidak', 'rf_4' => 'Tidak', 'rf_5' => 'Tidak',
+                'rf_6' => 'Tidak', 'rf_7' => 'Tidak', 'rf_8' => 'Tidak', 'rf_9' => 'Tidak', 'rf_10' => 'Tidak',
+                'jumlah_red_flag_positif' => 0,
+                'prioritas_masuk' => 'Prioritas 1',
+                'keputusan_masuk' => 'DITERIMA ICU',
+                'keputusan_lainnya' => '',
+                'alasan_rencana_asuhan' => '',
+                'tgl_jam_masuk' => date('d-m-Y H:i'),
+                'ketersediaan_tempat' => 'Ada',
+                'persetujuan_dpjp' => 'Ya',
+                'verif_1' => 1, 'verif_2' => 1, 'verif_3' => 1,
+                'dokter_penilai_nama' => '',
+                'dokter_penilai_tgljam' => date('d-m-Y H:i'),
+                'ttd_dokter_penilai' => '',
+                'dpjp_icu_nama' => '',
+                'dpjp_icu_tgljam' => date('d-m-Y H:i'),
+                'ttd_dpjp_icu' => ''
+            ];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+        return $this->draw('icu_kriteria_masuk/form.html', [
+            'data' => $data,
+            'dokter' => $dokter
+        ]);
+    }
+
+    public function getIcumasukform()
+    {
+        return $this->anyIcumasukform();
+    }
+
+    public function postIcumasukgetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.tgl_lahir'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyIcumasukgetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIcumasuksave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $n_rr = (int)($_POST['news2_rr'] ?? 0);
+        $n_spo2 = (int)($_POST['news2_spo2'] ?? 0);
+        $n_o2 = (int)($_POST['news2_oksigen'] ?? 0);
+        $n_td = (int)($_POST['news2_td'] ?? 0);
+        $n_nadi = (int)($_POST['news2_nadi'] ?? 0);
+        $n_kes = (int)($_POST['news2_kesadaran'] ?? 0);
+        $n_suhu = (int)($_POST['news2_suhu'] ?? 0);
+        $news2_total = $n_rr + $n_spo2 + $n_o2 + $n_td + $n_nadi + $n_kes + $n_suhu;
+
+        $rfCount = 0;
+        for ($i = 1; $i <= 10; $i++) {
+            if (($_POST['rf_' . $i] ?? '') === 'Ya') {
+                $rfCount++;
+            }
+        }
+
+        $ge = (int)($_POST['gcs_e'] ?? 0);
+        $gv = (int)($_POST['gcs_v'] ?? 0);
+        $gm = (int)($_POST['gcs_m'] ?? 0);
+        $gcsTotal = trim($_POST['gcs_total'] ?? '');
+        if ($gcsTotal === '' && ($ge + $gv + $gm) > 0) {
+            $gcsTotal = (string)($ge + $gv + $gm);
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam_penilaian' => trim($_POST['tgl_jam_penilaian'] ?? ''),
+            'asal_unit' => trim($_POST['asal_unit'] ?? ''),
+            'asal_unit_lainnya' => trim($_POST['asal_unit_lainnya'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'dokter_penilai_icu' => trim($_POST['dokter_penilai_icu'] ?? ''),
+            'diagnosis_utama' => trim($_POST['diagnosis_utama'] ?? ''),
+            'kesadaran' => trim($_POST['kesadaran'] ?? ''),
+            'td_sistolik' => trim($_POST['td_sistolik'] ?? ''),
+            'td_diastolik' => trim($_POST['td_diastolik'] ?? ''),
+            'gcs_e' => trim($_POST['gcs_e'] ?? ''),
+            'gcs_v' => trim($_POST['gcs_v'] ?? ''),
+            'gcs_m' => trim($_POST['gcs_m'] ?? ''),
+            'gcs_total' => $gcsTotal,
+            'map' => trim($_POST['map'] ?? ''),
+            'frekuensi_napas' => trim($_POST['frekuensi_napas'] ?? ''),
+            'nadi' => trim($_POST['nadi'] ?? ''),
+            'spo2' => trim($_POST['spo2'] ?? ''),
+            'suhu' => trim($_POST['suhu'] ?? ''),
+            'kebutuhan_oksigen' => trim($_POST['kebutuhan_oksigen'] ?? ''),
+            'sirkulasi' => trim($_POST['sirkulasi'] ?? ''),
+            'aliran_oksigen' => trim($_POST['aliran_oksigen'] ?? ''),
+            'vasopresor' => trim($_POST['vasopresor'] ?? ''),
+            'vasopresor_ket' => trim($_POST['vasopresor_ket'] ?? ''),
+            'jalan_napas' => trim($_POST['jalan_napas'] ?? ''),
+            'inotropik' => trim($_POST['inotropik'] ?? ''),
+            'inotropik_ket' => trim($_POST['inotropik_ket'] ?? ''),
+            'ventilasi' => trim($_POST['ventilasi'] ?? ''),
+            'skrining_1' => isset($_POST['skrining_1']) ? 1 : 0,
+            'skrining_2' => isset($_POST['skrining_2']) ? 1 : 0,
+            'skrining_3' => isset($_POST['skrining_3']) ? 1 : 0,
+            'skrining_4' => isset($_POST['skrining_4']) ? 1 : 0,
+            'skrining_5' => isset($_POST['skrining_5']) ? 1 : 0,
+            'skrining_6' => isset($_POST['skrining_6']) ? 1 : 0,
+            'skrining_7' => isset($_POST['skrining_7']) ? 1 : 0,
+            'skrining_7_ket' => trim($_POST['skrining_7_ket'] ?? ''),
+            'news2_total' => $news2_total,
+            'news2_skor3_tunggal' => trim($_POST['news2_skor3_tunggal'] ?? ''),
+            'red_flag_klinis' => trim($_POST['red_flag_klinis'] ?? ''),
+            'news2_rr' => $n_rr,
+            'news2_spo2' => $n_spo2,
+            'news2_oksigen' => $n_o2,
+            'news2_td' => $n_td,
+            'news2_nadi' => $n_nadi,
+            'news2_kesadaran' => $n_kes,
+            'news2_suhu' => $n_suhu,
+            'news2_skor3_satu_param' => trim($_POST['news2_skor3_satu_param'] ?? ''),
+            'news2_skala_spo2' => trim($_POST['news2_skala_spo2'] ?? '1'),
+            'rf_1' => trim($_POST['rf_1'] ?? ''),
+            'rf_2' => trim($_POST['rf_2'] ?? ''),
+            'rf_3' => trim($_POST['rf_3'] ?? ''),
+            'rf_4' => trim($_POST['rf_4'] ?? ''),
+            'rf_5' => trim($_POST['rf_5'] ?? ''),
+            'rf_6' => trim($_POST['rf_6'] ?? ''),
+            'rf_7' => trim($_POST['rf_7'] ?? ''),
+            'rf_8' => trim($_POST['rf_8'] ?? ''),
+            'rf_9' => trim($_POST['rf_9'] ?? ''),
+            'rf_10' => trim($_POST['rf_10'] ?? ''),
+            'jumlah_red_flag_positif' => $rfCount,
+            'prioritas_masuk' => trim($_POST['prioritas_masuk'] ?? ''),
+            'keputusan_masuk' => trim($_POST['keputusan_masuk'] ?? ''),
+            'keputusan_lainnya' => trim($_POST['keputusan_lainnya'] ?? ''),
+            'alasan_rencana_asuhan' => trim($_POST['alasan_rencana_asuhan'] ?? ''),
+            'tgl_jam_masuk' => trim($_POST['tgl_jam_masuk'] ?? ''),
+            'ketersediaan_tempat' => trim($_POST['ketersediaan_tempat'] ?? ''),
+            'persetujuan_dpjp' => trim($_POST['persetujuan_dpjp'] ?? ''),
+            'verif_1' => isset($_POST['verif_1']) ? 1 : 0,
+            'verif_2' => isset($_POST['verif_2']) ? 1 : 0,
+            'verif_3' => isset($_POST['verif_3']) ? 1 : 0,
+            'dokter_penilai_nama' => trim($_POST['dokter_penilai_nama'] ?? ''),
+            'dokter_penilai_tgljam' => trim($_POST['dokter_penilai_tgljam'] ?? ''),
+            'ttd_dokter_penilai' => !empty($_POST['ttd_dokter_penilai']) ? $_POST['ttd_dokter_penilai'] : null,
+            'dpjp_icu_nama' => trim($_POST['dpjp_icu_nama'] ?? ''),
+            'dpjp_icu_tgljam' => trim($_POST['dpjp_icu_tgljam'] ?? ''),
+            'ttd_dpjp_icu' => !empty($_POST['ttd_dpjp_icu']) ? $_POST['ttd_dpjp_icu'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_masuk')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Formulir Kriteria Masuk ICU berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_icu_kriteria_masuk')->save($data);
+            $latestSaved = $this->db('rm_icu_kriteria_masuk')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Formulir Kriteria Masuk ICU berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'icumasukmanage']));
+    }
+
+    public function anyIcumasuksave()
+    {
+        return $this->postIcumasuksave();
+    }
+
+    public function anyIcumasukhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_masuk')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Masuk ICU berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'icumasukmanage']));
+    }
+
+    public function getIcumasukhapus()
+    {
+        return $this->anyIcumasukhapus();
+    }
+
+    public function anyIcumasukcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('icumasukcetak');
+        }
+
+        $data = $this->db('rm_icu_kriteria_masuk')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('icumasukcetak');
+        }
+
+        foreach (['ttd_dokter_penilai', 'ttd_dpjp_icu'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($data['ttd_dokter_penilai'] ?? '', true);
+        $tte_ttd_dokter_penilai = $this->resolveEsignature('icu_masuk_penilai', [$id, $data['no_rawat'] ?? ''], 'Dokter Penilai ICU', $data['ttd_dokter_penilai'] ?? '');
+        $data['ttd_dpjp_icu'] = $this->sanitizeSignatureValue($data['ttd_dpjp_icu'] ?? '', true);
+        $tte_ttd_dpjp_icu = $this->resolveEsignature('icu_masuk_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP ICU', $data['ttd_dpjp_icu'] ?? '');
+
+        $html = $this->draw('icu_kriteria_masuk/cetak.html', [
+            'data' => $data,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dokter_penilai' => $tte_ttd_dokter_penilai['qr_data_uri'] ?? '',
+            'qr_dpjp_icu' => $tte_ttd_dpjp_icu['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('Kriteria_Masuk_ICU_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIcumasukcetak()
+    {
+        return $this->anyIcumasukcetak();
+    }
+
+    public function postIcumasukcetak()
+    {
+        return $this->anyIcumasukcetak();
+    }
+
+    // ============================================================
+    // ICU 2 - LEMBAR PENILAIAN KRITERIA KELUAR ICU / TRANSFER KE RAWAT INAP
+    // ============================================================
+
+    public function anyIcukeluarmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_icu_kriteria_keluar');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('icu_kriteria_keluar/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIcukeluarmanage()
+    {
+        return $this->anyIcukeluarmanage();
+    }
+
+    public function anyIcukeluarform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_icu_kriteria_keluar')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_icu_kriteria_keluar')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam_evaluasi' => date('d-m-Y H:i'),
+                'lama_perawatan_icu' => '',
+                'tujuan_transfer' => 'Ruang Rawat Inap',
+                'diagnosis_masalah_aktif' => '',
+                'f1_status' => 'Ya', 'f1_catatan' => '',
+                'f2_status' => 'Ya', 'f2_catatan' => '',
+                'f3_status' => 'Ya', 'f3_catatan' => '',
+                'f4_status' => 'Ya', 'f4_catatan' => '',
+                'f5_status' => 'Ya', 'f5_catatan' => '',
+                'f6_status' => 'Ya', 'f6_catatan' => '',
+                'f7_status' => 'Ya', 'f7_catatan' => '',
+                'f8_status' => 'Ya', 'f8_catatan' => '',
+                'f9_status' => 'Ya', 'f9_catatan' => '',
+                'd1_status' => 'Ya', 'd1_catatan' => '',
+                'd2_td_sis' => '', 'd2_td_dias' => '', 'd2_map' => '', 'd2_nadi' => '', 'd2_status' => 'Ya', 'd2_catatan' => '',
+                'd3_status' => 'Ya', 'd3_catatan' => '',
+                'd4_rr' => '', 'd4_spo2' => '', 'd4_o2' => '', 'd4_status' => 'Ya', 'd4_catatan' => '',
+                'd5_status' => 'Ya', 'd5_catatan' => '',
+                'd6_gcs_e' => '4', 'd6_gcs_v' => '5', 'd6_gcs_m' => '6', 'd6_status' => 'Ya', 'd6_catatan' => '',
+                'd7_hb' => '', 'd7_status' => 'Ya', 'd7_catatan' => '',
+                'd8_diuresis' => '', 'd8_status' => 'Ya', 'd8_catatan' => '',
+                'd9_status' => 'Ya', 'd9_catatan' => '',
+                'd10_news2' => '', 'd10_tgljam' => '', 'd10_status' => 'Ya', 'd10_catatan' => '',
+                'd11_status' => 'Ya', 'd11_catatan' => '',
+                'g_pertimbangan_1' => 1, 'g_pertimbangan_2' => 0, 'g_pertimbangan_3' => 0, 'g_pertimbangan_4' => 0,
+                'g_pertimbangan_lainnya' => '',
+                'keputusan_keluar' => 'LAYAK KELUAR ICU',
+                'alasan_masalah_dipantau' => '',
+                'mon_ttv_jam' => '4',
+                'mon_news2_jam' => '4',
+                'mon_target_spo2' => '>= 95%',
+                'tanda_bahaya_eskalasi' => '',
+                'rencana_terapi_tindakan' => '',
+                'h_verif_1' => 1, 'h_verif_2' => 1, 'h_verif_3' => 1,
+                'dpjp_keluar_nama' => '',
+                'dpjp_keluar_tgljam' => date('d-m-Y H:i'),
+                'ttd_dpjp_keluar' => '',
+                'petugas_penerima_nama' => '',
+                'petugas_penerima_tgljam' => date('d-m-Y H:i'),
+                'ttd_petugas_penerima' => ''
+            ];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('icu_kriteria_keluar/form.html', [
+            'data' => $data,
+            'dokter' => $dokter,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getIcukeluarform()
+    {
+        return $this->anyIcukeluarform();
+    }
+
+    public function postIcukeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function anyIcukeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIcukeluarsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam_evaluasi' => trim($_POST['tgl_jam_evaluasi'] ?? ''),
+            'lama_perawatan_icu' => trim($_POST['lama_perawatan_icu'] ?? ''),
+            'tujuan_transfer' => trim($_POST['tujuan_transfer'] ?? ''),
+            'diagnosis_masalah_aktif' => trim($_POST['diagnosis_masalah_aktif'] ?? ''),
+            'd2_td_sis' => trim($_POST['d2_td_sis'] ?? ''),
+            'd2_td_dias' => trim($_POST['d2_td_dias'] ?? ''),
+            'd2_map' => trim($_POST['d2_map'] ?? ''),
+            'd2_nadi' => trim($_POST['d2_nadi'] ?? ''),
+            'd4_rr' => trim($_POST['d4_rr'] ?? ''),
+            'd4_spo2' => trim($_POST['d4_spo2'] ?? ''),
+            'd4_o2' => trim($_POST['d4_o2'] ?? ''),
+            'd6_gcs_e' => trim($_POST['d6_gcs_e'] ?? ''),
+            'd6_gcs_v' => trim($_POST['d6_gcs_v'] ?? ''),
+            'd6_gcs_m' => trim($_POST['d6_gcs_m'] ?? ''),
+            'd7_hb' => trim($_POST['d7_hb'] ?? ''),
+            'd8_diuresis' => trim($_POST['d8_diuresis'] ?? ''),
+            'd10_news2' => trim($_POST['d10_news2'] ?? ''),
+            'd10_tgljam' => trim($_POST['d10_tgljam'] ?? ''),
+            'g_pertimbangan_1' => isset($_POST['g_pertimbangan_1']) ? 1 : 0,
+            'g_pertimbangan_2' => isset($_POST['g_pertimbangan_2']) ? 1 : 0,
+            'g_pertimbangan_3' => isset($_POST['g_pertimbangan_3']) ? 1 : 0,
+            'g_pertimbangan_4' => isset($_POST['g_pertimbangan_4']) ? 1 : 0,
+            'g_pertimbangan_lainnya' => trim($_POST['g_pertimbangan_lainnya'] ?? ''),
+            'keputusan_keluar' => trim($_POST['keputusan_keluar'] ?? ''),
+            'alasan_masalah_dipantau' => trim($_POST['alasan_masalah_dipantau'] ?? ''),
+            'mon_ttv_jam' => trim($_POST['mon_ttv_jam'] ?? ''),
+            'mon_news2_jam' => trim($_POST['mon_news2_jam'] ?? ''),
+            'mon_target_spo2' => trim($_POST['mon_target_spo2'] ?? ''),
+            'tanda_bahaya_eskalasi' => trim($_POST['tanda_bahaya_eskalasi'] ?? ''),
+            'rencana_terapi_tindakan' => trim($_POST['rencana_terapi_tindakan'] ?? ''),
+            'h_verif_1' => isset($_POST['h_verif_1']) ? 1 : 0,
+            'h_verif_2' => isset($_POST['h_verif_2']) ? 1 : 0,
+            'h_verif_3' => isset($_POST['h_verif_3']) ? 1 : 0,
+            'dpjp_keluar_nama' => trim($_POST['dpjp_keluar_nama'] ?? ''),
+            'dpjp_keluar_tgljam' => trim($_POST['dpjp_keluar_tgljam'] ?? ''),
+            'ttd_dpjp_keluar' => !empty($_POST['ttd_dpjp_keluar']) ? $_POST['ttd_dpjp_keluar'] : null,
+            'petugas_penerima_nama' => trim($_POST['petugas_penerima_nama'] ?? ''),
+            'petugas_penerima_tgljam' => trim($_POST['petugas_penerima_tgljam'] ?? ''),
+            'ttd_petugas_penerima' => !empty($_POST['ttd_petugas_penerima']) ? $_POST['ttd_petugas_penerima'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        for ($i = 1; $i <= 9; $i++) {
+            $data['f' . $i . '_status'] = trim($_POST['f' . $i . '_status'] ?? '');
+            $data['f' . $i . '_catatan'] = trim($_POST['f' . $i . '_catatan'] ?? '');
+        }
+        for ($i = 1; $i <= 11; $i++) {
+            $data['d' . $i . '_status'] = trim($_POST['d' . $i . '_status'] ?? '');
+            $data['d' . $i . '_catatan'] = trim($_POST['d' . $i . '_catatan'] ?? '');
+        }
+
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_keluar')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Lembar Penilaian Kriteria Keluar ICU berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_icu_kriteria_keluar')->save($data);
+            $latestSaved = $this->db('rm_icu_kriteria_keluar')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Lembar Penilaian Kriteria Keluar ICU berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'icukeluarmanage']));
+    }
+
+    public function anyIcukeluarsave()
+    {
+        return $this->postIcukeluarsave();
+    }
+
+    public function anyIcukeluarhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_keluar')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Keluar ICU berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'icukeluarmanage']));
+    }
+
+    public function getIcukeluarhapus()
+    {
+        return $this->anyIcukeluarhapus();
+    }
+
+    public function anyIcukeluarcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('icukeluarcetak');
+        }
+
+        $data = $this->db('rm_icu_kriteria_keluar')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('icukeluarcetak');
+        }
+
+        foreach (['ttd_dpjp_keluar', 'ttd_petugas_penerima'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dpjp_keluar'] = $this->sanitizeSignatureValue($data['ttd_dpjp_keluar'] ?? '', true);
+        $tte_ttd_dpjp_keluar = $this->resolveEsignature('icu_keluar_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP ICU', $data['ttd_dpjp_keluar'] ?? '');
+        $data['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($data['ttd_petugas_penerima'] ?? '', true);
+        $tte_ttd_petugas_penerima = $this->resolveEsignature('icu_keluar_penerima', [$id, $data['no_rawat'] ?? ''], 'Petugas Penerima', $data['ttd_petugas_penerima'] ?? '');
+
+        $html = $this->draw('icu_kriteria_keluar/cetak.html', [
+            'data' => $data,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dpjp_keluar' => $tte_ttd_dpjp_keluar['qr_data_uri'] ?? '',
+            'qr_petugas_penerima' => $tte_ttd_petugas_penerima['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('Kriteria_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIcukeluarcetak()
+    {
+        return $this->anyIcukeluarcetak();
+    }
+
+    public function postIcukeluarcetak()
+    {
+        return $this->anyIcukeluarcetak();
+    }
+
+    // ============================================================
+    // RUANG ISOLASI 1 - FORMULIR PENILAIAN KRITERIA MASUK RUANG ISOLASI
+    // ============================================================
+
+    private function getDefaultIsolasiMasukDetail()
+    {
+        return [
+            'rf_stridor' => 0, 'rf_hipoksemia' => 0, 'rf_syok' => 0, 'rf_penurunan_kesadaran' => 0, 'rf_lainnya' => 0, 'rf_lainnya_ket' => '',
+            'ind_terapi_iv' => 0, 'ind_bedah_mendesak' => 0, 'ind_pascaoperasi' => 0, 'ind_lainnya' => 0, 'ind_lainnya_ket' => '', 'ind_tidak_ada' => 0,
+            'gej_batuk' => 0, 'gej_demam' => 0, 'gej_ruam' => 0, 'gej_diare' => 0, 'gej_drainase' => 0, 'gej_lainnya' => 0, 'gej_lainnya_ket' => '',
+            'onset' => '', 'pajanan_riwayat' => '', 'status_imun' => '',
+            'tb_batuk' => 0, 'tb_batuk_durasi' => '', 'tb_batuk_darah' => 0, 'tb_demam' => 0, 'tb_keringat_malam' => 0,
+            'tb_bb_turun' => 0, 'tb_kontak_erat' => 0, 'tb_riwayat_oat' => 0, 'tb_hasil' => 'Belum dinilai',
+            'pin_demam_ispa' => 0, 'pin_ruam' => 0, 'pin_pajanan_wabah' => 0, 'pin_perjalanan' => 0, 'pin_suspek' => 'Belum dinilai',
+            'hiv_riwayat' => 0, 'hiv_pajanan' => 0, 'hiv_kandidiasis' => 0, 'hiv_tidak_ada' => 0, 'hiv_belum' => 1, 'hiv_tes' => 'Belum tes',
+            'lain_diare' => 0, 'lain_ruam' => 0, 'lain_sekret' => 0, 'lain_hepatitis' => 0, 'lain_lainnya' => 0, 'lain_ket' => '',
+            'lain_tidak_ada' => 0, 'lain_belum' => 1,
+            'tl_pemeriksaan' => 0, 'tl_konsultasi_ppi' => 0, 'tl_kewaspadaan' => 0, 'tl_standar' => 0,
+            'rute_kontak' => 0, 'rute_droplet' => 0, 'rute_airborne' => 0, 'rute_kombinasi' => 0, 'rute_kombinasi_ket' => '', 'rute_standar' => 0,
+            'lab_tgl' => '', 'lab_hasil' => '', 'lab_status' => '',
+            'rad_tgl' => '', 'rad_hasil' => '', 'rad_status' => '',
+            'terapi_tgl' => '', 'terapi_hasil' => '', 'terapi_status' => '',
+            'c1_status' => 'Ya', 'c1_catatan' => '',
+            'c2_status' => 'Ya', 'c2_catatan' => '',
+            'c3_status' => 'Ya', 'c3_catatan' => '',
+            'c4_status' => 'Ya', 'c4_catatan' => '',
+            'c5_status' => 'Ya', 'c5_catatan' => '',
+            'preop' => 'Tidak relevan'
+        ];
+    }
+
+    public function anyIsolasimasukmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_kriteria_masuk_isolasi');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('kriteria_masuk_isolasi/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIsolasimasukmanage()
+    {
+        return $this->anyIsolasimasukmanage();
+    }
+
+    public function anyIsolasimasukform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_kriteria_masuk_isolasi')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+        $detDefault = $this->getDefaultIsolasiMasukDetail();
+
+        if (!empty($id)) {
+            $data = $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->oneArray();
+            $parsed = !empty($data['detail_json']) ? json_decode($data['detail_json'], true) : [];
+            $det = array_merge($detDefault, is_array($parsed) ? $parsed : []);
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam' => date('d-m-Y H:i'),
+                'asal_unit' => 'UGD',
+                'dpjp' => '',
+                'dokter_penilai' => '',
+                'diagnosis_gigi_mulut' => '',
+                'diagnosis_infeksi' => '',
+                'status_diagnosis_infeksi' => 'Suspek',
+                'kesadaran' => 'Compos Mentis',
+                'td' => '',
+                'gcs' => '15 (E4V5M6)',
+                'nadi' => '',
+                'rr' => '',
+                'suhu' => '',
+                'spo2' => '',
+                'kebutuhan_oksigen' => 'Tidak',
+                'jalan_napas' => 'Paten',
+                'aliran_oksigen' => '',
+                'skor_ews' => '0',
+                'red_flag_status' => 'Tidak',
+                'jam_penilaian_ews' => date('H:i') . ' WITA',
+                'keputusan_masuk' => 'Masuk isolasi',
+                'alasan_jenis_ruang' => '',
+                'jam_masuk' => date('H:i') . ' WITA',
+                'target_evaluasi' => '24 jam',
+                'edukasi_sbar_rme' => 1,
+                'dokter_penilai_nama' => '',
+                'dokter_penilai_jam' => date('H:i') . ' WITA',
+                'ttd_dokter_penilai' => '',
+                'dpjp_nama' => '',
+                'dpjp_jam' => date('H:i') . ' WITA',
+                'ttd_dpjp' => '',
+                'ppi_nama' => '',
+                'ppi_jam' => date('H:i') . ' WITA',
+                'ppi_catatan' => ''
+            ];
+            $det = $detDefault;
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('kriteria_masuk_isolasi/form.html', [
+            'data' => $data,
+            'det' => $det,
+            'dokter' => $dokter,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getIsolasimasukform()
+    {
+        return $this->anyIsolasimasukform();
+    }
+
+    public function postIsolasimasukgetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function anyIsolasimasukgetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIsolasimasuksave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $boolKeys = [
+            'rf_stridor','rf_hipoksemia','rf_syok','rf_penurunan_kesadaran','rf_lainnya',
+            'ind_terapi_iv','ind_bedah_mendesak','ind_pascaoperasi','ind_lainnya','ind_tidak_ada',
+            'gej_batuk','gej_demam','gej_ruam','gej_diare','gej_drainase','gej_lainnya',
+            'tb_batuk','tb_batuk_darah','tb_demam','tb_keringat_malam','tb_bb_turun','tb_kontak_erat','tb_riwayat_oat',
+            'pin_demam_ispa','pin_ruam','pin_pajanan_wabah','pin_perjalanan',
+            'hiv_riwayat','hiv_pajanan','hiv_kandidiasis','hiv_tidak_ada','hiv_belum',
+            'lain_diare','lain_ruam','lain_sekret','lain_hepatitis','lain_lainnya','lain_tidak_ada','lain_belum',
+            'tl_pemeriksaan','tl_konsultasi_ppi','tl_kewaspadaan','tl_standar',
+            'rute_kontak','rute_droplet','rute_airborne','rute_kombinasi','rute_standar'
+        ];
+        $strKeys = [
+            'rf_lainnya_ket','ind_lainnya_ket','gej_lainnya_ket','onset','pajanan_riwayat','status_imun',
+            'tb_batuk_durasi','tb_hasil','pin_suspek','hiv_tes','lain_ket','rute_kombinasi_ket',
+            'lab_tgl','lab_hasil','lab_status','rad_tgl','rad_hasil','rad_status','terapi_tgl','terapi_hasil','terapi_status',
+            'c1_status','c1_catatan','c2_status','c2_catatan','c3_status','c3_catatan','c4_status','c4_catatan','c5_status','c5_catatan',
+            'preop'
+        ];
+
+        $det = [];
+        foreach ($boolKeys as $k) {
+            $det[$k] = isset($_POST[$k]) ? 1 : 0;
+        }
+        foreach ($strKeys as $k) {
+            $det[$k] = trim($_POST[$k] ?? '');
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam' => trim($_POST['tgl_jam'] ?? ''),
+            'asal_unit' => trim($_POST['asal_unit'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'dokter_penilai' => trim($_POST['dokter_penilai'] ?? ''),
+            'diagnosis_gigi_mulut' => trim($_POST['diagnosis_gigi_mulut'] ?? ''),
+            'diagnosis_infeksi' => trim($_POST['diagnosis_infeksi'] ?? ''),
+            'status_diagnosis_infeksi' => trim($_POST['status_diagnosis_infeksi'] ?? ''),
+            'kesadaran' => trim($_POST['kesadaran'] ?? ''),
+            'td' => trim($_POST['td'] ?? ''),
+            'gcs' => trim($_POST['gcs'] ?? ''),
+            'nadi' => trim($_POST['nadi'] ?? ''),
+            'rr' => trim($_POST['rr'] ?? ''),
+            'suhu' => trim($_POST['suhu'] ?? ''),
+            'spo2' => trim($_POST['spo2'] ?? ''),
+            'kebutuhan_oksigen' => trim($_POST['kebutuhan_oksigen'] ?? ''),
+            'jalan_napas' => trim($_POST['jalan_napas'] ?? ''),
+            'aliran_oksigen' => trim($_POST['aliran_oksigen'] ?? ''),
+            'skor_ews' => trim($_POST['skor_ews'] ?? ''),
+            'red_flag_status' => trim($_POST['red_flag_status'] ?? ''),
+            'jam_penilaian_ews' => trim($_POST['jam_penilaian_ews'] ?? ''),
+            'detail_json' => json_encode($det),
+            'keputusan_masuk' => trim($_POST['keputusan_masuk'] ?? ''),
+            'alasan_jenis_ruang' => trim($_POST['alasan_jenis_ruang'] ?? ''),
+            'jam_masuk' => trim($_POST['jam_masuk'] ?? ''),
+            'target_evaluasi' => trim($_POST['target_evaluasi'] ?? ''),
+            'edukasi_sbar_rme' => isset($_POST['edukasi_sbar_rme']) ? 1 : 0,
+            'dokter_penilai_nama' => trim($_POST['dokter_penilai_nama'] ?? ''),
+            'dokter_penilai_jam' => trim($_POST['dokter_penilai_jam'] ?? ''),
+            'ttd_dokter_penilai' => !empty($_POST['ttd_dokter_penilai']) ? $_POST['ttd_dokter_penilai'] : null,
+            'dpjp_nama' => trim($_POST['dpjp_nama'] ?? ''),
+            'dpjp_jam' => trim($_POST['dpjp_jam'] ?? ''),
+            'ttd_dpjp' => !empty($_POST['ttd_dpjp']) ? $_POST['ttd_dpjp'] : null,
+            'ppi_nama' => trim($_POST['ppi_nama'] ?? ''),
+            'ppi_jam' => trim($_POST['ppi_jam'] ?? ''),
+            'ppi_catatan' => trim($_POST['ppi_catatan'] ?? ''),
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Formulir Kriteria Masuk Ruang Isolasi berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_kriteria_masuk_isolasi')->save($data);
+            $latestSaved = $this->db('rm_kriteria_masuk_isolasi')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Formulir Kriteria Masuk Ruang Isolasi berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'isolasimasukmanage']));
+    }
+
+    public function anyIsolasimasuksave()
+    {
+        return $this->postIsolasimasuksave();
+    }
+
+    public function anyIsolasimasukhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Masuk Ruang Isolasi berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'isolasimasukmanage']));
+    }
+
+    public function getIsolasimasukhapus()
+    {
+        return $this->anyIsolasimasukhapus();
+    }
+
+    public function anyIsolasimasukcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('isolasimasukcetak');
+        }
+
+        $data = $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('isolasimasukcetak');
+        }
+
+        $parsed = !empty($data['detail_json']) ? json_decode($data['detail_json'], true) : [];
+        $det = array_merge($this->getDefaultIsolasiMasukDetail(), is_array($parsed) ? $parsed : []);
+
+        foreach (['ttd_dokter_penilai', 'ttd_dpjp'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($data['ttd_dokter_penilai'] ?? '', true);
+        $tte_ttd_dokter_penilai = $this->resolveEsignature('isolasi_masuk_penilai', [$id, $data['no_rawat'] ?? ''], 'Dokter Penilai', $data['ttd_dokter_penilai'] ?? '');
+        $data['ttd_dpjp'] = $this->sanitizeSignatureValue($data['ttd_dpjp'] ?? '', true);
+        $tte_ttd_dpjp = $this->resolveEsignature('isolasi_masuk_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP', $data['ttd_dpjp'] ?? '');
+
+        $html = $this->draw('kriteria_masuk_isolasi/cetak.html', [
+            'data' => $data,
+            'det' => $det,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dokter_penilai' => $tte_ttd_dokter_penilai['qr_data_uri'] ?? '',
+            'qr_dpjp' => $tte_ttd_dpjp['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('Kriteria_Masuk_Isolasi_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIsolasimasukcetak()
+    {
+        return $this->anyIsolasimasukcetak();
+    }
+
+    public function postIsolasimasukcetak()
+    {
+        return $this->anyIsolasimasukcetak();
+    }
+
+    // ============================================================
+    // RUANG ISOLASI 2 - LEMBAR PENILAIAN KRITERIA KELUAR RUANG ISOLASI
+    // ============================================================
+
+    private function getIsolasiKeluarParamLabels()
+    {
+        return [
+            'Tekanan darah (mmHg)',
+            'Nadi (x/menit)',
+            'RR (x/menit)',
+            'SpO₂ (%)',
+            'Suhu (°C)',
+            'Kesadaran/GCS',
+            'Skor EWS sesuai usia',
+            'Tren EWS',
+            'Kebutuhan oksigen',
+            'Onset gejala',
+            'Ruam',
+            'Diare terakhir',
+            'Terapi efektif sejak',
+            'Respons klinis',
+            'Hasil diagnostik relevan',
+            'Status imun',
+            'Faktor perpanjangan isolasi',
+            'Acuan penyakit',
+            'Batas penghentian isolasi'
+        ];
+    }
+
+    private function getDefaultIsolasiKeluarChecklist()
+    {
+        return [
+            'e1_status' => 'Ya', 'e1_catatan' => '',
+            'e2_status' => 'Ya', 'e2_catatan' => '',
+            'e3_status' => 'Ya', 'e3_catatan' => '',
+            'e4_status' => 'Ya', 'e4_catatan' => '',
+            'e5_status' => 'Ya', 'e5_catatan' => '',
+            'e6_status' => 'Ya', 'e6_catatan' => '',
+            'e7_status' => 'Ya', 'e7_catatan' => ''
+        ];
+    }
+
+    public function anyIsolasikeluarmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_kriteria_keluar_isolasi');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('kriteria_keluar_isolasi/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIsolasikeluarmanage()
+    {
+        return $this->anyIsolasikeluarmanage();
+    }
+
+    public function anyIsolasikeluarform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_kriteria_keluar_isolasi')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+        $labels = $this->getIsolasiKeluarParamLabels();
+        $chkDefault = $this->getDefaultIsolasiKeluarChecklist();
+
+        if (!empty($id)) {
+            $data = $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->oneArray();
+            $parsedEval = !empty($data['evaluasi_json']) ? json_decode($data['evaluasi_json'], true) : [];
+            $parsedChk = !empty($data['checklist_json']) ? json_decode($data['checklist_json'], true) : [];
+            $chk = array_merge($chkDefault, is_array($parsedChk) ? $parsedChk : []);
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam_evaluasi' => date('d-m-Y H:i'),
+                'tgl_masuk' => '',
+                'dpjp' => '',
+                'diagnosis_rute_transmisi' => '',
+                'keputusan_keluar' => 'Hentikan isolasi, pindah rawat biasa',
+                'status_kewaspadaan' => 'Dihentikan',
+                'status_kewaspadaan_ket' => '',
+                'tujuan' => '',
+                'dasar_keputusan' => '',
+                'instruksi_target_evaluasi' => '',
+                'tl_edukasi' => 1,
+                'tl_sbar' => 1,
+                'tl_cppt' => 1,
+                'tl_pembersihan_terminal' => 1,
+                'dpjp_nama' => '',
+                'dpjp_jam' => date('H:i') . ' WITA',
+                'ttd_dpjp' => '',
+                'ppi_nama' => '',
+                'ppi_jam' => date('H:i') . ' WITA',
+                'ppi_catatan' => '',
+                'petugas_penerima_nama' => '',
+                'petugas_penerima_jam' => date('H:i') . ' WITA',
+                'ttd_petugas_penerima' => ''
+            ];
+            $parsedEval = [];
+            $chk = $chkDefault;
+        }
+
+        $evalRows = [];
+        foreach ($labels as $idx => $lbl) {
+            $evalRows[] = [
+                'idx' => $idx,
+                'label' => $lbl,
+                'hasil' => $parsedEval[$idx]['hasil'] ?? '',
+                'tgljam' => $parsedEval[$idx]['tgljam'] ?? '',
+                'catatan' => $parsedEval[$idx]['catatan'] ?? ''
+            ];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('kriteria_keluar_isolasi/form.html', [
+            'data' => $data,
+            'evalRows' => $evalRows,
+            'chk' => $chk,
+            'dokter' => $dokter,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getIsolasikeluarform()
+    {
+        return $this->anyIsolasikeluarform();
+    }
+
+    public function postIsolasikeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function anyIsolasikeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIsolasikeluarsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+        $labels = $this->getIsolasiKeluarParamLabels();
+        $hasilArr = $_POST['eval_hasil'] ?? [];
+        $tglArr = $_POST['eval_tgljam'] ?? [];
+        $catArr = $_POST['eval_catatan'] ?? [];
+
+        $evalSave = [];
+        foreach ($labels as $idx => $lbl) {
+            $evalSave[] = [
+                'hasil' => trim($hasilArr[$idx] ?? ''),
+                'tgljam' => trim($tglArr[$idx] ?? ''),
+                'catatan' => trim($catArr[$idx] ?? '')
+            ];
+        }
+
+        $chkSave = [];
+        for ($i = 1; $i <= 7; $i++) {
+            $chkSave['e' . $i . '_status'] = trim($_POST['e' . $i . '_status'] ?? '');
+            $chkSave['e' . $i . '_catatan'] = trim($_POST['e' . $i . '_catatan'] ?? '');
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam_evaluasi' => trim($_POST['tgl_jam_evaluasi'] ?? ''),
+            'tgl_masuk' => trim($_POST['tgl_masuk'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'diagnosis_rute_transmisi' => trim($_POST['diagnosis_rute_transmisi'] ?? ''),
+            'evaluasi_json' => json_encode($evalSave),
+            'checklist_json' => json_encode($chkSave),
+            'keputusan_keluar' => trim($_POST['keputusan_keluar'] ?? ''),
+            'status_kewaspadaan' => trim($_POST['status_kewaspadaan'] ?? ''),
+            'status_kewaspadaan_ket' => trim($_POST['status_kewaspadaan_ket'] ?? ''),
+            'tujuan' => trim($_POST['tujuan'] ?? ''),
+            'dasar_keputusan' => trim($_POST['dasar_keputusan'] ?? ''),
+            'instruksi_target_evaluasi' => trim($_POST['instruksi_target_evaluasi'] ?? ''),
+            'tl_edukasi' => isset($_POST['tl_edukasi']) ? 1 : 0,
+            'tl_sbar' => isset($_POST['tl_sbar']) ? 1 : 0,
+            'tl_cppt' => isset($_POST['tl_cppt']) ? 1 : 0,
+            'tl_pembersihan_terminal' => isset($_POST['tl_pembersihan_terminal']) ? 1 : 0,
+            'dpjp_nama' => trim($_POST['dpjp_nama'] ?? ''),
+            'dpjp_jam' => trim($_POST['dpjp_jam'] ?? ''),
+            'ttd_dpjp' => !empty($_POST['ttd_dpjp']) ? $_POST['ttd_dpjp'] : null,
+            'ppi_nama' => trim($_POST['ppi_nama'] ?? ''),
+            'ppi_jam' => trim($_POST['ppi_jam'] ?? ''),
+            'ppi_catatan' => trim($_POST['ppi_catatan'] ?? ''),
+            'petugas_penerima_nama' => trim($_POST['petugas_penerima_nama'] ?? ''),
+            'petugas_penerima_jam' => trim($_POST['petugas_penerima_jam'] ?? ''),
+            'ttd_petugas_penerima' => !empty($_POST['ttd_petugas_penerima']) ? $_POST['ttd_petugas_penerima'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Lembar Penilaian Kriteria Keluar Ruang Isolasi berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_kriteria_keluar_isolasi')->save($data);
+            $latestSaved = $this->db('rm_kriteria_keluar_isolasi')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Lembar Penilaian Kriteria Keluar Ruang Isolasi berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'isolasikeluarmanage']));
+    }
+
+    public function anyIsolasikeluarsave()
+    {
+        return $this->postIsolasikeluarsave();
+    }
+
+    public function anyIsolasikeluarhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Keluar Ruang Isolasi berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'isolasikeluarmanage']));
+    }
+
+    public function getIsolasikeluarhapus()
+    {
+        return $this->anyIsolasikeluarhapus();
+    }
+
+    public function anyIsolasikeluarcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('isolasikeluarcetak');
+        }
+
+        $data = $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('isolasikeluarcetak');
+        }
+
+        $labels = $this->getIsolasiKeluarParamLabels();
+        $parsedEval = !empty($data['evaluasi_json']) ? json_decode($data['evaluasi_json'], true) : [];
+        $parsedChk = !empty($data['checklist_json']) ? json_decode($data['checklist_json'], true) : [];
+        $chk = array_merge($this->getDefaultIsolasiKeluarChecklist(), is_array($parsedChk) ? $parsedChk : []);
+
+        $evalRows1 = [];
+        $evalRows2 = [];
+        foreach ($labels as $idx => $lbl) {
+            $row = [
+                'label' => $lbl,
+                'hasil' => $parsedEval[$idx]['hasil'] ?? '',
+                'tgljam' => $parsedEval[$idx]['tgljam'] ?? '',
+                'catatan' => $parsedEval[$idx]['catatan'] ?? ''
+            ];
+            if ($idx < 18) {
+                $evalRows1[] = $row;
+            } else {
+                $evalRows2[] = $row;
+            }
+        }
+
+        foreach (['ttd_dpjp', 'ttd_petugas_penerima'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dpjp'] = $this->sanitizeSignatureValue($data['ttd_dpjp'] ?? '', true);
+        $tte_ttd_dpjp = $this->resolveEsignature('isolasi_keluar_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP', $data['ttd_dpjp'] ?? '');
+        $data['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($data['ttd_petugas_penerima'] ?? '', true);
+        $tte_ttd_petugas_penerima = $this->resolveEsignature('isolasi_keluar_penerima', [$id, $data['no_rawat'] ?? ''], 'Petugas Penerima', $data['ttd_petugas_penerima'] ?? '');
+
+        $html = $this->draw('kriteria_keluar_isolasi/cetak.html', [
+            'data' => $data,
+            'evalRows1' => $evalRows1,
+            'evalRows2' => $evalRows2,
+            'chk' => $chk,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dpjp' => $tte_ttd_dpjp['qr_data_uri'] ?? '',
+            'qr_petugas_penerima' => $tte_ttd_petugas_penerima['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('Kriteria_Keluar_Isolasi_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIsolasikeluarcetak()
+    {
+        return $this->anyIsolasikeluarcetak();
+    }
+
+    public function postIsolasikeluarcetak()
+    {
+        return $this->anyIsolasikeluarcetak();
+    }
+
+    // ============================================================
+    // RM.RI 05B - INTERVENSI DAN PENGKAJIAN ULANG NYERI
+    // ============================================================
+
+    public function anyRi05bmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_ri05b_intervensi_nyeri');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $rows = $query->desc('id')->toArray();
+        foreach ($rows as &$r) {
+            $recs = !empty($r['records_json']) ? json_decode($r['records_json'], true) : [];
+            $recs = is_array($recs) ? $recs : [];
+            $r['jumlah_baris'] = count($recs);
+            $last = !empty($recs) ? end($recs) : [];
+            $r['skor_terakhir'] = $last['skor_nyeri'] ?? '-';
+            $r['tgl_terakhir'] = $last['tgl_jam'] ?? '-';
+        }
+
+        return $this->draw('ri05b_intervensi_nyeri/manage.html', [
+            'data' => $rows,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getRi05bmanage()
+    {
+        return $this->anyRi05bmanage();
+    }
+
+    public function anyRi05bform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_ri05b_intervensi_nyeri')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->oneArray();
+            $records = !empty($data['records_json']) ? json_decode($data['records_json'], true) : [];
+            if (!is_array($records) || empty($records)) {
+                $records = [[
+                    'tgl_jam' => date('d/m/y H:i'), 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                    'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                    'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                    'waktu_kaji_ulang' => ''
+                ]];
+            }
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('kamar_inap', 'kamar_inap.no_rawat = reg_periksa.no_rawat')
+                    ->leftJoin('kamar', 'kamar.kd_kamar = kamar_inap.kd_kamar')
+                    ->leftJoin('bangsal', 'bangsal.kd_bangsal = kamar.kd_bangsal')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir',
+                        'bangsal.nm_bangsal'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'instalasi_unit' => !empty($pasien['nm_bangsal']) ? $pasien['nm_bangsal'] : 'Instalasi Rawat Inap',
+                'ttd_perawat' => ''
+            ];
+            $records = [[
+                'tgl_jam' => date('d/m/y H:i'), 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                'waktu_kaji_ulang' => ''
+            ]];
+        }
+
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('ri05b_intervensi_nyeri/form.html', [
+            'data' => $data,
+            'records' => $records,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getRi05bform()
+    {
+        return $this->anyRi05bform();
+    }
+
+    public function postRi05bgetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->leftJoin('kamar_inap', 'kamar_inap.no_rawat = reg_periksa.no_rawat')
+            ->leftJoin('kamar', 'kamar.kd_kamar = kamar_inap.kd_kamar')
+            ->leftJoin('bangsal', 'bangsal.kd_bangsal = kamar.kd_bangsal')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.tgl_lahir',
+                'bangsal.nm_bangsal'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyRi05bgetpasien()
+    {
+        return $this->postRi05bgetpasien();
+    }
+
+    public function postRi05bsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+        $tglJamArr = $_POST['rec_tgl_jam'] ?? [];
+        $skorArr = $_POST['rec_skor_nyeri'] ?? [];
+        $tdArr = $_POST['rec_td'] ?? [];
+        $nadiArr = $_POST['rec_nadi'] ?? [];
+        $napasArr = $_POST['rec_napas'] ?? [];
+        $suhuArr = $_POST['rec_suhu'] ?? [];
+        $obatArr = $_POST['rec_nama_obat'] ?? [];
+        $dosisArr = $_POST['rec_dosis_frekuensi'] ?? [];
+        $ruteArr = $_POST['rec_rute'] ?? [];
+        $nonFarmArr = $_POST['rec_non_farmakologi'] ?? [];
+        $perawatArr = $_POST['rec_perawat_nama'] ?? [];
+        $parafArr = $_POST['rec_perawat_paraf'] ?? [];
+        $kajiUlangArr = $_POST['rec_waktu_kaji_ulang'] ?? [];
+
+        $records = [];
+        if (is_array($tglJamArr)) {
+            foreach ($tglJamArr as $i => $tj) {
+                $row = [
+                    'tgl_jam' => trim($tj ?? ''),
+                    'skor_nyeri' => trim($skorArr[$i] ?? ''),
+                    'td' => trim($tdArr[$i] ?? ''),
+                    'nadi' => trim($nadiArr[$i] ?? ''),
+                    'napas' => trim($napasArr[$i] ?? ''),
+                    'suhu' => trim($suhuArr[$i] ?? ''),
+                    'nama_obat' => trim($obatArr[$i] ?? ''),
+                    'dosis_frekuensi' => trim($dosisArr[$i] ?? ''),
+                    'rute' => trim($ruteArr[$i] ?? ''),
+                    'non_farmakologi' => trim($nonFarmArr[$i] ?? ''),
+                    'perawat_nama' => trim($perawatArr[$i] ?? ''),
+                    'perawat_paraf' => trim($parafArr[$i] ?? ''),
+                    'waktu_kaji_ulang' => trim($kajiUlangArr[$i] ?? '')
+                ];
+                if (implode('', $row) !== '') {
+                    $records[] = $row;
+                }
+            }
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'instalasi_unit' => trim($_POST['instalasi_unit'] ?? ''),
+            'records_json' => json_encode($records),
+            'ttd_perawat' => !empty($_POST['ttd_perawat']) ? $_POST['ttd_perawat'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'RM.RI 05B Intervensi dan Pengkajian Ulang Nyeri berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_ri05b_intervensi_nyeri')->save($data);
+            $latestSaved = $this->db('rm_ri05b_intervensi_nyeri')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'RM.RI 05B Intervensi dan Pengkajian Ulang Nyeri berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'ri05bmanage']));
+    }
+
+    public function anyRi05bsave()
+    {
+        return $this->postRi05bsave();
+    }
+
+    public function anyRi05bhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->delete();
+            $this->notify('success', 'Data RM.RI 05B berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'ri05bmanage']));
+    }
+
+    public function getRi05bhapus()
+    {
+        return $this->anyRi05bhapus();
+    }
+
+    public function anyRi05bcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('ri05bcetak');
+        }
+
+        $data = $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('ri05bcetak');
+        }
+
+        if (!empty($data['ttd_perawat']) && strpos($data['ttd_perawat'], 'data:image/svg+xml;utf8,') === 0) {
+            $svgRaw = substr($data['ttd_perawat'], strlen('data:image/svg+xml;utf8,'));
+            $data['ttd_perawat'] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+        }
+
+        $records = !empty($data['records_json']) ? json_decode($data['records_json'], true) : [];
+        if (!is_array($records)) {
+            $records = [];
+        }
+
+        $totalRows = max(16, count($records));
+        $paddedRows = [];
+        for ($i = 0; $i < $totalRows; $i++) {
+            if (isset($records[$i])) {
+                $r = $records[$i];
+                $r['has_data'] = true;
+                $paddedRows[] = $r;
+            } else {
+                $paddedRows[] = [
+                    'has_data' => false,
+                    'tgl_jam' => '', 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                    'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                    'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                    'waktu_kaji_ulang' => ''
+                ];
+            }
+        }
+
+        $rawRm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($rawRm !== '') {
+            $norm = str_pad($rawRm, 6, '0', STR_PAD_LEFT);
+            $rm = [
+                'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+                'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+                'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+            ];
+        } else {
+            $rm = ['rm0' => '', 'rm1' => '', 'rm2' => '', 'rm3' => '', 'rm4' => '', 'rm5' => ''];
+        }
+
+        if (!empty($data['tgl_lahir']) && $data['tgl_lahir'] !== '0000-00-00') {
+            $data['tgl_lahir_fmt'] = date('d-m-Y', strtotime($data['tgl_lahir']));
+        } else {
+            $data['tgl_lahir_fmt'] = $data['tgl_lahir'] ?? '';
+        }
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_perawat'] = $this->sanitizeSignatureValue($data['ttd_perawat'] ?? '', true);
+        $tte_ttd_perawat = $this->resolveEsignature('ri05b_perawat', [$id, $data['no_rawat'] ?? ''], 'Perawat Pelaksana', $data['ttd_perawat'] ?? '');
+
+        $html = $this->draw('ri05b_intervensi_nyeri/cetak.html', [
+            'data' => $data,
+            'paddedRows' => $paddedRows,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_perawat' => $tte_ttd_perawat['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 8,
+                'margin_right' => 8,
+                'margin_top' => 6,
+                'margin_bottom' => 8,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('RM_RI05B_Intervensi_Nyeri_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getRi05bcetak()
+    {
+        return $this->anyRi05bcetak();
+    }
+
+    public function postRi05bcetak()
+    {
+        return $this->anyRi05bcetak();
+    }
+
+    // ============================================================
+    // FORM DOKTER PENANGGUNG JAWAB PELAYANAN (DPJP)
+    // ============================================================
+
+    public function anyFormdpjpmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_form_dpjp_pelayanan');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('dpjp', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('form_dpjp_pelayanan/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getFormdpjpmanage()
+    {
+        return $this->anyFormdpjpmanage();
+    }
+
+    public function anyFormdpjpform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_form_dpjp_pelayanan')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->oneArray();
+            $tim = !empty($data['tim_dpjp_json']) ? json_decode($data['tim_dpjp_json'], true) : [];
+            $rb = !empty($data['rawat_bersama_json']) ? json_decode($data['rawat_bersama_json'], true) : [];
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir',
+                        'dokter.nm_dokter'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'diagnosa' => '',
+                'dpjp' => $pasien['nm_dokter'] ?? '',
+                'ttd_dpjp' => '',
+                'rawat_dpjp_utama' => $pasien['nm_dokter'] ?? '',
+                'rawat_dpjp_utama_tgl' => date('d-m-Y'),
+                'peralihan_dpjp_utama' => '',
+                'ttd_peralihan_utama' => '',
+                'peralihan_dpjp_baru' => '',
+                'ttd_peralihan_baru' => '',
+                'peralihan_tanggal' => '',
+                'peralihan_alasan' => ''
+            ];
+            $tim = [];
+            $rb = [];
+        }
+
+        if (!is_array($tim)) { $tim = []; }
+        while (count($tim) < 2) {
+            $tim[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        if (!is_array($rb)) { $rb = []; }
+        while (count($rb) < 4) {
+            $rb[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+        return $this->draw('form_dpjp_pelayanan/form.html', [
+            'data' => $data,
+            'tim' => $tim,
+            'rb' => $rb,
+            'dokter' => $dokter
+        ]);
+    }
+
+    public function getFormdpjpform()
+    {
+        return $this->anyFormdpjpform();
+    }
+
+    public function postFormdpjpgetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.tgl_lahir',
+                'dokter.nm_dokter'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyFormdpjpgetpasien()
+    {
+        return $this->postFormdpjpgetpasien();
+    }
+
+    public function postFormdpjpsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $timNama = $_POST['tim_nama'] ?? [];
+        $timTgl = $_POST['tim_tanggal'] ?? [];
+        $timList = [];
+        if (is_array($timNama)) {
+            foreach ($timNama as $i => $nm) {
+                $timList[] = [
+                    'nama' => trim($nm ?? ''),
+                    'tanggal' => trim($timTgl[$i] ?? '')
+                ];
+            }
+        }
+
+        $rbNama = $_POST['rb_nama'] ?? [];
+        $rbTgl = $_POST['rb_tanggal'] ?? [];
+        $rbList = [];
+        if (is_array($rbNama)) {
+            foreach ($rbNama as $i => $nm) {
+                $rbList[] = [
+                    'nama' => trim($nm ?? ''),
+                    'tanggal' => trim($rbTgl[$i] ?? '')
+                ];
+            }
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'diagnosa' => trim($_POST['diagnosa'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'ttd_dpjp' => !empty($_POST['ttd_dpjp']) ? $_POST['ttd_dpjp'] : null,
+            'tim_dpjp_json' => json_encode($timList),
+            'rawat_dpjp_utama' => trim($_POST['rawat_dpjp_utama'] ?? ''),
+            'rawat_dpjp_utama_tgl' => trim($_POST['rawat_dpjp_utama_tgl'] ?? ''),
+            'rawat_bersama_json' => json_encode($rbList),
+            'peralihan_dpjp_utama' => trim($_POST['peralihan_dpjp_utama'] ?? ''),
+            'ttd_peralihan_utama' => !empty($_POST['ttd_peralihan_utama']) ? $_POST['ttd_peralihan_utama'] : null,
+            'peralihan_dpjp_baru' => trim($_POST['peralihan_dpjp_baru'] ?? ''),
+            'ttd_peralihan_baru' => !empty($_POST['ttd_peralihan_baru']) ? $_POST['ttd_peralihan_baru'] : null,
+            'peralihan_tanggal' => trim($_POST['peralihan_tanggal'] ?? ''),
+            'peralihan_alasan' => trim($_POST['peralihan_alasan'] ?? ''),
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Form Dokter Penanggung Jawab Pelayanan (DPJP) berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_form_dpjp_pelayanan')->save($data);
+            $latestSaved = $this->db('rm_form_dpjp_pelayanan')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Form Dokter Penanggung Jawab Pelayanan (DPJP) berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'formdpjpmanage']));
+    }
+
+    public function anyFormdpjpsave()
+    {
+        return $this->postFormdpjpsave();
+    }
+
+    public function anyFormdpjphapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->delete();
+            $this->notify('success', 'Data Form DPJP berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'formdpjpmanage']));
+    }
+
+    public function getFormdpjphapus()
+    {
+        return $this->anyFormdpjphapus();
+    }
+
+    public function anyFormdpjpcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('formdpjpcetak');
+        }
+
+        $data = $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('formdpjpcetak');
+        }
+
+        foreach (['ttd_dpjp', 'ttd_peralihan_utama', 'ttd_peralihan_baru'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $tim = !empty($data['tim_dpjp_json']) ? json_decode($data['tim_dpjp_json'], true) : [];
+        if (!is_array($tim)) { $tim = []; }
+        while (count($tim) < 2) {
+            $tim[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        $rb = !empty($data['rawat_bersama_json']) ? json_decode($data['rawat_bersama_json'], true) : [];
+        if (!is_array($rb)) { $rb = []; }
+        while (count($rb) < 4) {
+            $rb[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        $rawRm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($rawRm !== '') {
+            $norm = str_pad($rawRm, 6, '0', STR_PAD_LEFT);
+            $rm = [
+                'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+                'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+                'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+            ];
+        } else {
+            $rm = ['rm0' => '', 'rm1' => '', 'rm2' => '', 'rm3' => '', 'rm4' => '', 'rm5' => ''];
+        }
+
+        if (!empty($data['tgl_lahir']) && $data['tgl_lahir'] !== '0000-00-00') {
+            $data['tgl_lahir_fmt'] = date('d-m-Y', strtotime($data['tgl_lahir']));
+        } else {
+            $data['tgl_lahir_fmt'] = $data['tgl_lahir'] ?? '';
+        }
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dpjp'] = $this->sanitizeSignatureValue($data['ttd_dpjp'] ?? '', true);
+        $tte_ttd_dpjp = $this->resolveEsignature('form_dpjp_utama', [$id, $data['no_rawat'] ?? ''], 'DPJP Utama', $data['ttd_dpjp'] ?? '');
+        $data['ttd_peralihan_utama'] = $this->sanitizeSignatureValue($data['ttd_peralihan_utama'] ?? '', true);
+        $tte_ttd_peralihan_utama = $this->resolveEsignature('form_dpjp_peralihan_utama', [$id, $data['no_rawat'] ?? ''], 'DPJP Sebelumnya', $data['ttd_peralihan_utama'] ?? '');
+        $data['ttd_peralihan_baru'] = $this->sanitizeSignatureValue($data['ttd_peralihan_baru'] ?? '', true);
+        $tte_ttd_peralihan_baru = $this->resolveEsignature('form_dpjp_peralihan_baru', [$id, $data['no_rawat'] ?? ''], 'DPJP Peralihan', $data['ttd_peralihan_baru'] ?? '');
+
+        $html = $this->draw('form_dpjp_pelayanan/cetak.html', [
+            'data' => $data,
+            'tim' => $tim,
+            'rb' => $rb,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dpjp' => $tte_ttd_dpjp['qr_data_uri'] ?? '',
+            'qr_peralihan_utama' => $tte_ttd_peralihan_utama['qr_data_uri'] ?? '',
+            'qr_peralihan_baru' => $tte_ttd_peralihan_baru['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 14,
+                'margin_right' => 14,
+                'margin_top' => 10,
+                'margin_bottom' => 10,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('Form_DPJP_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getFormdpjpcetak()
+    {
+        return $this->anyFormdpjpcetak();
+    }
+
+    public function postFormdpjpcetak()
+    {
+        return $this->anyFormdpjpcetak();
+    }
+
+    // ============================================================
+    // FORM LEMBAR OBSERVASI INTENSIVE CARE UNIT (ICU) - 2 HALAMAN
+    // ============================================================
+
+    private function getObservasiIcuDefinitions()
+    {
+        $hours = ['07','08','09','10','11','12','13','14','15','16','17','18','19','20','21','22','23','00','01','02','03','04','05','06'];
+
+        $p1Sections = [
+            'top' => [
+                'title' => '',
+                'rows' => [
+                    ['key' => 'gambaran_ekg', 'label' => 'GAMBARAN EKG', 'custom_label' => false, 'red_text' => true],
+                    ['key' => 'spo2', 'label' => 'SATURASI OKSIGEN / SpO₂ (%)', 'custom_label' => false, 'red_text' => true],
+                ]
+            ],
+            'neuro' => [
+                'title' => 'NEUROLOGIS DAN NYERI',
+                'rows' => [
+                    ['key' => 'gcs_e', 'label' => 'GLASGOW COMA SCALE - E :', 'custom_label' => false],
+                    ['key' => 'gcs_v', 'label' => 'GLASGOW COMA SCALE - V :', 'custom_label' => false],
+                    ['key' => 'gcs_m', 'label' => 'GLASGOW COMA SCALE - M :', 'custom_label' => false],
+                    ['key' => 'kesadaran', 'label' => 'KESADARAN', 'custom_label' => false],
+                    ['key' => 'skala_nyeri_cvp', 'label' => 'SKALA NYERI / CVP', 'custom_label' => false],
+                ]
+            ],
+            'ventilasi' => [
+                'title' => 'VENTILASI',
+                'rows' => [
+                    ['key' => 'vent_tipe', 'label' => 'TIPE', 'custom_label' => false],
+                    ['key' => 'vent_rr', 'label' => 'RR (x/menit)', 'custom_label' => false],
+                    ['key' => 'vent_ie', 'label' => 'I:E RATIO', 'custom_label' => false],
+                    ['key' => 'vent_tv', 'label' => 'TV (mL)', 'custom_label' => false],
+                    ['key' => 'vent_mv', 'label' => 'MV (L/menit)', 'custom_label' => false],
+                    ['key' => 'vent_ipl', 'label' => 'IPL', 'custom_label' => false],
+                    ['key' => 'vent_peep', 'label' => 'PEEP (cmH₂O)', 'custom_label' => false],
+                    ['key' => 'vent_fio2', 'label' => 'FiO₂ (%)', 'custom_label' => false],
+                    ['key' => 'vent_peak', 'label' => 'PEAK PRESSURE (cmH₂O)', 'custom_label' => false],
+                    ['key' => 'ett_diameter', 'label' => 'ETT : DIAMETER (mm)', 'custom_label' => false],
+                    ['key' => 'ett_kedalaman', 'label' => 'ETT : KEDALAMAN (cm)', 'custom_label' => false],
+                ]
+            ],
+            'intake' => [
+                'title' => 'INTAKE | Cairan, nutrisi, transfusi, dan obat',
+                'rows' => [
+                    ['key' => 'transfusi_1', 'label' => 'TRANSFUSI I', 'custom_label' => true],
+                    ['key' => 'transfusi_2', 'label' => 'TRANSFUSI II', 'custom_label' => true],
+                    ['key' => 'transfusi_3', 'label' => 'TRANSFUSI III', 'custom_label' => true],
+                    ['key' => 'nutrisi_1', 'label' => 'NUTRISI 1', 'custom_label' => true],
+                    ['key' => 'nutrisi_2', 'label' => 'NUTRISI 2', 'custom_label' => true],
+                    ['key' => 'nutrisi_3', 'label' => 'NUTRISI 3', 'custom_label' => true],
+                    ['key' => 'ivfd_1', 'label' => 'IVFD 1', 'custom_label' => true],
+                    ['key' => 'ivfd_2', 'label' => 'IVFD 2', 'custom_label' => true],
+                    ['key' => 'ivfd_3', 'label' => 'IVFD 3', 'custom_label' => true],
+                    ['key' => 'ivfd_4', 'label' => 'IVFD 4', 'custom_label' => true],
+                    ['key' => 'syringe_1', 'label' => 'OBAT SYRINGE P. 1', 'custom_label' => true],
+                    ['key' => 'syringe_2', 'label' => 'OBAT SYRINGE P. 2', 'custom_label' => true],
+                    ['key' => 'syringe_3', 'label' => 'OBAT SYRINGE P. 3', 'custom_label' => true],
+                    ['key' => 'syringe_4', 'label' => 'OBAT SYRINGE P. 4', 'custom_label' => true],
+                    ['key' => 'syringe_5', 'label' => 'OBAT SYRINGE P. 5', 'custom_label' => true],
+                    ['key' => 'syringe_6', 'label' => 'OBAT SYRINGE P. 6', 'custom_label' => true],
+                    ['key' => 'obat_1', 'label' => 'OBAT-OBATAN 1', 'custom_label' => true],
+                    ['key' => 'obat_2', 'label' => 'OBAT-OBATAN 2', 'custom_label' => true],
+                    ['key' => 'obat_3', 'label' => 'OBAT-OBATAN 3', 'custom_label' => true],
+                    ['key' => 'obat_4', 'label' => 'OBAT-OBATAN 4', 'custom_label' => true],
+                    ['key' => 'kumulatif_intake', 'label' => 'KUMULATIF INTAKE (mL)', 'custom_label' => false, 'highlight' => true],
+                ]
+            ],
+            'output' => [
+                'title' => 'OUTPUT | Seluruh pengeluaran cairan (mL)',
+                'rows' => [
+                    ['key' => 'out_urine', 'label' => 'URINE', 'custom_label' => false],
+                    ['key' => 'out_ngt', 'label' => 'NGT', 'custom_label' => false],
+                    ['key' => 'out_bab', 'label' => 'BAB', 'custom_label' => false],
+                    ['key' => 'out_drain_1', 'label' => 'DRAIN I', 'custom_label' => false],
+                    ['key' => 'out_drain_2', 'label' => 'DRAIN II', 'custom_label' => false],
+                    ['key' => 'out_drain_3', 'label' => 'DRAIN III', 'custom_label' => false],
+                    ['key' => 'out_iwl', 'label' => 'IWL', 'custom_label' => false],
+                    ['key' => 'out_m', 'label' => 'M', 'custom_label' => false],
+                    ['key' => 'out_jumlah_1jam', 'label' => 'JUMLAH 1 JAM', 'custom_label' => false],
+                    ['key' => 'out_jumlah_kumulatif', 'label' => 'JUMLAH KUMULATIF', 'custom_label' => false],
+                    ['key' => 'total_output_24jam', 'label' => 'TOTAL OUTPUT 24 JAM (mL)', 'custom_label' => false, 'highlight' => true],
+                    ['key' => 'keseimbangan_cairan', 'label' => 'KESEIMBANGAN CAIRAN (INTAKE - OUTPUT)', 'custom_label' => false, 'highlight' => true],
+                ]
+            ]
+        ];
+
+        $tindakanItems = [
+            1 => 'Head up 30–45° (sesuai indikasi)',
+            2 => 'Oral hygiene dengan chlorhexidine sesuai indikasi',
+            3 => 'Evaluasi sedasi / analgesia',
+            4 => 'Profilaksis DVT sesuai indikasi',
+            5 => 'Profilaksis stress ulcer sesuai indikasi',
+            6 => 'Memandikan pasien',
+            7 => 'Miring kanan / kiri',
+            8 => 'Memasang / merawat akses invasif',
+            9 => 'Suction / bronchial washing sesuai indikasi',
+            10 => 'Perawatan ETT / NGT / kateter',
+            11 => 'Memberikan injeksi / obat IV / SC / IC',
+            12 => 'Memberikan diet oral / enteral / parenteral',
+            13 => 'Perawatan luka',
+            14 => 'Melakukan nebulizer'
+        ];
+
+        $labSerialDefaults = [
+            1 => 'Gula darah',
+            2 => 'Darah rutin',
+            3 => 'Analisis gas darah',
+            4 => '',
+            5 => '',
+            6 => ''
+        ];
+
+        $penunjangDefaults = [
+            1 => 'EKG serial',
+            2 => 'Pemeriksaan Radiologi',
+            3 => '',
+            4 => 'Kultur',
+            5 => 'Pemeriksaan lain',
+            6 => 'Data laboratorium hasil / nilai kritis',
+            7 => 'Data laboratorium hasil / nilai kritis'
+        ];
+
+        $bundleIskItems = [
+            1 => 'Pemasangan kateter sesuai indikasi',
+            2 => 'Teknik aseptik dan APD yang tepat',
+            3 => 'Evaluasi kebutuhan kateter setiap hari',
+            4 => 'Posisi urine bag di bawah kandung kemih',
+            5 => 'Hindari kontak urine bag dengan lantai',
+            6 => 'Kebersihan tangan saat manipulasi',
+            7 => 'Perawatan meatus secara rutin',
+            8 => 'Fiksasi kateter dan aliran urine lancar',
+            9 => 'Kosongkan urine bag sebelum 2/3 penuh',
+            10 => 'Pertahankan sistem drainase tertutup'
+        ];
+
+        $bundleCvcItems = [
+            1 => 'Kebersihan tangan sebelum tindakan',
+            2 => 'Teknik aseptik dan barriere maksimal',
+            3 => 'Antisepsis kulit sesuai protokol',
+            4 => 'Evaluasi kebutuhan CVC setiap hari',
+            5 => 'Inspeksi lokasi insersi: nyeri/merah/pus',
+            6 => 'Perawatan balutan dan dressing',
+            7 => 'Disinfeksi konektor sebelum akses',
+            8 => 'Penggantian set sesuai indikasi'
+        ];
+
+        return [
+            'hours' => $hours,
+            'p1Sections' => $p1Sections,
+            'tindakanItems' => $tindakanItems,
+            'labSerialDefaults' => $labSerialDefaults,
+            'penunjangDefaults' => $penunjangDefaults,
+            'bundleIskItems' => $bundleIskItems,
+            'bundleCvcItems' => $bundleCvcItems
+        ];
+    }
+
+    private function buildHemodinamikSvg($hemo, $hours)
+    {
+        $w = 576; // 24 * 24
+        $hTop = 120; // 10 bands * 12
+        $hBot = 72;  // 6 bands * 12
+        $hTotal = $hTop + $hBot;
+        $colW = 24;
+
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' . $w . '" height="' . $hTotal . '" viewBox="0 0 ' . $w . ' ' . $hTotal . '">';
+        $svg .= '<rect x="0" y="0" width="' . $w . '" height="' . $hTotal . '" fill="#ffffff"/>';
+
+        // Fine sub-grid lines (4 subdivisions per hour = every 6px, vertical; 3 subdivisions per band = every 4px, horizontal)
+        for ($x = 6; $x < $w; $x += 6) {
+            if ($x % $colW !== 0) {
+                $svg .= '<line x1="' . $x . '" y1="0" x2="' . $x . '" y2="' . $hTotal . '" stroke="#e6ece8" stroke-width="0.4"/>';
+            }
+        }
+        for ($y = 4; $y < $hTotal; $y += 4) {
+            if ($y % 12 !== 0) {
+                $svg .= '<line x1="0" y1="' . $y . '" x2="' . $w . '" y2="' . $y . '" stroke="#e6ece8" stroke-width="0.4"/>';
+            }
+        }
+        // Main band horizontal lines (every 12px)
+        for ($y = 12; $y < $hTotal; $y += 12) {
+            $sw = ($y === $hTop) ? '1.1' : '0.6';
+            $sc = ($y === $hTop) ? '#333333' : '#b8c2bc';
+            $svg .= '<line x1="0" y1="' . $y . '" x2="' . $w . '" y2="' . $y . '" stroke="' . $sc . '" stroke-width="' . $sw . '"/>';
+        }
+        // Main hour vertical lines (every 24px)
+        for ($i = 1; $i < 24; $i++) {
+            $x = $i * $colW;
+            $svg .= '<line x1="' . $x . '" y1="0" x2="' . $x . '" y2="' . $hTotal . '" stroke="#777777" stroke-width="0.65"/>';
+        }
+        $svg .= '<rect x="0" y="0" width="' . $w . '" height="' . $hTotal . '" fill="none" stroke="#111111" stroke-width="0.9"/>';
+
+        // Helper functions to map clinical values onto Y coordinates
+        // Top chart: Y=0 -> HR 200 / T 42 / RR 100; Y=120 -> HR 0 / T 32 / RR 0
+        $mapHr = function ($v) use ($hTop) {
+            $val = max(0, min(200, (float)$v));
+            return round($hTop - ($val / 200.0) * $hTop, 1);
+        };
+        $mapSuhu = function ($v) use ($hTop) {
+            $val = max(32, min(42, (float)$v));
+            return round($hTop - (($val - 32.0) / 10.0) * $hTop, 1);
+        };
+        $mapRr = function ($v) use ($hTop) {
+            $val = max(0, min(100, (float)$v));
+            return round($hTop - ($val / 100.0) * $hTop, 1);
+        };
+        // Bottom chart: Y=120 -> BP/MAP 300; Y=192 -> BP/MAP 0 (6 bands of 50 = 300)
+        $mapBp = function ($v) use ($hTop, $hBot) {
+            $val = max(0, min(300, (float)$v));
+            return round($hTop + $hBot - ($val / 300.0) * $hBot, 1);
+        };
+
+        $drawSeries = function ($seriesMap, $mapper, $color, $markerType = 'circle') use (&$svg, $hours, $colW) {
+            $pts = [];
+            foreach ($hours as $idx => $hr) {
+                $raw = isset($seriesMap[$hr]) ? trim((string)$seriesMap[$hr]) : '';
+                if ($raw !== '' && is_numeric($raw)) {
+                    $cx = round($idx * $colW + ($colW / 2), 1);
+                    $cy = $mapper((float)$raw);
+                    $pts[] = ['x' => $cx, 'y' => $cy];
+                }
+            }
+            if (count($pts) > 1) {
+                $poly = [];
+                foreach ($pts as $p) {
+                    $poly[] = $p['x'] . ',' . $p['y'];
+                }
+                $svg .= '<polyline points="' . implode(' ', $poly) . '" fill="none" stroke="' . $color . '" stroke-width="1.2"/>';
+            }
+            foreach ($pts as $p) {
+                if ($markerType === 'v_down') {
+                    $svg .= '<polyline points="' . ($p['x'] - 2.5) . ',' . ($p['y'] - 2.5) . ' ' . $p['x'] . ',' . ($p['y'] + 1.5) . ' ' . ($p['x'] + 2.5) . ',' . ($p['y'] - 2.5) . '" fill="none" stroke="' . $color . '" stroke-width="1.2"/>';
+                } elseif ($markerType === 'v_up') {
+                    $svg .= '<polyline points="' . ($p['x'] - 2.5) . ',' . ($p['y'] + 2.5) . ' ' . $p['x'] . ',' . ($p['y'] - 1.5) . ' ' . ($p['x'] + 2.5) . ',' . ($p['y'] + 2.5) . '" fill="none" stroke="' . $color . '" stroke-width="1.2"/>';
+                } elseif ($markerType === 'cross') {
+                    $svg .= '<line x1="' . ($p['x'] - 2) . '" y1="' . ($p['y'] - 2) . '" x2="' . ($p['x'] + 2) . '" y2="' . ($p['y'] + 2) . '" stroke="' . $color . '" stroke-width="1.1"/>';
+                    $svg .= '<line x1="' . ($p['x'] - 2) . '" y1="' . ($p['y'] + 2) . '" x2="' . ($p['x'] + 2) . '" y2="' . ($p['y'] - 2) . '" stroke="' . $color . '" stroke-width="1.1"/>';
+                } else {
+                    $svg .= '<circle cx="' . $p['x'] . '" cy="' . $p['y'] . '" r="2" fill="' . $color . '"/>';
+                }
+            }
+        };
+
+        $drawSeries($hemo['hr'] ?? [], $mapHr, '#c0392b', 'circle');
+        $drawSeries($hemo['suhu'] ?? [], $mapSuhu, '#1f618d', 'cross');
+        $drawSeries($hemo['rr'] ?? [], $mapRr, '#1e8449', 'circle');
+        $drawSeries($hemo['td_sistolik'] ?? [], $mapBp, '#111111', 'v_down');
+        $drawSeries($hemo['td_diastolik'] ?? [], $mapBp, '#111111', 'v_up');
+        $drawSeries($hemo['map'] ?? [], $mapBp, '#1e8449', 'circle');
+
+        // Connect systolic and diastolic vertical bar per hour if both exist
+        foreach ($hours as $idx => $hr) {
+            $sys = isset($hemo['td_sistolik'][$hr]) ? trim((string)$hemo['td_sistolik'][$hr]) : '';
+            $dia = isset($hemo['td_diastolik'][$hr]) ? trim((string)$hemo['td_diastolik'][$hr]) : '';
+            if ($sys !== '' && $dia !== '' && is_numeric($sys) && is_numeric($dia)) {
+                $cx = round($idx * $colW + ($colW / 2), 1);
+                $y1 = $mapBp((float)$sys);
+                $y2 = $mapBp((float)$dia);
+                $svg .= '<line x1="' . $cx . '" y1="' . $y1 . '" x2="' . $cx . '" y2="' . $y2 . '" stroke="#555555" stroke-width="0.7" stroke-dasharray="1.5,1.5"/>';
+            }
+        }
+
+        $svg .= '</svg>';
+        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+    }
+
+    public function anyObservasiicumanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_lembar_observasi_icu');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('dpjp', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('ruang_bed', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('lembar_observasi_icu/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getObservasiicumanage()
+    {
+        return $this->anyObservasiicumanage();
+    }
+
+    private function prepareObservasiIcuViewData($data)
+    {
+        $defs = $this->getObservasiIcuDefinitions();
+        $hours = $defs['hours'];
+
+        $p1Raw = !empty($data['page1_json']) ? json_decode($data['page1_json'], true) : [];
+        if (!is_array($p1Raw)) { $p1Raw = []; }
+        $p2Raw = !empty($data['page2_json']) ? json_decode($data['page2_json'], true) : [];
+        if (!is_array($p2Raw)) { $p2Raw = []; }
+
+        $hemoKeys = [
+            'td_sistolik' => 'TD Sistolik (mmHg)',
+            'td_diastolik' => 'TD Diastolik (mmHg)',
+            'map' => 'MAP (mmHg)',
+            'hr' => 'HR / Nadi (x/mnt)',
+            'suhu' => 'Suhu / T (°C)',
+            'rr' => 'RR (x/mnt)',
+            'cvp' => 'CVP (cmH₂O)'
+        ];
+        $hemoRows = [];
+        foreach ($hemoKeys as $hKey => $hLabel) {
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = [
+                    'hr' => $hr,
+                    'val' => $p1Raw['hemodinamik'][$hKey][$hr] ?? ''
+                ];
+            }
+            $hemoRows[] = [
+                'key' => $hKey,
+                'label' => $hLabel,
+                'cells' => $cells
+            ];
+        }
+
+        $p1Sections = [];
+        foreach ($defs['p1Sections'] as $secKey => $sec) {
+            $rowsOut = [];
+            foreach ($sec['rows'] as $r) {
+                $rKey = $r['key'];
+                $savedRow = $p1Raw['rows'][$rKey] ?? [];
+                $customName = $savedRow['label'] ?? '';
+                $displayLabel = $r['label'];
+                if (!empty($r['custom_label']) && $customName !== '') {
+                    $displayLabel = $r['label'] . ': ' . $customName;
+                }
+                $cells = [];
+                foreach ($hours as $hr) {
+                    $cells[] = [
+                        'hr' => $hr,
+                        'val' => $savedRow[$hr] ?? ''
+                    ];
+                }
+                $rowsOut[] = [
+                    'key' => $rKey,
+                    'base_label' => $r['label'],
+                    'custom_name' => $customName,
+                    'display_label' => $displayLabel,
+                    'has_custom_label' => !empty($r['custom_label']),
+                    'highlight' => !empty($r['highlight']),
+                    'red_text' => !empty($r['red_text']),
+                    'cells' => $cells
+                ];
+            }
+            $p1Sections[] = [
+                'key' => $secKey,
+                'title' => $sec['title'],
+                'has_title' => ($sec['title'] !== ''),
+                'rows' => $rowsOut
+            ];
+        }
+
+        $tindakanRows = [];
+        foreach ($defs['tindakanItems'] as $idx => $tLabel) {
+            $saved = $p2Raw['tindakan'][(string)$idx] ?? [];
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = ['hr' => $hr, 'val' => $saved[$hr] ?? ''];
+            }
+            $tindakanRows[] = [
+                'no' => $idx,
+                'label' => $tLabel,
+                'cells' => $cells,
+                'jam' => $saved['jam'] ?? '',
+                'paraf' => $saved['paraf'] ?? ''
+            ];
+        }
+
+        $labSerialRows = [];
+        foreach ($defs['labSerialDefaults'] as $idx => $defLabel) {
+            $saved = $p2Raw['lab_serial'][(string)$idx] ?? [];
+            $lbl = isset($saved['label']) && $saved['label'] !== '' ? $saved['label'] : $defLabel;
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = ['hr' => $hr, 'val' => $saved[$hr] ?? ''];
+            }
+            $labSerialRows[] = [
+                'no' => $idx,
+                'label' => $lbl,
+                'is_editable_label' => ($idx >= 4),
+                'cells' => $cells,
+                'jam' => $saved['jam'] ?? ''
+            ];
+        }
+
+        $penunjangRows = [];
+        foreach ($defs['penunjangDefaults'] as $idx => $defLabel) {
+            $saved = $p2Raw['penunjang'][(string)$idx] ?? [];
+            $lbl = isset($saved['label']) && $saved['label'] !== '' ? $saved['label'] : $defLabel;
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = ['hr' => $hr, 'val' => $saved[$hr] ?? ''];
+            }
+            $penunjangRows[] = [
+                'no' => $idx,
+                'label' => $lbl,
+                'is_editable_label' => ($idx === 3 || $idx >= 5),
+                'cells' => $cells
+            ];
+        }
+
+        $cairanDefault = [
+            'masalah' => '', 'status_nutrisi' => '', 'bb' => '', 'total_kalori' => '',
+            'target_cairan' => '', 'balance_cairan' => '',
+            'enteral_vol' => '', 'enteral_kalori' => '', 'enteral_protein' => '', 'enteral_lemak' => '',
+            'parenteral_vol' => '', 'parenteral_kalori' => '', 'parenteral_protein' => '', 'parenteral_lemak' => '',
+            'alat_terpasang' => '', 'ukuran' => '', 'lokasi' => '', 'tanggal' => ''
+        ];
+        $cairan = array_merge($cairanDefault, is_array($p2Raw['cairan_nutrisi'] ?? null) ? $p2Raw['cairan_nutrisi'] : []);
+
+        $catatanSaved = is_array($p2Raw['catatan'] ?? null) ? $p2Raw['catatan'] : [];
+        $catatanPrint = [];
+        for ($i = 0; $i < 22; $i++) {
+            $row = $catatanSaved[$i] ?? [];
+            $catatanPrint[] = [
+                'idx' => $i,
+                'jam_dokter' => $row['jam_dokter'] ?? '',
+                'instruksi_dokter' => $row['instruksi_dokter'] ?? '',
+                'jam_p1' => $row['jam_p1'] ?? '',
+                'catatan_p1' => $row['catatan_p1'] ?? '',
+                'jam_p2' => $row['jam_p2'] ?? '',
+                'catatan_p2' => $row['catatan_p2'] ?? '',
+                'jam_p3' => $row['jam_p3'] ?? '',
+                'catatan_p3' => $row['catatan_p3'] ?? ''
+            ];
+        }
+        $catatanForm = array_slice($catatanPrint, 0, max(6, count($catatanSaved)));
+
+        $apache = array_merge(['aps' => '', 'usia' => '', 'kronis' => '', 'total' => ''], is_array($p2Raw['apache'] ?? null) ? $p2Raw['apache'] : []);
+        $bps = array_merge(['wajah' => '', 'ekstremitas' => '', 'ventilator' => '', 'total' => ''], is_array($p2Raw['bps'] ?? null) ? $p2Raw['bps'] : []);
+        $morse = array_merge([
+            'riwayat_jatuh' => '', 'diagnosis_sekunder' => '', 'alat_bantu' => '',
+            'terapi_iv' => '', 'gaya_berjalan' => '', 'status_mental' => '', 'total' => ''
+        ], is_array($p2Raw['morse'] ?? null) ? $p2Raw['morse'] : []);
+        $ccpot = array_merge([
+            'wajah' => '', 'tubuh' => '', 'ventilator' => '', 'vokalisasi' => '', 'otot' => '', 'total' => ''
+        ], is_array($p2Raw['ccpot'] ?? null) ? $p2Raw['ccpot'] : []);
+
+        $bundleIsk = [];
+        foreach ($defs['bundleIskItems'] as $idx => $lbl) {
+            $val = $p2Raw['bundle_isk'][(string)$idx] ?? '';
+            $bundleIsk[] = ['no' => $idx, 'label' => $lbl, 'val' => $val];
+        }
+        $bundleCvc = [];
+        foreach ($defs['bundleCvcItems'] as $idx => $lbl) {
+            $val = $p2Raw['bundle_cvc'][(string)$idx] ?? '';
+            $bundleCvc[] = ['no' => $idx, 'label' => $lbl, 'val' => $val];
+        }
+
+        $gcsRingkasan = array_merge(['e' => '', 'v' => '', 'm' => '', 'total' => ''], is_array($p2Raw['gcs_ringkasan'] ?? null) ? $p2Raw['gcs_ringkasan'] : []);
+        $nrsSedasi = $p2Raw['nrs_sedasi'] ?? '';
+
+        $hemoSvg = $this->buildHemodinamikSvg($p1Raw['hemodinamik'] ?? [], $hours);
+
+        return [
+            'hours' => $hours,
+            'hemoRows' => $hemoRows,
+            'hemoSvg' => $hemoSvg,
+            'p1Sections' => $p1Sections,
+            'tindakanRows' => $tindakanRows,
+            'labSerialRows' => $labSerialRows,
+            'penunjangRows' => $penunjangRows,
+            'cairan' => $cairan,
+            'catatanPrint' => $catatanPrint,
+            'catatanForm' => $catatanForm,
+            'apache' => $apache,
+            'bps' => $bps,
+            'morse' => $morse,
+            'ccpot' => $ccpot,
+            'bundleIsk' => $bundleIsk,
+            'bundleCvc' => $bundleCvc,
+            'gcsRingkasan' => $gcsRingkasan,
+            'nrsSedasi' => $nrsSedasi
+        ];
+    }
+
+    public function anyObservasiicuform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_lembar_observasi_icu')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_lembar_observasi_icu')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'reg_periksa.tgl_registrasi',
+                        'reg_periksa.umurdaftar',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.alamat',
+                        'pasien.gol_darah',
+                        'dokter.nm_dokter'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'umur' => $pasien['umurdaftar'] ?? '',
+                'alamat' => $pasien['alamat'] ?? '',
+                'tb' => '',
+                'bb' => '',
+                'tbw' => '',
+                'tanggal' => date('Y-m-d'),
+                'tanggal_mrs' => $pasien['tgl_registrasi'] ?? date('Y-m-d'),
+                'tanggal_masuk_icu' => date('Y-m-d'),
+                'hari_icu' => '1',
+                'golongan_darah' => $pasien['gol_darah'] ?? '',
+                'risiko_jatuh' => 'Sedang',
+                'diagnosa' => '',
+                'dpjp' => $pasien['nm_dokter'] ?? '',
+                'kiriman_dari' => '',
+                'kelas' => 'ICU',
+                'tanggal_observasi' => date('Y-m-d'),
+                'jam_mulai' => '07:00',
+                'ruang_bed' => 'ICU / Bed 01',
+                'keterangan' => '',
+                'page1_json' => '',
+                'page2_json' => '',
+                'nama_petugas' => '',
+                'ttd_petugas' => ''
+            ];
+        }
+
+        $viewVars = $this->prepareObservasiIcuViewData($data);
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+        return $this->draw('lembar_observasi_icu/form.html', array_merge([
+            'data' => $data,
+            'dokter' => $dokter
+        ], $viewVars));
+    }
+
+    public function getObservasiicuform()
+    {
+        return $this->anyObservasiicuform();
+    }
+
+    public function postObservasiicugetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'reg_periksa.tgl_registrasi',
+                'reg_periksa.umurdaftar',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.alamat',
+                'pasien.gol_darah',
+                'dokter.nm_dokter'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyObservasiicugetpasien()
+    {
+        return $this->postObservasiicugetpasien();
+    }
+
+    public function postObservasiicusave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $hemoIn = $_POST['hemo'] ?? [];
+        $p1RowsIn = $_POST['p1_rows'] ?? [];
+        $p1Data = [
+            'hemodinamik' => is_array($hemoIn) ? $hemoIn : [],
+            'rows' => is_array($p1RowsIn) ? $p1RowsIn : []
+        ];
+
+        $catatanList = [];
+        $catIn = $_POST['catatan'] ?? [];
+        if (is_array($catIn)) {
+            foreach ($catIn as $cRow) {
+                if (!is_array($cRow)) { continue; }
+                $cleanRow = [
+                    'jam_dokter' => trim($cRow['jam_dokter'] ?? ''),
+                    'instruksi_dokter' => trim($cRow['instruksi_dokter'] ?? ''),
+                    'jam_p1' => trim($cRow['jam_p1'] ?? ''),
+                    'catatan_p1' => trim($cRow['catatan_p1'] ?? ''),
+                    'jam_p2' => trim($cRow['jam_p2'] ?? ''),
+                    'catatan_p2' => trim($cRow['catatan_p2'] ?? ''),
+                    'jam_p3' => trim($cRow['jam_p3'] ?? ''),
+                    'catatan_p3' => trim($cRow['catatan_p3'] ?? '')
+                ];
+                if (implode('', $cleanRow) !== '') {
+                    $catatanList[] = $cleanRow;
+                }
+            }
+        }
+
+        $p2Data = [
+            'tindakan' => is_array($_POST['tindakan'] ?? null) ? $_POST['tindakan'] : [],
+            'lab_serial' => is_array($_POST['lab_serial'] ?? null) ? $_POST['lab_serial'] : [],
+            'penunjang' => is_array($_POST['penunjang'] ?? null) ? $_POST['penunjang'] : [],
+            'cairan_nutrisi' => is_array($_POST['cairan'] ?? null) ? $_POST['cairan'] : [],
+            'catatan' => $catatanList,
+            'apache' => is_array($_POST['apache'] ?? null) ? $_POST['apache'] : [],
+            'bps' => is_array($_POST['bps'] ?? null) ? $_POST['bps'] : [],
+            'morse' => is_array($_POST['morse'] ?? null) ? $_POST['morse'] : [],
+            'ccpot' => is_array($_POST['ccpot'] ?? null) ? $_POST['ccpot'] : [],
+            'bundle_isk' => is_array($_POST['bundle_isk'] ?? null) ? $_POST['bundle_isk'] : [],
+            'bundle_cvc' => is_array($_POST['bundle_cvc'] ?? null) ? $_POST['bundle_cvc'] : [],
+            'gcs_ringkasan' => is_array($_POST['gcs_ringkasan'] ?? null) ? $_POST['gcs_ringkasan'] : [],
+            'nrs_sedasi' => trim($_POST['nrs_sedasi'] ?? '')
+        ];
+
+        $nullIfEmptyDate = function ($v) {
+            $v = trim((string)$v);
+            return ($v === '' || $v === '0000-00-00') ? null : $v;
+        };
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'umur' => trim($_POST['umur'] ?? ''),
+            'alamat' => trim($_POST['alamat'] ?? ''),
+            'tb' => trim($_POST['tb'] ?? ''),
+            'bb' => trim($_POST['bb'] ?? ''),
+            'tbw' => trim($_POST['tbw'] ?? ''),
+            'tanggal' => $nullIfEmptyDate($_POST['tanggal'] ?? ''),
+            'tanggal_mrs' => $nullIfEmptyDate($_POST['tanggal_mrs'] ?? ''),
+            'tanggal_masuk_icu' => $nullIfEmptyDate($_POST['tanggal_masuk_icu'] ?? ''),
+            'hari_icu' => trim($_POST['hari_icu'] ?? ''),
+            'golongan_darah' => trim($_POST['golongan_darah'] ?? ''),
+            'risiko_jatuh' => trim($_POST['risiko_jatuh'] ?? ''),
+            'diagnosa' => trim($_POST['diagnosa'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'kiriman_dari' => trim($_POST['kiriman_dari'] ?? ''),
+            'kelas' => trim($_POST['kelas'] ?? ''),
+            'tanggal_observasi' => $nullIfEmptyDate($_POST['tanggal_observasi'] ?? ''),
+            'jam_mulai' => trim($_POST['jam_mulai'] ?? ''),
+            'ruang_bed' => trim($_POST['ruang_bed'] ?? ''),
+            'keterangan' => trim($_POST['keterangan'] ?? ''),
+            'page1_json' => json_encode($p1Data),
+            'page2_json' => json_encode($p2Data),
+            'nama_petugas' => trim($_POST['nama_petugas'] ?? ''),
+            'ttd_petugas' => !empty($_POST['ttd_petugas']) ? $_POST['ttd_petugas'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_lembar_observasi_icu')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Form Lembar Observasi ICU berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_lembar_observasi_icu')->save($data);
+            $latestSaved = $this->db('rm_lembar_observasi_icu')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Form Lembar Observasi ICU berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'observasiicumanage']));
+    }
+
+    public function anyObservasiicusave()
+    {
+        return $this->postObservasiicusave();
+    }
+
+    public function anyObservasiicuhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_lembar_observasi_icu')->where('id', $id)->delete();
+            $this->notify('success', 'Data Lembar Observasi ICU berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'observasiicumanage']));
+    }
+
+    public function getObservasiicuhapus()
+    {
+        return $this->anyObservasiicuhapus();
+    }
+
+    public function anyObservasiicucetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('observasiicucetak');
+        }
+
+        $data = $this->db('rm_lembar_observasi_icu')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('observasiicucetak');
+        }
+
+        if (!empty($data['ttd_petugas']) && strpos($data['ttd_petugas'], 'data:image/svg+xml;utf8,') === 0) {
+            $svgRaw = substr($data['ttd_petugas'], strlen('data:image/svg+xml;utf8,'));
+            $data['ttd_petugas'] = 'data:image/svg+xml;base64,' . base64_encode(rawurldecode($svgRaw));
+        }
+
+        foreach (['tanggal', 'tanggal_mrs', 'tanggal_masuk_icu', 'tanggal_observasi'] as $dtField) {
+            if (!empty($data[$dtField]) && $data[$dtField] !== '0000-00-00') {
+                $data[$dtField . '_fmt'] = date('d-m-Y', strtotime($data[$dtField]));
+            } else {
+                $data[$dtField . '_fmt'] = '';
+            }
+        }
+
+        $viewVars = $this->prepareObservasiIcuViewData($data);
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+
+        $logo_left = $is_pdf
+            ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_pemprov_kalsel.png' : url('assets/img/logo_pemprov_kalsel.png'))
+            : url('assets/img/logo_pemprov_kalsel.png');
+        $logo_right = $is_pdf
+            ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_gha_rsgm.png' : url('assets/img/logo_gha_rsgm.png'))
+            : url('assets/img/logo_gha_rsgm.png');
+
+        $data['ttd_petugas'] = $this->sanitizeSignatureValue($data['ttd_petugas'] ?? '', true);
+        $tte_ttd_petugas = $this->resolveEsignature('observasi_icu_petugas', [$id, $data['no_rawat'] ?? ''], 'Perawat ICU', $data['ttd_petugas'] ?? '');
+
+        $html = $this->draw('lembar_observasi_icu/cetak.html', array_merge([
+            'data' => $data,
+            'logo_left' => $logo_left,
+            'logo_right' => $logo_right,
+            'qr_petugas' => $tte_ttd_petugas['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ], $viewVars));
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => [210, 330], // F4 / Folio portrait so full 24h ICU chart fits cleanly per page
+                'orientation' => 'P',
+                'margin_left' => 6,
+                'margin_right' => 6,
+                'margin_top' => 5,
+                'margin_bottom' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            $mpdf->Output('Lembar_Observasi_ICU_' . $clean_no_rawat . '.pdf', 'I');
+            exit();
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getObservasiicucetak()
+    {
+        return $this->anyObservasiicucetak();
+    }
+
+    public function postObservasiicucetak()
+    {
+        return $this->anyObservasiicucetak();
+    }
+
 
 }

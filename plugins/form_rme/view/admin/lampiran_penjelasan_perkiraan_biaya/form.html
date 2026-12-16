@@ -1,0 +1,541 @@
+<style>
+.rsgm-reg-form .rsgm-reg-body .panel {
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    box-shadow: none;
+    margin-bottom: 14px;
+    background: #ffffff;
+}
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-heading {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    color: #0f172a;
+    font-size: 12.5px;
+    font-weight: 700;
+    padding: 9px 14px;
+    border-radius: 7px 7px 0 0;
+}
+.rsgm-reg-form .rsgm-reg-body .panel-info > .panel-heading { border-left: 4px solid #2563eb; color: #1e3a8a; background: #eff6ff; }
+.rsgm-reg-form .rsgm-reg-body .panel-success > .panel-heading { border-left: 4px solid #16a34a; color: #166534; background: #f0fdf4; }
+.rsgm-reg-form .rsgm-reg-body .panel-warning > .panel-heading { border-left: 4px solid #d97706; color: #92400e; background: #fffbeb; }
+.rsgm-reg-form .rsgm-reg-body .panel-danger > .panel-heading { border-left: 4px solid #dc2626; color: #991b1b; background: #fef2f2; }
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-body { padding: 14px; }
+.rsgm-reg-form .form-horizontal .control-label { font-size: 12px; color: #334155; font-weight: 600; }
+</style>
+<div id="form_soap" class="rsgm-reg-form clearfix">
+    <form action="{?=url([ADMIN, 'form_rme', 'penjelasanbiayasave'])?}" method="POST" id="frm_penjelasan_biaya" class="form-horizontal">
+        <input type="hidden" name="id" value="{$data.id}">
+
+        <div class="rsgm-soap-flex-row clearfix">
+            <!-- KOLOM KIRI (3): SIDEBAR IDENTITAS PASIEN -->
+            <div class="col-md-3">
+                <div class="rsgm-reg-shell rsgm-patient-side-shell">
+                    <div class="rsgm-reg-header">
+                        <h4 class="rsgm-reg-title">
+                            <span class="rsgm-reg-icon"><i class="fa fa-id-card-o text-primary"></i></span>
+                            <span>Data Pasien</span>
+                        </h4>
+                        <span class="rsgm-reg-badge-hint hidden-xs">Identitas</span>
+                    </div>
+
+                    <div class="rsgm-reg-body">
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="no_rawat" class="rsgm-compact-label"><i class="fa fa-hashtag text-muted"></i> No. Rawat <span class="text-danger">*</span></label>
+                            {if: !empty($data.no_rawat)}
+                            <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" readonly style="background-color: #f8fafc; font-weight: 700; color: #1d4ed8; border-radius: 6px; height: 34px;">
+                            {else}
+                            <div class="input-group">
+                                <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" placeholder="No. Rawat / No. RM" required autocomplete="off" style="font-weight: 700; color: #1d4ed8;">
+                                <span class="input-group-btn">
+                                    <button type="button" class="btn btn-default" id="btn_cari_pasien" title="Cari / Muat Data Pasien" style="border: 1px solid #cbd5e1; border-left: 0; border-radius: 0 6px 6px 0; height: 34px;">
+                                        <i class="fa fa-search text-primary"></i>
+                                    </button>
+                                </span>
+                            </div>
+                            {/if}
+                        </div>
+                        <div id="rsgm_patient_lookup_msg" style="display:none; font-size:11px; margin-bottom:8px; padding:6px 8px; border-radius:5px;"></div>
+
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="no_rkm_medis" class="rsgm-compact-label"><i class="fa fa-address-card-o text-muted"></i> Nomor Rekam Medis</label>
+                            <input type="text" name="no_rkm_medis" id="no_rkm_medis" class="form-control" placeholder="Nomor RM" value="{$data.no_rkm_medis}" readonly style="background-color: #f8fafc; font-weight: 700;">
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="nama_pasien" class="rsgm-compact-label"><i class="fa fa-user-o text-muted"></i> Nama Pasien <span class="text-danger">*</span></label>
+                            <input type="text" name="nama_pasien" id="nama_pasien" class="form-control" placeholder="Nama lengkap pasien" value="{$data.nama_pasien}" required readonly style="background-color: #f8fafc; font-weight: 700; color: #0f172a;">
+                        </div>
+
+                        <div class="alert alert-info" style="font-size: 11px; padding: 10px; margin-bottom: 0; line-height: 1.45; border-radius: 6px;">
+                            <i class="fa fa-info-circle text-primary"></i> Dokumentasi penjelasan perkiraan biaya rawat inap, tarif kamar, serta hak kelas perawatan JKN/BPJS kepada pasien/keluarga.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KOLOM KANAN (9): WORKSTATION FORMULIR -->
+            <div class="col-md-9">
+                <div class="rsgm-reg-shell">
+                    <div class="rsgm-reg-header">
+                        <h4 class="rsgm-reg-title">
+                            <span class="rsgm-reg-icon"><i class="fa fa-money text-success"></i></span>
+                            <span>Lembar Penjelasan Perkiraan Biaya &amp; Hak Kelas Rawat Inap</span>
+                        </h4>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span class="rsgm-reg-badge-hint hidden-xs"><i class="fa fa-hospital-o"></i> Admisi Ranap</span>
+                        </div>
+                    </div>
+
+                    <div class="rsgm-reg-body">
+<!-- IDENTITAS PASIEN & PENJAMINAN -->
+                    <div class="panel panel-info">
+                        <div class="panel-heading"><strong>IDENTITAS PASIEN & JENIS PENJAMINAN</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Tanggal / Jam</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="tanggal_jam" id="tanggal_jam" class="form-control" value="{$data.tanggal_jam}" placeholder="dd-mm-yyyy HH:mm">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Jenis Penjaminan</label>
+                                <div class="col-sm-10">
+                                    <label class="radio-inline">
+                                        <input type="radio" name="jenis_penjaminan" value="Umum/non-BPJS" {if: $data.jenis_penjaminan == 'Umum/non-BPJS'}checked{/if}> Umum/non-BPJS
+                                    </label>
+                                    <label class="radio-inline">
+                                        <input type="radio" name="jenis_penjaminan" value="JKN/BPJS Kesehatan" {if: $data.jenis_penjaminan == 'JKN/BPJS Kesehatan'}checked{/if}> JKN/BPJS Kesehatan
+                                    </label>
+                                    <label class="radio-inline">
+                                        <input type="radio" name="jenis_penjaminan" value="Asuransi lainnya" {if: $data.jenis_penjaminan == 'Asuransi lainnya'}checked{/if}> Asuransi lainnya
+                                    </label>
+                                    <input type="text" name="penjaminan_lainnya" class="form-control input-sm" style="margin-top:6px; max-width:400px;" placeholder="Nama asuransi lainnya (jika memilih Asuransi lainnya)" value="{$data.penjaminan_lainnya}">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN A: PASIEN UMUM / NON-BPJS -->
+                    <div class="panel panel-default">
+                        <div class="panel-heading"><strong>A. PASIEN UMUM / NON-BPJS</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Pilihan Kelas Kamar</label>
+                                <div class="col-sm-10">
+                                    <table class="table table-bordered table-condensed" style="max-width: 520px; margin-bottom: 6px;">
+                                        <thead>
+                                            <tr class="active">
+                                                <th>Kelas Kamar</th>
+                                                <th>Tarif Kamar per Malam</th>
+                                                <th class="text-center" width="90">Pilihan</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td>VIP</td>
+                                                <td>Rp606.000</td>
+                                                <td class="text-center"><input type="radio" name="pilihan_kelas_kamar" class="kelas-radio" value="VIP" data-tarif="606000" {if: $data.pilihan_kelas_kamar == 'VIP'}checked{/if}></td>
+                                            </tr>
+                                            <tr>
+                                                <td>Kelas I</td>
+                                                <td>Rp454.000</td>
+                                                <td class="text-center"><input type="radio" name="pilihan_kelas_kamar" class="kelas-radio" value="Kelas I" data-tarif="454000" {if: $data.pilihan_kelas_kamar == 'Kelas I'}checked{/if}></td>
+                                            </tr>
+                                            <tr>
+                                                <td>Kelas II</td>
+                                                <td>Rp335.000</td>
+                                                <td class="text-center"><input type="radio" name="pilihan_kelas_kamar" class="kelas-radio" value="Kelas II" data-tarif="335000" {if: $data.pilihan_kelas_kamar == 'Kelas II'}checked{/if}></td>
+                                            </tr>
+                                            <tr>
+                                                <td>Kelas III</td>
+                                                <td>Rp285.000</td>
+                                                <td class="text-center"><input type="radio" name="pilihan_kelas_kamar" class="kelas-radio" value="Kelas III" data-tarif="285000" {if: $data.pilihan_kelas_kamar == 'Kelas III'}checked{/if}></td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                    <button type="button" class="btn btn-default btn-xs" id="btn_clear_kelas"><i class="fa fa-times"></i> Kosongkan Pilihan Kelas (untuk JKN/BPJS)</button>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Tarif Kamar / Malam</label>
+                                <div class="col-sm-2">
+                                    <input type="number" name="tarif_kamar_per_malam" id="tarif_kamar_per_malam" class="form-control calc-biaya" value="{$data.tarif_kamar_per_malam}" min="0">
+                                </div>
+                                <label class="col-sm-2 control-label">Perkiraan Lama Rawat</label>
+                                <div class="col-sm-2">
+                                    <div class="input-group">
+                                        <input type="number" name="perkiraan_lama_rawat" id="perkiraan_lama_rawat" class="form-control calc-biaya" value="{$data.perkiraan_lama_rawat}" min="0">
+                                        <span class="input-group-addon">malam</span>
+                                    </div>
+                                </div>
+                                <label class="col-sm-2 control-label">Perkiraan Biaya Kamar</label>
+                                <div class="col-sm-2">
+                                    <input type="number" name="perkiraan_biaya_kamar" id="perkiraan_biaya_kamar" class="form-control" value="{$data.perkiraan_biaya_kamar}" readonly>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Biaya Tindakan (Rp)</label>
+                                <div class="col-sm-2">
+                                    <input type="number" name="perkiraan_biaya_tindakan" id="perkiraan_biaya_tindakan" class="form-control calc-biaya" value="{$data.perkiraan_biaya_tindakan}" min="0">
+                                </div>
+                                <label class="col-sm-2 control-label">Biaya Obat/BMHP (Rp)</label>
+                                <div class="col-sm-2">
+                                    <input type="number" name="perkiraan_biaya_obat" id="perkiraan_biaya_obat" class="form-control calc-biaya" value="{$data.perkiraan_biaya_obat}" min="0">
+                                </div>
+                                <label class="col-sm-2 control-label">Biaya Pemeriksaan (Rp)</label>
+                                <div class="col-sm-2">
+                                    <input type="number" name="perkiraan_biaya_pemeriksaan" id="perkiraan_biaya_pemeriksaan" class="form-control calc-biaya" value="{$data.perkiraan_biaya_pemeriksaan}" min="0">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Biaya Lainnya (Rp)</label>
+                                <div class="col-sm-2">
+                                    <input type="number" name="perkiraan_biaya_lainnya" id="perkiraan_biaya_lainnya" class="form-control calc-biaya" value="{$data.perkiraan_biaya_lainnya}" min="0">
+                                </div>
+                                <label class="col-sm-2 control-label">Total Perkiraan Biaya</label>
+                                <div class="col-sm-4">
+                                    <div class="input-group">
+                                        <span class="input-group-addon">Rp</span>
+                                        <input type="number" name="total_perkiraan_biaya" id="total_perkiraan_biaya" class="form-control" value="{$data.total_perkiraan_biaya}" readonly style="font-weight:bold;">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN B: PASIEN JKN / BPJS KESEHATAN -->
+                    <div class="panel panel-success">
+                        <div class="panel-heading"><strong>B. PASIEN JKN / BPJS KESEHATAN</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Status Kepesertaan</label>
+                                <div class="col-sm-4">
+                                    <label class="radio-inline"><input type="radio" name="bpjs_status_kepesertaan" value="Aktif" {if: $data.bpjs_status_kepesertaan == 'Aktif'}checked{/if}> Aktif</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_status_kepesertaan" value="Belum terverifikasi" {if: $data.bpjs_status_kepesertaan == 'Belum terverifikasi'}checked{/if}> Belum terverifikasi</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_status_kepesertaan" value="" {if: empty($data.bpjs_status_kepesertaan)}checked{/if}> Kosong</label>
+                                </div>
+                                <label class="col-sm-2 control-label">Segmen</label>
+                                <div class="col-sm-4">
+                                    <label class="radio-inline"><input type="radio" name="bpjs_segmen" value="PBI/penerima bantuan iuran" {if: $data.bpjs_segmen == 'PBI/penerima bantuan iuran'}checked{/if}> PBI</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_segmen" value="Non-PBI" {if: $data.bpjs_segmen == 'Non-PBI'}checked{/if}> Non-PBI</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_segmen" value="Lainnya" {if: $data.bpjs_segmen == 'Lainnya'}checked{/if}> Lainnya</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_segmen" value="" {if: empty($data.bpjs_segmen)}checked{/if}> Kosong</label>
+                                    <input type="text" name="bpjs_segmen_lainnya" class="form-control input-sm" style="margin-top:5px;" placeholder="Keterangan segmen lainnya..." value="{$data.bpjs_segmen_lainnya}">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Hak Kelas Rawat Inap</label>
+                                <div class="col-sm-5">
+                                    <label class="radio-inline"><input type="radio" name="bpjs_hak_kelas" value="III" {if: $data.bpjs_hak_kelas == 'III'}checked{/if}> III</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_hak_kelas" value="II" {if: $data.bpjs_hak_kelas == 'II'}checked{/if}> II</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_hak_kelas" value="I" {if: $data.bpjs_hak_kelas == 'I'}checked{/if}> I</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_hak_kelas" value="KRIS/ketentuan lain" {if: $data.bpjs_hak_kelas == 'KRIS/ketentuan lain'}checked{/if}> KRIS/ketentuan lain</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_hak_kelas" value="" {if: empty($data.bpjs_hak_kelas)}checked{/if}> Kosong</label>
+                                    <input type="text" name="bpjs_kris_ketentuan" class="form-control input-sm" style="margin-top:5px;" placeholder="Ketentuan KRIS/ketentuan lain..." value="{$data.bpjs_kris_ketentuan}">
+                                </div>
+                                <label class="col-sm-2 control-label">Kelas Penempatan</label>
+                                <div class="col-sm-3">
+                                    <input type="text" name="bpjs_kelas_penempatan" class="form-control" placeholder="Contoh: Kelas II" value="{$data.bpjs_kelas_penempatan}">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Pilihan Pasien</label>
+                                <div class="col-sm-10">
+                                    <label class="radio-inline"><input type="radio" name="bpjs_pilihan_pasien" value="Menggunakan kelas sesuai hak" {if: $data.bpjs_pilihan_pasien == 'Menggunakan kelas sesuai hak'}checked{/if}> Menggunakan kelas sesuai hak</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_pilihan_pasien" value="Meminta peningkatan kelas" {if: $data.bpjs_pilihan_pasien == 'Meminta peningkatan kelas'}checked{/if}> Meminta peningkatan kelas</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_pilihan_pasien" value="Lainnya" {if: $data.bpjs_pilihan_pasien == 'Lainnya'}checked{/if}> Lainnya</label>
+                                    <label class="radio-inline"><input type="radio" name="bpjs_pilihan_pasien" value="" {if: empty($data.bpjs_pilihan_pasien)}checked{/if}> Kosong</label>
+                                    <input type="text" name="bpjs_pilihan_lainnya" class="form-control input-sm" style="margin-top:5px; max-width:400px;" placeholder="Keterangan pilihan lainnya..." value="{$data.bpjs_pilihan_lainnya}">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN C: KONFIRMASI PENJELASAN & TTD DIGITAL -->
+                    <div class="panel panel-default">
+                        <div class="panel-heading"><strong>C. KONFIRMASI PENJELASAN & TANDA TANGAN DIGITAL</strong></div>
+                        <div class="panel-body">
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Tanggal/Jam Penjelasan</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="konfirmasi_tgljam" id="konfirmasi_tgljam" class="form-control" value="{$data.konfirmasi_tgljam}" placeholder="dd-mm-yyyy HH:mm">
+                                </div>
+                                <label class="col-sm-2 control-label">Petugas Admisi</label>
+                                <div class="col-sm-4">
+                                    <select name="nip_petugas_admisi" id="nip_petugas_admisi" class="form-control">
+                                        <option value="">-- Pilih Petugas Admisi --</option>
+                                        {loop: $petugas}
+                                        <option value="{$value.nip}" data-nama="{$value.nama}" {if: $data.nip_petugas_admisi == $value.nip}selected{/if}>{$value.nama}</option>
+                                        {/loop}
+                                    </select>
+                                    <input type="text" name="nama_petugas_admisi" id="nama_petugas_admisi" class="form-control input-sm" style="margin-top:5px;" value="{$data.nama_petugas_admisi}" placeholder="Nama petugas admisi">
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Nama Pasien / Keluarga</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="nama_pasien_keluarga" id="nama_pasien_keluarga" class="form-control" value="{$data.nama_pasien_keluarga}" placeholder="Nama yang menandatangani">
+                                </div>
+                                <label class="col-sm-2 control-label">Hubungan Keluarga</label>
+                                <div class="col-sm-4">
+                                    <input type="text" name="hubungan_keluarga" id="hubungan_keluarga" class="form-control" value="{$data.hubungan_keluarga}" placeholder="Pasien Sendiri / Suami / Istri / Orang Tua / Anak">
+                                </div>
+                            </div>
+
+                            <div class="row" style="margin-top:15px; border-top:1px dashed #ccc; padding-top:15px;">
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label"><i class="fa fa-pencil text-primary"></i> TTD Petugas Admisi</label>
+                                        <div class="col-sm-8">
+                                            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
+    <div id="sign_container_biaya_admisi" style="min-height: 78px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 6px;">
+        {if: !empty($data.ttd_petugas_admisi)}
+            {if: strlen($data.ttd_petugas_admisi) == 64}
+                <div class="rsgm-tte-verified-card">
+                    <div style="color: #16a34a; font-weight: 700; font-size: 11px; margin-bottom: 3px;">
+                        <i class="fa fa-check-circle"></i> Terverifikasi TTE
+                    </div>
+                    <div id="qr_biaya_admisi" style="margin: 4px auto; width: 70px; height: 70px;"></div>
+                    <div style="font-weight: 700; font-size: 11px; color: #0f172a;">{$data.nama_petugas_admisi}</div>
+                    <a href="{?=url(['esignature', 'verify', $data.ttd_petugas_admisi])?}" target="_blank" style="font-size: 9px; color: #2563eb; text-decoration: underline;">Verifikasi Legalitas</a>
+                </div>
+                <script>
+                    jQuery(document).ready(function($) {
+                        if ($.fn.qrcode) {
+                            $('#qr_biaya_admisi').qrcode({ width: 70, height: 70, text: "{?=url(['esignature', 'verify', $data.ttd_petugas_admisi])?}" });
+                        }
+                    });
+                </script>
+            {else}
+                <img src="{$data.ttd_petugas_admisi}" style="max-height: 70px; max-width: 100%;" alt="TTD">
+            {/if}
+        {else}
+            <div style="color: #94a3b8; font-size: 11.5px; font-style: italic; padding: 6px;">
+                <i class="fa fa-clock-o" style="display: block; font-size: 18px; margin-bottom: 3px; color: #cbd5e1;"></i>
+                Belum Ditandatangani (TTE)
+            </div>
+        {/if}
+    </div>
+    <input type="hidden" name="ttd_petugas_admisi" id="ttd_petugas_admisi" value="{$data.ttd_petugas_admisi}">
+    <button type="button" class="btn btn-primary btn-xs btn-tte-rme"
+        data-ref_type="penjelasan_biaya_admisi"
+        data-ref_id="{$data.no_rawat}"
+        data-signer_name="{$data.nama_petugas_admisi}"
+        data-signer_role="Petugas Admisi"
+        data-target_input="ttd_petugas_admisi"
+        data-container_id="sign_container_biaya_admisi"
+        style="border-radius: 6px; font-weight: 600; width: 100%; padding: 6px 10px;">
+        <i class="fa fa-lock"></i> {if: !empty($data.ttd_petugas_admisi)}TTE Ulang{else}Tanda Tangani (TTE Petugas){/if}
+    </button>
+</div></div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label"><i class="fa fa-pencil text-danger"></i> TTD Pasien / Keluarga</label>
+                                        <div class="col-sm-8">
+                                            <div style="border: 2px dashed #999; border-radius: 4px; background: #fafafa; width: 100%; height: 140px;">
+                                                <canvas id="canvas_ttd_pasien" width="350" height="140" style="touch-action: none; width: 100%; height: 100%; cursor: crosshair;"></canvas>
+                                            </div>
+                                            <input type="hidden" name="ttd_pasien_keluarga" id="ttd_pasien_keluarga" value="{$data.ttd_pasien_keluarga}">
+                                            <div style="margin-top: 5px;">
+                                                <button type="button" class="btn btn-default btn-xs" id="btn_clear_pasien"><i class="fa fa-eraser"></i> Hapus Goresan</button>
+                                                <span id="status_ttd_pasien" class="text-success" style="font-size: 11px; margin-left: 10px;">
+                                                    {if: !empty($data.ttd_pasien_keluarga)}<i class="fa fa-check-circle"></i> TTD Tersimpan{/if}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <div class="rsgm-reg-footer">
+                        <div>
+                            <a href="{?=url([ADMIN, 'form_rme', 'penjelasanbiayamanage'])?}" class="btn btn-default" style="border-radius: 6px;">
+                                <i class="fa fa-arrow-left"></i> Kembali ke Daftar
+                            </a>
+                        </div>
+                        <div class="rsgm-reg-actions">
+                            {if: !empty($data.id)}
+                            <a href="{?=url([ADMIN, 'form_rme', 'penjelasanbiayacetak'])?}&id={$data.id}" target="_blank" class="btn btn-info" style="font-weight: 600; border-radius: 6px;" title="Cetak Dokumen">
+                                <i class="fa fa-print"></i> Cetak
+                            </a>
+                            <a href="{?=url([ADMIN, 'form_rme', 'penjelasanbiayacetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn btn-danger" style="font-weight: 600; border-radius: 6px;" title="Unduh PDF">
+                                <i class="fa fa-file-pdf-o"></i> Unduh PDF
+                            </a>
+                            {/if}
+                            <button type="submit" class="btn btn-primary" style="font-weight: 700; border-radius: 6px;">
+                                <i class="fa fa-save"></i> Simpan Penjelasan Biaya
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+$(document).ready(function() {
+    function rsgmShowLookupMsg(msg, isError) {
+        var $box = $('#rsgm_patient_lookup_msg');
+        if ($box.length) {
+            $box.text(msg || '').css({
+                background: isError ? '#fef2f2' : '#f0fdf4',
+                color: isError ? '#991b1b' : '#166534',
+                border: isError ? '1px solid #fecaca' : '1px solid #bbf7d0'
+            }).show();
+        }
+    }
+
+    function hitungTotal() {
+        var tarif = parseFloat($('#tarif_kamar_per_malam').val()) || 0;
+        var lama = parseInt($('#perkiraan_lama_rawat').val()) || 0;
+        var kamar = tarif * lama;
+        $('#perkiraan_biaya_kamar').val(kamar);
+
+        var tindakan = parseFloat($('#perkiraan_biaya_tindakan').val()) || 0;
+        var obat = parseFloat($('#perkiraan_biaya_obat').val()) || 0;
+        var pem = parseFloat($('#perkiraan_biaya_pemeriksaan').val()) || 0;
+        var lain = parseFloat($('#perkiraan_biaya_lainnya').val()) || 0;
+        $('#total_perkiraan_biaya').val(kamar + tindakan + obat + pem + lain);
+    }
+
+    $('.kelas-radio').on('change', function() {
+        var tarif = $(this).data('tarif') || 0;
+        $('#tarif_kamar_per_malam').val(tarif);
+        if ((parseInt($('#perkiraan_lama_rawat').val()) || 0) === 0) {
+            $('#perkiraan_lama_rawat').val(1);
+        }
+        hitungTotal();
+    });
+
+    $('#btn_clear_kelas').on('click', function() {
+        $('.kelas-radio').prop('checked', false);
+        $('#tarif_kamar_per_malam').val(0);
+        $('#perkiraan_lama_rawat').val(0);
+        hitungTotal();
+    });
+
+    $('.calc-biaya').on('input change', hitungTotal);
+
+    $('#nip_petugas_admisi').on('change', function() {
+        var nama = $(this).find('option:selected').data('nama') || '';
+        if (nama) {
+            $('#nama_petugas_admisi').val(nama);
+        }
+    });
+
+    function cariPasien() {
+        var keyword = $('#no_rawat').val().trim();
+        if (!keyword) {
+            rsgmShowLookupMsg('Masukkan No. Rawat atau No. RM terlebih dahulu', true);
+            return;
+        }
+        $.ajax({
+            url: '{?=url([ADMIN, "form_rme", "penjelasanbiayagetpasien"])?}',
+            type: 'POST',
+            data: { no_rawat: keyword },
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success' && res.data) {
+                    $('#no_rawat').val(res.data.no_rawat);
+                    $('#no_rkm_medis').val(res.data.no_rkm_medis);
+                    $('#nama_pasien').val(res.data.nm_pasien);
+                    if (!$('#nama_pasien_keluarga').val()) {
+                        $('#nama_pasien_keluarga').val(res.data.p_jawab || res.data.nm_pasien);
+                    }
+                    if (!$('#hubungan_keluarga').val()) {
+                        $('#hubungan_keluarga').val(res.data.hubunganpj || 'Pasien Sendiri');
+                    }
+                } else {
+                    rsgmShowLookupMsg(res.message || 'Data pasien tidak ditemukan', true);
+                }
+            },
+            error: function() {
+                rsgmShowLookupMsg('Gagal mengambil data pasien.', true);
+            }
+        });
+    }
+
+    $('#btn_cari_pasien').on('click', cariPasien);
+    $('#no_rawat').on('keypress', function(e) {
+        if (e.which === 13) {
+            e.preventDefault();
+            cariPasien();
+        }
+    });
+
+    function initSigPad(canvasId, inputId, clearBtnId, statusId, existingData) {
+        var canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var drawing = false;
+        var prevX = 0, prevY = 0;
+
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 2.5;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+
+        if (existingData && existingData.indexOf('data:image') === 0) {
+            var img = new Image();
+            img.onload = function() {
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            };
+            img.src = existingData;
+        }
+
+        function getPos(c, e) {
+            var rect = c.getBoundingClientRect();
+            var clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            var clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            return {
+                x: (clientX - rect.left) * (c.width / rect.width),
+                y: (clientY - rect.top) * (c.height / rect.height)
+            };
+        }
+
+        function start(x, y) { drawing = true; prevX = x; prevY = y; }
+        function draw(x, y) {
+            if (!drawing) return;
+            ctx.beginPath();
+            ctx.moveTo(prevX, prevY);
+            ctx.lineTo(x, y);
+            ctx.stroke();
+            prevX = x; prevY = y;
+            $('#' + inputId).val(canvas.toDataURL('image/png'));
+            $('#' + statusId).html('<i class="fa fa-pencil text-primary"></i> Goresan aktif');
+        }
+        function stop() { drawing = false; }
+
+        $(canvas).on('mousedown', function(e) { var p = getPos(canvas, e.originalEvent); start(p.x, p.y); });
+        $(canvas).on('mousemove', function(e) { var p = getPos(canvas, e.originalEvent); draw(p.x, p.y); });
+        $(window).on('mouseup', stop);
+
+        canvas.addEventListener('touchstart', function(e) { e.preventDefault(); var p = getPos(canvas, e); start(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchmove', function(e) { e.preventDefault(); var p = getPos(canvas, e); draw(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchend', function(e) { e.preventDefault(); stop(); }, { passive: false });
+
+        $('#' + clearBtnId).on('click', function() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            $('#' + inputId).val('');
+            $('#' + statusId).html('<span class="text-muted">Goresan dihapus</span>');
+        });
+    }
+
+        initSigPad('canvas_ttd_pasien', 'ttd_pasien_keluarga', 'btn_clear_pasien', 'status_ttd_pasien', '{$data.ttd_pasien_keluarga}');
+
+    function syncRmeTteMeta() {
+        var nr = ($('#no_rawat').val() || '').trim();
+        var sn_penjelasan_biaya_admisi = ($('#nama_petugas_admisi').val() || '').trim();
+        $('.btn-tte-rme[data-ref_type="penjelasan_biaya_admisi"]').attr('data-ref_id', nr);
+        if (sn_penjelasan_biaya_admisi) $('.btn-tte-rme[data-ref_type="penjelasan_biaya_admisi"]').attr('data-signer_name', sn_penjelasan_biaya_admisi);
+    }
+    $('#no_rawat, #nama_petugas_admisi').on('input change blur', syncRmeTteMeta);
+    syncRmeTteMeta();
+});
+</script>
