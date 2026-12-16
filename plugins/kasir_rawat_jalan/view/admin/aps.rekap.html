@@ -1,0 +1,595 @@
+<style>
+  .rkp-stat {
+    background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;
+    padding: 14px 16px; height: 100%;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, .03);
+  }
+  .rkp-stat-lbl { font-size: 11.5px; color: #64748b; font-weight: 600; text-transform: uppercase; letter-spacing: .3px; }
+  .rkp-stat-val { font-size: 20px; font-weight: 800; color: #0f172a; margin: 4px 0 2px; font-variant-numeric: tabular-nums; }
+  .rkp-stat-sub { font-size: 11.5px; color: #64748b; }
+  .rkp-card {
+    background: #fff; border: 1px solid #dbe3ec; border-radius: 10px;
+    margin-bottom: 18px; overflow: hidden;
+  }
+  .rkp-card-head {
+    background: #f8fafc; padding: 11px 16px; border-bottom: 1px solid #e2e8f0;
+    display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+  }
+  .rkp-card-title { font-weight: 700; font-size: 13.5px; color: #0f172a; }
+  .rkp-badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+  .rkp-badge-belum { background: #fef3c7; color: #92400e; }
+  .rkp-badge-cicil { background: #e0e7ff; color: #3730a3; }
+  .rkp-badge-lunas { background: #d1fae5; color: #065f46; }
+  .rkp-badge-batal { background: #fee2e2; color: #991b1b; }
+  .rkp-unit-pill { background: #e0f2fe; color: #0369a1; }
+  .rkp-aps-date-inp {
+    border: none !important; box-shadow: none !important; background: transparent !important;
+    width: 125px !important; padding: 2px 4px !important; height: 26px !important; font-size: 12.5px !important;
+  }
+  .rsgm-fpill-cicil.active { background: #4f46e5 !important; border-color: #4338ca !important; color: #fff !important; }
+  .rsgm-fpill-batal.active { background: #dc2626 !important; border-color: #b91c1c !important; color: #fff !important; }
+  .rkp-print-header { display: none; margin-bottom: 14px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
+  @media print {
+    .main-header, .main-sidebar, .left-side, .content-header, .rkp-no-print, .rsgm-filter-bar { display: none !important; }
+    .content-wrapper, .panel, .panel-body { margin: 0 !important; padding: 0 !important; border: none !important; box-shadow: none !important; }
+    .rkp-print-header { display: block !important; }
+    .rkp-card { break-inside: avoid; border: 1px solid #cbd5e1; }
+  }
+</style>
+
+<div class="row" id="manage" style="margin-bottom:100px;">
+  <div class="col-md-12">
+    <div class="panel panel-default" style="border:1px solid #dbe3ec;border-radius:12px;box-shadow:0 4px 20px -2px rgba(15,23,42,.05);background:#fff;">
+      <div class="panel-heading rsgm-panel-head rkp-no-print" style="border-top-left-radius:12px;border-top-right-radius:12px;">
+        <h3 class="panel-title" style="display:flex;align-items:center;gap:9px;">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:#eff6ff;color:#2563eb;font-size:13.5px;">
+            <i class="fa fa-bar-chart"></i>
+          </span>
+          <span>{?=isset_or($rekap_title, 'Rekapitulasi APS per Unit')?}</span>
+        </h3>
+        <div class="rsgm-filter-bar">
+          <div class="rsgm-date-range">
+            <i class="fa fa-calendar rsgm-date-ico"></i>
+            <input type="date" id="rkpTglAwal" class="form-control input-sm rkp-aps-date-inp" value="{?=isset_or($tgl_awal)?}">
+            <span class="rsgm-date-sep">&ndash;</span>
+            <input type="date" id="rkpTglAkhir" class="form-control input-sm rkp-aps-date-inp" value="{?=isset_or($tgl_akhir)?}">
+          </div>
+          {if: empty($locked_unit)}
+          <select id="rkpUnitFilter" class="form-control input-sm" style="width:auto;height:32px;border-radius:8px;">
+            <option value="">Semua Unit APS</option>
+            <option value="apotek" {if: isset($selected_unit) && $selected_unit == 'apotek'}selected{/if}>APS Apotek</option>
+            <option value="laboratorium" {if: isset($selected_unit) && $selected_unit == 'laboratorium'}selected{/if}>APS Lab Klinik</option>
+            <option value="csu" {if: isset($selected_unit) && $selected_unit == 'csu'}selected{/if}>APS CSU / CSSD</option>
+            <option value="laundry" {if: isset($selected_unit) && $selected_unit == 'laundry'}selected{/if}>APS Laundry</option>
+          </select>
+          {/if}
+          <div class="rsgm-filter-pills" id="rkpStatusPills">
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-all active" data-status="">Semua</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-pending" data-status="BelumLunas">Belum Lunas</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-cicil" data-status="Cicil">Cicilan</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-paid" data-status="Lunas">Lunas</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-batal" data-status="Batal">Batal</button>
+          </div>
+          <a href="{?=isset_or($url_back, '#')?}" class="btn btn-default btn-sm" style="border-radius:8px;">
+            <i class="fa fa-arrow-left"></i> Kembali
+          </a>
+        </div>
+      </div>
+
+      <div class="panel-body" style="padding:20px;">
+        <div class="rkp-print-header">
+          <h3 style="margin:0 0 4px 0;font-weight:700;">{?=isset_or($rekap_title, 'Rekapitulasi APS per Unit')?}</h3>
+          <div style="font-size:12px;color:#334155;" id="rkpPrintMeta">Periode: {?=isset_or($tgl_awal)?} s/d {?=isset_or($tgl_akhir)?}</div>
+        </div>
+
+        <div id="rkpAlertBox" class="alert" style="display:none;border-radius:8px;margin-bottom:14px;"></div>
+
+        <div class="rkp-no-print" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+          <div style="font-size:12.5px;color:#475569;" id="rkpPeriodSummary">
+            Memuat data rekap...
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-default btn-sm" id="btnRefreshRekap">
+              <i class="fa fa-refresh"></i> Refresh
+            </button>
+            <button type="button" class="btn btn-primary btn-sm" id="btnPrintRekap">
+              <i class="fa fa-print"></i> Cetak Laporan
+            </button>
+            <a href="#" class="btn btn-success btn-sm" id="btnExportRekapCsv">
+              <i class="fa fa-file-excel-o"></i> Export CSV / Excel
+            </a>
+          </div>
+        </div>
+
+        <!-- 4 KPI Cards -->
+        <div class="row" style="margin-bottom:16px;">
+          <div class="col-sm-3" style="margin-bottom:10px;">
+            <div class="rkp-stat" style="border-left:4px solid #2563eb;">
+              <div class="rkp-stat-lbl">Kunjungan APS (Non-Batal)</div>
+              <div class="rkp-stat-val" id="kpiKunjungan">0</div>
+              <div class="rkp-stat-sub" id="kpiKunjunganSub">Lunas: 0 • Cicil: 0 • Belum: 0</div>
+            </div>
+          </div>
+          <div class="col-sm-3" style="margin-bottom:10px;">
+            <div class="rkp-stat" style="border-left:4px solid #0f766e;">
+              <div class="rkp-stat-lbl">Total Tagihan (Periode)</div>
+              <div class="rkp-stat-val" id="kpiTagihan">Rp 0</div>
+              <div class="rkp-stat-sub" id="kpiTagihanSub">Subtotal &minus; Potongan</div>
+            </div>
+          </div>
+          <div class="col-sm-3" style="margin-bottom:10px;">
+            <div class="rkp-stat" style="border-left:4px solid #f59e0b;">
+              <div class="rkp-stat-lbl">Terbayar &amp; Sisa Piutang</div>
+              <div class="rkp-stat-val" id="kpiPiutang" style="color:#b45309;">Rp 0</div>
+              <div class="rkp-stat-sub" id="kpiTerbayarSub">Terbayar: Rp 0</div>
+            </div>
+          </div>
+          <div class="col-sm-3" style="margin-bottom:10px;">
+            <div class="rkp-stat" style="border-left:4px solid #10b981;">
+              <div class="rkp-stat-lbl">Kas Masuk Periode (Tgl Bayar)</div>
+              <div class="rkp-stat-val" id="kpiKasMasuk" style="color:#047857;">Rp 0</div>
+              <div class="rkp-stat-sub" id="kpiKasMasukSub">Tunai: Rp 0 • Non-Tunai: Rp 0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabel 1: Ringkasan per Unit -->
+        <div class="rkp-card">
+          <div class="rkp-card-head">
+            <span class="rkp-card-title"><i class="fa fa-hospital-o text-primary"></i> Rekap Kunjungan &amp; Omzet per Unit</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table table-bordered table-striped table-condensed" style="margin-bottom:0;font-size:12.5px;">
+              <thead>
+                <tr style="background:#f8fafc;">
+                  <th>Unit APS</th>
+                  <th class="text-center">Kunjungan</th>
+                  <th class="text-center">Lunas</th>
+                  <th class="text-center">Cicilan</th>
+                  <th class="text-center">Belum Bayar</th>
+                  <th class="text-center">Batal</th>
+                  <th class="text-right">Total Tagihan</th>
+                  <th class="text-right">Terbayar</th>
+                  <th class="text-right">Sisa Piutang</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyRekapUnit">
+                <tr><td colspan="9" class="text-center text-muted">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tabel 2: Obat / Pemeriksaan / Layanan Terbanyak -->
+        <div class="rkp-card">
+          <div class="rkp-card-head">
+            <span class="rkp-card-title"><i class="fa fa-star text-warning"></i> Rekap Obat, Pemeriksaan &amp; Layanan APS Terbanyak</span>
+            <div class="rkp-no-print" style="display:flex;gap:8px;align-items:center;">
+              <input type="text" id="rkpItemSearch" class="form-control input-sm" style="width:220px;" placeholder="Filter nama / kode item...">
+              <span class="label label-default" id="rkpItemCount">0 item</span>
+            </div>
+          </div>
+          <div class="table-responsive" style="max-height:380px;overflow-y:auto;">
+            <table class="table table-bordered table-striped table-condensed" style="margin-bottom:0;font-size:12.5px;">
+              <thead>
+                <tr style="background:#f8fafc;">
+                  <th style="width:40px;">No</th>
+                  <th>Unit</th>
+                  <th>Kategori</th>
+                  <th>Kode</th>
+                  <th>Nama Obat / Pemeriksaan / Layanan</th>
+                  <th class="text-center">Jml Trx</th>
+                  <th class="text-right">Total Qty</th>
+                  <th class="text-right">Total Nilai</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyRekapTopItems">
+                <tr><td colspan="8" class="text-center text-muted">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Tabel 3: Daftar Transaksi -->
+        <div class="rkp-card">
+          <div class="rkp-card-head">
+            <span class="rkp-card-title"><i class="fa fa-list-alt text-info"></i> Daftar Transaksi APS Pada Periode Ini</span>
+            <div class="rkp-no-print" style="display:flex;gap:8px;align-items:center;">
+              <input type="text" id="rkpTrxSearch" class="form-control input-sm" style="width:220px;" placeholder="Cari No. APS / nama pasien...">
+              <span class="label label-default" id="rkpTrxCount">0 transaksi</span>
+            </div>
+          </div>
+          <div class="table-responsive" style="max-height:420px;overflow-y:auto;">
+            <table class="table table-bordered table-striped table-condensed" style="margin-bottom:0;font-size:12.5px;">
+              <thead>
+                <tr style="background:#f8fafc;">
+                  <th>No. APS</th>
+                  <th>Waktu</th>
+                  <th>Unit</th>
+                  <th>Pasien / Pemohon</th>
+                  <th>Pengirim / Instansi</th>
+                  <th class="text-center">Item</th>
+                  <th class="text-right">Tagihan</th>
+                  <th class="text-right">Terbayar</th>
+                  <th class="text-right">Sisa</th>
+                  <th class="text-center">Status</th>
+                  <th class="text-center rkp-no-print">Kuitansi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyRekapTrx">
+                <tr><td colspan="11" class="text-center text-muted">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var URL_DATA = '{?=isset_or($url_data)?}';
+  var URL_EXPORT = '{?=isset_or($url_export)?}';
+  var URL_KUITANSI = '{?=isset_or($url_kuitansi)?}';
+  var LOCKED_UNIT = '{?=isset_or($locked_unit, "")?}';
+  var activeStatus = '';
+  var lastReport = null;
+
+  function formatRp(num) {
+    var n = Math.round(Number(num) || 0);
+    return 'Rp ' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function formatNum(num) {
+    var v = Number(num) || 0;
+    if (Math.abs(v - Math.round(v)) < 0.001) {
+      return Math.round(v).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    }
+    return v.toFixed(2).replace('.', ',');
+  }
+
+  function getSelectedUnit() {
+    if (LOCKED_UNIT) return LOCKED_UNIT;
+    var el = document.getElementById('rkpUnitFilter');
+    return el ? (el.value || '') : '';
+  }
+
+  function buildParams() {
+    return new URLSearchParams({
+      tgl_awal: document.getElementById('rkpTglAwal').value,
+      tgl_akhir: document.getElementById('rkpTglAkhir').value,
+      unit: getSelectedUnit(),
+      status_bayar: activeStatus
+    });
+  }
+
+  function updateExportHref() {
+    var sep = URL_EXPORT.indexOf('?') >= 0 ? '&' : '?';
+    document.getElementById('btnExportRekapCsv').href = URL_EXPORT + sep + buildParams().toString();
+  }
+
+  function renderStatusBadge(el, status) {
+    var cls = 'rkp-badge-belum';
+    var lbl = 'Belum Bayar';
+    if (status === 'Lunas') { cls = 'rkp-badge-lunas'; lbl = 'Lunas'; }
+    else if (status === 'Cicil') { cls = 'rkp-badge-cicil'; lbl = 'Cicilan'; }
+    else if (status === 'Batal') { cls = 'rkp-badge-batal'; lbl = 'Batal'; }
+    el.className = 'rkp-badge ' + cls;
+    el.textContent = lbl;
+  }
+
+  function renderUnitTable(rows) {
+    var tbody = document.getElementById('tbodyRekapUnit');
+    tbody.replaceChildren();
+    if (!Array.isArray(rows) || rows.length === 0) {
+      var trE = document.createElement('tr');
+      var tdE = document.createElement('td');
+      tdE.colSpan = 9;
+      tdE.className = 'text-center text-muted';
+      tdE.textContent = 'Tidak ada data unit pada periode ini.';
+      trE.appendChild(tdE);
+      tbody.appendChild(trE);
+      return;
+    }
+
+    var sumTrx = 0, sumLun = 0, sumCic = 0, sumBel = 0, sumBat = 0, sumTag = 0, sumByr = 0, sumSisa = 0;
+    rows.forEach(function(u) {
+      sumTrx += Number(u.jumlah_transaksi) || 0;
+      sumLun += Number(u.cnt_lunas) || 0;
+      sumCic += Number(u.cnt_cicil) || 0;
+      sumBel += Number(u.cnt_belum) || 0;
+      sumBat += Number(u.cnt_batal) || 0;
+      sumTag += Number(u.total_tagihan) || 0;
+      sumByr += Number(u.total_terbayar) || 0;
+      sumSisa += Number(u.total_piutang) || 0;
+
+      var tr = document.createElement('tr');
+      var cells = [
+        { txt: u.label, bold: true },
+        { txt: String(u.jumlah_transaksi || 0), cls: 'text-center' },
+        { txt: String(u.cnt_lunas || 0), cls: 'text-center' },
+        { txt: String(u.cnt_cicil || 0), cls: 'text-center' },
+        { txt: String(u.cnt_belum || 0), cls: 'text-center' },
+        { txt: String(u.cnt_batal || 0), cls: 'text-center text-muted' },
+        { txt: formatRp(u.total_tagihan), cls: 'text-right' },
+        { txt: formatRp(u.total_terbayar), cls: 'text-right text-success' },
+        { txt: formatRp(u.total_piutang), cls: 'text-right text-warning' }
+      ];
+      cells.forEach(function(c) {
+        var td = document.createElement('td');
+        if (c.cls) td.className = c.cls;
+        if (c.bold) {
+          var b = document.createElement('strong');
+          b.textContent = c.txt;
+          td.appendChild(b);
+        } else {
+          td.textContent = c.txt;
+        }
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    });
+
+    if (rows.length > 1) {
+      var trT = document.createElement('tr');
+      trT.style.background = '#f8fafc';
+      trT.style.fontWeight = '700';
+      var totCells = [
+        'TOTAL',
+        String(sumTrx), String(sumLun), String(sumCic), String(sumBel), String(sumBat),
+        formatRp(sumTag), formatRp(sumByr), formatRp(sumSisa)
+      ];
+      totCells.forEach(function(txt, i) {
+        var td = document.createElement('td');
+        if (i >= 1 && i <= 5) td.className = 'text-center';
+        else if (i >= 6) td.className = 'text-right';
+        td.textContent = txt;
+        trT.appendChild(td);
+      });
+      tbody.appendChild(trT);
+    }
+  }
+
+  function renderTopItems(items) {
+    var tbody = document.getElementById('tbodyRekapTopItems');
+    tbody.replaceChildren();
+    var q = (document.getElementById('rkpItemSearch').value || '').trim().toLowerCase();
+    var filtered = (items || []).filter(function(it) {
+      if (!q) return true;
+      var hay = ((it.kode || '') + ' ' + (it.nama || '') + ' ' + (it.kategori || '') + ' ' + (it.unit_label || '')).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+    document.getElementById('rkpItemCount').textContent = filtered.length + ' item';
+
+    if (filtered.length === 0) {
+      var trE = document.createElement('tr');
+      var tdE = document.createElement('td');
+      tdE.colSpan = 8;
+      tdE.className = 'text-center text-muted';
+      tdE.textContent = 'Belum ada item pada filter ini.';
+      trE.appendChild(tdE);
+      tbody.appendChild(trE);
+      return;
+    }
+
+    filtered.forEach(function(it, idx) {
+      var tr = document.createElement('tr');
+      var tdNo = document.createElement('td');
+      tdNo.textContent = String(idx + 1);
+
+      var tdUnit = document.createElement('td');
+      var bU = document.createElement('span');
+      bU.className = 'rkp-badge rkp-unit-pill';
+      bU.textContent = it.unit_label || it.unit;
+      tdUnit.appendChild(bU);
+
+      var tdKat = document.createElement('td');
+      tdKat.textContent = it.kategori || '-';
+
+      var tdKode = document.createElement('td');
+      tdKode.textContent = it.kode || '-';
+
+      var tdNm = document.createElement('td');
+      var bNm = document.createElement('strong');
+      bNm.textContent = it.nama || '-';
+      tdNm.appendChild(bNm);
+
+      var tdTrx = document.createElement('td');
+      tdTrx.className = 'text-center';
+      tdTrx.textContent = String(it.jumlah_trx || 0);
+
+      var tdQty = document.createElement('td');
+      tdQty.className = 'text-right';
+      tdQty.textContent = formatNum(it.total_qty) + (it.satuan ? ' ' + it.satuan : '');
+
+      var tdVal = document.createElement('td');
+      tdVal.className = 'text-right';
+      var bVal = document.createElement('strong');
+      bVal.textContent = formatRp(it.total_nilai);
+      tdVal.appendChild(bVal);
+
+      tr.appendChild(tdNo);
+      tr.appendChild(tdUnit);
+      tr.appendChild(tdKat);
+      tr.appendChild(tdKode);
+      tr.appendChild(tdNm);
+      tr.appendChild(tdTrx);
+      tr.appendChild(tdQty);
+      tr.appendChild(tdVal);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function renderTransaksi(list) {
+    var tbody = document.getElementById('tbodyRekapTrx');
+    tbody.replaceChildren();
+    var q = (document.getElementById('rkpTrxSearch').value || '').trim().toLowerCase();
+    var filtered = (list || []).filter(function(r) {
+      if (!q) return true;
+      var hay = ((r.no_aps || '') + ' ' + (r.nama_pasien || '') + ' ' + (r.dokter_pengirim || '') + ' ' + (r.unit_label || '')).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+    document.getElementById('rkpTrxCount').textContent = filtered.length + ' transaksi';
+
+    if (filtered.length === 0) {
+      var trE = document.createElement('tr');
+      var tdE = document.createElement('td');
+      tdE.colSpan = 11;
+      tdE.className = 'text-center text-muted';
+      tdE.textContent = 'Tidak ada transaksi pada periode ini.';
+      trE.appendChild(tdE);
+      tbody.appendChild(trE);
+      return;
+    }
+
+    var kSep = URL_KUITANSI.indexOf('?') >= 0 ? '&' : '?';
+    filtered.forEach(function(r) {
+      var tr = document.createElement('tr');
+
+      var tdNo = document.createElement('td');
+      var bNo = document.createElement('strong');
+      bNo.style.color = '#1d4ed8';
+      bNo.textContent = r.no_aps;
+      tdNo.appendChild(bNo);
+
+      var tdWkt = document.createElement('td');
+      tdWkt.style.whiteSpace = 'nowrap';
+      tdWkt.textContent = r.tgl_transaksi + ' ' + (r.jam_transaksi || '').slice(0, 5);
+
+      var tdUnit = document.createElement('td');
+      var bUnit = document.createElement('span');
+      bUnit.className = 'rkp-badge rkp-unit-pill';
+      bUnit.textContent = r.unit_label || r.unit;
+      tdUnit.appendChild(bUnit);
+
+      var tdPas = document.createElement('td');
+      tdPas.textContent = r.nama_pasien || '-';
+
+      var tdPeng = document.createElement('td');
+      tdPeng.textContent = r.dokter_pengirim || '-';
+
+      var tdItm = document.createElement('td');
+      tdItm.className = 'text-center';
+      tdItm.textContent = String(r.jumlah_item || 0);
+
+      var tdTag = document.createElement('td');
+      tdTag.className = 'text-right';
+      tdTag.textContent = formatRp(r.total_bayar);
+
+      var tdByr = document.createElement('td');
+      tdByr.className = 'text-right';
+      tdByr.style.color = '#047857';
+      tdByr.textContent = formatRp(r.jumlah_bayar);
+
+      var tdSisa = document.createElement('td');
+      tdSisa.className = 'text-right';
+      tdSisa.textContent = formatRp(r.sisa_tagihan);
+
+      var tdSt = document.createElement('td');
+      tdSt.className = 'text-center';
+      var spSt = document.createElement('span');
+      renderStatusBadge(spSt, r.status_bayar);
+      tdSt.appendChild(spSt);
+
+      var tdAct = document.createElement('td');
+      tdAct.className = 'text-center rkp-no-print';
+      var aKuit = document.createElement('a');
+      aKuit.href = URL_KUITANSI + kSep + 'no_aps=' + encodeURIComponent(r.no_aps);
+      aKuit.target = '_blank';
+      aKuit.className = 'btn btn-success btn-xs';
+      aKuit.textContent = 'Kuitansi';
+      tdAct.appendChild(aKuit);
+
+      tr.appendChild(tdNo);
+      tr.appendChild(tdWkt);
+      tr.appendChild(tdUnit);
+      tr.appendChild(tdPas);
+      tr.appendChild(tdPeng);
+      tr.appendChild(tdItm);
+      tr.appendChild(tdTag);
+      tr.appendChild(tdByr);
+      tr.appendChild(tdSisa);
+      tr.appendChild(tdSt);
+      tr.appendChild(tdAct);
+      tbody.appendChild(tr);
+    });
+  }
+
+  function loadRekap() {
+    updateExportHref();
+    var sep = URL_DATA.indexOf('?') >= 0 ? '&' : '?';
+    var params = buildParams();
+    fetch(URL_DATA + sep + params.toString(), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        var alertEl = document.getElementById('rkpAlertBox');
+        if (!res || res.status !== 'success' || !res.report) {
+          alertEl.className = 'alert alert-danger';
+          alertEl.textContent = (res && res.message) || 'Gagal memuat laporan rekap APS.';
+          alertEl.style.display = 'block';
+          return;
+        }
+        alertEl.style.display = 'none';
+        var rep = res.report;
+        lastReport = rep;
+
+        var f = rep.filters || {};
+        var unitTxt = f.unit ? f.unit.toUpperCase() : 'SEMUA UNIT';
+        document.getElementById('rkpPeriodSummary').textContent = 'Periode: ' + f.tgl_awal + ' s/d ' + f.tgl_akhir + ' • Filter Unit: ' + unitTxt;
+        document.getElementById('rkpPrintMeta').textContent = 'Periode: ' + f.tgl_awal + ' s/d ' + f.tgl_akhir + ' • Unit: ' + unitTxt + ' • Dicetak: ' + new Date().toLocaleString('id-ID');
+
+        var kpi = rep.kpi || {};
+        document.getElementById('kpiKunjungan').textContent = String(kpi.total_transaksi || 0);
+        document.getElementById('kpiKunjunganSub').textContent = 'Lunas: ' + (kpi.cnt_lunas || 0) + ' • Cicil: ' + (kpi.cnt_cicil || 0) + ' • Belum: ' + (kpi.cnt_belum || 0) + ' (Batal: ' + (kpi.cnt_batal || 0) + ')';
+
+        document.getElementById('kpiTagihan').textContent = formatRp(kpi.total_tagihan);
+        document.getElementById('kpiTagihanSub').textContent = 'Subtotal: ' + formatRp(kpi.total_subtotal) + ' • Potongan: ' + formatRp(kpi.total_potongan);
+
+        document.getElementById('kpiPiutang').textContent = formatRp(kpi.total_piutang);
+        document.getElementById('kpiTerbayarSub').textContent = 'Sudah Terbayar (Trx): ' + formatRp(kpi.total_terbayar);
+
+        var pen = rep.penerimaan_periode || {};
+        document.getElementById('kpiKasMasuk').textContent = formatRp(pen.total_masuk);
+        document.getElementById('kpiKasMasukSub').textContent = 'Tunai: ' + formatRp(pen.tunai) + ' • Non-Tunai: ' + formatRp(pen.nontunai) + ' (' + (pen.jumlah_bayar_count || 0) + 'x bayar)';
+
+        renderUnitTable(rep.per_unit || []);
+        renderTopItems(rep.top_items || []);
+        renderTransaksi(rep.transaksi || []);
+      })
+      .catch(function() {
+        var alertEl = document.getElementById('rkpAlertBox');
+        alertEl.className = 'alert alert-danger';
+        alertEl.textContent = 'Terjadi kesalahan jaringan saat memuat data rekap.';
+        alertEl.style.display = 'block';
+      });
+  }
+
+  document.querySelectorAll('#rkpStatusPills button').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#rkpStatusPills button').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      activeStatus = btn.getAttribute('data-status') || '';
+      loadRekap();
+    });
+  });
+
+  ['rkpTglAwal', 'rkpTglAkhir'].forEach(function(id) {
+    document.getElementById(id).addEventListener('change', loadRekap);
+  });
+  var unitEl = document.getElementById('rkpUnitFilter');
+  if (unitEl) {
+    unitEl.addEventListener('change', loadRekap);
+  }
+  document.getElementById('btnRefreshRekap').addEventListener('click', loadRekap);
+  document.getElementById('btnPrintRekap').addEventListener('click', function() { window.print(); });
+  document.getElementById('rkpItemSearch').addEventListener('input', function() {
+    if (lastReport) renderTopItems(lastReport.top_items || []);
+  });
+  document.getElementById('rkpTrxSearch').addEventListener('input', function() {
+    if (lastReport) renderTransaksi(lastReport.transaksi || []);
+  });
+
+  loadRekap();
+})();
+</script>

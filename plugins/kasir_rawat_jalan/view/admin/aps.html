@@ -1,0 +1,823 @@
+<style>
+  .rsgm-aps-table-card {
+    background: #fff;
+    border: 1px solid #dbe3ec;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-top: 14px;
+  }
+  .rsgm-aps-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .rsgm-aps-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid #dbe3ec;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .rsgm-aps-search {
+    position: relative;
+    width: 260px;
+    max-width: 100%;
+  }
+  .rsgm-aps-search i {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 12px;
+  }
+  .rsgm-aps-search input {
+    padding-left: 30px !important;
+    border-radius: 8px !important;
+  }
+  .rsgm-aps-tbl thead th {
+    background: #f8fafc;
+    color: #1e3a8a;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    border-bottom: 2px solid #dbe3ec !important;
+    white-space: nowrap;
+  }
+  .rsgm-aps-tbl tbody tr { cursor: pointer; transition: background .15s; }
+  .rsgm-aps-tbl tbody tr:hover { background: #f8fafc; }
+  .rsgm-aps-tbl tbody tr.kaps-row-active { background: #eff6ff !important; }
+  .kaps-stat { border-radius: 10px; padding: 12px 16px; border: 1px solid #dbe3ec; background: #f8fafc; }
+  .kaps-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .kaps-belum { background: #fef3c7; color: #92400e; }
+  .kaps-cicil { background: #e0e7ff; color: #3730a3; }
+  .kaps-lunas { background: #d1fae5; color: #065f46; }
+  .kaps-batal { background: #fee2e2; color: #991b1b; }
+  .kaps-unit-apt { background: #dbeafe; color: #1e40af; }
+  .kaps-unit-lab { background: #ede9fe; color: #5b21b6; }
+  .kaps-unit-csu { background: #dcfce7; color: #166534; }
+  .kaps-unit-lnd { background: #e0f2fe; color: #075985; }
+  .rsgm-fpill-cicil.active { background: #4f46e5 !important; border-color: #4338ca !important; color: #fff !important; }
+  .rsgm-fpill-batal.active { background: #dc2626 !important; border-color: #b91c1c !important; color: #fff !important; }
+  .rsgm-aps-date-inp {
+    border: none !important; box-shadow: none !important; background: transparent !important;
+    width: 125px !important; padding: 2px 4px !important; height: 26px !important; font-size: 12.5px !important;
+  }
+  .kaps-kpi-mini {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px;
+  }
+  .kaps-kpi-cell {
+    background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px;
+  }
+  .kaps-kpi-lbl { font-size: 10.5px; color: #64748b; text-transform: uppercase; font-weight: 700; }
+  .kaps-kpi-val { font-size: 14px; font-weight: 800; color: #0f172a; margin-top: 2px; }
+</style>
+
+<div class="row" id="manage" style="margin-bottom:100px;">
+  <div class="col-md-12">
+    <div class="panel panel-default" style="border:1px solid #dbe3ec;border-radius:12px;box-shadow:0 4px 20px -2px rgba(15,23,42,.05);background:#fff;">
+      <div class="panel-heading rsgm-panel-head" style="border-top-left-radius:12px;border-top-right-radius:12px;">
+        <h3 class="panel-title" style="display:flex;align-items:center;gap:9px;">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:#eff6ff;color:#2563eb;font-size:13.5px;">
+            <i class="fa fa-calculator"></i>
+          </span>
+          <span>Kasir APS (Apotek, Lab Klinik, CSU &amp; Laundry)</span>
+        </h3>
+        <div class="rsgm-filter-bar">
+          <div class="rsgm-date-range">
+            <i class="fa fa-calendar rsgm-date-ico"></i>
+            <input type="date" id="kapsTglAwal" class="form-control input-sm rsgm-aps-date-inp" value="{?=isset_or($tgl_hari_ini)?}">
+            <span class="rsgm-date-sep">&ndash;</span>
+            <input type="date" id="kapsTglAkhir" class="form-control input-sm rsgm-aps-date-inp" value="{?=isset_or($tgl_hari_ini)?}">
+          </div>
+          <div class="rsgm-filter-pills" id="kapsStatusPills">
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-all" data-status="">Semua</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-pending active" data-status="BelumLunas">Belum Lunas</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-cicil" data-status="Cicil">Cicilan</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-paid" data-status="Lunas">Lunas</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-batal" data-status="Batal">Batal</button>
+          </div>
+          <div class="rsgm-mode-switch">
+            <a href="{?=url([ADMIN,'kasir_rawat_jalan','manage'])?}"><i class="fa fa-wheelchair"></i> Rawat Jalan</a>
+            <a href="{?=url([ADMIN,'kasir_rawat_jalan','aps'])?}" class="active"><i class="fa fa-user-plus"></i> APS</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-body" style="padding:20px;">
+        <div id="kasirApsAlert" class="alert" style="display:none;border-radius:8px;margin-bottom:14px;"></div>
+
+        <!-- Ringkasan Omzet & Sisa Tagihan APS -->
+        <div class="row">
+          <div class="col-sm-6" style="margin-bottom:10px;">
+            <div class="kaps-stat" style="border-left:4px solid #f59e0b;">
+              <div style="font-size:12px;color:#64748b;">Sisa Piutang / Belum Lunas (Termasuk Cicilan)</div>
+              <div style="font-size:20px;font-weight:700;color:#b45309;" id="statBelumSum">Rp 0</div>
+              <small class="text-muted" id="statBelumCnt">0 transaksi</small>
+            </div>
+          </div>
+          <div class="col-sm-6" style="margin-bottom:10px;">
+            <div class="kaps-stat" style="border-left:4px solid #10b981;">
+              <div style="font-size:12px;color:#64748b;">Total Pembayaran Masuk (Lunas + Cicilan)</div>
+              <div style="font-size:20px;font-weight:700;color:#047857;" id="statLunasSum">Rp 0</div>
+              <small class="text-muted" id="statLunasCnt">0 transaksi lunas</small>
+            </div>
+          </div>
+        </div>
+
+        <!-- Tabel Daftar Tagihan APS Full Width -->
+        <div class="rsgm-aps-table-card">
+          <div class="rsgm-aps-toolbar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span class="rsgm-aps-count-pill">
+                <i class="fa fa-list text-primary"></i>
+                <span id="kapsTotalCount">Total: 0 Transaksi</span>
+              </span>
+              <select id="kapsUnit" class="form-control input-sm" style="width:auto;display:inline-block;height:30px;border-radius:8px;">
+                <option value="">Semua Unit</option>
+                <option value="apotek">Apotek APS</option>
+                <option value="laboratorium">Lab Klinik APS</option>
+                <option value="csu">CSU / CSSD APS</option>
+                <option value="laundry">Laundry APS</option>
+              </select>
+              <label style="font-weight:600;font-size:12px;margin:0;display:inline-flex;align-items:center;gap:5px;cursor:pointer;color:#334155;">
+                <input type="checkbox" id="kapsAllDates" style="margin:0;"> Lintas Tanggal (Tunggakan Lalu)
+              </label>
+              <button type="button" class="btn btn-default btn-xs" id="btnRefreshKasirAps">
+                <i class="fa fa-refresh"></i> Refresh
+              </button>
+              <a href="{?=url([ADMIN,'kasir_rawat_jalan','apsrekap'])?}" class="btn btn-default btn-xs">
+                <i class="fa fa-bar-chart text-primary"></i> Rekap APS
+              </a>
+            </div>
+            <div class="rsgm-aps-search">
+              <i class="fa fa-search"></i>
+              <input type="text" id="kapsSearch" class="form-control input-sm" placeholder="Cari No. APS, nama pasien...">
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-striped table-hover rsgm-aps-tbl" width="100%" style="margin-bottom:0;font-size:12.5px;">
+              <thead>
+                <tr>
+                  <th>No. APS</th>
+                  <th>Tgl. Transaksi</th>
+                  <th>Unit</th>
+                  <th>Nama Pasien</th>
+                  <th class="text-right">Tagihan</th>
+                  <th class="text-right">Terbayar</th>
+                  <th class="text-right">Sisa</th>
+                  <th class="text-center">Status</th>
+                  <th class="text-center" style="width:160px;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyKasirApsList">
+                <tr><td colspan="9" class="text-center text-muted" style="padding:20px;">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Panel Rincian, Cicilan/Pembayaran & Riwayat Pembayaran (RSGM 2-Kolom Shell) -->
+        <div id="kapsDetailPanel" style="display:none;margin-top:18px;">
+          <div class="rsgm-reg-shell">
+            <div class="rsgm-reg-grid">
+              <!-- Kiri: Rincian Layanan + Riwayat Pembayaran/Cicilan -->
+              <div class="rsgm-reg-col rsgm-reg-col-main">
+                <div class="rsgm-reg-header">
+                  <h4 class="rsgm-reg-title">
+                    <span class="rsgm-reg-icon"><i class="fa fa-file-text-o"></i></span>
+                    <span id="kapsDetNo">-</span>
+                  </h4>
+                  <div style="display:flex;gap:6px;align-items:center;">
+                    <span id="kapsDetUnitBadge" class="kaps-badge kaps-unit-apt">Apotek</span>
+                    <span id="kapsDetStatusBadge" class="kaps-badge kaps-belum">Belum Bayar</span>
+                  </div>
+                </div>
+                <div class="rsgm-reg-body">
+                  <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 12px;margin-bottom:12px;font-size:12.5px;">
+                    <div><strong>Pasien:</strong> <span id="kapsDetNama">-</span> (<span id="kapsDetUmurJk">-</span>)</div>
+                    <div><strong>HP / Alamat:</strong> <span id="kapsDetTlp">-</span> &mdash; <span id="kapsDetAlamat">-</span></div>
+                    <small class="text-muted" id="kapsDetSub">-</small>
+                  </div>
+
+                  <div class="table-responsive" style="margin-bottom:14px;">
+                    <table class="table table-bordered table-condensed" style="font-size:12.5px;margin-bottom:0;">
+                      <thead>
+                        <tr style="background:#f8fafc;">
+                          <th style="width:36px;">No</th>
+                          <th id="kapsColItemName">Rincian Layanan</th>
+                          <th class="text-right" style="width:60px;">Qty</th>
+                          <th class="text-right" style="width:115px;">Subtotal</th>
+                        </tr>
+                      </thead>
+                      <tbody id="tbodyKasirApsItems"></tbody>
+                      <tfoot>
+                        <tr>
+                          <th colspan="3" class="text-right">Total Tagihan Layanan</th>
+                          <th class="text-right" id="kapsDetSubtotal">Rp 0</th>
+                        </tr>
+                      </tfoot>
+                    </table>
+                  </div>
+
+                  <!-- Riwayat Pembayaran / Cicilan (persis Kasir Rawat Jalan) -->
+                  <div style="font-weight:700;font-size:12px;color:#334155;margin-bottom:6px;">
+                    <i class="fa fa-history text-primary"></i> Riwayat Pembayaran / Cicilan (Masuk Rekap Kasir)
+                  </div>
+                  <div class="table-responsive">
+                    <table class="table table-bordered table-condensed" style="font-size:12px;margin-bottom:0;">
+                      <thead>
+                        <tr style="background:#f8fafc;">
+                          <th>No. Faktur</th>
+                          <th>Tgl &amp; Jam Bayar</th>
+                          <th>Keterangan</th>
+                          <th class="text-right">Potongan</th>
+                          <th class="text-right">Dibayar</th>
+                          <th class="text-center" style="width:52px;">Hapus</th>
+                        </tr>
+                      </thead>
+                      <tbody id="tbodyKasirApsPayments">
+                        <tr><td colspan="6" class="text-center text-muted">Belum ada pembayaran.</td></tr>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Kanan: Input Pembayaran / Cicilan & Kuitansi -->
+              <div class="rsgm-reg-col rsgm-reg-col-side">
+                <div class="rsgm-reg-header">
+                  <h4 class="rsgm-reg-title">
+                    <span class="rsgm-reg-icon"><i class="fa fa-money"></i></span>
+                    <span>Pembayaran / Cicilan</span>
+                  </h4>
+                  <button type="button" id="btnCloseKapsDetail" class="btn btn-default btn-xs">
+                    <i class="fa fa-times"></i> Tutup
+                  </button>
+                </div>
+                <div class="rsgm-reg-body">
+                  <div class="kaps-kpi-mini">
+                    <div class="kaps-kpi-cell">
+                      <div class="kaps-kpi-lbl">Tagihan Bersih</div>
+                      <div class="kaps-kpi-val" id="kapsKpiTotal">Rp 0</div>
+                    </div>
+                    <div class="kaps-kpi-cell">
+                      <div class="kaps-kpi-lbl">Sudah Bayar</div>
+                      <div class="kaps-kpi-val" style="color:#047857;" id="kapsKpiPaid">Rp 0</div>
+                    </div>
+                    <div class="kaps-kpi-cell">
+                      <div class="kaps-kpi-lbl">Sisa Tagihan</div>
+                      <div class="kaps-kpi-val" style="color:#b45309;" id="kapsKpiSisa">Rp 0</div>
+                    </div>
+                  </div>
+
+                  <div id="kapsPayFormWrap">
+                    <div class="form-horizontal">
+                      <div class="form-group" style="margin-bottom:8px;">
+                        <label class="col-sm-4 control-label" style="font-size:12px;">Tgl. Bayar</label>
+                        <div class="col-sm-8">
+                          <input type="date" id="kapsInputTglBayar" class="form-control input-sm" value="{?=isset_or($tgl_hari_ini)?}">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin-bottom:8px;">
+                        <label class="col-sm-4 control-label" style="font-size:12px;">Potongan (Rp)</label>
+                        <div class="col-sm-8">
+                          <input type="number" id="kapsInputPotongan" class="form-control input-sm" min="0" value="0">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin-bottom:8px;">
+                        <label class="col-sm-4 control-label" style="font-size:12px;">Metode Bayar</label>
+                        <div class="col-sm-8">
+                          <select id="kapsInputMetode" class="form-control input-sm">
+                            <option value="Tunai">Tunai</option>
+                            <option value="QRIS">QRIS</option>
+                            <option value="Transfer">Transfer</option>
+                            <option value="EDC / Debit">EDC / Debit</option>
+                          </select>
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin-bottom:8px;">
+                        <label class="col-sm-4 control-label" style="font-size:12px;">Sisa Harus Bayar</label>
+                        <div class="col-sm-8">
+                          <input type="text" id="kapsDisplayHarusBayar" class="form-control input-sm" readonly style="font-weight:700;color:#1d4ed8;">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin-bottom:8px;">
+                        <label class="col-sm-4 control-label" style="font-size:12px;">Nominal Bayar</label>
+                        <div class="col-sm-8">
+                          <div class="input-group input-group-sm">
+                            <input type="number" id="kapsInputBayar" class="form-control" min="0" value="0">
+                            <span class="input-group-btn">
+                              <button type="button" id="btnKapsPasSisa" class="btn btn-default" title="Isi penuh sesuai sisa">Lunas</button>
+                            </span>
+                          </div>
+                          <small class="text-muted" style="font-size:11px;">Isi kurang dari sisa untuk mencatat <strong>cicilan</strong>.</small>
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin-bottom:8px;">
+                        <label class="col-sm-4 control-label" style="font-size:12px;" id="kapsLabelHasilBayar">Sisa / Kembalian</label>
+                        <div class="col-sm-8">
+                          <input type="text" id="kapsDisplayKembalian" class="form-control input-sm" readonly value="Rp 0">
+                        </div>
+                      </div>
+                      <div class="form-group" style="margin-bottom:10px;">
+                        <label class="col-sm-4 control-label" style="font-size:12px;">Catatan</label>
+                        <div class="col-sm-8">
+                          <input type="text" id="kapsInputCatatan" class="form-control input-sm" placeholder="No. ref QRIS / keterangan cicilan">
+                        </div>
+                      </div>
+                    </div>
+                    <button type="button" id="btnProsesBayarAps" class="btn btn-primary btn-block btn-sm" style="font-weight:700;padding:8px;">
+                      <i class="fa fa-check-circle"></i> Simpan Pembayaran / Cicilan
+                    </button>
+                  </div>
+
+                  <div id="kapsPaidBanner" class="alert alert-success" style="display:none;font-size:12.5px;margin-bottom:12px;">
+                    <i class="fa fa-check-circle"></i> <strong>LUNAS</strong> &mdash; Seluruh tagihan telah dibayar lunas.
+                  </div>
+
+                  <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;">
+                    <a href="#" target="_blank" id="btnKapsCetakKuitansi" class="btn btn-success btn-sm">
+                      <i class="fa fa-print"></i> Cetak Kuitansi Resmi (2 Rangkap)
+                    </a>
+                    <button type="button" id="btnKapsBatalSemua" class="btn btn-danger btn-sm" style="display:none;">
+                      <i class="fa fa-undo"></i> Batal Semua Bayar
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Konfirmasi Hapus Pembayaran -->
+<div class="modal fade" id="modalConfirmBatalBayar" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-sm" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal">&times;</button>
+        <h4 class="modal-title">Konfirmasi Hapus Pembayaran</h4>
+      </div>
+      <div class="modal-body" id="confirmBatalBody">Yakin ingin menghapus pembayaran ini?</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Tutup</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btnConfirmBatalBayarOk">Ya, Hapus</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var URL_DATA = '{?=url([ADMIN, "kasir_rawat_jalan", "apsdata"])?}';
+  var URL_DETAIL = '{?=url([ADMIN, "kasir_rawat_jalan", "apsdetail"])?}';
+  var URL_BAYAR = '{?=url([ADMIN, "kasir_rawat_jalan", "apsbayar"])?}';
+  var URL_BATAL = '{?=url([ADMIN, "kasir_rawat_jalan", "apsbatalbayar"])?}';
+  var URL_KUITANSI = '{?=url([ADMIN, "kasir_rawat_jalan", "apscetakkuitansi"])?}';
+  var TGL_HARI_INI = '{?=isset_or($tgl_hari_ini)?}';
+
+  var activeTrx = null;
+  var activeStatusFilter = 'BelumLunas';
+  var pendingDeleteBillingId = 0;
+  var searchTimer = null;
+
+  function formatRp(num) {
+    var n = Math.round(Number(num) || 0);
+    return 'Rp ' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function showAlert(type, msg) {
+    var box = document.getElementById('kasirApsAlert');
+    box.className = 'alert alert-' + (type === 'success' ? 'success' : 'danger');
+    box.textContent = msg;
+    box.style.display = 'block';
+    setTimeout(function() { box.style.display = 'none'; }, 5000);
+  }
+
+  function setStatusBadge(el, status) {
+    var cls = status === 'Lunas' ? 'kaps-lunas' : (status === 'Cicil' ? 'kaps-cicil' : (status === 'Batal' ? 'kaps-batal' : 'kaps-belum'));
+    el.className = 'kaps-badge ' + cls;
+    el.textContent = status === 'Belum' ? 'Belum Bayar' : (status === 'Cicil' ? 'Cicilan' : status);
+  }
+
+  function setUnitBadge(el, unit) {
+    var map = {
+      apotek: ['kaps-unit-apt', 'Apotek'],
+      laboratorium: ['kaps-unit-lab', 'Lab Klinik'],
+      csu: ['kaps-unit-csu', 'CSU / CSSD'],
+      laundry: ['kaps-unit-lnd', 'Laundry']
+    };
+    var cfg = map[unit] || ['kaps-unit-apt', unit || 'APS'];
+    el.className = 'kaps-badge ' + cfg[0];
+    el.textContent = cfg[1];
+  }
+
+  function recomputePayFields() {
+    if (!activeTrx) return;
+    var sisaSebelum = Math.max(0, Number(activeTrx.sisa_tagihan) || 0);
+    var pot = Math.max(0, Math.min(sisaSebelum, Number(document.getElementById('kapsInputPotongan').value) || 0));
+    var harus = Math.max(0, sisaSebelum - pot);
+    document.getElementById('kapsDisplayHarusBayar').value = formatRp(harus);
+    var bayar = Math.max(0, Number(document.getElementById('kapsInputBayar').value) || 0);
+    var lbl = document.getElementById('kapsLabelHasilBayar');
+    var disp = document.getElementById('kapsDisplayKembalian');
+    if (bayar < harus) {
+      lbl.textContent = 'Sisa Setelah Bayar';
+      disp.value = formatRp(harus - bayar) + ' (Cicilan)';
+    } else {
+      lbl.textContent = 'Kembalian';
+      disp.value = formatRp(bayar - harus);
+    }
+  }
+
+  function loadList() {
+    var qVal = document.getElementById('kapsSearch').value.trim();
+    var allDates = document.getElementById('kapsAllDates').checked || qVal.length >= 2;
+    var params = new URLSearchParams({
+      tgl_awal: document.getElementById('kapsTglAwal').value,
+      tgl_akhir: document.getElementById('kapsTglAkhir').value,
+      unit: document.getElementById('kapsUnit').value,
+      status_bayar: activeStatusFilter,
+      q: qVal,
+      all_dates: allDates ? '1' : ''
+    });
+    fetch(URL_DATA + (URL_DATA.indexOf('?') >= 0 ? '&' : '?') + params.toString(), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        var tbody = document.getElementById('tbodyKasirApsList');
+        tbody.replaceChildren();
+        if (res && res.summary) {
+          document.getElementById('statBelumSum').textContent = formatRp(res.summary.sum_belum);
+          document.getElementById('statBelumCnt').textContent = (res.summary.cnt_belum || 0) + ' transaksi belum lunas';
+          document.getElementById('statLunasSum').textContent = formatRp(res.summary.sum_lunas);
+          document.getElementById('statLunasCnt').textContent = (res.summary.cnt_lunas || 0) + ' transaksi lunas';
+        }
+        var list = (res && res.status === 'success' && Array.isArray(res.data)) ? res.data : [];
+        document.getElementById('kapsTotalCount').textContent = 'Total: ' + list.length + ' Transaksi';
+        if (list.length === 0) {
+          var trE = document.createElement('tr');
+          var tdE = document.createElement('td');
+          tdE.colSpan = 9;
+          tdE.className = 'text-center text-muted';
+          tdE.style.padding = '22px';
+          tdE.textContent = 'Tidak ada transaksi APS pada filter ini.';
+          trE.appendChild(tdE);
+          tbody.appendChild(trE);
+          return;
+        }
+        var kSep = URL_KUITANSI.indexOf('?') >= 0 ? '&' : '?';
+        list.forEach(function(row) {
+          var tr = document.createElement('tr');
+          if (activeTrx && row.no_aps === activeTrx.no_aps) tr.className = 'kaps-row-active';
+          tr.addEventListener('click', function(ev) {
+            if (ev.target.closest('a, button')) return;
+            loadDetail(row.no_aps, true);
+          });
+
+          var tdNo = document.createElement('td');
+          var bNo = document.createElement('strong');
+          bNo.style.color = '#1d4ed8';
+          bNo.textContent = row.no_aps;
+          tdNo.appendChild(bNo);
+
+          var tdWkt = document.createElement('td');
+          tdWkt.style.whiteSpace = 'nowrap';
+          tdWkt.textContent = row.tgl_transaksi + ' ' + (row.jam_transaksi || '').slice(0, 5);
+
+          var tdUnit = document.createElement('td');
+          var uBadge = document.createElement('span');
+          setUnitBadge(uBadge, row.unit);
+          tdUnit.appendChild(uBadge);
+
+          var tdNm = document.createElement('td');
+          var bNm = document.createElement('strong');
+          bNm.textContent = row.nama_pasien;
+          tdNm.appendChild(bNm);
+
+          var tdTag = document.createElement('td');
+          tdTag.className = 'text-right';
+          tdTag.textContent = formatRp(row.total_bayar);
+
+          var tdByr = document.createElement('td');
+          tdByr.className = 'text-right';
+          tdByr.style.color = '#047857';
+          tdByr.textContent = formatRp(row.jumlah_bayar);
+
+          var tdSisa = document.createElement('td');
+          tdSisa.className = 'text-right';
+          var bSisa = document.createElement('strong');
+          bSisa.style.color = (Number(row.sisa_tagihan) || 0) > 0 ? '#b45309' : '#64748b';
+          bSisa.textContent = formatRp(row.sisa_tagihan);
+          tdSisa.appendChild(bSisa);
+
+          var tdSt = document.createElement('td');
+          tdSt.className = 'text-center';
+          var sBadge = document.createElement('span');
+          setStatusBadge(sBadge, row.status_bayar);
+          tdSt.appendChild(sBadge);
+
+          var tdAct = document.createElement('td');
+          tdAct.className = 'text-center';
+          tdAct.style.whiteSpace = 'nowrap';
+
+          var btnBayar = document.createElement('button');
+          btnBayar.type = 'button';
+          btnBayar.className = 'btn btn-primary btn-xs';
+          btnBayar.style.marginRight = '4px';
+          btnBayar.textContent = row.status_bayar === 'Lunas' ? 'Rincian' : (row.status_bayar === 'Cicil' ? 'Bayar Sisa' : 'Bayar');
+          btnBayar.addEventListener('click', function() { loadDetail(row.no_aps, true); });
+
+          var lnkKuit = document.createElement('a');
+          lnkKuit.href = URL_KUITANSI + kSep + 'no_aps=' + encodeURIComponent(row.no_aps);
+          lnkKuit.target = '_blank';
+          lnkKuit.className = 'btn btn-success btn-xs';
+          lnkKuit.textContent = 'Kuitansi';
+
+          tdAct.appendChild(btnBayar);
+          tdAct.appendChild(lnkKuit);
+
+          tr.appendChild(tdNo);
+          tr.appendChild(tdWkt);
+          tr.appendChild(tdUnit);
+          tr.appendChild(tdNm);
+          tr.appendChild(tdTag);
+          tr.appendChild(tdByr);
+          tr.appendChild(tdSisa);
+          tr.appendChild(tdSt);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+      });
+  }
+
+  function loadDetail(noAps, shouldScroll) {
+    var sep = URL_DETAIL.indexOf('?') >= 0 ? '&' : '?';
+    fetch(URL_DETAIL + sep + 'no_aps=' + encodeURIComponent(noAps), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (!res || res.status !== 'success') {
+          showAlert('danger', (res && res.message) || 'Gagal memuat rincian.');
+          return;
+        }
+        var trx = res.trx;
+        var items = res.items || [];
+        var payments = res.payments || [];
+        activeTrx = trx;
+
+        var panel = document.getElementById('kapsDetailPanel');
+        panel.style.display = 'block';
+        document.getElementById('kapsDetNo').textContent = trx.no_aps;
+        document.getElementById('kapsDetSub').textContent = trx.tgl_transaksi + ' ' + trx.jam_transaksi + ' • Petugas Unit: ' + (trx.petugas_unit || '-');
+        setUnitBadge(document.getElementById('kapsDetUnitBadge'), trx.unit);
+        setStatusBadge(document.getElementById('kapsDetStatusBadge'), trx.status_bayar);
+
+        document.getElementById('kapsDetNama').textContent = trx.nama_pasien || '-';
+        document.getElementById('kapsDetUmurJk').textContent = (trx.umur_teks || '-') + ' / ' + (trx.jk === 'P' ? 'Perempuan' : 'Laki-laki');
+        document.getElementById('kapsDetTlp').textContent = trx.no_tlp || '-';
+        document.getElementById('kapsDetAlamat').textContent = trx.alamat || '-';
+
+        var colMap = {
+          apotek: 'Obat / Layanan Farmasi',
+          laboratorium: 'Pemeriksaan Lab Klinik',
+          csu: 'Layanan CSU / CSSD',
+          laundry: 'Layanan Laundry'
+        };
+        document.getElementById('kapsColItemName').textContent = colMap[trx.unit] || 'Rincian Layanan';
+        document.getElementById('kapsDetSubtotal').textContent = formatRp(trx.subtotal);
+
+        document.getElementById('kapsKpiTotal').textContent = formatRp(trx.total_bayar);
+        document.getElementById('kapsKpiPaid').textContent = formatRp(trx.jumlah_bayar);
+        document.getElementById('kapsKpiSisa').textContent = formatRp(trx.sisa_tagihan);
+
+        var kSep = URL_KUITANSI.indexOf('?') >= 0 ? '&' : '?';
+        document.getElementById('btnKapsCetakKuitansi').href = URL_KUITANSI + kSep + 'no_aps=' + encodeURIComponent(trx.no_aps);
+
+        // Render items
+        var tbody = document.getElementById('tbodyKasirApsItems');
+        tbody.replaceChildren();
+        if (items.length === 0) {
+          var trE = document.createElement('tr');
+          var tdE = document.createElement('td');
+          tdE.colSpan = 4;
+          tdE.className = 'text-center text-muted';
+          tdE.textContent = 'Belum ada item.';
+          trE.appendChild(tdE);
+          tbody.appendChild(trE);
+        } else {
+          items.forEach(function(it, idx) {
+            var tr = document.createElement('tr');
+            var tdNo = document.createElement('td');
+            tdNo.textContent = String(idx + 1);
+            var tdNm = document.createElement('td');
+            var tdQty = document.createElement('td');
+            tdQty.className = 'text-right';
+            var tdSub = document.createElement('td');
+            tdSub.className = 'text-right';
+
+            if (trx.unit === 'apotek') {
+              tdNm.textContent = it.nama_item + (it.jenis_item === 'layanan' ? ' (Layanan Farmasi)' : '');
+              tdQty.textContent = it.qty;
+              tdSub.textContent = formatRp(it.subtotal);
+            } else if (trx.unit === 'laboratorium') {
+              tdNm.textContent = it.nm_perawatan;
+              tdQty.textContent = '1';
+              tdSub.textContent = formatRp(it.tarif);
+            } else {
+              tdNm.textContent = it.nama_item + (it.keterangan ? ' (' + it.keterangan + ')' : '');
+              tdQty.textContent = it.qty;
+              tdSub.textContent = formatRp(it.subtotal);
+            }
+            tr.appendChild(tdNo);
+            tr.appendChild(tdNm);
+            tr.appendChild(tdQty);
+            tr.appendChild(tdSub);
+            tbody.appendChild(tr);
+          });
+        }
+
+        // Render riwayat pembayaran / cicilan
+        var pBody = document.getElementById('tbodyKasirApsPayments');
+        pBody.replaceChildren();
+        if (payments.length === 0) {
+          var trPE = document.createElement('tr');
+          var tdPE = document.createElement('td');
+          tdPE.colSpan = 6;
+          tdPE.className = 'text-center text-muted';
+          tdPE.textContent = 'Belum ada pembayaran / cicilan.';
+          trPE.appendChild(tdPE);
+          pBody.appendChild(trPE);
+        } else {
+          payments.forEach(function(p) {
+            var tr = document.createElement('tr');
+            var tdKd = document.createElement('td');
+            tdKd.textContent = p.kd_billing;
+            var tdTgl = document.createElement('td');
+            tdTgl.style.whiteSpace = 'nowrap';
+            tdTgl.textContent = p.tgl_billing + ' ' + (p.jam_billing || '').slice(0, 5);
+            var tdKet = document.createElement('td');
+            tdKet.textContent = (p.keterangan || '-') + ' (' + (p.nama_kasir || 'Kasir') + ')';
+            var tdPot = document.createElement('td');
+            tdPot.className = 'text-right';
+            tdPot.textContent = formatRp(p.potongan);
+            var tdByr = document.createElement('td');
+            tdByr.className = 'text-right';
+            var bByr = document.createElement('strong');
+            bByr.textContent = formatRp(p.jumlah_bayar);
+            tdByr.appendChild(bByr);
+
+            var tdHps = document.createElement('td');
+            tdHps.className = 'text-center';
+            var btnH = document.createElement('button');
+            btnH.type = 'button';
+            btnH.className = 'btn btn-danger btn-xs';
+            btnH.title = 'Hapus pembayaran ini';
+            var ico = document.createElement('i');
+            ico.className = 'fa fa-trash';
+            btnH.appendChild(ico);
+            btnH.addEventListener('click', function() {
+              pendingDeleteBillingId = Number(p.id_billing) || 0;
+              document.getElementById('confirmBatalBody').textContent = 'Hapus pembayaran ' + p.kd_billing + ' sebesar ' + formatRp(p.jumlah_bayar) + '?';
+              $('#modalConfirmBatalBayar').modal('show');
+            });
+            tdHps.appendChild(btnH);
+
+            tr.appendChild(tdKd);
+            tr.appendChild(tdTgl);
+            tr.appendChild(tdKet);
+            tr.appendChild(tdPot);
+            tr.appendChild(tdByr);
+            tr.appendChild(tdHps);
+            pBody.appendChild(tr);
+          });
+        }
+
+        var canPay = (trx.status_bayar === 'Belum' || trx.status_bayar === 'Cicil');
+        document.getElementById('kapsPayFormWrap').style.display = canPay ? 'block' : 'none';
+        document.getElementById('kapsPaidBanner').style.display = trx.status_bayar === 'Lunas' ? 'block' : 'none';
+        document.getElementById('btnKapsBatalSemua').style.display = payments.length > 0 ? 'inline-block' : 'none';
+
+        if (canPay) {
+          document.getElementById('kapsInputTglBayar').value = TGL_HARI_INI;
+          document.getElementById('kapsInputPotongan').value = '0';
+          document.getElementById('kapsInputBayar').value = String(Math.round(Number(trx.sisa_tagihan) || 0));
+          document.getElementById('kapsInputMetode').value = 'Tunai';
+          document.getElementById('kapsInputCatatan').value = '';
+          recomputePayFields();
+        }
+        loadList();
+        if (shouldScroll) {
+          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+  }
+
+  document.getElementById('btnCloseKapsDetail').addEventListener('click', function() {
+    activeTrx = null;
+    document.getElementById('kapsDetailPanel').style.display = 'none';
+    loadList();
+  });
+
+  document.getElementById('btnKapsPasSisa').addEventListener('click', function() {
+    if (!activeTrx) return;
+    var sisa = Math.max(0, Number(activeTrx.sisa_tagihan) || 0);
+    var pot = Math.max(0, Math.min(sisa, Number(document.getElementById('kapsInputPotongan').value) || 0));
+    document.getElementById('kapsInputBayar').value = String(Math.round(Math.max(0, sisa - pot)));
+    recomputePayFields();
+  });
+
+  document.getElementById('kapsInputPotongan').addEventListener('input', function() {
+    if (activeTrx) {
+      var sisa = Math.max(0, Number(activeTrx.sisa_tagihan) || 0);
+      var pot = Math.max(0, Math.min(sisa, Number(this.value) || 0));
+      document.getElementById('kapsInputBayar').value = String(Math.round(Math.max(0, sisa - pot)));
+    }
+    recomputePayFields();
+  });
+  document.getElementById('kapsInputBayar').addEventListener('input', recomputePayFields);
+
+  document.getElementById('btnProsesBayarAps').addEventListener('click', function() {
+    if (!activeTrx) return;
+    var btn = this;
+    btn.disabled = true;
+    var fd = new FormData();
+    fd.append('no_aps', activeTrx.no_aps);
+    fd.append('tgl_billing', document.getElementById('kapsInputTglBayar').value || TGL_HARI_INI);
+    fd.append('potongan', document.getElementById('kapsInputPotongan').value || '0');
+    fd.append('jumlah_bayar', document.getElementById('kapsInputBayar').value || '0');
+    fd.append('metode_bayar', document.getElementById('kapsInputMetode').value || 'Tunai');
+    fd.append('catatan', document.getElementById('kapsInputCatatan').value || '');
+
+    fetch(URL_BAYAR, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.status === 'success') {
+          showAlert('success', res.message);
+          loadDetail(activeTrx.no_aps, false);
+        } else {
+          showAlert('danger', (res && res.message) || 'Gagal memproses pembayaran.');
+        }
+      })
+      .finally(function() { btn.disabled = false; });
+  });
+
+  document.getElementById('btnKapsBatalSemua').addEventListener('click', function() {
+    if (!activeTrx) return;
+    pendingDeleteBillingId = 0;
+    document.getElementById('confirmBatalBody').textContent = 'Hapus SELURUH riwayat pembayaran untuk ' + activeTrx.no_aps + ' (' + activeTrx.nama_pasien + ')?';
+    $('#modalConfirmBatalBayar').modal('show');
+  });
+
+  document.getElementById('btnConfirmBatalBayarOk').addEventListener('click', function() {
+    $('#modalConfirmBatalBayar').modal('hide');
+    if (!activeTrx) return;
+    var fd = new FormData();
+    fd.append('no_aps', activeTrx.no_aps);
+    fd.append('id_billing', String(pendingDeleteBillingId));
+    fetch(URL_BATAL, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.status === 'success') {
+          showAlert('success', res.message);
+          loadDetail(activeTrx.no_aps, false);
+        } else {
+          showAlert('danger', (res && res.message) || 'Gagal menghapus pembayaran.');
+        }
+      });
+  });
+
+  document.querySelectorAll('#kapsStatusPills button').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#kapsStatusPills button').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      activeStatusFilter = btn.getAttribute('data-status') || '';
+      loadList();
+    });
+  });
+
+  ['kapsTglAwal', 'kapsTglAkhir', 'kapsUnit', 'kapsAllDates'].forEach(function(id) {
+    document.getElementById(id).addEventListener('change', loadList);
+  });
+  document.getElementById('kapsSearch').addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadList, 250);
+  });
+  document.getElementById('btnRefreshKasirAps').addEventListener('click', loadList);
+
+  loadList();
+})();
+</script>

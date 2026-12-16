@@ -2,6 +2,7 @@
 namespace Plugins\Rawat_Jalan;
 
 use Systems\AdminModule;
+use Systems\Lib\ApsService;
 use Systems\Lib\BpjsService;
 use Systems\Lib\KuotaDokterService;
 use LZCompressor\LZString;
@@ -3117,12 +3118,16 @@ class Admin extends AdminModule
             if ($sig) {
                 $row['is_signed'] = true;
                 $row['signature_hash'] = $sig['signature_hash'];
+                $instansiSoap = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+                $row['tte_qr_payload'] = \Systems\Lib\TteQrHelper::buildMetadataPayload($sig, $instansiSoap);
             } else {
                 $row['is_signed'] = false;
+                $row['tte_qr_payload'] = '';
             }
         } catch (\Throwable $e) {
             // Tabel mlite_esignatures belum ada (modul esignature belum diinstall)
             $row['is_signed'] = false;
+            $row['tte_qr_payload'] = '';
         }
 
         $result[] = $row;
@@ -3146,12 +3151,16 @@ class Admin extends AdminModule
             if ($sig) {
                 $row['is_signed'] = true;
                 $row['signature_hash'] = $sig['signature_hash'];
+                $instansiSoap = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+                $row['tte_qr_payload'] = \Systems\Lib\TteQrHelper::buildMetadataPayload($sig, $instansiSoap);
             } else {
                 $row['is_signed'] = false;
+                $row['tte_qr_payload'] = '';
             }
         } catch (\Throwable $e) {
             // Tabel mlite_esignatures belum ada (modul esignature belum diinstall)
             $row['is_signed'] = false;
+            $row['tte_qr_payload'] = '';
         }
 
         $result_ranap[] = $row;
@@ -5702,6 +5711,277 @@ class Admin extends AdminModule
         $this->core->addJS(url('assets/jscripts/moment-with-locales.js'));
         $this->core->addJS(url('assets/jscripts/bootstrap-datetimepicker.js'));
         $this->core->addJS(url([ADMIN, 'rawat_jalan', 'javascript']), 'footer');
+    }
+
+    /* =========================================================================
+     * MENU APS CSU / CSSD & LAUNDRY (DI BAWAH MENU LAYANAN -> APS)
+     * ========================================================================= */
+
+    private function hasCsulApsAccess(): bool
+    {
+        $role = (string)$this->core->getUserInfo('role', null, true);
+        $access = (string)$this->core->getUserInfo('access', null, true);
+        if ($role === 'admin' || $access === 'all') {
+            return true;
+        }
+        $capRaw = (string)$this->core->getUserInfo('cap', null, true);
+        $caps = array_map('trim', explode(',', $capRaw));
+        return in_array('CSUL', $caps, true);
+    }
+
+    private function renderApsPenunjangPage(string $unit)
+    {
+        if (!$this->hasCsulApsAccess()) {
+            $this->notify('failure', 'Anda tidak memiliki hak akses untuk layanan APS CSU / Laundry.');
+            redirect(url([ADMIN, 'rawat_jalan', 'manage']));
+        }
+        $pdo = $this->db()->pdo();
+        ApsService::ensureSchema($pdo);
+        $this->_addHeaderFiles();
+
+        $tarifList = ApsService::getMasterTarifUnit($pdo, $unit);
+        $isLaundry = ($unit === 'laundry');
+
+        return $this->draw('aps.penunjang.html', [
+            'aps_unit' => $unit,
+            'aps_title' => $isLaundry ? 'APS Laundry (Tanpa Nomor RM)' : 'APS CSU / CSSD (Tanpa Nomor RM)',
+            'aps_icon' => $isLaundry ? 'fa-tint' : 'fa-shield',
+            'aps_item_label' => $isLaundry ? 'Layanan Laundry' : 'Layanan CSU / Sterilisasi',
+            'tgl_hari_ini' => date('Y-m-d'),
+            'tarif_list' => htmlspecialchars_array($tarifList),
+        ]);
+    }
+
+    public function anyApsCsu()
+    {
+        return $this->renderApsPenunjangPage('csu');
+    }
+
+    public function anyApsLaundry()
+    {
+        return $this->renderApsPenunjangPage('laundry');
+    }
+
+    public function getApsPenunjangData()
+    {
+        header('Content-Type: application/json');
+        if (!$this->hasCsulApsAccess()) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak memiliki hak akses.']);
+            exit();
+        }
+        try {
+            $unit = ($_GET['unit'] ?? '') === 'laundry' ? 'laundry' : 'csu';
+            $rows = ApsService::listTransaksi($this->db()->pdo(), [
+                'unit' => $unit,
+                'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-d'))),
+                'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+                'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+                'q' => trim((string)($_GET['q'] ?? '')),
+            ]);
+            echo json_encode(['status' => 'success', 'data' => $rows]);
+        } catch (\Throwable $e) {
+            error_log('[rawat_jalan:apsPenunjangData] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat data APS.']);
+        }
+        exit();
+    }
+
+    public function getApsPenunjangDetail($no_aps = '')
+    {
+        header('Content-Type: application/json');
+        if (!$this->hasCsulApsAccess()) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak memiliki hak akses.']);
+            exit();
+        }
+        try {
+            $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+            $pdo = $this->db()->pdo();
+            $trx = ApsService::getTransaksi($pdo, $noAps);
+            if (!$trx || !in_array($trx['unit'], ['csu', 'laundry'], true)) {
+                echo json_encode(['status' => 'error', 'message' => 'Transaksi APS tidak ditemukan.']);
+                exit();
+            }
+            $items = ApsService::getGenericLayananDetails($pdo, $noAps);
+            echo json_encode(['status' => 'success', 'trx' => $trx, 'items' => $items]);
+        } catch (\Throwable $e) {
+            error_log('[rawat_jalan:apsPenunjangDetail] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat rincian transaksi.']);
+        }
+        exit();
+    }
+
+    public function postApsPenunjangCreate()
+    {
+        header('Content-Type: application/json');
+        if (!$this->hasCsulApsAccess()) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak memiliki hak akses.']);
+            exit();
+        }
+        try {
+            $unit = ($_POST['unit'] ?? '') === 'laundry' ? 'laundry' : 'csu';
+            $petugas = (string)$this->core->getUserInfo('fullname', null, true);
+            $trx = ApsService::createTransaksi($this->db()->pdo(), [
+                'unit' => $unit,
+                'nama_pasien' => $_POST['nama_pasien'] ?? '',
+                'jk' => $_POST['jk'] ?? 'L',
+                'tgl_lahir' => $_POST['tgl_lahir'] ?? '',
+                'umur_tahun' => $_POST['umur_tahun'] ?? 0,
+                'no_tlp' => $_POST['no_tlp'] ?? '',
+                'alamat' => $_POST['alamat'] ?? '',
+                'dokter_pengirim' => $_POST['dokter_pengirim'] ?? '',
+                'catatan' => $_POST['catatan'] ?? '',
+                'petugas_unit' => $petugas,
+            ]);
+            echo json_encode(['status' => 'success', 'message' => 'Transaksi ' . ApsService::getUnitLabel($unit) . ' berhasil dibuat.', 'trx' => $trx]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function postApsPenunjangAddItem()
+    {
+        header('Content-Type: application/json');
+        if (!$this->hasCsulApsAccess()) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak memiliki hak akses.']);
+            exit();
+        }
+        try {
+            $noAps = trim((string)($_POST['no_aps'] ?? ''));
+            $kdJenisPrw = trim((string)($_POST['kd_jenis_prw'] ?? ''));
+            $qty = (float)str_replace(',', '.', (string)($_POST['qty'] ?? '1'));
+            $ket = trim((string)($_POST['keterangan'] ?? ''));
+            $res = ApsService::addGenericLayananItem($this->db()->pdo(), $noAps, $kdJenisPrw, $qty, $ket);
+            echo json_encode(['status' => 'success', 'message' => 'Item layanan ditambahkan.', 'result' => $res]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function postApsPenunjangDeleteItem()
+    {
+        header('Content-Type: application/json');
+        if (!$this->hasCsulApsAccess()) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak memiliki hak akses.']);
+            exit();
+        }
+        try {
+            $id = (int)($_POST['id'] ?? 0);
+            $total = ApsService::deleteGenericLayananItem($this->db()->pdo(), $id);
+            echo json_encode(['status' => 'success', 'message' => 'Item berhasil dihapus.', 'total_bayar' => $total]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function postApsPenunjangCancel()
+    {
+        header('Content-Type: application/json');
+        if (!$this->hasCsulApsAccess()) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak memiliki hak akses.']);
+            exit();
+        }
+        try {
+            $noAps = trim((string)($_POST['no_aps'] ?? ''));
+            $petugas = (string)$this->core->getUserInfo('fullname', null, true);
+            ApsService::cancelTransaksi($this->db()->pdo(), $noAps, $petugas);
+            echo json_encode(['status' => 'success', 'message' => 'Transaksi APS berhasil dibatalkan.']);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function getApsPenunjangCetakKuitansi($no_aps = '')
+    {
+        if (!$this->hasCsulApsAccess()) {
+            echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Tidak memiliki hak akses.</h3></div>";
+            exit();
+        }
+        $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+        $kotaRs = trim((string)$this->settings->get('settings.kota')) ?: 'Banjarmasin';
+        $payload = ApsService::buildKuitansiPayload($this->db()->pdo(), $noAps, $kotaRs);
+        if (!$payload || !in_array($payload['trx']['unit'] ?? '', ['csu', 'laundry'], true)) {
+            echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Data kuitansi APS tidak ditemukan.</h3></div>";
+            exit();
+        }
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        echo $this->draw(MODULES . '/kasir_rawat_jalan/view/admin/cetak.kuitansi.aps.html', htmlspecialchars_array($payload));
+        exit();
+    }
+
+    public function anyApsPenunjangRekap($unit = '')
+    {
+        if (!$this->hasCsulApsAccess()) {
+            $this->notify('failure', 'Anda tidak memiliki hak akses untuk layanan APS CSU / Laundry.');
+            redirect(url([ADMIN, 'rawat_jalan', 'manage']));
+        }
+        ApsService::ensureSchema($this->db()->pdo());
+        $this->_addHeaderFiles();
+
+        $rawUnit = strtolower(trim((string)($unit ?: ($_GET['unit'] ?? 'csu'))));
+        $cleanUnit = $rawUnit === 'laundry' ? 'laundry' : 'csu';
+
+        return $this->draw(MODULES . '/kasir_rawat_jalan/view/admin/aps.rekap.html', [
+            'rekap_title' => $cleanUnit === 'laundry' ? 'Rekapitulasi APS Laundry' : 'Rekapitulasi APS CSU / CSSD',
+            'tgl_awal' => date('Y-m-01'),
+            'tgl_akhir' => date('Y-m-d'),
+            'locked_unit' => $cleanUnit,
+            'selected_unit' => $cleanUnit,
+            'url_data' => url([ADMIN, 'rawat_jalan', 'apspenunjangrekapdata', $cleanUnit]),
+            'url_export' => url([ADMIN, 'rawat_jalan', 'apspenunjangrekapexport', $cleanUnit]),
+            'url_back' => url([ADMIN, 'rawat_jalan', $cleanUnit === 'laundry' ? 'apslaundry' : 'apscsu']),
+            'url_kuitansi' => url([ADMIN, 'rawat_jalan', 'apspenunjangcetakkuitansi']),
+        ]);
+    }
+
+    public function getApsPenunjangRekapData($unit = '')
+    {
+        header('Content-Type: application/json');
+        if (!$this->hasCsulApsAccess()) {
+            echo json_encode(['status' => 'error', 'message' => 'Tidak memiliki hak akses.']);
+            exit();
+        }
+        try {
+            $uRaw = trim((string)($unit ?: ($_GET['unit'] ?? 'csu')));
+            $cleanUnit = $uRaw === 'laundry' ? 'laundry' : 'csu';
+            $report = ApsService::buildRekapReport($this->db()->pdo(), [
+                'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+                'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+                'unit' => $cleanUnit,
+                'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+            ]);
+            echo json_encode(['status' => 'success', 'report' => $report]);
+        } catch (\Throwable $e) {
+            error_log('[rawat_jalan:apsPenunjangRekapData] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat laporan rekap APS.']);
+        }
+        exit();
+    }
+
+    public function getApsPenunjangRekapExport($unit = '')
+    {
+        if (!$this->hasCsulApsAccess()) {
+            echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Tidak memiliki hak akses.</h3></div>";
+            exit();
+        }
+        $uRaw = trim((string)($unit ?: ($_GET['unit'] ?? 'csu')));
+        $cleanUnit = $uRaw === 'laundry' ? 'laundry' : 'csu';
+        $report = ApsService::buildRekapReport($this->db()->pdo(), [
+            'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+            'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+            'unit' => $cleanUnit,
+            'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+        ]);
+        $filename = 'rekap_aps_' . $cleanUnit . '_' . date('Ymd_His') . '.csv';
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        echo ApsService::renderRekapCsv($report);
+        exit();
     }
 
 }

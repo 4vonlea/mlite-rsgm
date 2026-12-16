@@ -1,0 +1,698 @@
+<style>
+  .rsgm-aps-table-card {
+    background: #fff;
+    border: 1px solid #dbe3ec;
+    border-radius: 10px;
+    padding: 14px 16px;
+  }
+  .rsgm-aps-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .rsgm-aps-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid #dbe3ec;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .rsgm-aps-search {
+    position: relative;
+    width: 260px;
+    max-width: 100%;
+  }
+  .rsgm-aps-search i {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 12px;
+  }
+  .rsgm-aps-search input {
+    padding-left: 30px !important;
+    border-radius: 8px !important;
+  }
+  .rsgm-aps-tbl thead th {
+    background: #f8fafc;
+    color: #1e3a8a;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    border-bottom: 2px solid #dbe3ec !important;
+    white-space: nowrap;
+  }
+  .rsgm-aps-tbl tbody tr { cursor: pointer; transition: background .15s; }
+  .rsgm-aps-tbl tbody tr:hover { background: #f8fafc; }
+  .rsgm-aps-tbl tbody tr.aps-row-active { background: #eff6ff !important; }
+  .aps-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .aps-badge-belum { background: #fef3c7; color: #92400e; }
+  .aps-badge-cicil { background: #e0e7ff; color: #3730a3; }
+  .aps-badge-lunas { background: #d1fae5; color: #065f46; }
+  .aps-badge-batal { background: #fee2e2; color: #991b1b; }
+  .rsgm-fpill-batal.active { background: #dc2626 !important; border-color: #b91c1c !important; color: #fff !important; }
+  .rsgm-aps-date-inp {
+    border: none !important; box-shadow: none !important; background: transparent !important;
+    width: 125px !important; padding: 2px 4px !important; height: 26px !important; font-size: 12.5px !important;
+  }
+</style>
+
+<div class="row" id="manage" style="margin-bottom:100px;">
+  <div class="col-md-12">
+    <div class="panel panel-default">
+      <div class="panel-heading rsgm-panel-head">
+        <h3 class="panel-title" style="display:flex;align-items:center;gap:9px;">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:#eff6ff;border:1px solid #bfdbfe;color:#2563eb;font-size:13px;">
+            <i class="fa {?=isset_or($aps_icon, 'fa-shield')?}"></i>
+          </span>
+          <span>{?=isset_or($aps_title, 'APS Penunjang')?}</span>
+        </h3>
+        <div class="rsgm-filter-bar">
+          <div class="rsgm-date-range">
+            <i class="fa fa-calendar rsgm-date-ico"></i>
+            <input type="date" id="apsPenTglAwal" class="form-control input-sm rsgm-aps-date-inp" value="{?=isset_or($tgl_hari_ini)?}">
+            <span class="rsgm-date-sep">&ndash;</span>
+            <input type="date" id="apsPenTglAkhir" class="form-control input-sm rsgm-aps-date-inp" value="{?=isset_or($tgl_hari_ini)?}">
+          </div>
+          <div class="rsgm-filter-pills" id="apsPenStatusPills">
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-all active" data-status="">Semua</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-pending" data-status="BelumLunas">Belum Lunas</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-paid" data-status="Lunas">Sudah Bayar</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-batal" data-status="Batal">Batal</button>
+          </div>
+          <div class="rsgm-mode-switch">
+            <a href="{?=url([ADMIN,'rawat_jalan','apscsu'])?}" class="{if: $aps_unit == 'csu'}active{/if}"><i class="fa fa-shield"></i> CSU / CSSD</a>
+            <a href="{?=url([ADMIN,'rawat_jalan','apslaundry'])?}" class="{if: $aps_unit == 'laundry'}active{/if}"><i class="fa fa-tint"></i> Laundry</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div id="apsPenAlert" class="alert" style="display:none;border-radius:8px;margin-bottom:14px;"></div>
+
+        <!-- TABEL DAFTAR TRANSAKSI -->
+        <div class="rsgm-aps-table-card">
+          <div class="rsgm-aps-toolbar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="btnOpenModalCreatePen" style="border-radius:8px;font-weight:600;padding:6px 14px;">
+                <i class="fa fa-plus-circle"></i> Permohonan Baru APS
+              </button>
+              <span class="rsgm-aps-count-pill">
+                <i class="fa fa-list text-primary"></i>
+                <span id="apsPenTotalCount">Total: 0 Transaksi</span>
+              </span>
+              <button type="button" class="btn btn-default btn-xs" id="btnRefreshPenList">
+                <i class="fa fa-refresh"></i> Refresh
+              </button>
+              <a href="{?=url([ADMIN,'rawat_jalan','apspenunjangrekap',$aps_unit])?}" class="btn btn-default btn-xs">
+                <i class="fa fa-bar-chart text-primary"></i> Rekap APS
+              </a>
+            </div>
+            <div class="rsgm-aps-search">
+              <i class="fa fa-search"></i>
+              <input type="text" id="apsPenQuery" class="form-control input-sm" placeholder="Cari No. APS, nama pemohon, HP...">
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-striped table-hover rsgm-aps-tbl" width="100%" style="margin-bottom:0;font-size:12.5px;">
+              <thead>
+                <tr>
+                  <th>No. APS</th>
+                  <th>Waktu</th>
+                  <th>Nama Pemohon / Pasien</th>
+                  <th>Instansi / Unit / Pengirim</th>
+                  <th>Telepon &amp; Alamat</th>
+                  <th class="text-center">Item</th>
+                  <th class="text-right">Total Tagihan</th>
+                  <th class="text-center">Status Bayar</th>
+                  <th class="text-center" style="width:170px;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyPenList">
+                <tr><td colspan="9" class="text-center text-muted" style="padding:20px;">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- PANEL RINCIAN LAYANAN -->
+        <div id="penDetailActive" style="display:none;margin-top:18px;">
+          <div class="rsgm-reg-shell">
+            <div class="rsgm-reg-header" style="padding:12px 18px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h4 class="rsgm-reg-title" style="margin:0;">
+                  <span class="rsgm-reg-icon"><i class="fa {?=isset_or($aps_icon, 'fa-shield')?}"></i></span>
+                  <span id="penDetTitle">-</span>
+                  <span id="penDetStatus" class="aps-badge aps-badge-belum" style="margin-left:8px;">Belum Bayar</span>
+                </h4>
+                <small class="text-muted" id="penDetSub" style="display:block;margin-top:3px;">-</small>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <a href="#" target="_blank" id="btnCetakKuitansiPen" class="btn btn-success btn-sm">
+                  <i class="fa fa-print"></i> Cetak Kuitansi / Nota
+                </a>
+                <button type="button" id="btnCancelTrxPen" class="btn btn-danger btn-sm" style="display:none;">
+                  <i class="fa fa-ban"></i> Batalkan
+                </button>
+                <button type="button" id="btnCloseDetailPen" class="btn btn-default btn-sm">
+                  <i class="fa fa-times"></i> Tutup
+                </button>
+              </div>
+            </div>
+
+            <div style="padding:16px 18px;">
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;">
+                <div class="row">
+                  <div class="col-sm-4"><strong>Pemohon:</strong> <span id="penDetNama">-</span></div>
+                  <div class="col-sm-4"><strong>Instansi / HP:</strong> <span id="penDetInstansi">-</span> &mdash; <span id="penDetTlp">-</span></div>
+                  <div class="col-sm-4 text-right"><strong>Total Tagihan:</strong> <strong class="text-primary" style="font-size:15px;" id="penDetTotal">Rp 0</strong></div>
+                </div>
+              </div>
+
+              <!-- Form Tambah Item Layanan -->
+              <div id="sectionAddPenItem" style="border:1px solid #dbe3ec;border-radius:8px;padding:12px 14px;margin-bottom:14px;background:#fff;">
+                <div class="row">
+                  <div class="col-sm-5">
+                    <label style="font-size:11.5px;">Pilih {?=isset_or($aps_item_label, 'Layanan')?}</label>
+                    <select id="selectTarifPen" class="form-control input-sm">
+                      <option value="">-- Pilih Layanan --</option>
+                      {loop: $tarif_list}
+                      <option value="{?=isset_or($value.kd_jenis_prw)?}">{?=isset_or($value.nm_perawatan)?} (Rp {?=number_format((float)$value.tarif, 0, ',', '.')?})</option>
+                      {/loop}
+                    </select>
+                  </div>
+                  <div class="col-sm-2">
+                    <label style="font-size:11.5px;">Qty / Jumlah</label>
+                    <input type="number" id="inputQtyPen" class="form-control input-sm" min="0.1" step="any" value="1">
+                  </div>
+                  <div class="col-sm-3">
+                    <label style="font-size:11.5px;">Keterangan (Opsional)</label>
+                    <input type="text" id="inputKetPen" class="form-control input-sm" placeholder="Mis. 2 set instrumen / 3 kg">
+                  </div>
+                  <div class="col-sm-2">
+                    <label style="font-size:11.5px;">&nbsp;</label>
+                    <button type="button" id="btnAddPenItem" class="btn btn-primary btn-sm btn-block">
+                      <i class="fa fa-plus"></i> Tambah
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div id="infoLunasPen" class="alert alert-success" style="display:none;padding:10px 14px;font-size:12.5px;">
+                <i class="fa fa-check-circle"></i> Transaksi sudah <strong>LUNAS</strong> dibayar di Kasir. Kuitansi resmi siap dicetak.
+              </div>
+
+              <div class="table-responsive">
+                <table class="table table-bordered table-striped table-condensed" style="font-size:12.5px;margin-bottom:0;">
+                  <thead>
+                    <tr style="background:#f8fafc;">
+                      <th style="width:40px;">No</th>
+                      <th>{?=isset_or($aps_item_label, 'Nama Layanan')?}</th>
+                      <th class="text-right" style="width:80px;">Qty</th>
+                      <th class="text-right" style="width:120px;">Tarif Satuan</th>
+                      <th class="text-right" style="width:130px;">Subtotal</th>
+                      <th class="text-center" style="width:70px;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyPenItems">
+                    <tr><td colspan="6" class="text-center text-muted">Belum ada layanan ditambahkan.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Permohonan Baru APS -->
+<div class="modal fade" id="modalCreateApsPen" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content" style="border-radius:12px;overflow:hidden;">
+      <form id="formCreateApsPen">
+        <input type="hidden" name="unit" value="{?=isset_or($aps_unit, 'csu')?}">
+        <div class="modal-header" style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">
+          <button type="button" class="close" data-dismiss="modal">&times;</button>
+          <h4 class="modal-title" style="font-weight:700;font-size:15px;color:#0f172a;">
+            <i class="fa {?=isset_or($aps_icon, 'fa-shield')?} text-primary"></i> Permohonan Baru {?=isset_or($aps_title, 'APS')?}
+          </h4>
+        </div>
+        <div class="modal-body" style="padding:18px;">
+          <div class="row">
+            <div class="col-sm-8">
+              <div class="form-group">
+                <label style="font-size:12px;">Nama Pemohon / Mahasiswa / Pasien <span class="text-danger">*</span></label>
+                <input type="text" name="nama_pasien" id="penInputNama" class="form-control input-sm" required placeholder="Nama lengkap pemohon">
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="form-group">
+                <label style="font-size:12px;">Jenis Kelamin</label>
+                <select name="jk" class="form-control input-sm">
+                  <option value="L">Laki-laki</option>
+                  <option value="P">Perempuan</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-sm-6">
+              <div class="form-group">
+                <label style="font-size:12px;">Instansi / Bagian / NIM Koas (Opsional)</label>
+                <input type="text" name="dokter_pengirim" class="form-control input-sm" placeholder="Contoh: Coass FKG / Klinik Luar / Umum">
+              </div>
+            </div>
+            <div class="col-sm-6">
+              <div class="form-group">
+                <label style="font-size:12px;">No. HP / WA</label>
+                <input type="text" name="no_tlp" class="form-control input-sm" placeholder="08xxxxxxxxxx">
+              </div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label style="font-size:12px;">Alamat / Unit</label>
+            <input type="text" name="alamat" class="form-control input-sm" placeholder="Alamat atau keterangan unit asal">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="font-size:12px;">Catatan (Opsional)</label>
+            <input type="text" name="catatan" class="form-control input-sm" placeholder="Catatan tambahan">
+          </div>
+        </div>
+        <div class="modal-footer" style="background:#f8fafc;border-top:1px solid #e2e8f0;">
+          <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btnCreateApsPen">
+            <i class="fa fa-save"></i> Simpan &amp; Tambah Item
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Konfirmasi -->
+<div class="modal fade" id="modalConfirmApsPen" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-sm" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal">&times;</button>
+        <h4 class="modal-title" id="confirmPenTitle">Konfirmasi</h4>
+      </div>
+      <div class="modal-body" id="confirmPenBody">Lanjutkan tindakan ini?</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Tutup</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btnConfirmPenOk">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var UNIT = '{?=isset_or($aps_unit, "csu")?}';
+  var URL_DATA = '{?=url([ADMIN, "rawat_jalan", "apspenunjangdata"])?}';
+  var URL_DETAIL = '{?=url([ADMIN, "rawat_jalan", "apspenunjangdetail"])?}';
+  var URL_CREATE = '{?=url([ADMIN, "rawat_jalan", "apspenunjangcreate"])?}';
+  var URL_ADD = '{?=url([ADMIN, "rawat_jalan", "apspenunjangadditem"])?}';
+  var URL_DEL = '{?=url([ADMIN, "rawat_jalan", "apspenunjangdeleteitem"])?}';
+  var URL_CANCEL = '{?=url([ADMIN, "rawat_jalan", "apspenunjangcancel"])?}';
+  var URL_KUITANSI = '{?=url([ADMIN, "rawat_jalan", "apspenunjangcetakkuitansi"])?}';
+
+  var activeNoAps = '';
+  var activeStatusFilter = '';
+  var pendingConfirmAction = null;
+  var searchTimer = null;
+
+  function formatRp(num) {
+    var n = Math.round(Number(num) || 0);
+    return 'Rp ' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function showAlert(type, msg) {
+    var box = document.getElementById('apsPenAlert');
+    box.className = 'alert alert-' + (type === 'success' ? 'success' : 'danger');
+    box.textContent = msg;
+    box.style.display = 'block';
+    setTimeout(function() { box.style.display = 'none'; }, 5000);
+  }
+
+  function openConfirm(title, body, fn) {
+    document.getElementById('confirmPenTitle').textContent = title;
+    document.getElementById('confirmPenBody').textContent = body;
+    pendingConfirmAction = fn;
+    $('#modalConfirmApsPen').modal('show');
+  }
+
+  document.getElementById('btnConfirmPenOk').addEventListener('click', function() {
+    $('#modalConfirmApsPen').modal('hide');
+    if (typeof pendingConfirmAction === 'function') {
+      var fn = pendingConfirmAction;
+      pendingConfirmAction = null;
+      fn();
+    }
+  });
+
+  function renderStatusBadge(el, status) {
+    var cls = 'aps-badge-belum';
+    var lbl = 'Belum Bayar';
+    if (status === 'Lunas') { cls = 'aps-badge-lunas'; lbl = 'Lunas'; }
+    else if (status === 'Cicil') { cls = 'aps-badge-cicil'; lbl = 'Cicilan'; }
+    else if (status === 'Batal') { cls = 'aps-badge-batal'; lbl = 'Batal'; }
+    el.className = 'aps-badge ' + cls;
+    el.textContent = lbl;
+  }
+
+  function loadList() {
+    var params = new URLSearchParams({
+      unit: UNIT,
+      tgl_awal: document.getElementById('apsPenTglAwal').value,
+      tgl_akhir: document.getElementById('apsPenTglAkhir').value,
+      status_bayar: activeStatusFilter,
+      q: document.getElementById('apsPenQuery').value
+    });
+    fetch(URL_DATA + (URL_DATA.indexOf('?') >= 0 ? '&' : '?') + params.toString(), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        var tbody = document.getElementById('tbodyPenList');
+        tbody.replaceChildren();
+        var list = (res && res.status === 'success' && Array.isArray(res.data)) ? res.data : [];
+        document.getElementById('apsPenTotalCount').textContent = 'Total: ' + list.length + ' Transaksi';
+        if (list.length === 0) {
+          var trE = document.createElement('tr');
+          var tdE = document.createElement('td');
+          tdE.colSpan = 9;
+          tdE.className = 'text-center text-muted';
+          tdE.style.padding = '22px';
+          tdE.textContent = 'Belum ada transaksi pada periode ini.';
+          trE.appendChild(tdE);
+          tbody.appendChild(trE);
+          return;
+        }
+        var kSep = URL_KUITANSI.indexOf('?') >= 0 ? '&' : '?';
+        list.forEach(function(row) {
+          var tr = document.createElement('tr');
+          if (row.no_aps === activeNoAps) tr.className = 'aps-row-active';
+          tr.addEventListener('click', function(ev) {
+            if (ev.target.closest('a, button')) return;
+            loadDetail(row.no_aps, true);
+          });
+
+          var tdNo = document.createElement('td');
+          var bNo = document.createElement('strong');
+          bNo.style.color = '#1d4ed8';
+          bNo.textContent = row.no_aps;
+          tdNo.appendChild(bNo);
+
+          var tdWkt = document.createElement('td');
+          tdWkt.style.whiteSpace = 'nowrap';
+          tdWkt.textContent = row.tgl_transaksi + ' ' + (row.jam_transaksi || '').slice(0, 5);
+
+          var tdNm = document.createElement('td');
+          var bNm = document.createElement('strong');
+          bNm.textContent = row.nama_pasien;
+          tdNm.appendChild(bNm);
+
+          var tdInst = document.createElement('td');
+          tdInst.textContent = row.dokter_pengirim || '-';
+
+          var tdAlt = document.createElement('td');
+          tdAlt.textContent = (row.no_tlp || '-') + (row.alamat ? ' • ' + row.alamat : '');
+
+          var tdItm = document.createElement('td');
+          tdItm.className = 'text-center';
+          tdItm.textContent = String(row.jumlah_item || 0);
+
+          var tdTot = document.createElement('td');
+          tdTot.className = 'text-right';
+          var bTot = document.createElement('strong');
+          bTot.textContent = formatRp(row.total_bayar);
+          tdTot.appendChild(bTot);
+
+          var tdSt = document.createElement('td');
+          tdSt.className = 'text-center';
+          var sp = document.createElement('span');
+          renderStatusBadge(sp, row.status_bayar);
+          tdSt.appendChild(sp);
+
+          var tdAct = document.createElement('td');
+          tdAct.className = 'text-center';
+          tdAct.style.whiteSpace = 'nowrap';
+
+          var btnOpen = document.createElement('button');
+          btnOpen.type = 'button';
+          btnOpen.className = 'btn btn-primary btn-xs';
+          btnOpen.style.marginRight = '4px';
+          btnOpen.textContent = 'Layanan';
+          btnOpen.addEventListener('click', function() { loadDetail(row.no_aps, true); });
+
+          var lnkKuit = document.createElement('a');
+          lnkKuit.href = URL_KUITANSI + kSep + 'no_aps=' + encodeURIComponent(row.no_aps);
+          lnkKuit.target = '_blank';
+          lnkKuit.className = 'btn btn-success btn-xs';
+          lnkKuit.textContent = 'Kuitansi';
+
+          tdAct.appendChild(btnOpen);
+          tdAct.appendChild(lnkKuit);
+
+          tr.appendChild(tdNo);
+          tr.appendChild(tdWkt);
+          tr.appendChild(tdNm);
+          tr.appendChild(tdInst);
+          tr.appendChild(tdAlt);
+          tr.appendChild(tdItm);
+          tr.appendChild(tdTot);
+          tr.appendChild(tdSt);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+      });
+  }
+
+  function loadDetail(noAps, shouldScroll) {
+    activeNoAps = noAps;
+    var sep = URL_DETAIL.indexOf('?') >= 0 ? '&' : '?';
+    fetch(URL_DETAIL + sep + 'no_aps=' + encodeURIComponent(noAps), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (!res || res.status !== 'success') {
+          showAlert('danger', (res && res.message) || 'Gagal memuat detail.');
+          return;
+        }
+        var trx = res.trx;
+        var items = res.items || [];
+
+        var panel = document.getElementById('penDetailActive');
+        panel.style.display = 'block';
+        document.getElementById('penDetTitle').textContent = trx.no_aps;
+        document.getElementById('penDetSub').textContent = trx.tgl_transaksi + ' ' + trx.jam_transaksi + ' • Petugas: ' + (trx.petugas_unit || '-');
+        renderStatusBadge(document.getElementById('penDetStatus'), trx.status_bayar);
+
+        var kSep = URL_KUITANSI.indexOf('?') >= 0 ? '&' : '?';
+        document.getElementById('btnCetakKuitansiPen').href = URL_KUITANSI + kSep + 'no_aps=' + encodeURIComponent(trx.no_aps);
+
+        document.getElementById('penDetNama').textContent = trx.nama_pasien || '-';
+        document.getElementById('penDetInstansi').textContent = trx.dokter_pengirim || '-';
+        document.getElementById('penDetTlp').textContent = trx.no_tlp || '-';
+        document.getElementById('penDetTotal').textContent = formatRp(trx.total_bayar);
+
+        var isEditable = trx.status_bayar === 'Belum';
+        document.getElementById('sectionAddPenItem').style.display = isEditable ? 'block' : 'none';
+        document.getElementById('btnCancelTrxPen').style.display = isEditable ? 'inline-block' : 'none';
+        document.getElementById('infoLunasPen').style.display = trx.status_bayar === 'Lunas' ? 'block' : 'none';
+
+        var tbody = document.getElementById('tbodyPenItems');
+        tbody.replaceChildren();
+        if (items.length === 0) {
+          var trE = document.createElement('tr');
+          var tdE = document.createElement('td');
+          tdE.colSpan = 6;
+          tdE.className = 'text-center text-muted';
+          tdE.style.padding = '16px';
+          tdE.textContent = 'Belum ada layanan ditambahkan.';
+          trE.appendChild(tdE);
+          tbody.appendChild(trE);
+        } else {
+          items.forEach(function(it, idx) {
+            var tr = document.createElement('tr');
+            var tdNo = document.createElement('td');
+            tdNo.textContent = String(idx + 1);
+
+            var tdNm = document.createElement('td');
+            var b = document.createElement('strong');
+            b.textContent = it.nama_item;
+            tdNm.appendChild(b);
+            if (it.keterangan) {
+              var br = document.createElement('br');
+              var sm = document.createElement('small');
+              sm.className = 'text-muted';
+              sm.textContent = it.keterangan;
+              tdNm.appendChild(br);
+              tdNm.appendChild(sm);
+            }
+
+            var tdQty = document.createElement('td');
+            tdQty.className = 'text-right';
+            tdQty.textContent = it.qty;
+
+            var tdHarga = document.createElement('td');
+            tdHarga.className = 'text-right';
+            tdHarga.textContent = formatRp(it.harga_satuan);
+
+            var tdSub = document.createElement('td');
+            tdSub.className = 'text-right';
+            tdSub.textContent = formatRp(it.subtotal);
+
+            var tdAct = document.createElement('td');
+            tdAct.className = 'text-center';
+            if (isEditable) {
+              var btnDel = document.createElement('button');
+              btnDel.type = 'button';
+              btnDel.className = 'btn btn-danger btn-xs';
+              var ico = document.createElement('i');
+              ico.className = 'fa fa-trash';
+              btnDel.appendChild(ico);
+              btnDel.addEventListener('click', function() {
+                openConfirm('Hapus Layanan', 'Hapus "' + it.nama_item + '"?', function() {
+                  var fd = new FormData();
+                  fd.append('id', it.id);
+                  fetch(URL_DEL, { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                      if (d.status === 'success') {
+                        showAlert('success', d.message);
+                        loadDetail(activeNoAps, false);
+                      } else {
+                        showAlert('danger', d.message || 'Gagal menghapus item.');
+                      }
+                    });
+                });
+              });
+              tdAct.appendChild(btnDel);
+            } else {
+              tdAct.textContent = '-';
+            }
+
+            tr.appendChild(tdNo);
+            tr.appendChild(tdNm);
+            tr.appendChild(tdQty);
+            tr.appendChild(tdHarga);
+            tr.appendChild(tdSub);
+            tr.appendChild(tdAct);
+            tbody.appendChild(tr);
+          });
+        }
+        loadList();
+        if (shouldScroll) {
+          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+  }
+
+  document.getElementById('btnOpenModalCreatePen').addEventListener('click', function() {
+    document.getElementById('formCreateApsPen').reset();
+    $('#modalCreateApsPen').modal('show');
+    setTimeout(function() { document.getElementById('penInputNama').focus(); }, 250);
+  });
+
+  document.getElementById('formCreateApsPen').addEventListener('submit', function(e) {
+    e.preventDefault();
+    var btn = document.getElementById('btnCreateApsPen');
+    btn.disabled = true;
+    var fd = new FormData(this);
+    fetch(URL_CREATE, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.status === 'success' && res.trx) {
+          $('#modalCreateApsPen').modal('hide');
+          showAlert('success', res.message + ' (' + res.trx.no_aps + ')');
+          loadDetail(res.trx.no_aps, true);
+        } else {
+          showAlert('danger', (res && res.message) || 'Gagal membuat transaksi.');
+        }
+      })
+      .finally(function() { btn.disabled = false; });
+  });
+
+  document.getElementById('btnAddPenItem').addEventListener('click', function() {
+    var kd = document.getElementById('selectTarifPen').value;
+    if (!activeNoAps || !kd) {
+      showAlert('danger', 'Pilih layanan terlebih dahulu.');
+      return;
+    }
+    var fd = new FormData();
+    fd.append('no_aps', activeNoAps);
+    fd.append('kd_jenis_prw', kd);
+    fd.append('qty', document.getElementById('inputQtyPen').value || '1');
+    fd.append('keterangan', document.getElementById('inputKetPen').value || '');
+    fetch(URL_ADD, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.status === 'success') {
+          showAlert('success', res.message);
+          document.getElementById('selectTarifPen').value = '';
+          document.getElementById('inputQtyPen').value = '1';
+          document.getElementById('inputKetPen').value = '';
+          loadDetail(activeNoAps, false);
+        } else {
+          showAlert('danger', res.message || 'Gagal menambah layanan.');
+        }
+      });
+  });
+
+  document.getElementById('btnCancelTrxPen').addEventListener('click', function() {
+    if (!activeNoAps) return;
+    openConfirm('Batalkan Transaksi', 'Batalkan transaksi ' + activeNoAps + '?', function() {
+      var fd = new FormData();
+      fd.append('no_aps', activeNoAps);
+      fetch(URL_CANCEL, { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+          if (res.status === 'success') {
+            showAlert('success', res.message);
+            loadDetail(activeNoAps, false);
+          } else {
+            showAlert('danger', res.message || 'Gagal membatalkan transaksi.');
+          }
+        });
+    });
+  });
+
+  document.getElementById('btnCloseDetailPen').addEventListener('click', function() {
+    activeNoAps = '';
+    document.getElementById('penDetailActive').style.display = 'none';
+    loadList();
+  });
+
+  document.querySelectorAll('#apsPenStatusPills button').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#apsPenStatusPills button').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      activeStatusFilter = btn.getAttribute('data-status') || '';
+      loadList();
+    });
+  });
+
+  ['apsPenTglAwal', 'apsPenTglAkhir'].forEach(function(id) {
+    document.getElementById(id).addEventListener('change', loadList);
+  });
+  document.getElementById('apsPenQuery').addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadList, 250);
+  });
+  document.getElementById('btnRefreshPenList').addEventListener('click', loadList);
+
+  loadList();
+})();
+</script>

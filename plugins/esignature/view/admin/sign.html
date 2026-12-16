@@ -75,7 +75,7 @@
                             var $parent = window.opener.jQuery;
                             var container = $parent('#sign_container_{?=isset_or($ref_id)?}');
                             if (container.length) {
-                                var verifyUrl = '{?=url(["esignature", "verify"])?}/' + res.hash;
+                                var qrPayload = res.qr_payload || res.hash;
                                 var qrClass = 'qr_' + res.hash.substring(0, 8);
                                 
                                 container.html(
@@ -86,7 +86,7 @@
                                 $parent('.' + qrClass).qrcode({
                                     width: 120,
                                     height: 120,
-                                    text: verifyUrl
+                                    text: qrPayload
                                 });
                             }
                         } catch (e) {

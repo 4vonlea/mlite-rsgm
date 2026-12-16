@@ -2,7 +2,9 @@
 namespace Plugins\Laboratorium;
 
 use Systems\AdminModule;
+use Systems\Lib\ApsService;
 use Systems\Lib\QRCode;
+use Systems\Lib\TteQrHelper;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception;
@@ -14,7 +16,8 @@ class Admin extends AdminModule
   public function navigation()
   {
     return [
-      'Kelola' => 'manage',
+      'Kelola'         => 'manage',
+      'APS Lab Klinik' => 'aps',
     ];
   }
 
@@ -1444,20 +1447,19 @@ class Admin extends AdminModule
       $sk_respons_time = $respons_hitung;
     }
 
-    // QR Code untuk TTD Expertise jika sudah tervalidasi
+    // QR Code untuk TTD Expertise jika sudah tervalidasi (isi teks metadata TTE)
     $qrCodeExpertise = '';
     if (!empty($signature_expertise['signature_hash'])) {
-      $verifyUrl = url() . '/esignature/verify/' . $signature_expertise['signature_hash'];
-      $qrExp = \Systems\Lib\QRCode::getMinimumQRCode($verifyUrl, QR_ERROR_CORRECT_LEVEL_L);
-      $imExp = $qrExp->createImage(4, 4);
+      $instansiLab = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+      $qrPayloadLab = \Systems\Lib\TteQrHelper::buildMetadataPayload($signature_expertise, $instansiLab);
       $qrDir = BASE_DIR . '/' . ADMIN . '/tmp';
       if (!is_dir($qrDir)) {
         @mkdir($qrDir, 0755, true);
       }
       $qrPathExp = $qrDir . '/qrcode_lab_' . str_replace('/', '', $no_rawat) . '.png';
-      imagepng($imExp, $qrPathExp);
-      imagedestroy($imExp);
-      $qrCodeExpertise = url() . '/' . ADMIN . '/tmp/qrcode_lab_' . str_replace('/', '', $no_rawat) . '.png?t=' . time();
+      if (\Systems\Lib\TteQrHelper::buildQrPngFile($qrPayloadLab, $qrPathExp, 4, 4)) {
+        $qrCodeExpertise = url() . '/' . ADMIN . '/tmp/qrcode_lab_' . str_replace('/', '', $no_rawat) . '.png?t=' . time();
+      }
     }
 
     // Simpan permanen ke detail_cetak_lab
@@ -3049,6 +3051,499 @@ class Admin extends AdminModule
     $this->core->addJS(url('assets/jscripts/moment-with-locales.js'));
     $this->core->addJS(url('assets/jscripts/bootstrap-datetimepicker.js'));
     $this->core->addJS(url([ADMIN, 'laboratorium', 'javascript']), 'footer');
+  }
+
+  /* =========================================================================
+   * MENU APS LABORATORIUM KLINIK (ATAS PERMINTAAN SENDIRI - TANPA NOMOR RM)
+   * ========================================================================= */
+
+  public function anyAps()
+  {
+    $pdo = $this->db()->pdo();
+    ApsService::ensureSchema($pdo);
+    $this->_addHeaderFiles();
+
+    $stmtLab = $pdo->prepare("
+      SELECT kd_jenis_prw, nm_perawatan, total_byr, kategori
+      FROM jns_perawatan_lab
+      WHERE status = '1' AND kategori = 'PK'
+      ORDER BY nm_perawatan ASC
+    ");
+    $stmtLab->execute();
+    $pemeriksaanPk = $stmtLab->fetchAll(\PDO::FETCH_ASSOC);
+
+    $dokterList = $this->db('dokter')->where('status', '1')->asc('nm_dokter')->toArray();
+    $defaultPjKd = (string)$this->settings->get('settings.pj_laboratorium');
+    $defaultPetugas = (string)$this->getDefaultPetugasLabNama();
+    $petugasOpts = $this->getPetugasLabOptions($defaultPetugas);
+
+    return $this->draw('aps.html', [
+      'tgl_hari_ini' => date('Y-m-d'),
+      'pemeriksaan_pk' => htmlspecialchars_array($pemeriksaanPk),
+      'dokter_list' => htmlspecialchars_array($dokterList),
+      'default_pj_kd' => htmlspecialchars($defaultPjKd, ENT_QUOTES, 'UTF-8'),
+      'default_petugas' => htmlspecialchars((string)($petugasOpts['resolved_current'] ?? $defaultPetugas), ENT_QUOTES, 'UTF-8'),
+      'petugas_lab_list' => htmlspecialchars_array($petugasOpts['lab'] ?? []),
+      'petugas_login_list' => htmlspecialchars_array($petugasOpts['other'] ?? []),
+    ]);
+  }
+
+  public function getApsData()
+  {
+    header('Content-Type: application/json');
+    try {
+      $rows = ApsService::listTransaksi($this->db()->pdo(), [
+        'unit' => 'laboratorium',
+        'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-d'))),
+        'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+        'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+        'q' => trim((string)($_GET['q'] ?? '')),
+      ]);
+      echo json_encode(['status' => 'success', 'data' => $rows]);
+    } catch (\Throwable $e) {
+      error_log('[laboratorium:apsData] ' . $e->getMessage());
+      echo json_encode(['status' => 'error', 'message' => 'Gagal memuat data APS Laboratorium.']);
+    }
+    exit();
+  }
+
+  public function getApsDetail($no_aps = '')
+  {
+    header('Content-Type: application/json');
+    try {
+      $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+      $trx = ApsService::getTransaksi($this->db()->pdo(), $noAps);
+      if (!$trx || $trx['unit'] !== 'laboratorium') {
+        echo json_encode(['status' => 'error', 'message' => 'Transaksi APS Laboratorium tidak ditemukan.']);
+        exit();
+      }
+      $items = ApsService::getLabDetailsWithHasil($this->db()->pdo(), $noAps);
+      echo json_encode(['status' => 'success', 'trx' => $trx, 'items' => $items]);
+    } catch (\Throwable $e) {
+      error_log('[laboratorium:apsDetail] ' . $e->getMessage());
+      echo json_encode(['status' => 'error', 'message' => 'Gagal memuat rincian pemeriksaan.']);
+    }
+    exit();
+  }
+
+  public function postApsCreate()
+  {
+    header('Content-Type: application/json');
+    try {
+      $petugasUnit = (string)$this->core->getUserInfo('fullname', null, true);
+      $pjKd = trim((string)($_POST['kd_dokter_pj'] ?? $this->settings->get('settings.pj_laboratorium')));
+      $pjRow = $pjKd !== '' ? $this->db('dokter')->where('kd_dokter', $pjKd)->oneArray() : null;
+      $pjNama = $pjRow ? (string)$pjRow['nm_dokter'] : '';
+      $analis = trim((string)($_POST['petugas_pelaksana'] ?? $this->getDefaultPetugasLabNama()));
+
+      $trx = ApsService::createTransaksi($this->db()->pdo(), [
+        'unit' => 'laboratorium',
+        'nama_pasien' => $_POST['nama_pasien'] ?? '',
+        'jk' => $_POST['jk'] ?? 'L',
+        'tgl_lahir' => $_POST['tgl_lahir'] ?? '',
+        'umur_tahun' => $_POST['umur_tahun'] ?? 0,
+        'no_tlp' => $_POST['no_tlp'] ?? '',
+        'alamat' => $_POST['alamat'] ?? '',
+        'nik' => $_POST['nik'] ?? '',
+        'dokter_pengirim' => $_POST['dokter_pengirim'] ?? '',
+        'kd_dokter_pj' => $pjKd,
+        'nm_dokter_pj' => $pjNama,
+        'petugas_pelaksana' => $analis,
+        'petugas_unit' => $petugasUnit,
+        'catatan' => $_POST['catatan'] ?? '',
+      ]);
+      echo json_encode(['status' => 'success', 'message' => 'Transaksi APS Lab Klinik berhasil dibuat.', 'trx' => $trx]);
+    } catch (\Throwable $e) {
+      echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit();
+  }
+
+  public function postApsAddItem()
+  {
+    header('Content-Type: application/json');
+    try {
+      $noAps = trim((string)($_POST['no_aps'] ?? ''));
+      $kdJenisPrw = trim((string)($_POST['kd_jenis_prw'] ?? ''));
+      $res = ApsService::addLabItem($this->db()->pdo(), $noAps, $kdJenisPrw);
+      echo json_encode(['status' => 'success', 'message' => 'Pemeriksaan laboratorium ditambahkan.', 'result' => $res]);
+    } catch (\Throwable $e) {
+      echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit();
+  }
+
+  public function postApsDeleteItem()
+  {
+    header('Content-Type: application/json');
+    try {
+      $id = (int)($_POST['id'] ?? 0);
+      $total = ApsService::deleteLabItem($this->db()->pdo(), $id);
+      echo json_encode(['status' => 'success', 'message' => 'Pemeriksaan berhasil dihapus.', 'total_bayar' => $total]);
+    } catch (\Throwable $e) {
+      echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit();
+  }
+
+  public function postApsSaveHasil()
+  {
+    header('Content-Type: application/json');
+    try {
+      $noAps = trim((string)($_POST['no_aps'] ?? ''));
+      $hasilJson = (string)($_POST['hasil_json'] ?? '[]');
+      $hasilRows = json_decode($hasilJson, true);
+      if (!is_array($hasilRows)) {
+        $hasilRows = [];
+      }
+      ApsService::saveLabHasil($this->db()->pdo(), $noAps, $hasilRows, [
+        'kd_dokter_pj' => $_POST['kd_dokter_pj'] ?? '',
+        'petugas_pelaksana' => $_POST['petugas_pelaksana'] ?? '',
+        'kesan' => $_POST['kesan'] ?? '',
+        'saran' => $_POST['saran'] ?? '',
+      ]);
+      echo json_encode(['status' => 'success', 'message' => 'Hasil pemeriksaan laboratorium berhasil disimpan.']);
+    } catch (\Throwable $e) {
+      echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit();
+  }
+
+  public function postApsCancel()
+  {
+    header('Content-Type: application/json');
+    try {
+      $noAps = trim((string)($_POST['no_aps'] ?? ''));
+      $petugas = (string)$this->core->getUserInfo('fullname', null, true);
+      ApsService::cancelTransaksi($this->db()->pdo(), $noAps, $petugas);
+      echo json_encode(['status' => 'success', 'message' => 'Transaksi APS Laboratorium dibatalkan.']);
+    } catch (\Throwable $e) {
+      echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+    }
+    exit();
+  }
+
+  public function getApsCetakKuitansi($no_aps = '')
+  {
+    $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+    $kotaRs = trim((string)$this->settings->get('settings.kota')) ?: 'Banjarmasin';
+    $payload = ApsService::buildLabKuitansiPayload($this->db()->pdo(), $noAps, $kotaRs);
+    if (!$payload) {
+      echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Data kuitansi APS Laboratorium tidak ditemukan.</h3></div>";
+      exit();
+    }
+    while (ob_get_level() > 0) {
+      @ob_end_clean();
+    }
+    echo $this->draw('cetak.kuitansi.lab.html', htmlspecialchars_array($payload));
+    exit();
+  }
+
+  public function getCetakKuitansi($no_rawat = '')
+  {
+    $raw = trim((string)($no_rawat ?: ($_GET['no_rawat'] ?? '')));
+    if ($raw !== '' && strpos($raw, '/') === false && strlen($raw) >= 14) {
+      $raw = revertNorawat($raw);
+    }
+    if ($raw === '') {
+      echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Nomor rawat tidak ditemukan.</h3></div>";
+      exit();
+    }
+
+    $pdo = $this->db()->pdo();
+    $stmtPas = $pdo->prepare("
+      SELECT rp.no_rawat, rp.no_rkm_medis, rp.tgl_registrasi, rp.umurdaftar, rp.sttsumur,
+             p.nm_pasien, p.jk, p.tgl_lahir, p.alamat,
+             d.nm_dokter AS dokter_reg
+      FROM reg_periksa rp
+      INNER JOIN pasien p ON p.no_rkm_medis = rp.no_rkm_medis
+      LEFT JOIN dokter d ON d.kd_dokter = rp.kd_dokter
+      WHERE rp.no_rawat = ?
+      LIMIT 1
+    ");
+    $stmtPas->execute([$raw]);
+    $pas = $stmtPas->fetch(\PDO::FETCH_ASSOC);
+    if (!$pas) {
+      echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Data pasien tidak ditemukan.</h3></div>";
+      exit();
+    }
+
+    $stmtLab = $pdo->prepare("
+      SELECT pl.kd_jenis_prw, j.nm_perawatan, pl.biaya, pl.tgl_periksa, pl.jam,
+             pl.kd_dokter, pl.dokter_perujuk, pl.nip,
+             d1.nm_dokter AS nm_dokter_pj,
+             pg.nama AS nm_petugas
+      FROM periksa_lab pl
+      INNER JOIN jns_perawatan_lab j ON j.kd_jenis_prw = pl.kd_jenis_prw
+      LEFT JOIN dokter d1 ON d1.kd_dokter = pl.kd_dokter
+      LEFT JOIN pegawai pg ON pg.nik = pl.nip
+      WHERE pl.no_rawat = ?
+      ORDER BY pl.tgl_periksa ASC, pl.jam ASC
+    ");
+    $stmtLab->execute([$raw]);
+    $rows = $stmtLab->fetchAll(\PDO::FETCH_ASSOC);
+
+    $labRows = [];
+    $grandTotal = 0.0;
+    $tglAcuan = (string)($pas['tgl_registrasi'] ?: date('Y-m-d'));
+    $namaDokter = (string)($pas['dokter_reg'] ?? '');
+    $nipDokter = '';
+    $namaPetugas = (string)$this->core->getUserInfo('fullname', null, true);
+    $nipPetugas = '';
+
+    foreach ($rows as $r) {
+      $biaya = (float)($r['biaya'] ?? 0);
+      $grandTotal += $biaya;
+      $labRows[] = [
+        'nama' => (string)($r['nm_perawatan'] ?? ''),
+        'tarif_rp' => number_format((int)round($biaya), 0, ',', '.'),
+      ];
+      if (!empty($r['tgl_periksa']) && $r['tgl_periksa'] !== '0000-00-00') {
+        $tglAcuan = (string)$r['tgl_periksa'];
+      }
+      if (!empty($r['nm_dokter_pj'])) {
+        $namaDokter = (string)$r['nm_dokter_pj'];
+      }
+      if (!empty($r['nm_petugas'])) {
+        $namaPetugas = (string)$r['nm_petugas'];
+        $nipPetugas = (string)($r['nip'] ?? '');
+      }
+    }
+    while (count($labRows) < 5) {
+      $labRows[] = ['nama' => '', 'tarif_rp' => ''];
+    }
+
+    $umurInfo = ApsService::computeUmur($pas['tgl_lahir'] ?? null, (int)($pas['umurdaftar'] ?? 0), $tglAcuan);
+    $grandBulat = (int)round($grandTotal);
+    $terbilangRaw = $grandBulat > 0 && function_exists('terbilang') ? trim(terbilang($grandBulat)) : 'Nol';
+    $terbilangTeks = ucwords(strtolower($terbilangRaw)) . ' Rupiah';
+    $kotaRs = trim((string)$this->settings->get('settings.kota')) ?: 'Banjarmasin';
+
+    $payload = [
+      'rangkap_list' => [1, 2],
+      'identitas_label' => 'No. MR',
+      'identitas_kode' => (string)$pas['no_rkm_medis'],
+      'nama_pasien' => (string)$pas['nm_pasien'],
+      'jk' => strtoupper((string)$pas['jk']) === 'P' ? 'P' : 'L',
+      'umur_teks' => $umurInfo['umur_teks'],
+      'alamat' => (string)($pas['alamat'] ?: '-'),
+      'tanggal_kuitansi' => date('d-m-Y', strtotime($tglAcuan ?: date('Y-m-d'))),
+      'tanggal_indo' => ApsService::formatTanggalIndo($tglAcuan),
+      'kota_rs' => $kotaRs,
+      'lab_rows' => $labRows,
+      'potongan_raw' => 0,
+      'potongan_rp' => '0',
+      'grand_total_rp' => number_format($grandBulat, 0, ',', '.'),
+      'terbilang_teks' => $terbilangTeks,
+      'status_bayar_teks' => '',
+      'nama_dokter' => $namaDokter,
+      'nip_dokter' => $nipDokter !== '' ? $nipDokter : '....................................',
+      'label_petugas' => 'Petugas Laboratorium,',
+      'nama_petugas' => $namaPetugas,
+      'nip_petugas' => $nipPetugas !== '' ? $nipPetugas : '....................................',
+    ];
+
+    while (ob_get_level() > 0) {
+      @ob_end_clean();
+    }
+    echo $this->draw('cetak.kuitansi.lab.html', htmlspecialchars_array($payload));
+    exit();
+  }
+
+  public function anyApsRekap()
+  {
+    ApsService::ensureSchema($this->db()->pdo());
+    $this->_addHeaderFiles();
+
+    return $this->draw(MODULES . '/kasir_rawat_jalan/view/admin/aps.rekap.html', [
+      'rekap_title' => 'Rekapitulasi APS Laboratorium Klinik',
+      'tgl_awal' => date('Y-m-01'),
+      'tgl_akhir' => date('Y-m-d'),
+      'locked_unit' => 'laboratorium',
+      'selected_unit' => 'laboratorium',
+      'url_data' => url([ADMIN, 'laboratorium', 'apsrekapdata']),
+      'url_export' => url([ADMIN, 'laboratorium', 'apsrekapexport']),
+      'url_back' => url([ADMIN, 'laboratorium', 'aps']),
+      'url_kuitansi' => url([ADMIN, 'laboratorium', 'apscetakkuitansi']),
+    ]);
+  }
+
+  public function getApsRekapData()
+  {
+    header('Content-Type: application/json');
+    try {
+      $report = ApsService::buildRekapReport($this->db()->pdo(), [
+        'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+        'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+        'unit' => 'laboratorium',
+        'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+      ]);
+      echo json_encode(['status' => 'success', 'report' => $report]);
+    } catch (\Throwable $e) {
+      error_log('[laboratorium:apsRekapData] ' . $e->getMessage());
+      echo json_encode(['status' => 'error', 'message' => 'Gagal memuat laporan rekap APS Laboratorium.']);
+    }
+    exit();
+  }
+
+  public function getApsRekapExport()
+  {
+    $report = ApsService::buildRekapReport($this->db()->pdo(), [
+      'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+      'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+      'unit' => 'laboratorium',
+      'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+    ]);
+    $filename = 'rekap_aps_lab_' . date('Ymd_His') . '.csv';
+    header('Content-Type: text/csv; charset=utf-8');
+    header('Content-Disposition: attachment; filename="' . $filename . '"');
+    echo ApsService::renderRekapCsv($report);
+    exit();
+  }
+
+  public function getApsCetakHasil($no_aps = '')
+  {
+    $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+    $pdo = $this->db()->pdo();
+    $trx = ApsService::getTransaksi($pdo, $noAps);
+    if (!$trx || $trx['unit'] !== 'laboratorium') {
+      echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Data hasil APS Laboratorium tidak ditemukan.</h3></div>";
+      exit();
+    }
+
+    $items = ApsService::getLabDetailsWithHasil($pdo, $noAps);
+    foreach ($items as &$item) {
+      foreach ($item['hasil'] as &$h) {
+        $eval = ApsService::evaluateAbnormal((string)($h['nilai'] ?? ''), (string)($h['nilai_rujukan'] ?? ''));
+        $h['is_abnormal'] = $eval['is_abnormal'];
+        $h['hasil_formatted'] = $eval['formatted'];
+      }
+      unset($h);
+    }
+    unset($item);
+
+    $pjNama = trim((string)($trx['nm_dokter_pj'] ?? ''));
+    $pjSip = '';
+    if (!empty($trx['kd_dokter_pj'])) {
+      $pjRow = $this->db('dokter')->where('kd_dokter', $trx['kd_dokter_pj'])->oneArray();
+      if ($pjRow) {
+        $pjNama = $pjNama ?: (string)$pjRow['nm_dokter'];
+        $pjSip = (string)($pjRow['no_ijn_praktek'] ?? '');
+      }
+    }
+    if ($pjNama === '') {
+      $pjNama = 'Dokter Penanggung Jawab Lab';
+    }
+    $analisNama = trim((string)($trx['petugas_pelaksana'] ?? '')) ?: (string)$this->getDefaultPetugasLabNama();
+
+    $kotaRs = trim((string)$this->settings->get('settings.kota')) ?: 'Banjarmasin';
+    $namaRs = trim((string)$this->settings->get('settings.nama_instansi')) ?: 'RSGM Gusti Hasan Aman';
+    $tglHasil = !empty($trx['tgl_hasil']) ? ApsService::formatTanggalIndo(substr((string)$trx['tgl_hasil'], 0, 10)) . ' ' . date('H:i', strtotime((string)$trx['tgl_hasil'])) : '-';
+    $tglPeriksaFmt = ApsService::formatTanggalIndo((string)($trx['tgl_transaksi'] ?? date('Y-m-d'))) . ' ' . substr((string)($trx['jam_transaksi'] ?? ''), 0, 5);
+    $tglCetakFmt = ApsService::formatTanggalIndo(date('Y-m-d'));
+
+    $ttlPart = (!empty($trx['tgl_lahir']) && $trx['tgl_lahir'] !== '0000-00-00')
+      ? date('d-m-Y', strtotime((string)$trx['tgl_lahir']))
+      : '';
+    $umurTahun = (int)($trx['umur_tahun'] ?? 0);
+    $umurSingkat = $umurTahun > 0 ? ($umurTahun . ' Tahun') : ($trx['umur_teks'] ?: '-');
+    $ttlUmur = $ttlPart !== '' ? ($ttlPart . ' / ' . $umurSingkat) : $umurSingkat;
+    $jkLabel = strtoupper((string)($trx['jk'] ?? 'L')) === 'P' ? 'Perempuan' : 'Laki-laki';
+
+    // Ambil SIP petugas pelaksana bila tersedia di tabel petugas
+    $analisSip = '';
+    if ($analisNama !== '') {
+      $ptgRow = $this->db('petugas')->where('nama', $analisNama)->oneArray();
+      if ($ptgRow && !empty($ptgRow['no_sip']) && $ptgRow['no_sip'] !== '-') {
+        $analisSip = 'SIP. ' . trim((string)$ptgRow['no_sip']);
+      }
+    }
+
+    // Jika sudah ada parameter terisi di suatu paket, hanya cetak parameter yang terisi (seperti cetakhasil reguler)
+    foreach ($items as &$grpItem) {
+      $filled = array_values(array_filter($grpItem['hasil'], static function ($row) {
+        return trim((string)($row['nilai'] ?? '')) !== '';
+      }));
+      if (!empty($filled)) {
+        $grpItem['hasil'] = $filled;
+      }
+    }
+    unset($grpItem);
+
+    $qrPj = '';
+    $qrAnalis = '';
+    if (class_exists(TteQrHelper::class)) {
+      $signedAtRaw = !empty($trx['tgl_hasil']) ? (string)$trx['tgl_hasil'] : date('Y-m-d H:i:s');
+      $payloadPj = TteQrHelper::buildMetadataPayload([
+        'doc_label' => 'Hasil Lab Klinik (APS)',
+        'ref_id' => $noAps,
+        'signer_name' => $pjNama,
+        'signer_role' => 'Dokter PJ Lab',
+        'signer_id' => $pjSip !== '' ? $pjSip : ((string)($trx['kd_dokter_pj'] ?? '-')),
+        'signed_at' => $signedAtRaw,
+        'signature_hash' => hash('sha256', $noAps . '|pj|' . $pjNama . '|' . $signedAtRaw),
+      ], $namaRs);
+      $payloadAnalis = TteQrHelper::buildMetadataPayload([
+        'doc_label' => 'Hasil Lab Klinik (APS)',
+        'ref_id' => $noAps,
+        'signer_name' => $analisNama,
+        'signer_role' => 'Analis Lab Klinik',
+        'signer_id' => '-',
+        'signed_at' => $signedAtRaw,
+        'signature_hash' => hash('sha256', $noAps . '|analis|' . $analisNama . '|' . $signedAtRaw),
+      ], $namaRs);
+      $qrPj = TteQrHelper::buildQrDataUri($payloadPj);
+      $qrAnalis = TteQrHelper::buildQrDataUri($payloadAnalis);
+    }
+
+    $viewData = [
+      'trx' => htmlspecialchars_array($trx),
+      'items' => htmlspecialchars_array($items),
+      'ttl_umur' => htmlspecialchars($ttlUmur, ENT_QUOTES, 'UTF-8'),
+      'jk_label' => htmlspecialchars($jkLabel, ENT_QUOTES, 'UTF-8'),
+      'pj_nama' => htmlspecialchars($pjNama, ENT_QUOTES, 'UTF-8'),
+      'pj_sip' => htmlspecialchars($pjSip, ENT_QUOTES, 'UTF-8'),
+      'analis_nama' => htmlspecialchars($analisNama, ENT_QUOTES, 'UTF-8'),
+      'analis_sip' => htmlspecialchars($analisSip, ENT_QUOTES, 'UTF-8'),
+      'kota_rs' => htmlspecialchars($kotaRs, ENT_QUOTES, 'UTF-8'),
+      'tgl_cetak' => htmlspecialchars($tglCetakFmt, ENT_QUOTES, 'UTF-8'),
+      'tgl_periksa_fmt' => htmlspecialchars($tglPeriksaFmt, ENT_QUOTES, 'UTF-8'),
+      'tgl_hasil' => htmlspecialchars($tglHasil, ENT_QUOTES, 'UTF-8'),
+      'qr_pj' => $qrPj,
+      'qr_analis' => $qrAnalis,
+      'pdf_url' => url([ADMIN, 'laboratorium', 'apscetakhasil']) . (strpos(url([ADMIN, 'laboratorium', 'apscetakhasil']), '?') !== false ? '&' : '?') . 'no_aps=' . rawurlencode($noAps) . '&action=pdf',
+    ];
+
+    while (ob_get_level() > 0) {
+      @ob_end_clean();
+    }
+
+    if (($_GET['action'] ?? '') === 'pdf' && class_exists('\Mpdf\Mpdf')) {
+      $html = $this->draw('cetakhasil.aps.html', $viewData);
+      $mpdfHtml = preg_replace('/<div class="floating-bar no-print">.*?<\/div>/is', '', $html);
+      $mpdfHtml = preg_replace('/<script\b[^>]*>.*?<\/script>/is', '', $mpdfHtml);
+      $mpdfHtml = preg_replace('/<link\b[^>]*rel=["\']stylesheet["\'][^>]*>/is', '', $mpdfHtml);
+      $baseUrl = url();
+      if (!empty($baseUrl)) {
+        $mpdfHtml = str_replace($baseUrl . '/assets/', BASE_DIR . '/assets/', $mpdfHtml);
+      }
+      $mpdf = new \Mpdf\Mpdf([
+        'mode' => 'utf-8',
+        'format' => 'A4',
+        'orientation' => 'P',
+        'margin_top' => 8,
+        'margin_bottom' => 8,
+        'margin_left' => 10,
+        'margin_right' => 10,
+      ]);
+      $mpdf->WriteHTML($mpdfHtml);
+      $safeFile = preg_replace('/[^A-Za-z0-9_-]/', '_', $noAps) . '_HasilLab.pdf';
+      $mpdf->Output($safeFile, \Mpdf\Output\Destination::INLINE);
+      exit();
+    }
+
+    echo $this->draw('cetakhasil.aps.html', $viewData);
+    exit();
   }
 
 }

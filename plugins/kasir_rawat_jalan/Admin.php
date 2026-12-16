@@ -2,6 +2,7 @@
 namespace Plugins\Kasir_Rawat_Jalan;
 
 use Systems\AdminModule;
+use Systems\Lib\ApsService;
 use Systems\Lib\QRCode;
 use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
@@ -15,6 +16,7 @@ class Admin extends AdminModule
     {
         return [
             'Kelola'   => 'manage',
+            'APS'      => 'aps',
             'Kasir'    => 'shift',
             'Laporan'  => 'report',
         ];
@@ -3358,6 +3360,7 @@ class Admin extends AdminModule
     public function anyReport()
     {
         $this->_checkSchema();
+        ApsService::ensureSchema($this->db()->pdo());
         $this->_addHeaderFiles();
         $awal = isset($_GET['awal']) ? $_GET['awal'] : date('Y-m-d').' 00:00:00';
         $akhir = isset($_GET['akhir']) ? $_GET['akhir'] : date('Y-m-d').' 23:59:59';
@@ -3376,7 +3379,7 @@ class Admin extends AdminModule
         FROM mlite_billing b 
         LEFT JOIN mlite_users u ON u.id = b.id_user 
         LEFT JOIN pegawai p ON p.nik = u.username 
-        WHERE b.kd_billing LIKE 'RJ%' 
+        WHERE (b.kd_billing LIKE 'RJ%' OR b.kd_billing LIKE 'APS-%')
         AND CONCAT(b.tgl_billing,' ',b.jam_billing) BETWEEN ? AND ? 
         GROUP BY b.id_user, nama_kasir 
         ORDER BY total DESC");
@@ -3388,12 +3391,12 @@ class Admin extends AdminModule
             b.id_user, 
             COALESCE(p.nama, u.fullname, 'Kasir') AS nama_kasir, 
             b.kd_billing, 
-            b.no_rawat, 
-            rp.no_rkm_medis, 
-            pas.nm_pasien, 
-            pol.nm_poli, 
-            dok.nm_dokter, 
-            pj.png_jawab, 
+            COALESCE(aps.no_aps, b.no_rawat) AS no_rawat, 
+            COALESCE(rp.no_rkm_medis, IF(aps.id IS NOT NULL, 'APS', NULL)) AS no_rkm_medis, 
+            COALESCE(pas.nm_pasien, aps.nama_pasien) AS nm_pasien, 
+            COALESCE(pol.nm_poli, CASE WHEN aps.unit = 'apotek' THEN 'APS Apotek' WHEN aps.unit = 'laboratorium' THEN 'APS Lab Klinik' WHEN aps.unit = 'csu' THEN 'APS CSU / CSSD' WHEN aps.unit = 'laundry' THEN 'APS Laundry' END) AS nm_poli, 
+            COALESCE(dok.nm_dokter, NULLIF(aps.nm_dokter_pj, ''), NULLIF(aps.dokter_pengirim, ''), '-') AS nm_dokter, 
+            COALESCE(pj.png_jawab, IF(aps.id IS NOT NULL, 'APS / Umum', NULL)) AS png_jawab, 
             b.jumlah_bayar, 
             b.jumlah_harus_bayar,
             CONCAT(b.tgl_billing,' ',b.jam_billing) AS waktu, 
@@ -3404,9 +3407,10 @@ class Admin extends AdminModule
         LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli 
         LEFT JOIN dokter dok ON dok.kd_dokter = rp.kd_dokter 
         LEFT JOIN penjab pj ON pj.kd_pj = rp.kd_pj 
+        LEFT JOIN mlite_aps_transaksi aps ON aps.short_ref = b.no_rawat
         LEFT JOIN mlite_users u ON u.id = b.id_user 
         LEFT JOIN pegawai p ON p.nik = u.username 
-        WHERE b.kd_billing LIKE 'RJ%' 
+        WHERE (b.kd_billing LIKE 'RJ%' OR b.kd_billing LIKE 'APS-%')
         AND CONCAT(b.tgl_billing,' ',b.jam_billing) BETWEEN ? AND ? 
         ORDER BY waktu DESC, b.id_billing DESC");
         $detailStmt->execute([$awal, $akhir]);
@@ -3460,13 +3464,14 @@ class Admin extends AdminModule
 
     public function anyReportExport()
     {
+        ApsService::ensureSchema($this->db()->pdo());
         $awal = isset($_GET['awal']) ? $_GET['awal'] : date('Y-m-d').' 00:00:00';
         $akhir = isset($_GET['akhir']) ? $_GET['akhir'] : date('Y-m-d').' 23:59:59';
         $penjamin = isset($_GET['penjamin']) ? $_GET['penjamin'] : '';
 
         $where_penjamin = "";
         if ($penjamin == 'UMU') {
-            $where_penjamin = " AND rp.kd_pj IN ('UMU', '-')";
+            $where_penjamin = " AND (rp.kd_pj IN ('UMU', '-') OR aps.id IS NOT NULL)";
         } elseif ($penjamin == 'BPJ') {
             $where_penjamin = " AND rp.kd_pj = 'BPJ'";
         }
@@ -3477,12 +3482,12 @@ class Admin extends AdminModule
         $stmt = $pdo->prepare("SELECT 
             b.kd_billing, 
             CONCAT(b.tgl_billing,' ',b.jam_billing) AS waktu,
-            b.no_rawat, 
-            rp.no_rkm_medis, 
-            pas.nm_pasien, 
-            pol.nm_poli, 
-            dok.nm_dokter, 
-            pj.png_jawab, 
+            COALESCE(aps.no_aps, b.no_rawat) AS no_rawat, 
+            COALESCE(rp.no_rkm_medis, IF(aps.id IS NOT NULL, 'APS', NULL)) AS no_rkm_medis, 
+            COALESCE(pas.nm_pasien, aps.nama_pasien) AS nm_pasien, 
+            COALESCE(pol.nm_poli, CASE WHEN aps.unit = 'apotek' THEN 'APS Apotek' WHEN aps.unit = 'laboratorium' THEN 'APS Lab Klinik' WHEN aps.unit = 'csu' THEN 'APS CSU / CSSD' WHEN aps.unit = 'laundry' THEN 'APS Laundry' END) AS nm_poli, 
+            COALESCE(dok.nm_dokter, NULLIF(aps.nm_dokter_pj, ''), NULLIF(aps.dokter_pengirim, ''), '-') AS nm_dokter, 
+            COALESCE(pj.png_jawab, IF(aps.id IS NOT NULL, 'APS / Umum', NULL)) AS png_jawab, 
             COALESCE(p.nama, u.fullname, 'Kasir') AS nama_kasir, 
             b.jumlah_bayar, 
             b.keterangan 
@@ -3492,9 +3497,10 @@ class Admin extends AdminModule
         LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli 
         LEFT JOIN dokter dok ON dok.kd_dokter = rp.kd_dokter 
         LEFT JOIN penjab pj ON pj.kd_pj = rp.kd_pj 
+        LEFT JOIN mlite_aps_transaksi aps ON aps.short_ref = b.no_rawat
         LEFT JOIN mlite_users u ON u.id = b.id_user 
         LEFT JOIN pegawai p ON p.nik = u.username 
-        WHERE b.kd_billing LIKE 'RJ%' 
+        WHERE (b.kd_billing LIKE 'RJ%' OR b.kd_billing LIKE 'APS-%')
         AND CONCAT(b.tgl_billing,' ',b.jam_billing) BETWEEN ? AND ? 
         $where_penjamin 
         ORDER BY waktu ASC");
@@ -3551,13 +3557,14 @@ class Admin extends AdminModule
 
     public function anyCetakReport()
     {
+        ApsService::ensureSchema($this->db()->pdo());
         $awal = isset($_GET['awal']) ? $_GET['awal'] : date('Y-m-d').' 00:00:00';
         $akhir = isset($_GET['akhir']) ? $_GET['akhir'] : date('Y-m-d').' 23:59:59';
         $penjamin = isset($_GET['penjamin']) ? $_GET['penjamin'] : '';
 
         $where_penjamin = "";
         if ($penjamin == 'UMU') {
-            $where_penjamin = " AND rp.kd_pj IN ('UMU', '-')";
+            $where_penjamin = " AND (rp.kd_pj IN ('UMU', '-') OR aps.id IS NOT NULL)";
         } elseif ($penjamin == 'BPJ') {
             $where_penjamin = " AND rp.kd_pj = 'BPJ'";
         }
@@ -3566,11 +3573,11 @@ class Admin extends AdminModule
         
         $sql = "SELECT 
             b.kd_billing,
-            b.no_rawat,
-            rp.no_rkm_medis,
-            pas.nm_pasien,
-            pol.nm_poli,
-            dok.nm_dokter,
+            COALESCE(aps.no_aps, b.no_rawat) AS no_rawat,
+            COALESCE(rp.no_rkm_medis, IF(aps.id IS NOT NULL, 'APS', NULL)) AS no_rkm_medis,
+            COALESCE(pas.nm_pasien, aps.nama_pasien) AS nm_pasien,
+            COALESCE(pol.nm_poli, CASE WHEN aps.unit = 'apotek' THEN 'APS Apotek' WHEN aps.unit = 'laboratorium' THEN 'APS Lab Klinik' WHEN aps.unit = 'csu' THEN 'APS CSU / CSSD' WHEN aps.unit = 'laundry' THEN 'APS Laundry' END) AS nm_poli,
+            COALESCE(dok.nm_dokter, NULLIF(aps.nm_dokter_pj, ''), NULLIF(aps.dokter_pengirim, ''), '-') AS nm_dokter,
             CASE 
               WHEN LOWER(b.keterangan) LIKE '%non%tunai%' OR LOWER(b.keterangan) LIKE '%transfer%' OR LOWER(b.keterangan) LIKE '%edc%' OR LOWER(b.keterangan) LIKE '%debit%' OR LOWER(b.keterangan) LIKE '%qris%' THEN 'Non Tunai'
               WHEN LOWER(b.keterangan) LIKE '%tidak%di-claim%' OR LOWER(b.keterangan) LIKE '%coass%' THEN 'Tidak Di-claim'
@@ -3579,37 +3586,38 @@ class Admin extends AdminModule
             MIN(CONCAT(b.tgl_billing,' ',b.jam_billing)) AS tgl_kunjungan,
             MAX(CONCAT(b.tgl_billing,' ',b.jam_billing)) AS tgl_tagihan,
             b.jumlah_bayar AS tagihan,
-            (
+            CASE WHEN aps.unit = 'csu' THEN b.jumlah_bayar WHEN aps.id IS NOT NULL THEN 0 ELSE (
                 (SELECT IFNULL(SUM(besar_biaya),0) FROM tambahan_biaya WHERE no_rawat=b.no_rawat AND (nama_biaya LIKE '%CSU%' OR nama_biaya LIKE '%CSSD%')) +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_pr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND (kd_jenis_prw LIKE 'SDD%' OR kd_jenis_prw LIKE 'SL%' OR kd_jenis_prw LIKE 'STD%' OR kd_jenis_prw LIKE 'STDU%' OR kd_jenis_prw LIKE 'STP%' OR kd_jenis_prw LIKE 'SB%')) +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_dr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND (kd_jenis_prw LIKE 'SDD%' OR kd_jenis_prw LIKE 'SL%' OR kd_jenis_prw LIKE 'STD%' OR kd_jenis_prw LIKE 'STDU%' OR kd_jenis_prw LIKE 'STP%' OR kd_jenis_prw LIKE 'SB%')) +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_drpr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND (kd_jenis_prw LIKE 'SDD%' OR kd_jenis_prw LIKE 'SL%' OR kd_jenis_prw LIKE 'STD%' OR kd_jenis_prw LIKE 'STDU%' OR kd_jenis_prw LIKE 'STP%' OR kd_jenis_prw LIKE 'SB%'))
-            ) AS csu,
-            (
+            ) END AS csu,
+            CASE WHEN aps.unit = 'laundry' THEN b.jumlah_bayar WHEN aps.id IS NOT NULL THEN 0 ELSE (
                 (SELECT IFNULL(SUM(besar_biaya),0) FROM tambahan_biaya WHERE no_rawat=b.no_rawat AND LOWER(nama_biaya) LIKE '%laundry%') +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_pr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'ULA%') +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_dr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'ULA%') +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_drpr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'ULA%')
-            ) AS laundry,
-            (SELECT IFNULL(SUM(biaya),0) FROM periksa_radiologi WHERE no_rawat=b.no_rawat AND status='Ralan') AS radiologi,
-            (
-                (SELECT IFNULL(SUM(total),0) FROM detail_pemberian_obat WHERE no_rawat=b.no_rawat AND status='Ralan') +
+            ) END AS laundry,
+            CASE WHEN aps.id IS NOT NULL THEN 0 ELSE (SELECT IFNULL(SUM(biaya),0) FROM periksa_radiologi WHERE no_rawat=b.no_rawat AND status='Ralan') END AS radiologi,
+            CASE WHEN aps.unit = 'apotek' THEN b.jumlah_bayar WHEN aps.id IS NOT NULL THEN 0 ELSE (
+                (SELECT IFNULL(SUM(total+embalase+tuslah),0) FROM detail_pemberian_obat WHERE no_rawat=b.no_rawat AND status='Ralan') +
                 (SELECT IFNULL(SUM(total),0) FROM resep_pulang WHERE no_rawat=b.no_rawat) +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_pr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'FART%') +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_dr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'FART%') +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_drpr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'FART%')
-            ) AS apotek,
-            (SELECT IFNULL(SUM(pl.biaya),0) FROM periksa_lab pl WHERE pl.no_rawat=b.no_rawat AND pl.status='Ralan' AND pl.kd_jenis_prw LIKE 'LABK%') AS lab_klinik,
-            (SELECT IFNULL(SUM(pl.biaya),0) FROM periksa_lab pl WHERE pl.no_rawat=b.no_rawat AND pl.status='Ralan' AND pl.kd_jenis_prw LIKE 'LABG%') AS lab_gigi
+            ) END AS apotek,
+            CASE WHEN aps.unit = 'laboratorium' THEN b.jumlah_bayar WHEN aps.id IS NOT NULL THEN 0 ELSE (SELECT IFNULL(SUM(pl.biaya),0) FROM periksa_lab pl WHERE pl.no_rawat=b.no_rawat AND pl.status='Ralan' AND pl.kd_jenis_prw LIKE 'LABK%') END AS lab_klinik,
+            CASE WHEN aps.id IS NOT NULL THEN 0 ELSE (SELECT IFNULL(SUM(pl.biaya),0) FROM periksa_lab pl WHERE pl.no_rawat=b.no_rawat AND pl.status='Ralan' AND pl.kd_jenis_prw LIKE 'LABG%') END AS lab_gigi
         FROM mlite_billing b
         LEFT JOIN reg_periksa rp ON rp.no_rawat = b.no_rawat
         LEFT JOIN pasien pas ON pas.no_rkm_medis = rp.no_rkm_medis
         LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli
         LEFT JOIN dokter dok ON dok.kd_dokter = rp.kd_dokter
-        WHERE b.kd_billing LIKE 'RJ%' 
+        LEFT JOIN mlite_aps_transaksi aps ON aps.short_ref = b.no_rawat
+        WHERE (b.kd_billing LIKE 'RJ%' OR b.kd_billing LIKE 'APS-%')
         AND CONCAT(b.tgl_billing,' ',b.jam_billing) BETWEEN ? AND ?
         $where_penjamin
-        GROUP BY b.no_rawat, b.kd_billing, rp.no_rkm_medis, pas.nm_pasien, pol.nm_poli, dok.nm_dokter, b.keterangan
+        GROUP BY b.no_rawat, b.kd_billing, rp.no_rkm_medis, pas.nm_pasien, pol.nm_poli, dok.nm_dokter, b.keterangan, aps.id, aps.no_aps, aps.nama_pasien, aps.unit, aps.nm_dokter_pj, aps.dokter_pengirim
         ORDER BY tgl_tagihan ASC";
 
         $stmt = $pdo->prepare($sql);
@@ -3671,6 +3679,232 @@ class Admin extends AdminModule
             'tot_lab_gigi' => $tot_lab_gigi,
             'tot_bersih' => $tot_bersih
         ]);
+        exit();
+    }
+
+    /* =========================================================================
+     * KASIR APS (PEMBAYARAN & KUITANSI APS APOTEK + LABORATORIUM KLINIK)
+     * ========================================================================= */
+
+    public function anyAps()
+    {
+        ApsService::ensureSchema($this->db()->pdo());
+        $this->_addHeaderFiles();
+        return $this->draw('aps.html', [
+            'tgl_hari_ini' => date('Y-m-d'),
+        ]);
+    }
+
+    public function getApsData()
+    {
+        header('Content-Type: application/json');
+        try {
+            $rows = ApsService::listTransaksi($this->db()->pdo(), [
+                'unit' => trim((string)($_GET['unit'] ?? '')),
+                'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-d'))),
+                'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+                'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+                'q' => trim((string)($_GET['q'] ?? '')),
+                'all_dates' => !empty($_GET['all_dates']),
+            ]);
+            $sumSisa = 0.0;
+            $sumMasuk = 0.0;
+            $cntBelumLunas = 0;
+            $cntLunas = 0;
+            foreach ($rows as $r) {
+                if ($r['status_bayar'] === 'Belum' || $r['status_bayar'] === 'Cicil') {
+                    $sumSisa += (float)($r['sisa_tagihan'] ?? 0);
+                    $sumMasuk += (float)($r['jumlah_bayar'] ?? 0);
+                    $cntBelumLunas++;
+                } elseif ($r['status_bayar'] === 'Lunas') {
+                    $sumMasuk += (float)($r['jumlah_bayar'] ?? 0);
+                    $cntLunas++;
+                }
+            }
+            echo json_encode([
+                'status' => 'success',
+                'data' => $rows,
+                'summary' => [
+                    'cnt_belum' => $cntBelumLunas,
+                    'sum_belum' => $sumSisa,
+                    'cnt_lunas' => $cntLunas,
+                    'sum_lunas' => $sumMasuk,
+                ],
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[kasir_rawat_jalan:apsData] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat data tagihan APS.']);
+        }
+        exit();
+    }
+
+    public function getApsDetail($no_aps = '')
+    {
+        header('Content-Type: application/json');
+        try {
+            $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+            $pdo = $this->db()->pdo();
+            $trx = ApsService::syncPembayaranFromBilling($pdo, $noAps);
+            if (empty($trx)) {
+                echo json_encode(['status' => 'error', 'message' => 'Transaksi APS tidak ditemukan.']);
+                exit();
+            }
+            if ($trx['unit'] === 'apotek') {
+                $items = ApsService::getApotekDetails($pdo, $noAps);
+            } elseif ($trx['unit'] === 'laboratorium') {
+                $items = ApsService::getLabDetailsWithHasil($pdo, $noAps);
+            } else {
+                $items = ApsService::getGenericLayananDetails($pdo, $noAps);
+            }
+            $payments = ApsService::getPaymentHistory($pdo, $noAps);
+            echo json_encode([
+                'status' => 'success',
+                'trx' => $trx,
+                'items' => $items,
+                'payments' => $payments,
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[kasir_rawat_jalan:apsDetail] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat rincian transaksi APS.']);
+        }
+        exit();
+    }
+
+    public function postApsBayar()
+    {
+        header('Content-Type: application/json');
+        try {
+            $noAps = trim((string)($_POST['no_aps'] ?? ''));
+            $potongan = (float)str_replace(',', '.', (string)($_POST['potongan'] ?? '0'));
+            $jumlahBayar = (float)str_replace(',', '.', (string)($_POST['jumlah_bayar'] ?? '0'));
+            $metode = trim((string)($_POST['metode_bayar'] ?? 'Tunai'));
+            $catatan = trim((string)($_POST['catatan'] ?? ''));
+            $tglBilling = trim((string)($_POST['tgl_billing'] ?? date('Y-m-d')));
+            $jamBilling = trim((string)($_POST['jam_billing'] ?? date('H:i:s')));
+
+            $idUser = (int)$this->core->getUserInfo('id', null, true);
+            $namaKasir = (string)$this->core->getUserInfo('fullname', null, true);
+
+            $trx = ApsService::bayarDiKasir(
+                $this->db()->pdo(),
+                $noAps,
+                $potongan,
+                $jumlahBayar,
+                $metode,
+                $idUser,
+                $namaKasir,
+                $catatan,
+                $tglBilling,
+                $jamBilling
+            );
+            $msg = ($trx['status_bayar'] ?? '') === 'Lunas'
+                ? 'Pembayaran APS berhasil diproses (Lunas).'
+                : 'Pembayaran cicilan berhasil disimpan. Sisa tagihan: Rp ' . number_format((float)($trx['sisa_tagihan'] ?? 0), 0, ',', '.');
+            echo json_encode([
+                'status' => 'success',
+                'message' => $msg,
+                'trx' => $trx,
+            ]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function postApsBatalBayar()
+    {
+        header('Content-Type: application/json');
+        try {
+            $noAps = trim((string)($_POST['no_aps'] ?? ''));
+            $idBilling = (int)($_POST['id_billing'] ?? 0);
+            $trx = ApsService::hapusPembayaranKasir($this->db()->pdo(), $noAps, $idBilling);
+            $msg = $idBilling > 0
+                ? 'Riwayat pembayaran/cicilan berhasil dihapus. Status saat ini: ' . ($trx['status_bayar'] ?? 'Belum') . '.'
+                : 'Seluruh pembayaran dibatalkan dan dikembalikan ke Belum Bayar.';
+            echo json_encode(['status' => 'success', 'message' => $msg, 'trx' => $trx]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function getApsCetakKuitansi($no_aps = '')
+    {
+        $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+        $kotaRs = trim((string)$this->settings->get('settings.kota')) ?: 'Banjarmasin';
+        $pdo = $this->db()->pdo();
+        $trx = ApsService::getTransaksi($pdo, $noAps);
+        if (!$trx) {
+            echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Data kuitansi APS tidak ditemukan.</h3></div>";
+            exit();
+        }
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        if ($trx['unit'] === 'laboratorium') {
+            $labPayload = ApsService::buildLabKuitansiPayload($pdo, $noAps, $kotaRs);
+            echo $this->draw(MODULES . '/laboratorium/view/admin/cetak.kuitansi.lab.html', htmlspecialchars_array($labPayload));
+            exit();
+        }
+        $payload = ApsService::buildKuitansiPayload($pdo, $noAps, $kotaRs);
+        echo $this->draw('cetak.kuitansi.aps.html', htmlspecialchars_array($payload));
+        exit();
+    }
+
+    public function anyApsRekap()
+    {
+        ApsService::ensureSchema($this->db()->pdo());
+        $this->_addHeaderFiles();
+
+        $reqUnit = trim((string)($_GET['unit'] ?? ''));
+        if (!in_array($reqUnit, ApsService::getAllowedUnits(), true)) {
+            $reqUnit = '';
+        }
+
+        return $this->draw('aps.rekap.html', [
+            'rekap_title' => 'Rekapitulasi Pelayanan & Pendapatan APS (Semua Unit)',
+            'tgl_awal' => date('Y-m-01'),
+            'tgl_akhir' => date('Y-m-d'),
+            'locked_unit' => '',
+            'selected_unit' => $reqUnit,
+            'url_data' => url([ADMIN, 'kasir_rawat_jalan', 'apsrekapdata']),
+            'url_export' => url([ADMIN, 'kasir_rawat_jalan', 'apsrekapexport']),
+            'url_back' => url([ADMIN, 'kasir_rawat_jalan', 'aps']),
+            'url_kuitansi' => url([ADMIN, 'kasir_rawat_jalan', 'apscetakkuitansi']),
+        ]);
+    }
+
+    public function getApsRekapData()
+    {
+        header('Content-Type: application/json');
+        try {
+            $report = ApsService::buildRekapReport($this->db()->pdo(), [
+                'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+                'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+                'unit' => trim((string)($_GET['unit'] ?? '')),
+                'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+            ]);
+            echo json_encode(['status' => 'success', 'report' => $report]);
+        } catch (\Throwable $e) {
+            error_log('[kasir_rawat_jalan:apsRekapData] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat laporan rekap APS.']);
+        }
+        exit();
+    }
+
+    public function getApsRekapExport()
+    {
+        $report = ApsService::buildRekapReport($this->db()->pdo(), [
+            'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+            'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+            'unit' => trim((string)($_GET['unit'] ?? '')),
+            'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+        ]);
+        $uSlug = !empty($report['filters']['unit']) ? $report['filters']['unit'] : 'semua_unit';
+        $filename = 'rekap_aps_' . $uSlug . '_' . date('Ymd_His') . '.csv';
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        echo ApsService::renderRekapCsv($report);
         exit();
     }
 }

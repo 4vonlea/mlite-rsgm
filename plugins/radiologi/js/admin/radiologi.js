@@ -1030,9 +1030,9 @@ $(document).on('click', '.btn-tte', function(e) {
                                     '</div>'
                                 );
                                 $('.' + qrClass).qrcode({
-                                    width: 54,
-                                    height: 54,
-                                    text: res.hash
+                                    width: 64,
+                                    height: 64,
+                                    text: res.qr_payload || res.hash
                                 });
                                 $('#btn-cetak-'+ref_id).removeAttr('disabled').removeAttr('title');
                                 $('button[data-ref_id="'+ref_id+'"]').hide();
