@@ -401,81 +401,103 @@ class Admin extends AdminModule
                     $rendered = str_replace($rawKop, $optKop, $rendered);
                 }
             }
-        } elseif ($isCetakTemplate && !$isMpdfRender && !$this->capturePdfMode && !empty($_SESSION['mlite_user']) && is_string($rendered) && $rendered !== '') {
-            // Injeksi bar & modal TTE Petugas + TTD Pasien (Tablet Canvas) di halaman pratinjau output A4 (*cetak)
+        }
+
+        if ($isCetakTemplate && is_string($rendered) && $rendered !== '') {
             $signCfg = CetakSignService::getConfigByTemplate((string)$file);
             if ($signCfg !== null) {
                 $srcData = (isset($variables['data']) && is_array($variables['data']) && !isset($variables['data'][0]))
                     ? $variables['data']
-                    : ((isset($variables['d']) && is_array($variables['d'])) ? $variables['d'] : []);
+                    : ((isset($variables['d']) && is_array($variables['d']))
+                        ? $variables['d']
+                        : ((isset($variables['pasien']) && is_array($variables['pasien']))
+                            ? $variables['pasien']
+                            : ((isset($variables['p']) && is_array($variables['p'])) ? $variables['p'] : [])));
                 $pkCol = $signCfg['pk_col'];
                 $recId = (string)($srcData[$pkCol] ?? ($_REQUEST[$pkCol] ?? ($_REQUEST['id'] ?? '')));
-                $recNr = trim((string)($srcData['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? '')));
+                $recNr = trim((string)($srcData['no_rawat'] ?? ($variables['pasien']['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? ''))));
                 $targetRow = CetakSignService::findTargetRow($this->db()->pdo(), $signCfg, $recId, $recNr);
                 $eval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $signCfg, $targetRow, $recId, $recNr);
 
-                $tok = $_SESSION['token'] ?? '';
-                $tteEp = url([ADMIN, 'form_rme', 'cetakttesave']);
-                $cvEp  = url([ADMIN, 'form_rme', 'cetakttdpasiensave']);
-                $reloadUrl = url([ADMIN, 'form_rme', $signCfg['route_cetak']]);
-                if ($tok !== '') {
-                    $tteEp     .= (strpos($tteEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
-                    $cvEp      .= (strpos($cvEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
-                    $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
-                }
-                if (!empty($eval['record_id'])) {
-                    $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . urlencode($pkCol) . '=' . urlencode($eval['record_id']);
-                    if ($pkCol !== 'id') {
-                        $reloadUrl .= '&id=' . urlencode($eval['record_id']);
-                    }
-                }
-                if (!empty($eval['no_rawat'])) {
-                    $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 'no_rawat=' . urlencode($eval['no_rawat']);
-                }
-
-                $curUser = (string)($this->core->getUserInfo('fullname') ?: ($this->core->getUserInfo('username') ?: 'Petugas RS'));
-                $patName = (string)($srcData['nm_pasien'] ?? ($srcData['nama_pasien'] ?? ($variables['p']['nm_pasien'] ?? '')));
-                $patRm   = (string)($srcData['no_rkm_medis'] ?? ($variables['p']['no_rkm_medis'] ?? ''));
-
-                $esignSvc = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
-                $vaultDoc = null;
-                if (!empty($eval['record_id'])) {
-                    $vd = \Systems\Lib\SignedDocumentVault::getActiveDocument($this->db()->pdo(), $signCfg['route_cetak'], $eval['record_id']);
-                    if ($vd) {
-                        $dlUrl = url([ADMIN, 'esignature', 'downloadvault', $vd['id']]);
-                        $dlUrl .= (strpos($dlUrl, '?') !== false ? '&' : '?') . 'mode=download';
-                        if ($tok !== '' && strpos($dlUrl, 't=') === false) {
-                            $dlUrl .= '&t=' . urlencode($tok);
+                // Untuk formulir lama (auto_stamp), sisipkan blok Pengesahan Elektronik (QR TTE / TTD Canvas)
+                // pada hasil cetak HTML maupun mPDF/BSrE saat minimal 1 slot telah ditandatangani.
+                if (!empty($signCfg['auto_stamp']) && !empty($eval['has_any_signed'])) {
+                    $instansiName = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+                    $stampHtml = CetakSignService::buildSignedStampHtml($signCfg, $eval, $instansiName);
+                    if ($stampHtml !== '') {
+                        if (stripos($rendered, '</body>') !== false) {
+                            $rendered = preg_replace('/<\/body>/i', $stampHtml . "\n</body>", $rendered, 1);
+                        } else {
+                            $rendered .= $stampHtml;
                         }
-                        $vaultDoc = [
-                            'id' => (int)$vd['id'],
-                            'version' => (int)$vd['version'],
-                            'provider' => (string)$vd['provider'],
-                            'download_url' => $dlUrl,
-                        ];
                     }
                 }
 
-                $overlayHtml = CetakSignService::buildOverlayHtml(
-                    (string)$file,
-                    $signCfg,
-                    $eval,
-                    $tteEp,
-                    $cvEp,
-                    $reloadUrl,
-                    $curUser,
-                    $patName,
-                    $patRm,
-                    [
-                        'mode' => $esignSvc->getConfig()['mode'],
-                        'mode_label' => $esignSvc->getModeLabel(),
-                        'vault_doc' => $vaultDoc,
-                    ]
-                );
-                if (stripos($rendered, '</body>') !== false) {
-                    $rendered = preg_replace('/<\/body>/i', $overlayHtml . "\n</body>", $rendered, 1);
-                } else {
-                    $rendered .= $overlayHtml;
+                // Injeksi bar & modal TTE Petugas + TTD Pasien (Tablet Canvas) khusus pada pratinjau HTML A4 (*cetak)
+                if (!$isMpdfRender && !$this->capturePdfMode && !empty($_SESSION['mlite_user'])) {
+                    $tok = $_SESSION['token'] ?? '';
+                    $tteEp = url([ADMIN, 'form_rme', 'cetakttesave']);
+                    $cvEp  = url([ADMIN, 'form_rme', 'cetakttdpasiensave']);
+                    $reloadUrl = url([ADMIN, 'form_rme', $signCfg['route_cetak']]);
+                    if ($tok !== '') {
+                        $tteEp     .= (strpos($tteEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        $cvEp      .= (strpos($cvEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                    }
+                    if (!empty($eval['record_id'])) {
+                        $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . urlencode($pkCol) . '=' . urlencode($eval['record_id']);
+                        if ($pkCol !== 'id') {
+                            $reloadUrl .= '&id=' . urlencode($eval['record_id']);
+                        }
+                    }
+                    if (!empty($eval['no_rawat'])) {
+                        $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 'no_rawat=' . urlencode($eval['no_rawat']);
+                    }
+
+                    $curUser = (string)($this->core->getUserInfo('fullname') ?: ($this->core->getUserInfo('username') ?: 'Petugas RS'));
+                    $patName = (string)($srcData['nm_pasien'] ?? ($srcData['nama_pasien'] ?? ($variables['p']['nm_pasien'] ?? ($variables['pasien']['nm_pasien'] ?? ''))));
+                    $patRm   = (string)($srcData['no_rkm_medis'] ?? ($variables['p']['no_rkm_medis'] ?? ($variables['pasien']['no_rkm_medis'] ?? '')));
+
+                    $esignSvc = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+                    $vaultDoc = null;
+                    if (!empty($eval['record_id'])) {
+                        $vd = \Systems\Lib\SignedDocumentVault::getActiveDocument($this->db()->pdo(), $signCfg['route_cetak'], $eval['record_id']);
+                        if ($vd) {
+                            $dlUrl = url([ADMIN, 'esignature', 'downloadvault', $vd['id']]);
+                            $dlUrl .= (strpos($dlUrl, '?') !== false ? '&' : '?') . 'mode=download';
+                            if ($tok !== '' && strpos($dlUrl, 't=') === false) {
+                                $dlUrl .= '&t=' . urlencode($tok);
+                            }
+                            $vaultDoc = [
+                                'id' => (int)$vd['id'],
+                                'version' => (int)$vd['version'],
+                                'provider' => (string)$vd['provider'],
+                                'download_url' => $dlUrl,
+                            ];
+                        }
+                    }
+
+                    $overlayHtml = CetakSignService::buildOverlayHtml(
+                        (string)$file,
+                        $signCfg,
+                        $eval,
+                        $tteEp,
+                        $cvEp,
+                        $reloadUrl,
+                        $curUser,
+                        $patName,
+                        $patRm,
+                        [
+                            'mode' => $esignSvc->getConfig()['mode'],
+                            'mode_label' => $esignSvc->getModeLabel(),
+                            'vault_doc' => $vaultDoc,
+                        ]
+                    );
+                    if (stripos($rendered, '</body>') !== false) {
+                        $rendered = preg_replace('/<\/body>/i', $overlayHtml . "\n</body>", $rendered, 1);
+                    } else {
+                        $rendered .= $overlayHtml;
+                    }
                 }
             }
         }
@@ -2384,6 +2406,7 @@ public function getJs()
         $actorMap = json_encode($this->getFormActorMap());
         $tteUrl = json_encode(url([ADMIN, 'form_rme', 'tteverifysave']));
         $currentUserName = json_encode($this->core->getUserInfo('fullname') ?: ($this->core->getUserInfo('username') ?: 'Petugas RS'));
+        $cetakSignRoutes = json_encode(CetakSignService::getRegisteredCetakRoutes());
 
         echo "window._RME_ROUTES = {$jsonMap};\n";
         echo "window._RME_CETAK_BASE = {$cetakBaseUrl};\n";
@@ -2393,6 +2416,7 @@ public function getJs()
         echo "window._RME_ACTOR_MAP = {$actorMap};\n";
         echo "window._RME_TTE_URL = {$tteUrl};\n";
         echo "window._RME_CURRENT_USER_NAME = {$currentUserName};\n";
+        echo "window._RME_CETAK_SIGN_ROUTES = {$cetakSignRoutes};\n";
 
         echo <<<'JS'
 (function($) {
@@ -3702,7 +3726,7 @@ public function getJs()
 
             var isEmpty = activePad ? activePad.isEmpty() : false;
             if (isEmpty) {
-                alert('Silakan bubuhkan tanda tangan pasien/wali terlebih dahulu pada area canvas.');
+                window.rmeNotify('Silakan bubuhkan tanda tangan pasien/wali terlebih dahulu pada area canvas.', 'error');
                 return;
             }
 
@@ -3931,6 +3955,22 @@ public function getJs()
             if (!$form || !$form.length) return;
             if (rmeRoute === 'cpptform' || rmeRoute === 'cppt') return;
 
+            var registeredCetakRoutes = Array.isArray(window._RME_CETAK_SIGN_ROUTES) ? window._RME_CETAK_SIGN_ROUTES : [];
+            var resolvedCetakRoute = '';
+            if (cetakUrl) {
+                var cm = String(cetakUrl).toLowerCase().match(/\/form_rme\/([^\/?#]+)/);
+                if (cm && cm[1]) {
+                    resolvedCetakRoute = cm[1];
+                }
+            }
+            var hasCetakSignSupport = (resolvedCetakRoute !== '' && registeredCetakRoutes.indexOf(resolvedCetakRoute) !== -1);
+            if (!hasCetakSignSupport) {
+                return;
+            }
+
+            // Ganti teks tombol preview pada sticky bar agar jelas bahwa tanda tangan dilakukan di halaman output cetak
+            $('.btn-rme-sticky-preview').html('<i class="fa fa-print"></i> Output Cetak &amp; Tanda Tangan');
+
             var $signBtns = $form.find('.btn-tte-rme, .btn-tte, .btn-buka-ttd-pasien, [data-toggle="ttd-pasien"], [id^="btn_tte_"]');
             var $inlineCanvases = $form.find('canvas[id*="ttd"], canvas[id*="sign"], canvas.signature-pad').not('#canvas_ttd_fullscreen_pasien');
             if (!$signBtns.length && !$inlineCanvases.length) return;
@@ -3965,9 +4005,6 @@ public function getJs()
                     openTarget();
                 }
             }
-
-            // Ganti teks tombol preview pada sticky bar agar jelas bahwa tanda tangan dilakukan di sana
-            $('.btn-rme-sticky-preview').html('<i class="fa fa-print"></i> Output Cetak &amp; Tanda Tangan');
 
             var hintPlaced = false;
             $signBtns.each(function() {
@@ -32138,8 +32175,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Penjelasan_Perkiraan_Biaya_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Penjelasan_Perkiraan_Biaya_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -32544,8 +32580,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Kriteria_Masuk_ICU_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Masuk_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -32860,8 +32895,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Kriteria_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -33220,8 +33254,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Kriteria_Masuk_Isolasi_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Masuk_Isolasi_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -33597,8 +33630,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Kriteria_Keluar_Isolasi_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Keluar_Isolasi_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -33954,8 +33986,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('RM_RI05B_Intervensi_Nyeri_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RI05B_Intervensi_Nyeri_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -34304,8 +34335,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Form_DPJP_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Form_DPJP_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -35125,8 +35155,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Lembar_Observasi_ICU_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Lembar_Observasi_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
