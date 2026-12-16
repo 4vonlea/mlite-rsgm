@@ -322,11 +322,11 @@ $(document).ready(function() {
                         $('#nama_pasien_keluarga').val(res.nm_pasien);
                     }
                 } else {
-                    alert('Data pasien dengan No. Rawat / RM tersebut tidak ditemukan!');
+                    window.rmeNotify('Data pasien dengan No. Rawat / RM tersebut tidak ditemukan!', 'error');
                 }
             },
             error: function() {
-                alert('Terjadi kesalahan koneksi saat mencari data pasien.');
+                window.rmeNotify('Terjadi kesalahan koneksi saat mencari data pasien.', 'error');
             }
         });
     }

@@ -469,7 +469,7 @@ $(document).ready(function() {
     $('#btnCariPasien').on('click', function() {
         var nr = $('#no_rawat').val().trim();
         if (!nr) {
-            alert('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!', 'error');
             return;
         }
 
@@ -498,12 +498,12 @@ $(document).ready(function() {
                         $('#nip_dokter').val(res.kd_dokter || '');
                     }
                 } else {
-                    alert('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan!');
+                    window.rmeNotify('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan!', 'error');
                 }
             },
             error: function() {
                 btn.prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-                alert('Gagal menghubungi server untuk pencarian pasien!');
+                window.rmeNotify('Gagal menghubungi server untuk pencarian pasien!', 'error');
             }
         });
     });

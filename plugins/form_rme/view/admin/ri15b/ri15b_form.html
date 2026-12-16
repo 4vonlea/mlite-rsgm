@@ -297,7 +297,7 @@ $(document).ready(function() {
       initialData.splice(idx, 1);
       renderObat();
     } else {
-      alert('Minimal 1 obat dalam formulir jadwal pemberian obat.');
+      window.rmeNotify('Minimal 1 obat dalam formulir jadwal pemberian obat.', 'error');
     }
   });
 
@@ -309,7 +309,7 @@ $(document).ready(function() {
     if ($(this).closest('tbody').find('.pem-row').length > 1) {
       $(this).closest('tr').remove();
     } else {
-      alert('Minimal 1 jadwal pemberian.');
+      window.rmeNotify('Minimal 1 jadwal pemberian.', 'error');
     }
   });
 

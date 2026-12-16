@@ -169,7 +169,7 @@
                                 <i class="fa fa-file-text-o text-primary"></i> Isi Pernyataan Kesediaan Menunggu
                             </div>
 
-                            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #10b981; border-radius: 6px; padding: 14px; font-size: 13px; line-height: 1.6; margin-bottom: 16px;">
+                            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 14px; font-size: 13px; line-height: 1.6; margin-bottom: 16px;">
                                 <p style="margin-bottom: 8px; color: #1e293b; font-weight: 600;">
                                     Menyatakan bahwa bersedia menunggu di IGD sampai adanya ketersediaan ruangan di:
                                 </p>
@@ -420,13 +420,13 @@ $(document).ready(function() {
     // Validasi sebelum submit
     $('#form-bersedia-menunggu').on('submit', function(e) {
         if (!$('#no_rawat').val()) {
-            alert('Nomor Rawat wajib diisi!');
+            window.rmeNotify('Nomor Rawat wajib diisi!', 'error');
             $('#no_rawat').focus();
             e.preventDefault();
             return false;
         }
         if (!$('#nama_pj').val()) {
-            alert('Nama Pembuat Pernyataan wajib diisi!');
+            window.rmeNotify('Nama Pembuat Pernyataan wajib diisi!', 'error');
             $('#nama_pj').focus();
             e.preventDefault();
             return false;

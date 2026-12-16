@@ -55,7 +55,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'formdpjpcetak'])?}&id={$value.id}" target="_blank" class="btn btn-default" title="Cetak HTML"><i class="fa fa-print"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'formdpjpcetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-danger" title="Export PDF"><i class="fa fa-file-pdf-o"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'formdpjpform'])?}&id={$value.id}" class="btn btn-warning" title="Edit Data"><i class="fa fa-edit"></i></a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'formdpjphapus'])?}&id={$value.id}" onclick="return confirm('Hapus data Form Dokter Penanggung Jawab Pelayanan (DPJP) ini?')" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'formdpjphapus'])?}&id={$value.id}" data-rme-confirm="Hapus data Form Dokter Penanggung Jawab Pelayanan (DPJP) ini?" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
                                     </div>
                                 </td>
                             </tr>

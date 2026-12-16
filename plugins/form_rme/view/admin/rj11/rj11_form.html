@@ -249,7 +249,7 @@
                         <div style="font-size:9px; color:#15803d; font-family:monospace;">{?=substr($tte_pemberi['signature_hash'], 0, 14)?}...</div>
                       </div>
                     {else}
-                      <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE Dokter</span>
+                      <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE Dokter</span>
                     {/if}
                   </div>
                   <input type="hidden" id="f_ttd_pemberi" value="{if: !empty($tte_pemberi.signature_hash)}{$tte_pemberi.signature_hash}{/if}">
@@ -273,7 +273,7 @@
                       <span id="status_rj11_penerima" style="display:none;">TTD Tersimpan</span>
                     {else}
                       <img id="img_preview_rj11_penerima" src="" alt="TTD Penerima" style="display:none; max-height: 48px; max-width: 100%;">
-                      <span id="status_rj11_penerima" style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTD Layar Sentuh</span>
+                      <span id="status_rj11_penerima" style="color: #475569; font-size: 11px; font-style: italic;">Belum TTD Layar Sentuh</span>
                     {/if}
                   </div>
                   <input type="hidden" id="input_ttd_penerima_img" value="{?=isset_or($data['form_data']['ttd_penerima_img'])?}">
@@ -444,7 +444,7 @@
                               <span id="status_setuju_menyatakan" style="display:none;">TTD Tersimpan</span>
                             {else}
                               <img id="img_preview_setuju_menyatakan" src="" alt="TTD Yang Menyatakan" style="display:none; max-height: 68px; max-width: 100%;">
-                              <span id="status_setuju_menyatakan" style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTD</span>
+                              <span id="status_setuju_menyatakan" style="color: #475569; font-size: 11px; font-style: italic;">Belum TTD</span>
                             {/if}
                           </div>
                           <div style="display:flex; gap:4px;">
@@ -475,7 +475,7 @@
                               <span id="status_setuju_saksi1" style="display:none;">TTD Tersimpan</span>
                             {else}
                               <img id="img_preview_setuju_saksi1" src="" alt="TTD Saksi 1" style="display:none; max-height: 68px; max-width: 100%;">
-                              <span id="status_setuju_saksi1" style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTD</span>
+                              <span id="status_setuju_saksi1" style="color: #475569; font-size: 11px; font-style: italic;">Belum TTD</span>
                             {/if}
                           </div>
                           <div style="display:flex; gap:4px;">
@@ -512,7 +512,7 @@
                                 <div style="font-size:9px; color:#15803d; font-family:monospace;">{?=substr($tte_setuju_saksi2['signature_hash'], 0, 14)?}...</div>
                               </div>
                             {else}
-                              <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE Petugas</span>
+                              <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE Petugas</span>
                             {/if}
                           </div>
                           <button type="button" class="btn btn-primary btn-xs btn-block btn-tte-rme" id="btn_tte_rj11_setuju_saksi2"
@@ -711,7 +711,7 @@
                                 <div style="font-size:9px; color:#15803d; font-family:monospace;">{?=substr($tte_tolak_saksi2['signature_hash'], 0, 14)?}...</div>
                               </div>
                             {else}
-                              <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE Petugas</span>
+                              <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE Petugas</span>
                             {/if}
                           </div>
                           <button type="button" class="btn btn-primary btn-xs btn-block btn-tte-rme" id="btn_tte_rj11_tolak_saksi2"
@@ -875,7 +875,7 @@ $(document).ready(function() {
         var pAlamat = $('#display_alamat').val();
 
         if (!pNama) {
-            alert('Silakan pilih/muat data pasien terlebih dahulu.');
+            window.rmeNotify('Silakan pilih/muat data pasien terlebih dahulu.', 'error');
             return;
         }
 
@@ -1098,9 +1098,7 @@ $(document).ready(function() {
 
         $('a[href="#tab_persetujuan"]').tab('show');
 
-        if (typeof alert !== 'undefined') {
-            alert('Contoh data Informed Consent PSA gigi berhasil dimuat.');
-        }
+        window.rmeNotify('Contoh data Informed Consent PSA gigi berhasil dimuat.', 'success');
     });
 });
 </script>

@@ -86,7 +86,7 @@
                                     <a href="{?=url([ADMIN, 'form_rme', 'bm5form', $value.id])?}" class="btn btn-xs btn-warning" title="Edit Form"><i class="fa fa-pencil"></i></a>
                                     <a href="{?=url([ADMIN, 'form_rme', 'bm5cetak', $value.id])?}" class="btn btn-xs btn-primary" target="_blank" title="Preview / Cetak Web"><i class="fa fa-print"></i></a>
                                     <a href="{?=url([ADMIN, 'form_rme', 'bm5cetak', $value.id])?}&pdf=1" class="btn btn-xs btn-danger" target="_blank" title="Unduh File PDF"><i class="fa fa-file-pdf-o"></i> PDF</a>
-                                    <a href="{?=url([ADMIN, 'form_rme', 'bm5hapus', $value.id])?}" class="btn btn-xs btn-danger" onclick="return confirm('Apakah Anda yakin ingin menghapus data Checklist Keselamatan Pasien Operasi ini?')" title="Hapus"><i class="fa fa-trash"></i></a>
+                                    <a href="{?=url([ADMIN, 'form_rme', 'bm5hapus', $value.id])?}" class="btn btn-xs btn-danger" data-rme-confirm="Apakah Anda yakin ingin menghapus data Checklist Keselamatan Pasien Operasi ini?" title="Hapus"><i class="fa fa-trash"></i></a>
                                 </td>
                             </tr>
                             {/loop}

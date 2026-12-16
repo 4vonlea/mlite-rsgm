@@ -749,7 +749,7 @@ $(document).ready(function() {
             }
         }
         if (targetCol === -1) {
-            alert('Semua 16 kolom observasi EWS Anak telah terisi.');
+            window.rmeNotify('Semua 16 kolom observasi EWS Anak telah terisi.', 'error');
             return;
         }
 
@@ -764,14 +764,15 @@ $(document).ready(function() {
     });
 
     $('#btn-clear-anak').on('click', function() {
-        if (!confirm('Kosongkan seluruh kolom observasi EWS Anak?')) return;
-        for (var c = 0; c < 16; c++) {
-            colAnak[c] = {
-                tgl: '', jam: '',
-                keadaan_umum: '', kardiovaskular: '', respirasi: '', total_skor: ''
-            };
-        }
-        refreshGridAnak();
+        window.rmeConfirm('Kosongkan seluruh kolom observasi EWS Anak?', function() {
+            for (var c = 0; c < 16; c++) {
+                colAnak[c] = {
+                    tgl: '', jam: '',
+                    keadaan_umum: '', kardiovaskular: '', respirasi: '', total_skor: ''
+                };
+            }
+            refreshGridAnak();
+        });
     });
 
     $('#nama_petugas_input').on('keyup change', function() {
@@ -787,7 +788,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var noRawat = $('#no_rawat').val().trim();
         if (!noRawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM terlebih dahulu');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM terlebih dahulu', 'error');
             return;
         }
 
@@ -813,11 +814,11 @@ $(document).ready(function() {
                     $('#ruangan').val(res.kamar);
                 }
             } else {
-                alert('Pasien dengan No. Rawat / RM tersebut tidak ditemukan.');
+                window.rmeNotify('Pasien dengan No. Rawat / RM tersebut tidak ditemukan.', 'error');
             }
         }).fail(function() {
             btn.prop('disabled', false).html('<i class="fa fa-search"></i> Cari');
-            alert('Gagal menghubungi server.');
+            window.rmeNotify('Gagal menghubungi server.', 'error');
         });
     });
 

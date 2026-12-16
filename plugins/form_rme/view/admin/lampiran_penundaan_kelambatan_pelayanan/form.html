@@ -406,7 +406,7 @@ $(document).ready(function() {
         var nm = $('#nm_pasien').val();
         var almt = $('#alamat_pasien').val();
         if (!nm) {
-            alert('Silakan pilih pasien terlebih dahulu!');
+            window.rmeNotify('Silakan pilih pasien terlebih dahulu!', 'error');
             return;
         }
         $('#nama_penerima').val(nm);
@@ -515,13 +515,13 @@ $(document).ready(function() {
     // Validasi sebelum submit
     $('#form-penundaan').on('submit', function(e) {
         if (!$('#no_rawat').val()) {
-            alert('Nomor Rawat wajib diisi!');
+            window.rmeNotify('Nomor Rawat wajib diisi!', 'error');
             $('#no_rawat').focus();
             e.preventDefault();
             return false;
         }
         if (!$('#jenis_pelayanan').val()) {
-            alert('Jenis Pelayanan / Tindakan yang Ditunda wajib diisi!');
+            window.rmeNotify('Jenis Pelayanan / Tindakan yang Ditunda wajib diisi!', 'error');
             $('#jenis_pelayanan').focus();
             e.preventDefault();
             return false;

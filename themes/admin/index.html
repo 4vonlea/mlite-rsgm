@@ -19,10 +19,9 @@
   .icon-bar { position: fixed !important; bottom: 0 !important; left: 0 !important; right: 0 !important; z-index: 1030 !important; }
 }
 /* ==========================================================================
-   RSGM MODERN 2-TIER CLINICAL HEADER (.rsgm-header-nav)
-   Row 1 (.rsgm-topbar)   : 34px Luminous Frosted Slate-50 (Ultra-Clean Luxury)
-   Row 2 (.rsgm-quickbar) : 46px Crisp White (#ffffff) Grouped Clinical Pills
-   Total Height           : 80px (compatible with 86px #content-wrapper offset)
+   RSGM ADAPTIVE CLINICAL HEADER (.rsgm-header-nav)
+   Mode 2-Baris (>=3 unit) : Row 1 (36px) + Row 2 (44px) = 80px
+   Mode 1-Baris (<=2 unit) : Row 1 ringkas (46px) dengan shortcut inline
    ========================================================================== */
 .rsgm-header-nav,
 .navbar.rsgm-header-nav {
@@ -31,22 +30,32 @@
   min-height: 0 !important;
   margin-bottom: 0 !important;
   padding: 0 !important;
-  box-shadow: 0 2px 10px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.02) !important;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06) !important;
   z-index: 1030;
 }
 
-/* --- ROW 1: LUMINOUS FROSTED LUXURY CATEGORY & SYSTEM BAR --- */
+.rsgm-header-nav a:focus-visible,
+.rsgm-header-nav button:focus-visible {
+  outline: 2px solid #1d4ed8 !important;
+  outline-offset: 2px !important;
+}
+
+/* --- ROW 1: CATEGORY & SYSTEM BAR --- */
 .rsgm-topbar {
   position: relative !important;
   z-index: 50 !important;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  min-height: 34px !important;
-  padding: 0 12px !important;
-  background: rgba(248, 250, 252, 0.94) !important;
-  backdrop-filter: blur(16px) !important;
-  -webkit-backdrop-filter: blur(16px) !important;
+  min-height: 36px !important;
+  padding: 0 14px !important;
+  background: #f8fafc !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+}
+
+.rsgm-header-single .rsgm-topbar {
+  min-height: 46px !important;
+  background: #ffffff !important;
   border-bottom: 1px solid #e2e8f0 !important;
 }
 
@@ -72,18 +81,25 @@
 .rsgm-topbar-right > li > a {
   display: inline-flex !important;
   align-items: center !important;
-  gap: 5px;
-  height: 26px !important;
-  padding: 0 9px !important;
-  font-size: 12px !important;
+  gap: 6px;
+  height: 28px !important;
+  padding: 0 10px !important;
+  font-size: 12.5px !important;
   font-weight: 500 !important;
   line-height: 1 !important;
-  color: #475569 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  color: #334155 !important;
   background-color: transparent !important;
   border-radius: 6px !important;
   white-space: nowrap !important;
   text-decoration: none !important;
-  transition: all 0.15s ease !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+.rsgm-header-single .rsgm-topbar-nav > li > a,
+.rsgm-header-single .rsgm-topbar-right > li > a {
+  height: 32px !important;
 }
 
 .rsgm-topbar-nav > li > a:hover,
@@ -106,17 +122,70 @@
 
 .rsgm-topbar-nav > li.active > a,
 .rsgm-topbar-right > li.active > a {
-  background-color: #eff6ff !important;
-  color: #1d4ed8 !important;
+  background-color: #f0fdfa !important;
+  color: #0f766e !important;
   font-weight: 600 !important;
-  box-shadow: inset 0 0 0 1px #bfdbfe !important;
+  box-shadow: inset 0 0 0 1px #99f6e4 !important;
 }
 
 .rsgm-topbar-nav > li.rsgm-brand-item > a {
   padding: 0 8px !important;
   color: #0f172a !important;
   font-weight: 700 !important;
-  letter-spacing: -0.2px;
+  letter-spacing: -0.01em !important;
+}
+
+.rsgm-top-sep {
+  width: 1px;
+  height: 18px;
+  background-color: #cbd5e1;
+  margin: 0 5px !important;
+  flex-shrink: 0;
+}
+
+/* Inline Unit Shortcut in 1-Row Mode (Opsi B) */
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill {
+  height: 30px !important;
+  padding: 0 11px !important;
+  background-color: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #334155 !important;
+  font-weight: 600 !important;
+  font-size: 12.5px !important;
+  border-radius: 6px !important;
+}
+
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill > i.fa {
+  color: #475569 !important;
+  font-size: 13px !important;
+}
+
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill > i.ico-igd {
+  color: #b91c1c !important;
+}
+
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill:hover,
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill:focus {
+  background-color: #f0fdfa !important;
+  border-color: #0f766e !important;
+  color: #0f766e !important;
+}
+
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill:hover > i.fa {
+  color: #0f766e !important;
+}
+
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill.active,
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill.active:hover,
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill.active:focus {
+  background-color: #0f766e !important;
+  border-color: #0f766e !important;
+  color: #ffffff !important;
+  box-shadow: none !important;
+}
+
+.rsgm-topbar-nav > li > a.rsgm-inline-qpill.active > i.fa {
+  color: #ffffff !important;
 }
 
 .rsgm-topbar-nav > li.rsgm-brand-item > a:hover {
@@ -161,27 +230,29 @@
 
 .rsgm-topbar-nav > li.active > a .rsgm-top-ico,
 .rsgm-topbar-right > li.active > a .rsgm-top-ico {
-  color: #1d4ed8 !important;
+  color: #0f766e !important;
 }
 
 .rsgm-topbar-right > li > a.rsgm-logout-link {
-  color: #dc2626 !important;
+  color: #b91c1c !important;
   background-color: #fef2f2 !important;
   border: 1px solid #fecaca !important;
   border-radius: 6px !important;
   font-weight: 600 !important;
-  font-size: 11.5px !important;
-  padding: 0 10px !important;
+  font-size: 12px !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  padding: 0 11px !important;
   margin-left: 6px;
-  transition: all 0.15s ease !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 .rsgm-topbar-right > li > a.rsgm-logout-link:hover,
 .rsgm-topbar-right > li > a.rsgm-logout-link:focus {
-  background-color: #dc2626 !important;
-  border-color: #dc2626 !important;
+  background-color: #b91c1c !important;
+  border-color: #b91c1c !important;
   color: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.22) !important;
+  box-shadow: none !important;
 }
 
 /* --- ROW 2: CRISP WHITE QUICK-ACCESS CLINICAL BAR --- */
@@ -191,8 +262,8 @@
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
-  min-height: 46px !important;
-  padding: 5px 12px !important;
+  min-height: 44px !important;
+  padding: 5px 14px !important;
   background-color: #ffffff !important;
   border-bottom: 1px solid #e2e8f0 !important;
 }
@@ -218,7 +289,7 @@
 
 .rsgm-qsep {
   width: 1px;
-  height: 22px;
+  height: 20px;
   background-color: #cbd5e1;
   margin: 0 4px !important;
   flex-shrink: 0;
@@ -229,70 +300,62 @@
   align-items: center !important;
   justify-content: center !important;
   gap: 7px;
-  height: 34px !important;
-  padding: 0 12px !important;
+  height: 32px !important;
+  padding: 0 11px !important;
   font-size: 12.5px !important;
   font-weight: 600 !important;
-  letter-spacing: 0.1px !important;
+  letter-spacing: 0 !important;
   text-transform: none !important;
   color: #334155 !important;
   background-color: #f8fafc !important;
   border: 1px solid #e2e8f0 !important;
-  border-radius: 7px !important;
+  border-radius: 6px !important;
   white-space: nowrap !important;
   text-decoration: none !important;
   line-height: 1 !important;
   box-shadow: none !important;
-  transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
 }
 
 .rsgm-quickbar-nav > li > a.rsgm-qpill > i.fa {
-  font-size: 14.5px !important;
+  font-size: 13.5px !important;
   line-height: 1 !important;
   width: auto !important;
   margin: 0 !important;
   position: static !important;
-  transition: transform 0.16s ease, color 0.16s ease;
+  color: #475569 !important;
+  transition: color 0.15s ease;
 }
 
-/* Subtle Semantic Icon Accents */
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-launcher { color: #4f46e5 !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-pasien   { color: #059669 !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-od       { color: #d97706 !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-ralan    { color: #2563eb !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-igd      { color: #dc2626 !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-ranap    { color: #0891b2 !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-lab      { color: #7c3aed !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-rad      { color: #4338ca !important; }
-.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-apotek   { color: #0d9488 !important; }
+/* Calm Clinical Icon Palette (neutral slate, subtle semantic red only on IGD) */
+.rsgm-quickbar-nav > li > a.rsgm-qpill > i.ico-igd { color: #b91c1c !important; }
 
 .rsgm-quickbar-nav > li > a.rsgm-qpill:hover,
 .rsgm-quickbar-nav > li > a.rsgm-qpill:focus {
-  background-color: #f1f5f9 !important;
-  border-color: #cbd5e1 !important;
-  color: #0f172a !important;
-  transform: translateY(-1px);
-  box-shadow: 0 2px 4px rgba(15, 23, 42, 0.06) !important;
+  background-color: #f0fdfa !important;
+  border-color: #99f6e4 !important;
+  color: #0f766e !important;
+  box-shadow: none !important;
 }
 
 .rsgm-quickbar-nav > li > a.rsgm-qpill:hover > i.fa {
-  transform: scale(1.08);
+  color: #0f766e !important;
 }
 
-/* Active Module Highlight - RSGM Luxury Royal Pill */
+/* Active Module Highlight - RSGM Clinical Teal */
 .rsgm-quickbar-nav > li > a.rsgm-qpill.active,
 .rsgm-quickbar-nav > li > a.rsgm-qpill.active:hover,
 .rsgm-quickbar-nav > li > a.rsgm-qpill.active:focus {
-  background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%) !important;
-  border-color: #1e40af !important;
+  background: #0f766e !important;
+  border-color: #0f766e !important;
   color: #ffffff !important;
   font-weight: 600 !important;
-  box-shadow: 0 4px 10px -1px rgba(37, 99, 235, 0.32), 0 2px 4px -1px rgba(15, 23, 42, 0.06) !important;
+  box-shadow: none !important;
 }
 
 .rsgm-quickbar-nav > li > a.rsgm-qpill.active:hover {
-  background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%) !important;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.4) !important;
+  background: #115e59 !important;
+  border-color: #115e59 !important;
 }
 
 .rsgm-quickbar-nav > li > a.rsgm-qpill.active > i.fa {
@@ -349,8 +412,8 @@
 .rsgm-header-nav .dropdown-menu > li.active > a,
 .rsgm-header-nav .dropdown-menu > li.active > a:hover,
 .rsgm-header-nav .dropdown-menu > li.active > a:focus {
-  background-color: #eff6ff !important;
-  color: #1d4ed8 !important;
+  background-color: #f0fdfa !important;
+  color: #0f766e !important;
   font-weight: 600 !important;
 }
 
@@ -358,7 +421,7 @@
   width: 16px !important;
   text-align: center;
   font-size: 13px !important;
-  color: #64748b !important;
+  color: #475569 !important;
   flex-shrink: 0;
 }
 
@@ -366,7 +429,7 @@
   width: 12px !important;
   text-align: center;
   font-size: 12px !important;
-  color: #94a3b8 !important;
+  color: #475569 !important;
   flex-shrink: 0;
 }
 
@@ -374,16 +437,16 @@
 .rsgm-header-nav .dropdown-menu > li > a:hover > .rsgm-dd-subico,
 .rsgm-header-nav .dropdown-menu > li.active > a > .rsgm-dd-ico,
 .rsgm-header-nav .dropdown-menu > li.active > a > .rsgm-dd-subico {
-  color: #2563eb !important;
+  color: #0f766e !important;
 }
 
 .rsgm-dd-header {
   padding: 6px 10px 3px !important;
-  font-size: 10.5px !important;
+  font-size: 11px !important;
   font-weight: 700 !important;
-  text-transform: uppercase;
-  letter-spacing: 0.6px;
-  color: #94a3b8 !important;
+  text-transform: none;
+  letter-spacing: 0;
+  color: #475569 !important;
   user-select: none;
 }
 
@@ -559,8 +622,15 @@
   top: 84px !important;
   z-index: 1025;
 }
+body.rsgm-header-compact #content-wrapper {
+  padding-top: 54px !important;
+}
+body.rsgm-header-compact #notify {
+  top: 52px !important;
+}
 @media (max-width: 991px) {
-  #content-wrapper {
+  #content-wrapper,
+  body.rsgm-header-compact #content-wrapper {
     top: 64px !important;
     padding-top: 16px !important;
   }
@@ -612,7 +682,7 @@
     {loop: $mlite.header}{$value}{/loop}
 </head>
 
-<body>
+<body{if: $mlite.header_single_row} class="rsgm-header-compact"{/if}>
 
     <div id="wrapper">
 
@@ -626,13 +696,13 @@
                         </a>
                     </div>
                     <ul class="nav navbar-nav navbar-right">
-                        <li><a href="{?=url(ADMIN.'/logout')?}" class="fa fa-power-off" data-toggle="tooltip" data-placement="bottom" title="Keluar"></a></li>
+                        <li><a href="{?=url(ADMIN.'/logout')?}" class="fa fa-power-off" data-toggle="tooltip" data-placement="bottom" title="Keluar" aria-label="Keluar dari sistem"></a></li>
                     </ul>
                 </div>
             </nav>
         </div>
-        <nav class="navbar navbar-fixed-top visible-lg visible-md rsgm-header-nav">
-          <!-- BARIS 1: KATEGORI MODUL & SISTEM (DARK CLINICAL SLATE) -->
+        <nav class="navbar navbar-fixed-top visible-lg visible-md rsgm-header-nav{if: $mlite.header_single_row} rsgm-header-single{/if}">
+          <!-- BARIS 1: NAVIGASI ADAPTIF SESUAI HAK AKSES -->
           <div class="rsgm-topbar">
             <ul class="nav navbar-nav rsgm-topbar-nav">
               <li class="rsgm-brand-item{if: isset_or($module.dir) == 'dashboard'} active{/if}">
@@ -644,6 +714,7 @@
               <li role="separator" class="rsgm-top-sep"></li>
 
               <!-- 1. Layanan -->
+              {if: $mlite.nav_has_layanan}
               <li class="dropdown{if: isset_or($module.category) == 'layanan' && empty($mlite.is_rme_pasien_page)} active{/if}">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
                   <span>Layanan</span><i class="fa fa-angle-down rsgm-caret"></i>
@@ -675,8 +746,10 @@
                   {/loop}
                 </ul>
               </li>
+              {/if}
 
               <!-- 2. Farmasi -->
+              {if: $mlite.nav_has_farmasi}
               <li class="dropdown{if: isset_or($module.category) == 'farmasi'} active{/if}">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
                   <span>Farmasi</span><i class="fa fa-angle-down rsgm-caret"></i>
@@ -708,14 +781,16 @@
                   {/loop}
                 </ul>
               </li>
+              {/if}
 
               <!-- 3. Rekam Medis (Form RME Dinamis + Modul Rekam Medik) -->
+              {if: $mlite.nav_has_rekammedik}
               <li class="dropdown{if: isset_or($module.category) == 'rekammedik' || !empty($mlite.is_rme_pasien_page)} active{/if}">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
                   <span>Rekam Medis</span><i class="fa fa-angle-down rsgm-caret"></i>
                 </a>
                 <ul class="dropdown-menu">
-                  {if: $mlite.is_admin || $mlite.module_pasien}
+                  {if: $mlite.is_admin || $mlite.has_clinical_rme}
                   <li class="dropdown-submenu{if: isset_or($module.dir) == 'form_rme' || isset_or($module.dir) == 'update_bmt' || !empty($mlite.is_klpcm_rm) || !empty($mlite.is_akseslog_rm) || !empty($mlite.is_singkatan_rm)} active{/if}">
                     {if: $mlite.is_admin}
                     <a href="{?=url([ADMIN, 'form_rme', 'manajemenrme'])?}" class="dropdown-item">
@@ -751,7 +826,7 @@
                         </a>
                       </li>
                       {/if}
-                      {if: $mlite.module_pasien}
+                      {if: $mlite.has_clinical_rme}
                       <li{if: !empty($mlite.is_singkatan_rm)} class="active"{/if}>
                         <a href="{?=url([ADMIN, 'pasien', 'singkatan'])?}" class="dropdown-item">
                           <i class="fa fa-book rsgm-dd-ico"></i>
@@ -779,7 +854,7 @@
                     </a>
                   </li>
                   {/if}
-                  {if: $mlite.module_pasien}
+                  {if: $mlite.has_clinical_rme}
                   <li{if: !empty($mlite.is_riwayat_rme_ppa)} class="active"{/if}>
                     <a href="{?=url([ADMIN, 'pasien', 'riwayatrme'])?}" class="dropdown-item">
                       <i class="fa fa-history rsgm-dd-ico"></i>
@@ -813,8 +888,10 @@
                   {/loop}
                 </ul>
               </li>
+              {/if}
 
               <!-- 4. Keuangan -->
+              {if: $mlite.nav_has_keuangan}
               <li class="dropdown{if: isset_or($module.category) == 'keuangan'} active{/if}">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
                   <span>Keuangan</span><i class="fa fa-angle-down rsgm-caret"></i>
@@ -846,8 +923,10 @@
                   {/loop}
                 </ul>
               </li>
+              {/if}
 
               <!-- 5. Bridging (2 Kolom) -->
+              {if: $mlite.nav_has_bridging}
               <li class="dropdown{if: isset_or($module.category) == 'bridging'} active{/if}">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
                   <span>Bridging</span><i class="fa fa-angle-down rsgm-caret"></i>
@@ -879,8 +958,10 @@
                   {/loop}
                 </ul>
               </li>
+              {/if}
 
               <!-- 6. Manajemen -->
+              {if: $mlite.nav_has_manajemen}
               <li class="dropdown{if: isset_or($module.category) == 'manajemen'} active{/if}">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
                   <span>Manajemen</span><i class="fa fa-angle-down rsgm-caret"></i>
@@ -912,8 +993,10 @@
                   {/loop}
                 </ul>
               </li>
+              {/if}
 
               <!-- 7. Anjungan & Display Antrian -->
+              {if: $mlite.nav_has_anjungan}
               <li class="dropdown">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
                   <span>Anjungan</span><i class="fa fa-angle-down rsgm-caret"></i>
@@ -947,26 +1030,39 @@
                   {/loop}
                 </ul>
               </li>
+              {/if}
+
+              <!-- Opsi B: Pintasan Unit Inline saat role hanya memiliki <= 2 unit -->
+              {if: $mlite.header_single_row && !empty($mlite.quick_shortcuts)}
+              <li role="separator" class="rsgm-top-sep"></li>
+              {loop: $mlite.quick_shortcuts as $qs}
+              <li>
+                <a href="{$qs.url}" class="rsgm-inline-qpill{if: $qs.active} active{/if}">
+                  <i class="fa fa-{$qs.icon} {$qs.ico_class}" aria-hidden="true"></i><span>{$qs.label}</span>
+                </a>
+              </li>
+              {/loop}
+              {/if}
             </ul>
 
-            <!-- KANAN BARIS 1: NOTIFIKASI KLPCM, SISTEM, BANTUAN, IDENTITAS USER & KELUAR -->
+            <!-- KANAN BARIS 1: NOTIFIKASI KLPCM, SISTEM, BANTUAN & KELUAR -->
             <ul class="nav navbar-nav rsgm-topbar-right">
-              {if: $mlite.module_pasien}
+              {if: $mlite.show_notif_bell}
               <li class="dropdown" id="rsgmKlpcmBellDrop">
-                <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" title="Pusat Notifikasi" style="position:relative; padding-right:14px;">
-                  <i class="fa fa-bell-o rsgm-top-ico" style="font-size:15px;"></i>
-                  <span id="rsgmKlpcmBellBadge" style="display:none; position:absolute; top:6px; right:4px; background:#dc2626; color:#fff; border-radius:999px; font-size:10px; font-weight:800; min-width:17px; height:17px; line-height:17px; text-align:center; padding:0 4px; box-shadow:0 0 0 2px #fff;">0</span>
+                <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false" aria-label="Pusat Notifikasi" title="Pusat Notifikasi" style="position:relative; padding-right:14px;">
+                  <i class="fa fa-bell-o rsgm-top-ico" aria-hidden="true" style="font-size:15px;"></i>
+                  <span id="rsgmKlpcmBellBadge" style="display:none; position:absolute; top:4px; right:4px; background:#dc2626; color:#fff; border-radius:999px; font-size:10px; font-weight:800; min-width:17px; height:17px; line-height:17px; text-align:center; padding:0 4px; box-shadow:0 0 0 2px #fff;">0</span>
                 </a>
                 <ul class="dropdown-menu dropdown-menu-right" style="width:380px; max-width:94vw; padding:0; border-radius:10px; overflow:hidden; box-shadow:0 14px 32px rgba(15,23,42,.18); border:1px solid #cbd5e1; text-transform:none !important; letter-spacing:normal !important;">
                   <li style="background:#0f172a; color:#fff; padding:11px 14px; display:flex; align-items:center; justify-content:space-between;">
-                    <span style="font-weight:700; font-size:13px;"><i class="fa fa-bell"></i> Pusat Notifikasi</span>
+                    <span style="font-weight:700; font-size:13px;"><i class="fa fa-bell" aria-hidden="true"></i> Pusat Notifikasi</span>
                     <span id="rsgmKlpcmBellCountTxt" style="font-size:11px; color:#cbd5e1;">0 aktif</span>
                   </li>
                   <li id="rsgmNotifTabs" style="background:#f8fafc; border-bottom:1px solid #e2e8f0; padding:6px 10px; display:flex; gap:5px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-xs btn-primary js-notif-tab" data-cat="all" style="border-radius:999px; font-weight:700; font-size:11px;">Semua <span id="ntCntAll">0</span></button>
-                    <button type="button" class="btn btn-xs btn-default js-notif-tab" data-cat="klpcm" style="border-radius:999px; font-weight:600; font-size:11px;">KLPCM <span id="ntCntKlpcm">0</span></button>
-                    <button type="button" class="btn btn-xs btn-default js-notif-tab" data-cat="klinis" style="border-radius:999px; font-weight:600; font-size:11px;">Klinis <span id="ntCntKlinis">0</span></button>
-                    <button type="button" class="btn btn-xs btn-default js-notif-tab" data-cat="penunjang" style="border-radius:999px; font-weight:600; font-size:11px;">Penunjang <span id="ntCntPenunjang">0</span></button>
+                    <button type="button" class="btn btn-xs btn-primary js-notif-tab" data-cat="all" style="border-radius:4px; font-weight:700; font-size:11px;">Semua <span id="ntCntAll">0</span></button>
+                    <button type="button" class="btn btn-xs btn-default js-notif-tab" data-cat="klpcm" style="border-radius:4px; font-weight:600; font-size:11px;">KLPCM <span id="ntCntKlpcm">0</span></button>
+                    <button type="button" class="btn btn-xs btn-default js-notif-tab" data-cat="klinis" style="border-radius:4px; font-weight:600; font-size:11px;">Klinis <span id="ntCntKlinis">0</span></button>
+                    <button type="button" class="btn btn-xs btn-default js-notif-tab" data-cat="penunjang" style="border-radius:4px; font-weight:600; font-size:11px;">Penunjang <span id="ntCntPenunjang">0</span></button>
                   </li>
                   <li id="rsgmKlpcmBellList" style="max-height:330px; overflow-y:auto; background:#fff; padding:8px; text-transform:none;">
                     <div class="text-center text-muted" style="padding:18px 10px; font-size:12px;">Memeriksa notifikasi...</div>
@@ -976,9 +1072,14 @@
               {/if}
               <li class="dropdown{if: isset_or($module.category) == 'main' && isset_or($module.dir) != 'dashboard'} active{/if}">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-                  <i class="fa fa-cog rsgm-top-ico"></i><span>Sistem</span><i class="fa fa-angle-down rsgm-caret"></i>
+                  {if: $mlite.nav_has_main}
+                  <i class="fa fa-cog rsgm-top-ico" aria-hidden="true"></i><span>Sistem</span><i class="fa fa-angle-down rsgm-caret" aria-hidden="true"></i>
+                  {else}
+                  <i class="fa fa-th-large rsgm-top-ico" aria-hidden="true"></i><span>Menu</span><i class="fa fa-angle-down rsgm-caret" aria-hidden="true"></i>
+                  {/if}
                 </a>
                 <ul class="dropdown-menu dropdown-menu-right">
+                  {if: $mlite.nav_has_main}
                   {loop: $mlite.nav}
                   {if: $value.category == 'main'}
                   <li class="{if: !empty($value.subnav)}dropdown-submenu {/if}{if: !empty($value.active)}active{/if}">
@@ -1004,145 +1105,55 @@
                   {/if}
                   {/loop}
                   <li role="separator" class="divider"></li>
+                  {/if}
                   <li>
                     <a href="{?=url([ADMIN,'dashboard', 'menu'])?}" data-toggle="modal" data-target="#menuModal">
-                      <i class="fa fa-th-large rsgm-dd-ico"></i><span>Menu Semua Modul</span>
+                      <i class="fa fa-th-large rsgm-dd-ico" aria-hidden="true"></i><span>Menu Semua Modul</span>
                     </a>
                   </li>
                   <li>
                     <a href="#" data-toggle="modal" data-target="#bantuanModal">
-                      <i class="fa fa-question-circle-o rsgm-dd-ico"></i><span>Bantuan mLITE</span>
+                      <i class="fa fa-question-circle-o rsgm-dd-ico" aria-hidden="true"></i><span>Bantuan mLITE</span>
                     </a>
                   </li>
                   <li>
                     <a href="#" data-toggle="modal" data-target="#tentangModal">
-                      <i class="fa fa-info-circle rsgm-dd-ico"></i><span>Tentang mLITE</span>
+                      <i class="fa fa-info-circle rsgm-dd-ico" aria-hidden="true"></i><span>Tentang mLITE</span>
                     </a>
                   </li>
                 </ul>
               </li>
               <li>
                 <a href="{?=url(ADMIN.'/logout')?}" class="rsgm-logout-link" title="Keluar dari sistem">
-                  <i class="fa fa-power-off"></i><span>Keluar</span>
+                  <i class="fa fa-power-off" aria-hidden="true"></i><span>Keluar</span>
                 </a>
               </li>
             </ul>
           </div>
 
-          <!-- BARIS 2: SHORTCUT ALUR KLINIS RSGM (CRISP WHITE GROUPED PILLS) -->
+          <!-- BARIS 2: SHORTCUT ALUR KLINIS (Hanya tampil saat user memiliki >= 3 unit; nol tombol disabled) -->
+          {if: !$mlite.header_single_row}
           <div class="rsgm-quickbar">
             <ul class="nav navbar-nav rsgm-quickbar-nav">
-              <!-- Grup 1: Launcher -->
               <li>
                 <a href="{?=url([ADMIN,'dashboard', 'menu'])?}" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Buka semua modul">
-                  <i class="fa fa-th-large ico-launcher"></i><span>Menu</span>
+                  <i class="fa fa-th-large ico-launcher" aria-hidden="true"></i><span>Menu</span>
                 </a>
               </li>
-
-              <!-- Grup 2: Master Rekam Medis -->
-              {if: $mlite.module_pasien}
               <li role="separator" class="rsgm-qsep"></li>
-              <li>
-                <a href="{?=url([ADMIN, 'pasien', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'pasien' && empty($mlite.is_rme_pasien_page)} active{/if}{if: !$mlite.pasien_access} disabled{/if}">
-                  <i class="fa fa-users ico-pasien"></i><span>Pasien</span>
-                </a>
-              </li>
-              {/if}
-
-              <!-- Grup 3: Layanan Medis (Urutan Alur Klinis RSGM) -->
-              {if: $this->core->getUserInfo('role', !empty($_SESSION['mlite_user']) ? $_SESSION['mlite_user'] : 1) == 'medis'}
-                {if: ($mlite.module_oral_diagnostic && $mlite.oral_diagnostic_access) || $mlite.dokter_ralan_access || $mlite.dokter_igd_access || $mlite.dokter_ranap_access}
-                <li role="separator" class="rsgm-qsep"></li>
-                {/if}
-                {if: $mlite.module_oral_diagnostic && $mlite.oral_diagnostic_access}
-                <li>
-                  <a href="{?=url([ADMIN, 'oral_diagnostic', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'oral_diagnostic'} active{/if}{if: !$mlite.oral_diagnostic_access} disabled{/if}">
-                    <i class="fa fa-asterisk ico-od"></i><span>Oral Diag</span>
-                  </a>
-                </li>
-                {/if}
-                {if: $mlite.dokter_ralan_access}
-                <li>
-                  <a href="{?=url([ADMIN, 'dokter_ralan', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'dokter_ralan'} active{/if}{if: !$mlite.dokter_ralan_access} disabled{/if}">
-                    <i class="fa fa-stethoscope ico-ralan"></i><span>Dokter Ralan</span>
-                  </a>
-                </li>
-                {/if}
-                {if: $mlite.dokter_igd_access}
-                <li>
-                  <a href="{?=url([ADMIN, 'dokter_igd', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'dokter_igd'} active{/if}{if: !$mlite.dokter_igd_access} disabled{/if}">
-                    <i class="fa fa-ambulance ico-igd"></i><span>Dokter IGD</span>
-                  </a>
-                </li>
-                {/if}
-                {if: $mlite.dokter_ranap_access}
-                <li>
-                  <a href="{?=url([ADMIN, 'dokter_ranap', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'dokter_ranap'} active{/if}{if: !$mlite.dokter_ranap_access} disabled{/if}">
-                    <i class="fa fa-bed ico-ranap"></i><span>Dokter Ranap</span>
-                  </a>
-                </li>
-                {/if}
-              {else}
-                {if: $mlite.module_oral_diagnostic || $mlite.module_rawat_jalan || $mlite.module_igd || $mlite.module_rawat_inap}
-                <li role="separator" class="rsgm-qsep"></li>
-                {/if}
-                {if: $mlite.module_oral_diagnostic}
-                <li>
-                  <a href="{?=url([ADMIN, 'oral_diagnostic', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'oral_diagnostic'} active{/if}{if: !$mlite.oral_diagnostic_access} disabled{/if}">
-                    <i class="fa fa-asterisk ico-od"></i><span>Oral Diag</span>
-                  </a>
-                </li>
-                {/if}
-                {if: $mlite.module_rawat_jalan}
-                <li>
-                  <a href="{?=url([ADMIN, 'rawat_jalan', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'rawat_jalan'} active{/if}{if: !$mlite.rawat_jalan_access} disabled{/if}">
-                    <i class="fa fa-stethoscope ico-ralan"></i><span>Poliklinik</span>
-                  </a>
-                </li>
-                {/if}
-                {if: $mlite.module_igd}
-                <li>
-                  <a href="{?=url([ADMIN, 'igd', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'igd'} active{/if}{if: !$mlite.igd_access} disabled{/if}">
-                    <i class="fa fa-ambulance ico-igd"></i><span>IGD</span>
-                  </a>
-                </li>
-                {/if}
-                {if: $mlite.module_rawat_inap}
-                <li>
-                  <a href="{?=url([ADMIN, 'rawat_inap', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'rawat_inap'} active{/if}{if: !$mlite.rawat_inap_access} disabled{/if}">
-                    <i class="fa fa-bed ico-ranap"></i><span>Rawat Inap</span>
-                  </a>
-                </li>
-                {/if}
-              {/if}
-
-              <!-- Grup 4: Penunjang Medis -->
-              {if: $mlite.module_laboratorium || $mlite.module_radiologi || $mlite.module_apotek_ralan}
+              {loop: $mlite.quick_shortcuts as $qs}
+              {if: $qs.sep_before}
               <li role="separator" class="rsgm-qsep"></li>
               {/if}
-              {if: $mlite.module_laboratorium}
               <li>
-                <a href="{?=url([ADMIN, 'laboratorium', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'laboratorium'} active{/if}{if: !$mlite.laboratorium_access} disabled{/if}">
-                  <i class="fa fa-flask ico-lab"></i><span>Laboratorium</span>
+                <a href="{$qs.url}" class="rsgm-qpill{if: $qs.active} active{/if}">
+                  <i class="fa fa-{$qs.icon} {$qs.ico_class}" aria-hidden="true"></i><span>{$qs.label}</span>
                 </a>
               </li>
-              {/if}
-              {if: $mlite.module_radiologi}
-              <li>
-                <a href="{?=url([ADMIN, 'radiologi', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'radiologi'} active{/if}{if: !$mlite.radiologi_access} disabled{/if}">
-                  <i class="fa fa-film ico-rad"></i><span>Radiologi</span>
-                </a>
-              </li>
-              {/if}
-              {if: $mlite.module_apotek_ralan}
-              <li>
-                <a href="{?=url([ADMIN, 'apotek_ralan', 'manage'])?}" class="rsgm-qpill{if: isset_or($module.dir) == 'apotek_ralan'} active{/if}{if: !$mlite.apotek_ralan_access} disabled{/if}">
-                  <i class="fa fa-medkit ico-apotek"></i><span>Apotek</span>
-                </a>
-              </li>
-              {/if}
+              {/loop}
             </ul>
           </div>
+          {/if}
         </nav>
         {if: $mlite.notify}
         <div id="notify" class="alert alert-{$mlite.notify.type} alert-dismissible fade in" role="alert">
@@ -1220,23 +1231,12 @@
       </div>
     </footer>
 
-    {if: $this->core->getUserInfo('role') == 'medis'}
     <div class="icon-bar hidden-lg hidden-md">
-      <a href="{?=url([ADMIN,'dashboard', 'menu'])?}" data-toggle="modal" data-target="#menuModal"><i class="fa fa-th-large"></i></a>
-      <a href="{?=url([ADMIN, 'pasien', 'manage'])?}" class="{if: !$mlite.pasien_access}btn disabled{/if}"><i class="fa fa-users"></i></a>
-      <a href="{?=url([ADMIN, 'dokter_ralan', 'manage'])?}" class="{if: !$mlite.dokter_ralan_access}btn disabled{/if}"><i class="fa fa-stethoscope"></i></a>
-      <a href="{?=url([ADMIN, 'dokter_igd', 'manage'])?}" class="{if: !$mlite.dokter_igd_access}btn disabled{/if}"><i class="fa fa-ambulance"></i></a>
-      <a href="{?=url([ADMIN, 'dokter_ranap', 'manage'])?}" class="{if: !$mlite.dokter_ranap_access}btn disabled{/if}"><i class="fa fa-bed"></i></a>
+      <a href="{?=url([ADMIN,'dashboard', 'menu'])?}" data-toggle="modal" data-target="#menuModal" aria-label="Menu Semua Modul"><i class="fa fa-th-large" aria-hidden="true"></i></a>
+      {loop: $mlite.mobile_shortcuts as $ms}
+      <a href="{$ms.url}" aria-label="{$ms.label}" title="{$ms.label}"{if: $ms.active} class="active"{/if}><i class="fa fa-{$ms.icon}" aria-hidden="true"></i></a>
+      {/loop}
     </div>
-    {else}
-    <div class="icon-bar hidden-lg hidden-md">
-      <a href="{?=url([ADMIN,'dashboard', 'menu'])?}" data-toggle="modal" data-target="#menuModal"><i class="fa fa-th-large"></i></a>
-      <a href="{?=url([ADMIN, 'pasien', 'manage'])?}" class="{if: !$mlite.pasien_access}btn disabled{/if}"><i class="fa fa-users"></i></a>
-      <a href="{?=url([ADMIN, 'rawat_jalan', 'manage'])?}" class="{if: !$mlite.rawat_jalan_access}btn disabled{/if}"><i class="fa fa-stethoscope"></i></a>
-      <a href="{?=url([ADMIN, 'igd', 'manage'])?}" class="{if: !$mlite.igd_access}btn disabled{/if}"><i class="fa fa-ambulance"></i></a>
-      <a href="{?=url([ADMIN, 'rawat_inap', 'manage'])?}" class="{if: !$mlite.rawat_inap_access}btn disabled{/if}"><i class="fa fa-bed"></i></a>
-    </div>
-    {/if}
 
     <!-- Modal -->
     <div class="modal fade" id="moduleModal" tabindex="-1" role="dialog">

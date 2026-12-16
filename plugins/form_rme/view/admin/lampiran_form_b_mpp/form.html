@@ -277,7 +277,7 @@ $(document).ready(function() {
     function cariPasien() {
         var no_rawat = $('#no_rawat').val().trim();
         if (!no_rawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!', 'error');
             return;
         }
 
@@ -299,12 +299,12 @@ $(document).ready(function() {
                     $('#info_umur').val(res.umur || '');
                     $('#info_alamat').val(res.alamat || '');
                 } else {
-                    alert('Data pasien tidak ditemukan untuk No. Rawat / RM: ' + no_rawat);
+                    window.rmeNotify('Data pasien tidak ditemukan untuk No. Rawat / RM: ' + no_rawat, 'error');
                 }
             },
             error: function() {
                 $('#btnCariPasien').prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-                alert('Gagal menghubungi server untuk pencarian pasien.');
+                window.rmeNotify('Gagal menghubungi server untuk pencarian pasien.', 'error');
             }
         });
     }
@@ -350,9 +350,7 @@ $(document).ready(function() {
         $('input[name="tgl_terminasi_6"]').val(today + ' 17:00');
         $('textarea[name="catatan_terminasi"]').val('Terminasi pelayanan MPP dilakukan dengan memberikan lembar discharge summary dan kontak darurat RS. Pasien dan keluarga sangat puas terhadap pelayanan.');
 
-        if (typeof alert !== 'undefined') {
-            alert('Contoh data Catatan Implementasi Form B MPP berhasil dimuat.');
-        }
+        window.rmeNotify('Contoh data Catatan Implementasi Form B MPP berhasil dimuat.', 'success');
     });
 });
 </script>

@@ -46,7 +46,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'prmrjcetak'])?}&id={$value.id}" target="_blank" class="btn btn-default btn-xs" title="Cetak Dokumen (2 Halaman)"><i class="fa fa-print"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'prmrjcetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-primary btn-xs" title="Download PDF"><i class="fa fa-file-pdf-o"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'prmrjform'])?}&id={$value.id}" class="btn btn-warning btn-xs" title="Edit PRMRJ"><i class="fa fa-pencil"></i></a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'prmrjhapus'])?}&id={$value.id}" class="btn btn-danger btn-xs" onclick="return confirm('Apakah Anda yakin ingin menghapus data PRMRJ ini?')" title="Hapus"><i class="fa fa-trash"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'prmrjhapus'])?}&id={$value.id}" class="btn btn-danger btn-xs" data-rme-confirm="Apakah Anda yakin ingin menghapus data PRMRJ ini?" title="Hapus"><i class="fa fa-trash"></i></a>
                                     </div>
                                 </td>
                             </tr>

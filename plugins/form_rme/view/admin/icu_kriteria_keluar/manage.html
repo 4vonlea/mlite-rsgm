@@ -58,7 +58,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'icukeluarcetak'])?}&id={$value.id}" target="_blank" class="btn btn-default" title="Cetak HTML"><i class="fa fa-print"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'icukeluarcetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-danger" title="Export PDF"><i class="fa fa-file-pdf-o"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'icukeluarform'])?}&id={$value.id}" class="btn btn-warning" title="Edit Data"><i class="fa fa-edit"></i></a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'icukeluarhapus'])?}&id={$value.id}" onclick="return confirm('Hapus data Lembar Penilaian Kriteria Keluar ICU ini?')" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'icukeluarhapus'])?}&id={$value.id}" data-rme-confirm="Hapus data Lembar Penilaian Kriteria Keluar ICU ini?" class="btn btn-danger" title="Hapus Data"><i class="fa fa-trash"></i></a>
                                     </div>
                                 </td>
                             </tr>

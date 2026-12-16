@@ -1108,7 +1108,7 @@ $(document).ready(function() {
             }
         }
         if (targetCol === -1) {
-            alert('Semua 24 kolom observasi Halaman 1 telah terisi.');
+            window.rmeNotify('Semua 24 kolom observasi Halaman 1 telah terisi.', 'error');
             return;
         }
 
@@ -1126,16 +1126,17 @@ $(document).ready(function() {
     });
 
     $('#btn-clear-dewasa').on('click', function() {
-        if (!confirm('Kosongkan seluruh kolom observasi EWS Dewasa (Halaman 1)?')) return;
-        for (var c = 0; c < 24; c++) {
-            colDewasa[c] = {
-                tgl: '', jam: '',
-                respirasi: '', saturasi: '', suplemen_o2: '', tensi: '', nadi: '', kesadaran: '', suhu: '',
-                gds: '', nyeri: '', urin: '',
-                total_skor: 0, is_blue: false
-            };
-        }
-        refreshGridDewasa();
+        window.rmeConfirm('Kosongkan seluruh kolom observasi EWS Dewasa (Halaman 1)?', function() {
+            for (var c = 0; c < 24; c++) {
+                colDewasa[c] = {
+                    tgl: '', jam: '',
+                    respirasi: '', saturasi: '', suplemen_o2: '', tensi: '', nadi: '', kesadaran: '', suhu: '',
+                    gds: '', nyeri: '', urin: '',
+                    total_skor: 0, is_blue: false
+                };
+            }
+            refreshGridDewasa();
+        });
     });
 
     $('#nama_petugas_input').on('keyup change', function() {
@@ -1157,7 +1158,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var noRawat = $('#no_rawat').val().trim();
         if (!noRawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM terlebih dahulu');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM terlebih dahulu', 'error');
             return;
         }
 
@@ -1183,11 +1184,11 @@ $(document).ready(function() {
                     $('#ruangan').val(res.kamar);
                 }
             } else {
-                alert('Pasien dengan No. Rawat / RM tersebut tidak ditemukan.');
+                window.rmeNotify('Pasien dengan No. Rawat / RM tersebut tidak ditemukan.', 'error');
             }
         }).fail(function() {
             btn.prop('disabled', false).html('<i class="fa fa-search"></i> Cari');
-            alert('Gagal menghubungi server.');
+            window.rmeNotify('Gagal menghubungi server.', 'error');
         });
     });
 

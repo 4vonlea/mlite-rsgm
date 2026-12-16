@@ -108,7 +108,7 @@
                   {elseif: !empty($tte_perawat.signature_hash)}
                     <div><span class="label label-success" style="font-size:9px;"><i class="fa fa-check-circle"></i> TTE Terverifikasi</span></div>
                   {else}
-                    <span style="color: #94a3b8; font-size: 10.5px; font-style: italic;">Belum TTE Perawat</span>
+                    <span style="color: #475569; font-size: 10.5px; font-style: italic;">Belum TTE Perawat</span>
                   {/if}
                 </div>
                 <input type="hidden" id="input_tte_akgmu_perawat" value="{if: !empty($tte_perawat.signature_hash)}{$tte_perawat.signature_hash}{/if}">
@@ -135,7 +135,7 @@
                   {elseif: !empty($tte_dpjp.signature_hash)}
                     <div><span class="label label-success" style="font-size:9px;"><i class="fa fa-check-circle"></i> TTE Terverifikasi</span></div>
                   {else}
-                    <span style="color: #94a3b8; font-size: 10.5px; font-style: italic;">Belum TTE DPJP</span>
+                    <span style="color: #475569; font-size: 10.5px; font-style: italic;">Belum TTE DPJP</span>
                   {/if}
                 </div>
                 <input type="hidden" id="input_tte_akgmu_dpjp" value="{if: !empty($tte_dpjp.signature_hash)}{$tte_dpjp.signature_hash}{/if}">
@@ -189,10 +189,10 @@
                 <div class="col-md-3 form-group" style="margin-bottom: 10px;">
                   <label for="triase_select" class="rsgm-compact-label">Kategori Triase</label>
                   <select name="triase" id="triase_select" class="form-control" style="font-weight: 700;">
-                    <option value="Merah" style="background: #fee2e2; color: #991b1b; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Merah'}selected{/if}>🔴 Merah (ATS 1)</option>
-                    <option value="Kuning" style="background: #fef3c7; color: #92400e; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Kuning'}selected{/if}>🟡 Kuning (ATS 2 / 3)</option>
-                    <option value="Hijau" style="background: #dcfce7; color: #166534; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Hijau'}selected{/if}>🟢 Hijau (ATS 4 / 5)</option>
-                    <option value="Hitam" style="background: #1e293b; color: #ffffff; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Hitam'}selected{/if}>⚫ Hitam (DOA)</option>
+                    <option value="Merah" style="background: #fee2e2; color: #991b1b; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Merah'}selected{/if}>Merah (ATS 1)</option>
+                    <option value="Kuning" style="background: #fef3c7; color: #92400e; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Kuning'}selected{/if}>Kuning (ATS 2 / 3)</option>
+                    <option value="Hijau" style="background: #dcfce7; color: #166534; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Hijau'}selected{/if}>Hijau (ATS 4 / 5)</option>
+                    <option value="Hitam" style="background: #1e293b; color: #ffffff; font-weight: bold;" {if: isset($data['triase']) && $data['triase'] == 'Hitam'}selected{/if}>Hitam (DOA)</option>
                   </select>
                 </div>
                 <div class="col-md-3 form-group" style="margin-bottom: 10px;">
@@ -313,7 +313,7 @@
             <div class="rsgm-soap-section">
               <div class="rsgm-soap-sec-title">
                 <span class="rsgm-soap-tag rsgm-soap-tag-s">S</span>
-                <span>Subyektif &mdash; Anamnesis, Keluhan Utama &amp; Riwayat Kesehatan</span>
+                <span>Subyektif - Anamnesis, Keluhan Utama &amp; Riwayat Kesehatan</span>
               </div>
 
               <div class="row">
@@ -459,7 +459,7 @@
             <div class="rsgm-soap-section">
               <div class="rsgm-soap-sec-title">
                 <span class="rsgm-soap-tag rsgm-soap-tag-o">O</span>
-                <span>Obyektif &mdash; Tanda Vital, Pemeriksaan Fisik, Nutrisi &amp; Risiko Jatuh</span>
+                <span>Obyektif - Tanda Vital, Pemeriksaan Fisik, Nutrisi &amp; Risiko Jatuh</span>
               </div>
 
               <!-- TANDA VITAL STRIP COMPACT -->
@@ -753,7 +753,7 @@
             <div class="rsgm-soap-section">
               <div class="rsgm-soap-sec-title">
                 <span class="rsgm-soap-tag rsgm-soap-tag-a">A</span>
-                <span>Assesment &mdash; Pemeriksaan Penunjang &amp; Diagnosa Keperawatan Gigi</span>
+                <span>Assesment - Pemeriksaan Penunjang &amp; Diagnosa Keperawatan Gigi</span>
               </div>
 
               <div class="row">
@@ -788,7 +788,7 @@
             <div class="rsgm-soap-section">
               <div class="rsgm-soap-sec-title">
                 <span class="rsgm-soap-tag rsgm-soap-tag-p">P</span>
-                <span>Plan &mdash; Rencana Asuhan, Intervensi &amp; Kebutuhan Edukasi</span>
+                <span>Plan - Rencana Asuhan, Intervensi &amp; Kebutuhan Edukasi</span>
               </div>
 
               <div class="form-group" style="margin-bottom: 0;">
@@ -801,7 +801,7 @@
             <div class="rsgm-soap-section" style="margin-bottom: 0;">
               <div class="rsgm-soap-sec-title">
                 <span class="rsgm-soap-tag rsgm-soap-tag-e">E</span>
-                <span>Evaluasi &mdash; Rencana Kontrol, Rujukan &amp; Tindak Lanjut Pasien</span>
+                <span>Evaluasi - Rencana Kontrol, Rujukan &amp; Tindak Lanjut Pasien</span>
               </div>
 
               <div class="row">

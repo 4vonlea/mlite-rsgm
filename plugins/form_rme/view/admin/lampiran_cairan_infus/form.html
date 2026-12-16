@@ -298,7 +298,7 @@ $(document).ready(function() {
 
     $('body').on('click', '.btnDelRow', function() {
         if ($('#cairan_tbody tr.row-cairan').length <= 1) {
-            alert('Minimal harus ada 1 baris cairan infus.');
+            window.rmeNotify('Minimal harus ada 1 baris cairan infus.', 'error');
             return;
         }
         $(this).closest('tr').remove();
@@ -308,7 +308,7 @@ $(document).ready(function() {
     function cariPasien() {
         var no_rawat = $.trim($('#no_rawat').val());
         if (!no_rawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM', 'error');
             return;
         }
 
@@ -337,12 +337,12 @@ $(document).ready(function() {
                         $('#input_dokter').val(res.nm_dokter);
                     }
                 } else {
-                    alert('Data pasien dengan No. Rawat / RM "' + no_rawat + '" tidak ditemukan.');
+                    window.rmeNotify('Data pasien dengan No. Rawat / RM "' + no_rawat + '" tidak ditemukan.', 'error');
                 }
             },
             error: function() {
                 $('#btnCariPasien').prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-                alert('Gagal menghubungi server untuk pencarian pasien.');
+                window.rmeNotify('Gagal menghubungi server untuk pencarian pasien.', 'error');
             }
         });
     }
@@ -392,7 +392,7 @@ $(document).ready(function() {
         });
 
         if (items.length === 0) {
-            alert('Harap isi minimal satu cairan infus sebelum menyimpan.');
+            window.rmeNotify('Harap isi minimal satu cairan infus sebelum menyimpan.', 'error');
             e.preventDefault();
             return false;
         }
@@ -416,9 +416,7 @@ $(document).ready(function() {
         addRow({ tanggal: today, botol: '2', cairan_infus: 'NaCl 0.9% 500 ml', jumlah_tetesan: '20 tpm', jam_mulai: '14:00', tgl_jam_stop: '20:00', keterangan: 'Kolf II lancar', nama: 'Siti Rahmah, S.Tr.Kep' });
         addRow({ tanggal: today, botol: '3', cairan_infus: 'Dextrose 5% 500 ml', jumlah_tetesan: '20 tpm', jam_mulai: '20:00', tgl_jam_stop: '', keterangan: 'Kolf III sedang berlangsung', nama: 'Siti Rahmah, S.Tr.Kep' });
 
-        if (typeof alert !== 'undefined') {
-            alert('Contoh data cairan infus berhasil dimuat.');
-        }
+        window.rmeNotify('Contoh data cairan infus berhasil dimuat.', 'success');
     });
 });
 </script>

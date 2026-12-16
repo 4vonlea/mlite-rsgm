@@ -1,15 +1,14 @@
 <!DOCTYPE HTML>
-<html>
+<html lang="id">
 <head>
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
     <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
-    <title>{$mlite.nama_instansi}</title>
+    <title>{$mlite.nama_instansi} - Masuk SIMRS</title>
     <link rel="icon" href="{?=url()?}/{$mlite.logo}" type="image/x-icon">
     <link href="{$mlite.path}/assets/css/{$mlite.theme_admin}.min.css?v={$mlite.version}" rel="stylesheet">
-    <link href="{?= url(THEMES.'/admin/css/style.css?v=1124'.$mlite.version) ?}" rel="stylesheet">
     <link href="{$mlite.path}/assets/css/font-awesome.css?v={$mlite.version}" rel="stylesheet">
     <!-- PWA Support -->
     <link rel="manifest" href="{$mlite.path}/manifest.json" />
@@ -17,11 +16,10 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="mLITE" />
     <meta name="apple-mobile-web-app-title" content="mLITE" />
-    <meta name="theme-color" content="#222" />
-    <meta name="msapplication-navbutton-color" content="#222" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="green-translucent" />
+    <meta name="theme-color" content="#0f766e" />
+    <meta name="msapplication-navbutton-color" content="#0f766e" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="msapplication-starturl" content="{$mlite.path}" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
     <link rel="icon" sizes="128x128" href="{$mlite.path}/assets/images/icon-128x128.png" />
     <link rel="apple-touch-icon" sizes="128x128" href="{$mlite.path}/assets/images/icon-128x128.png" />
     <link rel="icon" sizes="192x192" href="{$mlite.path}/assets/images/icon-192x192.png" />
@@ -33,160 +31,528 @@
     <link rel="icon" sizes="512x512" href="{$mlite.path}/assets/images/icon-512x512.png" />
     <link rel="apple-touch-icon" sizes="512x512" href="{$mlite.path}/assets/images/icon-512x512.png" />
     <!-- End PWA Support -->
-    <script src="{$mlite.path}/assets/jscripts/jquery.min.js?v={$mlite.version}"></script>
-    <script src="{?=url(THEMES.'/admin/js/kalypto.min.js?v='.$mlite.version) ?}"></script>
-    <style>
-    body {
-        position: absolute;
-        top: 0; bottom: 0; left: 0; right: 0;
-        height: 100%;
-    }
-    body:before {
-        content: "";
-        position: absolute;
-        background: url('{?=url()?}/{$mlite.wallpaper}');
-        background-size: cover;
-        z-index: -1; /* Keep the background behind the content */
-        height: 20%; width: 20%; /* Using Glen Maddern's trick /via @mente */
 
-        /* don't forget to use the prefixes you need */
-        transform: scale(5);
-        transform-origin: top left;
-        filter: blur(2px);
-    }
-    
-    #login .panel.panel-default {
-        background: rgba(255, 255, 255, 0.6) !important;
-        backdrop-filter: blur(15px) !important;
-        -webkit-backdrop-filter: blur(15px) !important;
-        border: 1px solid rgba(255, 255, 255, 0.4) !important;
-        box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3) !important;
-        border-radius: 15px !important;
-    }
-    #login .panel-heading {
-        background: transparent !important;
-        border: none !important;
-        padding-top: 20px !important;
-        padding-bottom: 20px !important;
-    }
-    #login .panel-heading h2 {
-        text-shadow: 0px 0px 5px rgba(255,255,255,0.7) !important;
-    }
-    #login .panel-body {
-        background: transparent !important;
-        border: none !important;
-        padding: 20px !important;
-    }
+    <style>
+      /* ========================================================
+         RSGM ADMIN LOGIN & SESSION LOCK SCREEN
+         Refined Centered Clinical Card (ENERGY 1 / RHYTHM 2 / MOTION 1)
+         ======================================================== */
+      :root {
+        --auth-surface: #ffffff;
+        --auth-canvas: #f8fafc;
+        --auth-subtle: #f1f5f9;
+        --auth-border: #cbd5e1;
+        --auth-border-subtle: #e2e8f0;
+        --auth-text-primary: #0f172a;
+        --auth-text-secondary: #334155;
+        --auth-text-muted: #475569;
+        --auth-primary: #0f766e;
+        --auth-primary-hover: #115e59;
+        --auth-accent: #1d4ed8;
+        --auth-warn-bg: #fffbeb;
+        --auth-warn-fg: #92400e;
+        --auth-warn-border: #fde68a;
+        --auth-danger-bg: #fef2f2;
+        --auth-danger-fg: #b91c1c;
+        --auth-danger-border: #fecaca;
+        --auth-success-bg: #ecfdf5;
+        --auth-success-fg: #047857;
+        --auth-success-border: #a7f3d0;
+      }
+
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
+      html {
+        height: 100%;
+        margin: 0;
+        padding: 0;
+        background: url('{?=url()?}/{$mlite.wallpaper}') no-repeat center center fixed;
+        background-size: cover;
+        background-color: #f8fafc;
+      }
+
+      body {
+        min-height: 100%;
+        margin: 0;
+        padding: 0;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        color: var(--auth-text-primary);
+        background: rgba(248, 250, 252, 0.25);
+        display: flex;
+        flex-direction: column;
+      }
+
+      a[href]:focus-visible,
+      button:focus-visible,
+      input[type="checkbox"]:focus-visible {
+        outline: 2px solid var(--auth-accent);
+        outline-offset: 2px;
+      }
+
+      .rsgm-auth-stage {
+        flex: 1 0 auto;
+        min-height: 100vh;
+        padding: 28px 16px 56px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .rsgm-auth-card {
+        width: 100%;
+        max-width: 380px;
+        background: var(--auth-surface);
+        border: 1px solid rgba(203, 213, 225, 0.9);
+        border-radius: 10px;
+        box-shadow: 0 20px 48px -16px rgba(15, 23, 42, 0.18), 0 4px 12px -2px rgba(15, 23, 42, 0.06);
+        padding: 32px 30px 26px;
+      }
+
+      /* Centered Calm Identity Header (No nested box-in-a-box) */
+      .rsgm-auth-hero {
+        text-align: center;
+        margin-bottom: 24px;
+      }
+
+      .rsgm-auth-logo {
+        width: 54px;
+        height: 54px;
+        object-fit: contain;
+        display: block;
+        margin: 0 auto 12px;
+      }
+
+      .rsgm-auth-inst {
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--auth-text-muted);
+        margin: 0 0 6px 0;
+        line-height: 1.3;
+      }
+
+      .rsgm-auth-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--auth-text-primary);
+        letter-spacing: -0.02em;
+        margin: 0;
+        line-height: 1.3;
+        word-break: break-word;
+      }
+
+      .rsgm-auth-nip {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--auth-text-muted);
+        margin-top: 4px;
+        line-height: 1.3;
+      }
+
+      .rsgm-auth-lock-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 10px;
+        padding: 4px 10px;
+        border-radius: 4px;
+        background: var(--auth-warn-bg);
+        border: 1px solid var(--auth-warn-border);
+        color: var(--auth-warn-fg);
+        font-size: 11.5px;
+        font-weight: 600;
+        line-height: 1.2;
+      }
+
+      /* Inline Accessible Notification Banner */
+      .rsgm-auth-alert {
+        padding: 10px 12px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.45;
+        margin-bottom: 18px;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        background: var(--auth-danger-bg);
+        border: 1px solid var(--auth-danger-border);
+        color: var(--auth-danger-fg);
+      }
+
+      .rsgm-auth-alert.is-warning {
+        background: var(--auth-warn-bg);
+        border-color: var(--auth-warn-border);
+        color: var(--auth-warn-fg);
+      }
+
+      .rsgm-auth-alert.is-success {
+        background: var(--auth-success-bg);
+        border-color: var(--auth-success-border);
+        color: var(--auth-success-fg);
+      }
+
+      .rsgm-auth-alert > i.fa {
+        margin-top: 2px;
+        flex-shrink: 0;
+      }
+
+      /* Form Fields */
+      .rsgm-auth-field {
+        margin-bottom: 15px;
+      }
+
+      .rsgm-auth-field label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--auth-text-secondary);
+        margin-bottom: 6px;
+      }
+
+      .rsgm-auth-input-wrap {
+        position: relative;
+      }
+
+      .rsgm-auth-input {
+        width: 100%;
+        height: 40px;
+        padding: 0 13px;
+        border: 1px solid var(--auth-border);
+        border-radius: 6px;
+        background: var(--auth-surface);
+        color: var(--auth-text-primary);
+        font-size: 13.5px;
+        line-height: 1.4;
+        box-shadow: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .rsgm-auth-input.has-toggle {
+        padding-right: 40px;
+      }
+
+      .rsgm-auth-input::placeholder {
+        color: var(--auth-text-muted);
+        opacity: 0.78;
+      }
+
+      .rsgm-auth-input:focus {
+        border-color: var(--auth-primary);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16);
+        outline: 2px solid transparent;
+      }
+
+      .rsgm-auth-pw-toggle {
+        position: absolute;
+        right: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 32px;
+        height: 32px;
+        border: none;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--auth-text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .rsgm-auth-pw-toggle:hover {
+        background: var(--auth-subtle);
+        color: var(--auth-text-primary);
+      }
+
+      .rsgm-auth-remember-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 2px 0 18px;
+      }
+
+      .rsgm-auth-remember {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--auth-text-secondary);
+        margin: 0;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .rsgm-auth-remember input[type="checkbox"] {
+        width: 15px;
+        height: 15px;
+        margin: 0;
+        accent-color: var(--auth-primary);
+        cursor: pointer;
+      }
+
+      .rsgm-auth-submit {
+        width: 100%;
+        height: 41px;
+        border: 1px solid var(--auth-primary);
+        border-radius: 6px;
+        background: var(--auth-primary);
+        color: #ffffff;
+        font-size: 13.5px;
+        font-weight: 600;
+        letter-spacing: 0;
+        text-transform: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .rsgm-auth-submit:hover,
+      .rsgm-auth-submit:focus-visible {
+        background: var(--auth-primary-hover);
+        border-color: var(--auth-primary-hover);
+        color: #ffffff;
+      }
+
+      .rsgm-auth-secondary-btn {
+        width: 100%;
+        height: 38px;
+        margin-top: 10px;
+        border: 1px solid var(--auth-border);
+        border-radius: 6px;
+        background: var(--auth-surface);
+        color: var(--auth-text-secondary);
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none !important;
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .rsgm-auth-secondary-btn:hover {
+        background: var(--auth-subtle);
+        color: var(--auth-text-primary);
+      }
+
+      .rsgm-auth-links {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid var(--auth-border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        font-size: 12.5px;
+        color: var(--auth-border);
+      }
+
+      .rsgm-auth-link {
+        color: var(--auth-primary);
+        font-weight: 600;
+        text-decoration: none !important;
+      }
+
+      .rsgm-auth-link:hover {
+        color: var(--auth-primary-hover);
+        text-decoration: underline !important;
+      }
+
+      .rsgm-auth-link.is-muted {
+        color: var(--auth-text-muted);
+        font-weight: 500;
+      }
+
+      .rsgm-auth-link.is-muted:hover {
+        color: var(--auth-text-primary);
+      }
+
+      .rsgm-auth-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        height: 32px;
+        padding: 0 20px;
+        background: rgba(255, 255, 255, 0.92);
+        border-top: 1px solid var(--auth-border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--auth-text-muted);
+        z-index: 1000;
+      }
+
+      .rsgm-auth-footer a {
+        color: var(--auth-text-secondary);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .rsgm-auth-footer a:hover {
+        color: var(--auth-primary);
+        text-decoration: underline;
+      }
+
+      @media (max-width: 767px) {
+        .rsgm-auth-card {
+          padding: 26px 22px 22px;
+        }
+        .rsgm-auth-input,
+        .rsgm-auth-submit {
+          min-height: 44px;
+        }
+        .rsgm-auth-footer {
+          display: none;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
     </style>
 </head>
 
 <body>
+  <main class="rsgm-auth-stage">
+    <section id="login" class="rsgm-auth-card" aria-labelledby="adminLoginTitle">
+      <div class="rsgm-auth-hero">
+        <img src="{?=url()?}/{$mlite.logo}" class="rsgm-auth-logo" alt="Logo {$mlite.nama_instansi}">
+        <div class="rsgm-auth-inst">{$mlite.nama_instansi}</div>
+        {if: isset($_SESSION['mlite_otp_pending'])}
+          <h1 class="rsgm-auth-title" id="adminLoginTitle">Verifikasi WhatsApp OTP</h1>
+        {elseif: !empty($mlite.locked_user)}
+          <h1 class="rsgm-auth-title" id="adminLoginTitle">{$mlite.locked_user.fullname}</h1>
+          <div class="rsgm-auth-nip">{$mlite.locked_user.username}</div>
+          <div class="rsgm-auth-lock-pill">
+            <i class="fa fa-lock" aria-hidden="true"></i> Sesi terkunci
+          </div>
+        {else}
+          <h1 class="rsgm-auth-title" id="adminLoginTitle">Masuk ke SIMRS</h1>
+        {/if}
+      </div>
 
-	<section id="login">
-        <div class="panel panel-default">
-            <div class="panel-heading">
-                <img src="{?=url()?}/{$mlite.logo}" alt="logo"> <h2>m<span>LITE</span></h2>
-            </div>
-            <div class="panel-body">
-        		<form action="{$_SERVER['REQUEST_URI']}" method="POST">
-                {if: isset($_SESSION['mlite_otp_pending'])}
-                    <h4 class="text-center" style="margin-bottom:20px;">Verifikasi WhatsApp OTP</h4>
-                    <div class="form-group">
-                        <div class="input-group">
-                            <div class="input-group-addon"><i class="fa fa-key"></i></div>
-                            <input type="text" name="otp_code" class="form-control" placeholder="6-digit Kode OTP" pattern="\d{6}" title="Masukkan 6 digit angka OTP" required autocomplete="off" />
-                        </div>
-                    </div>
-                    <div class="form-group">
-                        <button type="submit" name="verify_otp" class="btn btn-primary btn-block">Verifikasi OTP</button>
-                        <a href="{?=url([ADMIN])?}?cancel_otp=1" class="btn btn-default btn-block" style="margin-top:10px;">Batal (Login Ulang)</a>
-                    </div>
-                {elseif: !empty($mlite.locked_user)}
-                    <div style="text-align:center; margin-bottom:16px; padding:12px 14px; background:rgba(255,255,255,0.75); border:1px solid rgba(15,23,42,0.12); border-radius:10px;">
-                        <div style="width:46px; height:46px; line-height:46px; border-radius:50%; background:#0f172a; color:#fff; font-size:20px; margin:0 auto 8px auto;">
-                            <i class="fa fa-lock"></i>
-                        </div>
-                        <div style="font-weight:700; font-size:14px; color:#0f172a; line-height:1.3;">{$mlite.locked_user.fullname}</div>
-                        <div style="font-size:11.5px; color:#475569; margin-top:2px;"><code>{$mlite.locked_user.username}</code></div>
-                        <div style="font-size:11px; color:#b45309; margin-top:6px; font-weight:600;">
-                            <i class="fa fa-clock-o"></i> Sesi Terkunci — Cukup Masukkan Password
-                        </div>
-                    </div>
-                    <input type="hidden" name="username" value="{$mlite.locked_user.username}" />
-                    <div class="form-group">
-                        <div class="input-group">
-                            <div class="input-group-addon"><i class="fa fa-lock"></i></div>
-                            <input type="password" name="password" class="form-control" placeholder="Masukkan Password Anda" required autofocus />
-                        </div>
-                    </div>
-                    <div class="form-group" style="overflow:hidden; margin-bottom:10px;">
-                        <label class="remember-me pull-left">
-                            <input type="checkbox" name="remember_me" />
-                            Ingat saya
-                        </label>
-                        <button type="submit" name="login" class="btn btn-primary pull-right"><i class="fa fa-unlock-alt"></i> Masuk Kembali</button>
-                    </div>
-                    <div class="text-center" style="padding-top:8px; border-top:1px solid rgba(15,23,42,0.1); font-size:12px;">
-                        <a href="{?=url([ADMIN])?}?switch_account=1" style="color:#0f172a; font-weight:600; text-decoration:none;">
-                            <i class="fa fa-exchange"></i> Bukan Anda? Login dengan akun lain
-                        </a>
-                    </div>
-                {else}
-                  	<div class="form-group">
-                        <div class="input-group">
-                            <div class="input-group-addon"><i class="fa fa-user"></i></div>
-                            <input type="text" name="username" class="form-control" placeholder="Nama Pengguna" required />
-                        </div>
-                  	</div>
-                  	<div class="form-group">
-                        <div class="input-group">
-                            <div class="input-group-addon"><i class="fa fa-lock"></i></div>
-                            <input type="password" name="password" class="form-control" placeholder="Password" required />
-                        </div>
-                  	</div>
-                    <div class="form-group">
-                        <label class="remember-me pull-left">
-                            <input type="checkbox" name="remember_me" />
-                            Ingat saya
-                        </label>
-                        <button type="submit" name="login" class="btn btn-primary pull-right">Sign In</button>
-                    </div>
-                    </div>
-                {/if}
-        		</form>
-            </div>
+      {if: $mlite.notify}
+      <div id="notify" class="rsgm-auth-alert{if: $mlite.notify.type == 'warning'} is-warning{elseif: $mlite.notify.type == 'success'} is-success{/if}" role="alert">
+        <i class="fa {if: $mlite.notify.type == 'warning'}fa-clock-o{elseif: $mlite.notify.type == 'success'}fa-check-circle{else}fa-exclamation-circle{/if}" aria-hidden="true"></i>
+        <span>{$mlite.notify.text}</span>
+      </div>
+      {/if}
+
+      <form action="{$_SERVER['REQUEST_URI']}" method="POST">
+        {if: isset($_SESSION['mlite_otp_pending'])}
+        <div class="rsgm-auth-field">
+          <label for="admin_otp_code">Kode OTP (6 Digit)</label>
+          <div class="rsgm-auth-input-wrap">
+            <input type="text" id="admin_otp_code" name="otp_code" class="rsgm-auth-input" placeholder="Masukkan 6 digit angka OTP" pattern="\d{6}" inputmode="numeric" title="Masukkan 6 digit angka OTP" required autocomplete="one-time-code" autofocus />
+          </div>
         </div>
-		{if: $mlite.notify}
-		<div id="notify" class="alert-{$mlite.notify.type} animated shake">{$mlite.notify.text}</div>
-		{/if}
-	</section>
+        <button type="submit" name="verify_otp" class="rsgm-auth-submit">Verifikasi OTP</button>
+        <a href="{?=url([ADMIN])?}?cancel_otp=1" class="rsgm-auth-secondary-btn">Batal (Login Ulang)</a>
 
-  <footer class="visible-lg visible-md bg-primary" style="padding-bottom:30px;z-index:1000;">
-    <p class="pull-right">
-      Made with <i class="fa fa-heart text-danger"></i> by <a href="https://basoro.id/" target="_blank"><b>drg. F. Basoro</b>.</a>
-      {$mlite.powered}.
-    </p>
+        {elseif: !empty($mlite.locked_user)}
+        <input type="hidden" name="username" value="{$mlite.locked_user.username}" />
+
+        <div class="rsgm-auth-field">
+          <label for="admin_login_password">Kata Sandi</label>
+          <div class="rsgm-auth-input-wrap">
+            <input type="password" id="admin_login_password" name="password" class="rsgm-auth-input has-toggle" placeholder="Masukkan kata sandi Anda" required autocomplete="current-password" autofocus />
+            <button type="button" id="btnToggleAdminPw" class="rsgm-auth-pw-toggle" aria-label="Tampilkan kata sandi" aria-pressed="false" title="Tampilkan kata sandi">
+              <i class="fa fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="rsgm-auth-remember-row">
+          <label class="rsgm-auth-remember" for="admin_remember_me">
+            <input type="checkbox" id="admin_remember_me" name="remember_me" />
+            <span>Ingat saya</span>
+          </label>
+        </div>
+
+        <button type="submit" name="login" class="rsgm-auth-submit">Masuk Kembali</button>
+
+        <div class="rsgm-auth-links">
+          <a href="{?=url([ADMIN])?}?switch_account=1" class="rsgm-auth-link">Ganti akun</a>
+          <span aria-hidden="true">&middot;</span>
+          <a href="{?=url()?}" class="rsgm-auth-link is-muted">Beranda</a>
+        </div>
+
+        {else}
+        <div class="rsgm-auth-field">
+          <label for="admin_login_username">Nama Pengguna</label>
+          <div class="rsgm-auth-input-wrap">
+            <input type="text" id="admin_login_username" name="username" class="rsgm-auth-input" placeholder="Masukkan NIP atau username" required autocomplete="username" autofocus />
+          </div>
+        </div>
+
+        <div class="rsgm-auth-field">
+          <label for="admin_login_password">Kata Sandi</label>
+          <div class="rsgm-auth-input-wrap">
+            <input type="password" id="admin_login_password" name="password" class="rsgm-auth-input has-toggle" placeholder="Masukkan kata sandi" required autocomplete="current-password" />
+            <button type="button" id="btnToggleAdminPw" class="rsgm-auth-pw-toggle" aria-label="Tampilkan kata sandi" aria-pressed="false" title="Tampilkan kata sandi">
+              <i class="fa fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="rsgm-auth-remember-row">
+          <label class="rsgm-auth-remember" for="admin_remember_me">
+            <input type="checkbox" id="admin_remember_me" name="remember_me" />
+            <span>Ingat saya</span>
+          </label>
+        </div>
+
+        <button type="submit" name="login" class="rsgm-auth-submit">Masuk</button>
+
+        <div class="rsgm-auth-links">
+          <a href="{?=url()?}" class="rsgm-auth-link is-muted">Kembali ke Beranda</a>
+        </div>
+        {/if}
+      </form>
+    </section>
+  </main>
+
+  <footer class="rsgm-auth-footer">
+    <span>{$mlite.nama_instansi}</span>
+    <span>mLITE {$mlite.version} &middot; <a href="https://basoro.id/" target="_blank" rel="noopener">drg. F. Basoro</a></span>
   </footer>
 
-  <!-- PWA Support -->
   <script>
-  if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker
-      .register("{$mlite.path}/service-worker.js")
-      .then((swReg) => {
-        //console.log("Service Worker is registered", swReg);
-      })
-      .catch((err) => {
-        //console.error("Service Worker Error", err);
+  (function() {
+    var toggleBtn = document.getElementById('btnToggleAdminPw');
+    var pwInput = document.getElementById('admin_login_password');
+    if (toggleBtn && pwInput) {
+      toggleBtn.addEventListener('click', function() {
+        var showing = pwInput.type === 'text';
+        pwInput.type = showing ? 'password' : 'text';
+        toggleBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+        toggleBtn.setAttribute('aria-label', showing ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi');
+        toggleBtn.setAttribute('title', showing ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi');
+        var ico = toggleBtn.querySelector('i');
+        if (ico) ico.className = showing ? 'fa fa-eye' : 'fa fa-eye-slash';
+        pwInput.focus();
       });
+    }
+  })();
+
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", function() {
+      navigator.serviceWorker.register("{$mlite.path}/service-worker.js").catch(function() {});
     });
   }
-  </script>
-  <!-- End PWA Support -->
-
-  <script>
-  $(':checkbox').kalypto();
   </script>
 </body>
 </html>

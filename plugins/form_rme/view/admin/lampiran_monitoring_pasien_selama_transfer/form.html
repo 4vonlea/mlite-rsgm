@@ -261,7 +261,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var no_rawat = $('#no_rawat').val().trim();
         if (!no_rawat) {
-            alert('Silakan masukkan Nomor Rawat atau No. Rekam Medis!');
+            window.rmeNotify('Silakan masukkan Nomor Rawat atau No. Rekam Medis!', 'error');
             return;
         }
 
@@ -286,12 +286,12 @@ $(document).ready(function() {
                         $('#kamar_inap').val(p.kamar_inap);
                     }
                 } else {
-                    alert(res.message || 'Pasien tidak ditemukan!');
+                    window.rmeNotify(res.message || 'Pasien tidak ditemukan!', 'error');
                 }
             },
             error: function() {
                 $('#btn-cari-pasien').html('<i class="fa fa-search text-primary"></i>').prop('disabled', false);
-                alert('Terjadi kesalahan koneksi saat mencari pasien.');
+                window.rmeNotify('Terjadi kesalahan koneksi saat mencari pasien.', 'error');
             }
         });
     });

@@ -357,7 +357,7 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
                       {if: !empty($data.ttd_pasien)}
                       <img src="{$data.ttd_pasien}" id="img_preview_ttd_pasien" style="max-height: 70px; max-width: 100%; border-radius: 4px;">
                       {else}
-                      <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum ada TTD Pasien</span>
+                      <span style="color: #475569; font-size: 11px; font-style: italic;">Belum ada TTD Pasien</span>
                       {/if}
                     </div>
                     <button type="button" class="btn btn-info btn-xs btn-buka-ttd-pasien"
@@ -386,7 +386,7 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
                         <a href="{$tte_dokter.verify_url}" target="_blank" style="font-size: 9px; color: #2563eb; text-decoration: underline;">Verifikasi</a>
                       </div>
                       {else}
-                      <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum ditandatangani (TTE)</span>
+                      <span style="color: #475569; font-size: 11px; font-style: italic;">Belum ditandatangani (TTE)</span>
                       {/if}
                     </div>
                     <button type="button" class="btn btn-primary btn-xs btn-tte-rme"
@@ -415,7 +415,7 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
                       {elseif: !empty($data.ttd_saksi) && strlen($data.ttd_saksi) > 64}
                       <img src="{$data.ttd_saksi}" id="img_preview_ttd_saksi" style="max-height: 70px; max-width: 100%; border-radius: 4px;">
                       {else}
-                      <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum ada TTE/TTD Saksi</span>
+                      <span style="color: #475569; font-size: 11px; font-style: italic;">Belum ada TTE/TTD Saksi</span>
                       {/if}
                     </div>
                     <div style="display: flex; gap: 4px;">
@@ -482,7 +482,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var no_rawat = $('#no_rawat').val().trim();
         if (!no_rawat) {
-            alert('Silakan masukkan No. Rawat terlebih dahulu!');
+            window.rmeNotify('Silakan masukkan No. Rawat terlebih dahulu!', 'error');
             return;
         }
 
@@ -499,7 +499,7 @@ $(document).ready(function() {
                     $('#nama_pasien_keluarga').val(res.nm_pasien);
                 }
             } else {
-                alert('Pasien dengan No. Rawat "' + no_rawat + '" tidak ditemukan!');
+                window.rmeNotify('Pasien dengan No. Rawat "' + no_rawat + '" tidak ditemukan!', 'error');
             }
         });
     });
@@ -552,9 +552,11 @@ $(document).ready(function() {
     });
 
     jQuery('#btn-reset-gigi').on('click', function() {
-        if (Object.keys(selectedTeeth).length && confirm('Apakah Anda yakin ingin mereset semua tanda centang gigi?')) {
-            Object.keys(selectedTeeth).forEach(function(no) { setTooth(no, false); });
-            updateTeethSummary();
+        if (Object.keys(selectedTeeth).length) {
+            window.rmeConfirm('Apakah Anda yakin ingin mereset semua tanda centang gigi?', function() {
+                Object.keys(selectedTeeth).forEach(function(no) { setTooth(no, false); });
+                updateTeethSummary();
+            });
         }
     });
 
@@ -630,9 +632,11 @@ $(document).ready(function() {
     });
 
     jQuery('#btn-reset-markers').on('click', function() {
-        if (anatomiMarkers.length > 0 && confirm('Apakah Anda yakin ingin menghapus semua titik penandaan anatomi?')) {
-            anatomiMarkers = [];
-            renderMarkers();
+        if (anatomiMarkers.length > 0) {
+            window.rmeConfirm('Apakah Anda yakin ingin menghapus semua titik penandaan anatomi?', function() {
+                anatomiMarkers = [];
+                renderMarkers();
+            });
         }
     });
 

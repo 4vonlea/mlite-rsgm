@@ -85,7 +85,7 @@
                         <div class="rsgm-soap-section">
                             <div class="rsgm-soap-sec-title">
                                 <i class="fa fa-hospital-o text-primary"></i>
-                                <span>Halaman 1 &mdash; Perawatan, Pelayanan Kesehatan &amp; Barang Pribadi</span>
+                                <span>Halaman 1: Perawatan, Pelayanan Kesehatan &amp; Barang Pribadi</span>
                             </div>
                             <div style="font-size: 12px; color: #334155; line-height: 1.55;">
                                 <p style="margin-bottom: 6px;">
@@ -110,7 +110,7 @@
                         <div class="rsgm-soap-section" style="background-color: #f8fafc;">
                             <div class="rsgm-soap-sec-title">
                                 <i class="fa fa-users text-primary"></i>
-                                <span>Halaman 2 &mdash; Persetujuan Pelepasan Informasi, Hak Pasien &amp; Tata Tertib</span>
+                                <span>Halaman 2: Persetujuan Pelepasan Informasi, Hak Pasien &amp; Tata Tertib</span>
                             </div>
                             <div style="font-size: 12px; color: #334155; line-height: 1.55; margin-bottom: 10px;">
                                 <p style="margin-bottom: 4px;">
@@ -156,7 +156,7 @@
                         <div class="rsgm-soap-section">
                             <div class="rsgm-soap-sec-title">
                                 <i class="fa fa-balance-scale text-primary"></i>
-                                <span>Halaman 3 &mdash; Penelitian Pendidikan, Keluhan &amp; Kewajiban Pembayaran</span>
+                                <span>Halaman 3: Penelitian Pendidikan, Keluhan &amp; Kewajiban Pembayaran</span>
                             </div>
                             <div style="font-size: 12px; color: #334155; line-height: 1.55;">
                                 <p style="margin-bottom: 6px;">
@@ -208,8 +208,8 @@
                                             {if: !empty($data.ttd_pasien)}
                                                 <img src="{$data.ttd_pasien}" id="img_preview_ttd_pasien" style="max-height: 82px; max-width: 100%; border-radius: 4px;">
                                             {else}
-                                                <div id="placeholder_ttd_pasien" style="color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;">
-                                                    <i class="fa fa-pencil-square-o fa-2x" style="display: block; margin-bottom: 4px; color: #cbd5e1;"></i>
+                                                <div id="placeholder_ttd_pasien" style="color: #475569; font-size: 12px; font-style: italic; padding: 10px;">
+                                                    <i class="fa fa-pencil-square-o fa-2x" style="display: block; margin-bottom: 4px; color: #475569;"></i>
                                                     Belum ada tanda tangan pasien/wali
                                                 </div>
                                             {/if}
@@ -266,8 +266,8 @@
                                                     <img src="{$data.ttd_petugas}" style="max-height: 70px; max-width: 100%;">
                                                 {/if}
                                             {else}
-                                                <div style="color: #94a3b8; font-size: 12px; font-style: italic; padding: 8px;">
-                                                    <i class="fa fa-clock-o fa-lg" style="display: block; margin-bottom: 4px; color: #cbd5e1;"></i>
+                                                <div style="color: #475569; font-size: 12px; font-style: italic; padding: 8px;">
+                                                    <i class="fa fa-clock-o fa-lg" style="display: block; margin-bottom: 4px; color: #475569;"></i>
                                                     Belum Diverifikasi TTE Petugas RS
                                                 </div>
                                             {/if}
@@ -403,11 +403,11 @@ $(document).ready(function() {
         if (box) {
             var placeholder = document.createElement('div');
             placeholder.id = 'placeholder_ttd_pasien';
-            placeholder.style.cssText = 'color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;';
+            placeholder.style.cssText = 'color: #475569; font-size: 12px; font-style: italic; padding: 10px;';
 
             var icon = document.createElement('i');
             icon.className = 'fa fa-pencil-square-o fa-2x';
-            icon.style.cssText = 'display: block; margin-bottom: 4px; color: #cbd5e1;';
+            icon.style.cssText = 'display: block; margin-bottom: 4px; color: #475569;';
             placeholder.appendChild(icon);
             placeholder.appendChild(document.createTextNode('Belum ada tanda tangan pasien/wali'));
 

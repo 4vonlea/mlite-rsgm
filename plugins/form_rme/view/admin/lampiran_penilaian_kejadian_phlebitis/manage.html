@@ -14,7 +14,7 @@
             <div class="panel-body">
 
                 <!-- INFORMASI STANDAR KLINIS VIP -->
-                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border-left: 4px solid #31708f;">
+                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border: 1px solid #bae6fd;">
                     <div class="row">
                         <div class="col-md-8">
                             <strong><i class="fa fa-info-circle"></i> Pedoman Visual Infusion Phlebitis (VIP) Scale - Rawat Inap RSGM Gusti Hasan Aman:</strong><br>
@@ -111,7 +111,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'penilaianphlebitisform', $value.id])?}" class="btn btn-warning btn-xs" title="Edit Data Penilaian">
                                             <i class="fa fa-edit"></i>
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'penilaianphlebitishapus', $value.id])?}" onclick="return confirm('Apakah Anda yakin ingin menghapus catatan penilaian phlebitis ini?');" class="btn btn-danger btn-xs" title="Hapus Data">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'penilaianphlebitishapus', $value.id])?}" data-rme-confirm="Apakah Anda yakin ingin menghapus catatan penilaian phlebitis ini?" class="btn btn-danger btn-xs" title="Hapus Data">
                                             <i class="fa fa-trash"></i>
                                         </a>
                                     </div>
@@ -120,7 +120,7 @@
                             {/loop}
                             {else}
                             <tr>
-                                <td colspan="8" class="text-center" style="padding: 30px; color: #999;">
+                                <td colspan="8" class="text-center" style="padding: 30px; color: #475569;">
                                     <i class="fa fa-folder-open-o fa-3x" style="margin-bottom: 10px; display: block;"></i>
                                     Belum ada data penilaian kejadian phlebitis.<br>
                                     <a href="{?=url([ADMIN, 'form_rme', 'penilaianphlebitisform'])?}" class="btn btn-primary btn-sm" style="margin-top: 10px;">

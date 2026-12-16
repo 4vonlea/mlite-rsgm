@@ -323,7 +323,7 @@
                     <div style="font-size:9px; color:#15803d; font-family:monospace;">{?=substr($tte_dokter['signature_hash'], 0, 14)?}...</div>
                   </div>
                 {else}
-                  <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE Dokter</span>
+                  <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE Dokter</span>
                 {/if}
               </div>
               <input type="hidden" id="input_tte_rmgd6_dokter" value="{if: !empty($tte_dokter.signature_hash)}{$tte_dokter.signature_hash}{/if}">
@@ -1529,7 +1529,7 @@ $(document).ready(function() {
   function cariDataPasien() {
     var q = $('#no_rawat_input').val();
     if (!q) {
-      alert('Masukkan No. Rawat atau No. RM terlebih dahulu');
+      window.rmeNotify('Masukkan No. Rawat atau No. RM terlebih dahulu', 'error');
       return;
     }
     $.getJSON("{?=url([ADMIN, 'form_rme', 'rmgd6form'])?}&ajax_patient=1&no_rawat=" + encodeURIComponent(q), function(res) {
@@ -1575,7 +1575,7 @@ $(document).ready(function() {
           if (res.pemeriksaan.rtl && !$('#rencana_tindak_lanjut').val()) $('#rencana_tindak_lanjut').val(res.pemeriksaan.rtl);
         }
       } else {
-        alert('Data registrasi pasien tidak ditemukan.');
+        window.rmeNotify('Data registrasi pasien tidak ditemukan.', 'error');
       }
     });
   }

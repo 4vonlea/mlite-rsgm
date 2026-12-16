@@ -178,14 +178,14 @@
                                 <div class="col-md-6 form-group" style="margin-bottom: 8px;">
                                     <label class="rsgm-compact-label">
                                         <span class="rsgm-soap-tag rsgm-soap-tag-s" style="margin-right: 4px;">S</span>
-                                        <strong>Subjective &mdash; Keluhan &amp; Anamnesis Pasien</strong>
+                                        <strong>Subjective - Keluhan &amp; Anamnesis Pasien</strong>
                                     </label>
                                     <textarea name="keluhan" class="form-control input-sm" rows="3" placeholder="Keluhan yang dirasakan pasien, perkembangan gejala..."></textarea>
                                 </div>
                                 <div class="col-md-6 form-group" style="margin-bottom: 8px;">
                                     <label class="rsgm-compact-label">
                                         <span class="rsgm-soap-tag rsgm-soap-tag-o" style="margin-right: 4px;">O</span>
-                                        <strong>Objective &mdash; Pemeriksaan Fisik &amp; Lokalis Ulang</strong>
+                                        <strong>Objective - Pemeriksaan Fisik &amp; Lokalis Ulang</strong>
                                     </label>
                                     <textarea name="pemeriksaan" class="form-control input-sm" rows="3" placeholder="Hasil pemeriksaan fisik, luka operasi, tanda infeksi, lokalis..."></textarea>
                                 </div>
@@ -196,14 +196,14 @@
                                 <div class="col-md-6 form-group" style="margin-bottom: 8px;">
                                     <label class="rsgm-compact-label">
                                         <span class="rsgm-soap-tag rsgm-soap-tag-a" style="margin-right: 4px;">A</span>
-                                        <strong>Assessment &mdash; Penilaian Klinis / Diagnosa Perkembangan</strong> <span class="text-danger">*</span>
+                                        <strong>Assessment - Penilaian Klinis / Diagnosa Perkembangan</strong> <span class="text-danger">*</span>
                                     </label>
                                     <textarea name="penilaian" class="form-control input-sm" rows="3" placeholder="Penilaian kondisi klinis pasien saat ini..." required></textarea>
                                 </div>
                                 <div class="col-md-6 form-group" style="margin-bottom: 8px;">
                                     <label class="rsgm-compact-label">
                                         <span class="rsgm-soap-tag rsgm-soap-tag-p" style="margin-right: 4px;">P</span>
-                                        <strong>Plan &mdash; Rencana Terapi &amp; Penatalaksanaan</strong> <span class="text-danger">*</span>
+                                        <strong>Plan - Rencana Terapi &amp; Penatalaksanaan</strong> <span class="text-danger">*</span>
                                     </label>
                                     <textarea name="rtl" class="form-control input-sm" rows="3" placeholder="Rencana terapi lanjutan, observasi berkala, edukasi..." required></textarea>
                                 </div>
@@ -285,7 +285,7 @@
                                                 {elseif: !empty($value.is_signed)}
                                                 <span class="label label-success" style="font-size: 9px;"><i class="fa fa-check-circle"></i> TTE Signed</span>
                                                 {else}
-                                                <span style="font-size: 10px; color: #94a3b8; font-style: italic;">Belum TTE</span>
+                                                <span style="font-size: 10px; color: #475569; font-style: italic;">Belum TTE</span>
                                                 {/if}
                                                 {if: $value.is_tte_outdated}
                                                 <div style="margin-top:3px;"><span class="rsgm-soap-tte-warn-badge js-soap-rev-open" data-module="form_rme" data-table="{?=isset_or($value.table_name)?}" data-key="{?=isset_or($value.record_key)?}"><i class="fa fa-exclamation-triangle"></i> TTE Kedaluwarsa</span></div>
@@ -304,12 +304,12 @@
                                         <td style="line-height: 1.5;">
                                             {if: $value.is_voided}
                                             <div class="alert alert-danger" style="padding:5px 8px;margin-bottom:6px;font-size:11px;">
-                                                <i class="fa fa-ban"></i> <strong>Dibatalkan (VOID):</strong> {?=isset_or($value.void_info.void_reason)?} &mdash; oleh <strong>{?=isset_or($value.void_info.deleted_by)?}</strong> ({?=isset_or($value.void_info.deleted_at)?})
+                                                <i class="fa fa-ban"></i> <strong>Dibatalkan (VOID):</strong> {?=isset_or($value.void_info.void_reason)?} - oleh <strong>{?=isset_or($value.void_info.deleted_by)?}</strong> ({?=isset_or($value.void_info.deleted_at)?})
                                             </div>
                                             {else}
                                               {if: $value.has_revisions}
                                               <div class="rsgm-soap-rev-banner" style="padding:5px 8px;margin-bottom:6px;font-size:11px;gap:4px;">
-                                                  <span><i class="fa fa-history"></i> Dikoreksi <strong>{?=isset_or($value.last_revised_by)?}</strong> ({?=isset_or($value.last_revised_at_fmt)?}) &mdash; <em>"{?=isset_or($value.last_revised_reason)?}"</em></span>
+                                                  <span><i class="fa fa-history"></i> Dikoreksi <strong>{?=isset_or($value.last_revised_by)?}</strong> ({?=isset_or($value.last_revised_at_fmt)?}): <em>"{?=isset_or($value.last_revised_reason)?}"</em></span>
                                                   <button type="button" class="btn btn-xs btn-warning js-soap-rev-open" data-module="form_rme" data-table="{?=isset_or($value.table_name)?}" data-key="{?=isset_or($value.record_key)?}"><i class="fa fa-clock-o"></i> Riwayat</button>
                                               </div>
                                               {/if}

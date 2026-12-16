@@ -1,6 +1,6 @@
 <div class="panel panel-default">
   <div class="panel-heading">
-    <h3 class="panel-title"><i class="fa fa-file-text-o"></i> RM.RJ-10 &mdash; Lembar Edukasi Pasien dan Keluarga
+    <h3 class="panel-title"><i class="fa fa-file-text-o"></i> RM.RJ-10 - Lembar Edukasi Pasien dan Keluarga
       Terintegrasi</h3>
   </div>
   <div class="panel-body">
@@ -41,7 +41,7 @@
                                     <a href="{?=url([ADMIN, 'form_rme', 'edukasicetak'])?}&id={$value.id}&pdf=1" class="btn btn-xs btn-danger"
                 target="_blank"><i class="fa fa-file-pdf-o"></i> Unduh PDF</a>
               <a href="{?=url([ADMIN, 'form_rme', 'edukasidelete'])?}&id={$value.id}" class="btn btn-xs btn-danger"
-                onclick="return confirm('Hapus data ini?')"><i class="fa fa-trash"></i> Hapus</a>
+                data-rme-confirm="Hapus data ini?"><i class="fa fa-trash"></i> Hapus</a>
             </td>
           </tr>
           {/loop}

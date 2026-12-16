@@ -426,7 +426,7 @@ $(document).ready(function() {
     function cariPasien() {
         var no_rawat = $('#no_rawat').val().trim();
         if (!no_rawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!', 'error');
             return;
         }
 
@@ -452,12 +452,12 @@ $(document).ready(function() {
                         $('#ruangan').val(res.nm_bangsal + (res.kd_kamar ? ' (' + res.kd_kamar + ')' : ''));
                     }
                 } else {
-                    alert('Data pasien tidak ditemukan untuk No. Rawat / RM: ' + no_rawat);
+                    window.rmeNotify('Data pasien tidak ditemukan untuk No. Rawat / RM: ' + no_rawat, 'error');
                 }
             },
             error: function() {
                 $('#btnCariPasien').prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-                alert('Gagal menghubungi server untuk pencarian pasien.');
+                window.rmeNotify('Gagal menghubungi server untuk pencarian pasien.', 'error');
             }
         });
     }
@@ -500,9 +500,7 @@ $(document).ready(function() {
 
         hitungSkor();
 
-        if (typeof alert !== 'undefined') {
-            alert('Contoh data Barthel Index (Skor 13: Ketergantungan Ringan) berhasil dimuat.');
-        }
+        window.rmeNotify('Contoh data Barthel Index (Skor 13: Ketergantungan Ringan) berhasil dimuat.', 'success');
     });
 });
 </script>

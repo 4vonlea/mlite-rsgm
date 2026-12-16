@@ -159,7 +159,7 @@
                     <div style="font-size:9px; color:#15803d; font-family:monospace;">{?=substr($tte_petugas['signature_hash'], 0, 14)?}...</div>
                   </div>
                 {else}
-                  <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE Petugas</span>
+                  <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE Petugas</span>
                 {/if}
               </div>
               <input type="hidden" id="input_tte_rmgd3_petugas" value="{if: !empty($tte_petugas.signature_hash)}{$tte_petugas.signature_hash}{/if}">
@@ -301,10 +301,10 @@
                 <div class="col-md-4 form-group" style="margin-bottom: 6px;">
                   <label class="rsgm-compact-label">Kategori Warna Triase <span class="text-danger">*</span></label>
                   <select name="kategori" id="kategori_triase" class="form-control" required style="font-weight: 700;">
-                    <option value="Merah" style="background: #fee2e2; color: #991b1b; font-weight: bold;" {if: $data.kategori == 'Merah'}selected{/if}>🔴 Merah - Resusitasi / Emergensi</option>
-                    <option value="Kuning" style="background: #fef3c7; color: #92400e; font-weight: bold;" {if: $data.kategori == 'Kuning'}selected{/if}>🟡 Kuning - Urgent</option>
-                    <option value="Hijau" style="background: #dcfce7; color: #166534; font-weight: bold;" {if: $data.kategori == 'Hijau'}selected{/if}>🟢 Hijau - Semi / Less Urgent</option>
-                    <option value="Hitam" style="background: #1e293b; color: #ffffff; font-weight: bold;" {if: $data.kategori == 'Hitam'}selected{/if}>⚫ Hitam - DOA / Non Urgent</option>
+                    <option value="Merah" style="background: #fee2e2; color: #991b1b; font-weight: bold;" {if: $data.kategori == 'Merah'}selected{/if}>Merah - Resusitasi / Emergensi</option>
+                    <option value="Kuning" style="background: #fef3c7; color: #92400e; font-weight: bold;" {if: $data.kategori == 'Kuning'}selected{/if}>Kuning - Urgent</option>
+                    <option value="Hijau" style="background: #dcfce7; color: #166534; font-weight: bold;" {if: $data.kategori == 'Hijau'}selected{/if}>Hijau - Semi / Less Urgent</option>
+                    <option value="Hitam" style="background: #1e293b; color: #ffffff; font-weight: bold;" {if: $data.kategori == 'Hitam'}selected{/if}>Hitam - DOA / Non Urgent</option>
                   </select>
                 </div>
                 <div class="col-md-4 form-group" style="margin-bottom: 6px;">

@@ -4,21 +4,21 @@
     <meta charset="utf-8">
     <meta http-equiv="X-UA-Compatible" content="IE=edge,chrome=1">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>{?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?}</title>
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+    <meta name="googlebot" content="noindex, nofollow, noarchive, nosnippet">
+    <title>{?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?} - Masuk SIMRS</title>
     <link rel="icon" href="{?=url()?}/{?=isset_or($settings.logo)?}" type="image/x-icon">
     <link href="{?=url()?}/assets/css/{?=isset_or($settings.theme_admin, 'sandstone')?}.min.css" rel="stylesheet">
-    <link href="{?=url()?}/assets/css/animate.min.css" rel="stylesheet">
-    <link href="{?=url(THEMES.'/admin/css/style.css')?}" rel="stylesheet">
     <link href="{?=url()?}/assets/css/font-awesome.css" rel="stylesheet">
-    
+
     <!-- PWA Support -->
     <link rel="manifest" href="{?=url()?}/manifest.json" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="application-name" content="mLITE" />
     <meta name="apple-mobile-web-app-title" content="mLITE" />
-    <meta name="theme-color" content="#1e40af" />
-    <meta name="msapplication-navbutton-color" content="#1e40af" />
+    <meta name="theme-color" content="#0f766e" />
+    <meta name="msapplication-navbutton-color" content="#0f766e" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="msapplication-starturl" content="{?=url()?}" />
     <link rel="icon" sizes="128x128" href="{?=url()?}/assets/images/icon-128x128.png" />
@@ -29,1041 +29,809 @@
 
     <script src="{?=url()?}/assets/jscripts/jquery.min.js"></script>
     <script src="{?=url()?}/assets/jscripts/bootstrap.min.js"></script>
-    <script src="{?=url()?}/assets/jscripts/bootbox.min.js"></script>
-    <script src="{?=url(THEMES.'/admin/js/kalypto.min.js')?}"></script>
 
     <style>
       /* ========================================================
-         RSGM FULLSCREEN WALLPAPER CANVAS
+         RSGM PRE-LOGIN PORTAL (OPSI 1)
+         Clinical RSGM Spec: ENERGY 1 / RHYTHM 2 / MOTION 1
          ======================================================== */
+      :root {
+        --pre-surface: #ffffff;
+        --pre-canvas: #f8fafc;
+        --pre-subtle: #f1f5f9;
+        --pre-border: #cbd5e1;
+        --pre-border-subtle: #e2e8f0;
+        --pre-text-primary: #0f172a;
+        --pre-text-secondary: #334155;
+        --pre-text-muted: #475569;
+        --pre-primary: #0f766e;
+        --pre-primary-hover: #115e59;
+        --pre-accent: #1d4ed8;
+        --pre-danger-bg: #fef2f2;
+        --pre-danger-fg: #b91c1c;
+        --pre-danger-border: #fecaca;
+        --pre-warn-bg: #fffbeb;
+        --pre-warn-fg: #92400e;
+        --pre-warn-border: #fde68a;
+      }
+
+      *, *::before, *::after {
+        box-sizing: border-box;
+      }
+
       html {
         height: 100%;
         margin: 0;
         padding: 0;
         background: url('{?=url()?}/{?=isset_or($settings.wallpaper)?}') no-repeat center center fixed;
-        -webkit-background-size: cover;
-        -moz-background-size: cover;
-        -o-background-size: cover;
         background-size: cover;
+        background-color: #f8fafc;
       }
+
       body {
-        height: 100%;
+        min-height: 100%;
         margin: 0;
         padding: 0;
-        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-        background: transparent !important;
-        overflow: hidden;
-      }
-
-      /* ========================================================
-         RSGM MODERN 2-TIER CLINICAL HEADER (.rsgm-header-nav)
-         ======================================================== */
-      .rsgm-header-nav,
-      .navbar.rsgm-header-nav {
-        background-color: transparent !important;
-        border: 0 !important;
-        min-height: 0 !important;
-        margin-bottom: 0 !important;
-        padding: 0 !important;
-        box-shadow: 0 2px 10px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.03) !important;
-        z-index: 1030;
-      }
-
-      /* --- ROW 1: LUMINOUS FROSTED LUXURY CATEGORY BAR --- */
-      .rsgm-topbar {
-        position: relative !important;
-        z-index: 50 !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: flex-start !important;
-        min-height: 34px !important;
-        padding: 0 14px !important;
-        background: rgba(248, 250, 252, 0.96) !important;
-        backdrop-filter: blur(16px) !important;
-        -webkit-backdrop-filter: blur(16px) !important;
-        border-bottom: 1px solid #e2e8f0 !important;
-      }
-
-      .rsgm-topbar-nav {
-        display: flex !important;
-        align-items: center !important;
-        float: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        list-style: none !important;
-        gap: 3px;
-      }
-
-      .rsgm-topbar-nav > li {
-        float: none !important;
-        display: flex !important;
-        align-items: center !important;
-      }
-
-      .rsgm-topbar-nav > li > a {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 5px;
-        height: 26px !important;
-        padding: 0 9px !important;
-        font-size: 12px !important;
-        font-weight: 500 !important;
-        line-height: 1 !important;
-        color: #475569 !important;
-        background-color: transparent !important;
-        border-radius: 6px !important;
-        white-space: nowrap !important;
-        text-decoration: none !important;
-        transition: all 0.15s ease !important;
-      }
-
-      .rsgm-topbar-nav > li > a:hover,
-      .rsgm-topbar-nav > li > a:focus {
-        background-color: #e2e8f0 !important;
-        color: #0f172a !important;
-      }
-
-      .rsgm-topbar-nav > li.open > a,
-      .rsgm-topbar-nav > li.open > a:hover,
-      .rsgm-topbar-nav > li.open > a:focus {
-        background-color: #e2e8f0 !important;
-        color: #0f172a !important;
-      }
-
-      .rsgm-topbar-nav > li.rsgm-brand-item > a {
-        padding: 0 8px !important;
-        color: #0f172a !important;
-        font-weight: 700 !important;
-        letter-spacing: -0.2px;
-      }
-
-      .rsgm-topbar-nav > li.rsgm-brand-item > a:hover {
-        background-color: transparent !important;
-      }
-
-      .rsgm-brand-logo {
-        height: 18px !important;
-        width: 18px !important;
-        object-fit: contain;
-        display: inline-block;
-      }
-
-      .rsgm-caret {
-        font-size: 11px !important;
-        color: #94a3b8 !important;
-        margin-left: 2px;
-        transition: transform 0.16s ease, color 0.16s ease;
-      }
-
-      .rsgm-topbar-nav > li > a:hover .rsgm-caret,
-      .rsgm-topbar li.open > a > .rsgm-caret {
-        color: #475569 !important;
-      }
-
-      .rsgm-topbar li.open > a > .rsgm-caret {
-        transform: rotate(180deg);
-      }
-
-      .rsgm-top-sep {
-        width: 1px !important;
-        height: 16px !important;
-        background-color: #cbd5e1 !important;
-        margin: 0 4px !important;
-      }
-
-      .rsgm-top-ico {
-        font-size: 12px !important;
-        color: #64748b !important;
-      }
-
-      /* --- ROW 2: CRISP WHITE QUICKBAR CLINICAL SHORTCUTS --- */
-      .rsgm-quickbar {
-        position: relative !important;
-        z-index: 10 !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        min-height: 46px !important;
-        padding: 5px 14px !important;
-        background-color: #ffffff !important;
-        border-bottom: 1px solid #e2e8f0 !important;
-      }
-
-      .rsgm-quickbar-nav {
-        display: flex !important;
-        align-items: center !important;
-        flex-wrap: nowrap !important;
-        float: none !important;
-        margin: 0 !important;
-        padding: 0 !important;
-        list-style: none !important;
-        gap: 5px;
-      }
-
-      .rsgm-quickbar-nav > li {
-        float: none !important;
-        display: flex !important;
-        align-items: center !important;
-        margin: 0 !important;
-        padding: 0 !important;
-      }
-
-      .rsgm-qsep {
-        width: 1px;
-        height: 22px;
-        background-color: #cbd5e1;
-        margin: 0 4px !important;
-        flex-shrink: 0;
-      }
-
-      .rsgm-quickbar-nav > li > a.rsgm-qpill {
-        display: inline-flex !important;
-        align-items: center !important;
-        justify-content: center !important;
-        gap: 7px;
-        height: 34px !important;
-        padding: 0 12px !important;
-        font-size: 12.5px !important;
-        font-weight: 600 !important;
-        letter-spacing: 0.1px !important;
-        color: #334155 !important;
-        background-color: #f8fafc !important;
-        border: 1px solid #e2e8f0 !important;
-        border-radius: 7px !important;
-        white-space: nowrap !important;
-        text-decoration: none !important;
-        line-height: 1 !important;
-        box-shadow: none !important;
-        transition: all 0.15s ease !important;
-        cursor: pointer;
-      }
-
-      .rsgm-quickbar-nav > li > a.rsgm-qpill > i.fa {
-        font-size: 14.5px !important;
-        line-height: 1 !important;
-        transition: transform 0.16s ease, color 0.16s ease;
-      }
-
-      .rsgm-quickbar-nav > li > a.rsgm-qpill:hover,
-      .rsgm-quickbar-nav > li > a.rsgm-qpill:focus {
-        background-color: #f1f5f9 !important;
-        border-color: #cbd5e1 !important;
-        color: #0f172a !important;
-        transform: translateY(-1px);
-        box-shadow: 0 2px 4px rgba(15, 23, 42, 0.05) !important;
-      }
-
-      .rsgm-quickbar-nav > li > a.rsgm-qpill:hover > i.fa {
-        transform: scale(1.1);
-      }
-
-      /* Quickbar Semantic Accents */
-      .ico-launcher { color: #4f46e5 !important; }
-      .ico-pasien   { color: #059669 !important; }
-      .ico-igd      { color: #dc2626 !important; }
-      .ico-ralan    { color: #2563eb !important; }
-      .ico-ranap    { color: #0891b2 !important; }
-      .ico-apotek   { color: #0d9488 !important; }
-      .ico-lab      { color: #7c3aed !important; }
-      .ico-rad      { color: #4338ca !important; }
-
-      /* Quickbar Login Button */
-      .rsgm-login-btn {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 7px !important;
-        height: 34px !important;
-        padding: 0 16px !important;
-        font-size: 12.5px !important;
-        font-weight: 700 !important;
-        letter-spacing: 0.3px !important;
-        color: #ffffff !important;
-        background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 100%) !important;
-        border: 1px solid #1e40af !important;
-        border-radius: 7px !important;
-        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.28) !important;
-        text-decoration: none !important;
-        transition: all 0.16s ease !important;
-        cursor: pointer;
-      }
-
-      .rsgm-login-btn:hover,
-      .rsgm-login-btn:focus {
-        background: linear-gradient(135deg, #1e40af 0%, #1d4ed8 100%) !important;
-        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.38) !important;
-        transform: translateY(-1px);
-        color: #ffffff !important;
-      }
-
-      /* --- DROPDOWNS & SUBMENUS --- */
-      .rsgm-header-nav .dropdown-menu {
-        position: absolute !important;
-        z-index: 1050 !important;
-        background-color: #ffffff !important;
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 8px !important;
-        box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.16), 0 4px 10px -3px rgba(15, 23, 42, 0.08) !important;
-        padding: 5px !important;
-        min-width: 220px;
-        margin-top: 4px !important;
-      }
-
-      .rsgm-header-nav .dropdown-menu > li > a {
-        display: flex !important;
-        align-items: center !important;
-        gap: 8px;
-        padding: 7px 10px !important;
-        font-size: 12.5px !important;
-        font-weight: 500 !important;
-        color: #334155 !important;
-        border-radius: 5px !important;
-        line-height: 1.35 !important;
-        white-space: nowrap;
-        transition: background-color 0.12s ease, color 0.12s ease;
-      }
-
-      .rsgm-header-nav .dropdown-menu > li > a:hover,
-      .rsgm-header-nav .dropdown-menu > li > a:focus {
-        background-color: #f1f5f9 !important;
-        color: #0f172a !important;
-      }
-
-      .rsgm-dd-ico {
-        width: 16px !important;
-        text-align: center;
-        font-size: 13px !important;
-        color: #64748b !important;
-        flex-shrink: 0;
-      }
-
-      .rsgm-header-nav .dropdown-menu > li > a:hover > .rsgm-dd-ico {
-        color: #2563eb !important;
-      }
-
-      .rsgm-dd-header {
-        padding: 6px 10px 3px !important;
-        font-size: 10.5px !important;
-        font-weight: 700 !important;
-        text-transform: uppercase;
-        letter-spacing: 0.6px;
-        color: #94a3b8 !important;
-      }
-
-      .rsgm-header-nav .dropdown-menu .divider {
-        height: 1px !important;
-        margin: 5px 4px !important;
-        background-color: #e2e8f0 !important;
-      }
-
-      /* 2-Column Grid Dropdown */
-      .dropdown-menu.columns-2 {
-        min-width: 440px;
-        padding: 6px !important;
-      }
-      .rsgm-header-nav .open > .dropdown-menu.columns-2,
-      .rsgm-header-nav .dropdown-submenu:hover > .dropdown-menu.columns-2 {
-        display: grid !important;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 2px 4px;
-      }
-      .rsgm-header-nav .dropdown-menu.columns-2 > li {
-        float: none !important;
-        width: 100% !important;
-      }
-      .rsgm-header-nav .dropdown-menu.columns-2 > li.divider {
-        grid-column: 1 / -1;
-      }
-
-      /* Submenu Flyout */
-      .dropdown-submenu {
-        position: relative;
-      }
-      .dropdown-submenu > .dropdown-menu {
-        top: 0;
-        left: 100%;
-        margin-top: -6px !important;
-        margin-left: 0 !important;
-        z-index: 1060 !important;
-      }
-      .dropdown-submenu:hover > .dropdown-menu {
-        display: block !important;
-      }
-      .rsgm-header-nav .dropdown-submenu > a::after {
-        content: "\f105";
-        font-family: "FontAwesome";
-        border: 0 !important;
-        float: none !important;
-        margin: 0 0 0 auto !important;
-        padding-left: 10px;
-        font-size: 13px;
-        color: #94a3b8;
-      }
-      .rsgm-header-nav .dropdown-submenu:hover > a::after {
-        color: #2563eb;
-      }
-
-      /* ========================================================
-         WALLPAPER IDENTITY OVERLAY (.dashboard_wall)
-         ======================================================== */
-      .dashboard_wall {
-        position: fixed;
-        bottom: 56px;
-        left: 48px;
-        display: flex;
-        align-items: center;
-        gap: 18px;
-        z-index: 10;
-        pointer-events: none;
-      }
-
-      .dashboard_wall img.logo {
-        width: 96px;
-        height: auto;
-        object-fit: contain;
-        filter: drop-shadow(0 4px 10px rgba(0, 0, 0, 0.4));
-      }
-
-      .dashboard_wall .wall-text {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        color: var(--pre-text-primary);
+        background: transparent;
         display: flex;
         flex-direction: column;
       }
 
-      .dashboard_wall .title {
+      a[href]:focus-visible,
+      button:focus-visible,
+      input[type="checkbox"]:focus-visible {
+        outline: 2px solid var(--pre-accent);
+        outline-offset: 2px;
+      }
+
+      /* --- MINIMAL 1-ROW PUBLIC TOPBAR --- */
+      .rsgm-pre-header {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        z-index: 1030;
+        height: 52px;
+        padding: 0 20px;
+        background: rgba(255, 255, 255, 0.96);
+        border-bottom: 1px solid var(--pre-border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .rsgm-pre-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        text-decoration: none !important;
+        color: var(--pre-text-primary) !important;
+        min-width: 0;
+      }
+
+      .rsgm-pre-brand img {
+        width: 24px;
+        height: 24px;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+
+      .rsgm-pre-brand-name {
+        font-size: 14px;
+        font-weight: 700;
+        letter-spacing: -0.01em;
+        color: var(--pre-text-primary);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .rsgm-pre-brand-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 7px;
+        border-radius: 4px;
+        background: #f0fdfa;
+        border: 1px solid #99f6e4;
+        color: var(--pre-primary);
+        font-size: 11px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+
+      .rsgm-pre-nav {
+        display: flex;
+        align-items: center;
+        list-style: none;
         margin: 0;
-        font-size: 32px;
-        font-weight: 800;
-        line-height: 1.2;
-        color: #ffffff !important;
-        letter-spacing: -0.3px;
-        text-shadow: 0 2px 6px rgba(0, 0, 0, 0.7), -1px -1px 0 rgba(0,0,0,0.35), 1px -1px 0 rgba(0,0,0,0.35), -1px 1px 0 rgba(0,0,0,0.35), 1px 1px 0 rgba(0,0,0,0.35);
+        padding: 0;
+        gap: 6px;
       }
 
-      .dashboard_wall .alamat {
-        margin: 5px 0 0 0;
-        font-size: 14.5px;
-        font-weight: 600;
-        line-height: 1.35;
-        color: #f8fafc !important;
-        text-shadow: 0 2px 5px rgba(0, 0, 0, 0.75), -1px -1px 0 rgba(0,0,0,0.35), 1px -1px 0 rgba(0,0,0,0.35), -1px 1px 0 rgba(0,0,0,0.35), 1px 1px 0 rgba(0,0,0,0.35);
+      .rsgm-pre-nav > li {
+        position: relative;
       }
 
-      @media (max-width: 768px) {
-        .dashboard_wall {
-          bottom: 56px;
-          left: 18px;
-          right: 18px;
-          gap: 12px;
-        }
-        .dashboard_wall img.logo {
-          width: 58px;
-        }
-        .dashboard_wall .title {
-          font-size: 19px;
-        }
-        .dashboard_wall .alamat {
-          font-size: 11px;
-        }
-      }
-
-      /* ========================================================
-         RSGM CLINICAL STATUS BAR DOCK (FOOTER)
-         ======================================================== */
-      footer.rsgm-status-bar {
-        position: fixed !important;
-        bottom: 0 !important;
-        left: 0 !important;
-        right: 0 !important;
-        width: 100% !important;
-        height: 32px !important;
-        z-index: 1030 !important;
-        display: flex !important;
-        align-items: center !important;
-        justify-content: space-between !important;
-        padding: 0 16px !important;
-        background: rgba(255, 255, 255, 0.94) !important;
-        backdrop-filter: blur(12px) !important;
-        -webkit-backdrop-filter: blur(12px) !important;
-        border-top: 1px solid rgba(226, 232, 240, 0.9) !important;
-        box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.05) !important;
-        font-size: 11.5px !important;
-        color: #475569 !important;
-        box-sizing: border-box !important;
-        margin: 0 !important;
-      }
-
-      .rsgm-status-left,
-      .rsgm-status-right {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 8px !important;
-      }
-
-      .rsgm-status-chip {
-        display: inline-flex !important;
-        align-items: center !important;
-        gap: 6px !important;
-        padding: 2px 10px !important;
-        background: #f8fafc !important;
-        border: 1px solid #e2e8f0 !important;
-        border-radius: 9999px !important;
-        font-size: 11.5px !important;
-        font-weight: 500 !important;
-        color: #334155 !important;
-        line-height: 1.4 !important;
-        letter-spacing: 0.1px !important;
-        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02) !important;
-      }
-
-      .rsgm-status-chip i.rsgm-ico-cal {
-        color: #0284c7 !important;
-        font-size: 11px !important;
-      }
-
-      .rsgm-status-chip i.rsgm-ico-clock {
-        color: #059669 !important;
-        font-size: 11.5px !important;
-      }
-
-      .rsgm-status-chip #clock {
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace !important;
-        font-size: 11.5px !important;
-        font-weight: 600 !important;
-        color: #0f172a !important;
-        letter-spacing: 0.3px !important;
-      }
-
-      .rsgm-live-dot {
-        width: 6.5px !important;
-        height: 6.5px !important;
-        border-radius: 50% !important;
-        background-color: #10b981 !important;
-        display: inline-block !important;
-        margin-left: 2px !important;
-        animation: rsgmPulseLive 2s infinite cubic-bezier(0.4, 0, 0.6, 1) !important;
-      }
-
-      @keyframes rsgmPulseLive {
-        0%, 100% { opacity: 1; transform: scale(1); }
-        50% { opacity: 0.45; transform: scale(0.85); }
-      }
-
-      .rsgm-status-sep {
-        color: #cbd5e1;
-      }
-
-      .rsgm-credit-text {
-        color: #64748b;
-      }
-
-      .rsgm-author-link {
-        color: #2563eb !important;
+      .rsgm-pre-nav > li > a {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 34px;
+        padding: 0 12px;
+        border-radius: 6px;
+        color: var(--pre-text-secondary);
+        font-size: 13px;
         font-weight: 600;
         text-decoration: none !important;
+        white-space: nowrap;
+        transition: background-color 0.15s ease, color 0.15s ease;
       }
 
-      .rsgm-author-link:hover {
-        text-decoration: underline !important;
+      .rsgm-pre-nav > li > a:hover,
+      .rsgm-pre-nav > li.open > a {
+        background: var(--pre-subtle);
+        color: var(--pre-text-primary);
       }
 
-      /* ========================================================
-         ORIGINAL POPUP LOGIN STYLING (#login .panel)
-         ======================================================== */
-      #login .panel.panel-default {
-          background: rgba(255, 255, 255, 0.6) !important;
-          backdrop-filter: blur(15px) !important;
-          -webkit-backdrop-filter: blur(15px) !important;
-          border: 1px solid rgba(255, 255, 255, 0.4) !important;
-          box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3) !important;
-          border-radius: 15px !important;
+      .rsgm-pre-nav .dropdown-menu {
+        margin-top: 6px;
+        padding: 6px;
+        border: 1px solid var(--pre-border);
+        border-radius: 8px;
+        background: var(--pre-surface);
+        box-shadow: 0 14px 32px -8px rgba(15, 23, 42, 0.18);
+        min-width: 240px;
       }
-      #login .panel-heading {
-          background: transparent !important;
-          border: none !important;
-          padding-top: 20px !important;
-          padding-bottom: 20px !important;
+
+      .rsgm-pre-nav .dropdown-menu.anjungan-menu {
+        min-width: 470px;
+        padding: 10px 12px;
       }
-      #login .panel-heading h2 {
-          text-shadow: 0px 0px 5px rgba(255,255,255,0.7) !important;
+
+      .rsgm-pre-anjungan-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 4px 14px;
       }
-      #login .panel-body {
-          background: transparent !important;
-          border: none !important;
-          padding: 20px !important;
+
+      .rsgm-pre-dd-col-title {
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--pre-text-muted);
+        padding: 4px 8px 6px;
+        margin-bottom: 2px;
+        border-bottom: 1px solid var(--pre-border-subtle);
+      }
+
+      .rsgm-pre-dd-link {
+        display: flex !important;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 8px !important;
+        border-radius: 5px;
+        font-size: 12.5px !important;
+        font-weight: 500 !important;
+        color: var(--pre-text-secondary) !important;
+        text-decoration: none !important;
+        transition: background-color 0.12s ease, color 0.12s ease;
+      }
+
+      .rsgm-pre-dd-link:hover,
+      .rsgm-pre-dd-link:focus-visible {
+        background: #f0fdfa !important;
+        color: var(--pre-primary) !important;
+      }
+
+      .rsgm-pre-dd-link > i.fa {
+        width: 15px;
+        text-align: center;
+        color: var(--pre-text-muted);
+        flex-shrink: 0;
+      }
+
+      .rsgm-pre-dd-link:hover > i.fa {
+        color: var(--pre-primary);
+      }
+
+      /* --- MAIN STAGE: WALLPAPER LEFT + DIRECT LOGIN CARD RIGHT --- */
+      .rsgm-pre-stage {
+        flex: 1 0 auto;
+        min-height: 100vh;
+        padding: 76px 6% 64px;
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        position: relative;
+      }
+
+      /* Hospital Identity Dock (Bottom Left, Clear of Login Card) */
+      .rsgm-pre-identity {
+        position: fixed;
+        left: 28px;
+        bottom: 46px;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        max-width: 520px;
+        padding: 12px 16px;
+        border-radius: 8px;
+        background: rgba(15, 23, 42, 0.72);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+      }
+
+      .rsgm-pre-identity img {
+        width: 48px;
+        height: 48px;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+
+      .rsgm-pre-identity-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: #ffffff;
+        margin: 0 0 3px 0;
+        line-height: 1.25;
+        letter-spacing: -0.01em;
+      }
+
+      .rsgm-pre-identity-addr {
+        font-size: 12px;
+        color: #e2e8f0;
+        margin: 0;
+        line-height: 1.4;
+      }
+
+      /* --- DIRECT LOGIN CARD --- */
+      .rsgm-pre-card {
+        position: relative;
+        z-index: 20;
+        width: 100%;
+        max-width: 396px;
+        background: var(--pre-surface);
+        border: 1px solid var(--pre-border);
+        border-radius: 10px;
+        box-shadow: 0 20px 44px -12px rgba(15, 23, 42, 0.22);
+        padding: 28px 28px 22px;
+      }
+
+      .rsgm-pre-card-head {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 18px;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--pre-border-subtle);
+      }
+
+      .rsgm-pre-card-logo {
+        width: 40px;
+        height: 40px;
+        object-fit: contain;
+        flex-shrink: 0;
+      }
+
+      .rsgm-pre-card-title {
+        font-size: 19px;
+        font-weight: 700;
+        color: var(--pre-text-primary);
+        letter-spacing: -0.02em;
+        margin: 0 0 2px 0;
+        line-height: 1.2;
+      }
+
+      .rsgm-pre-card-sub {
+        font-size: 12.5px;
+        color: var(--pre-text-muted);
+        margin: 0;
+        line-height: 1.35;
+      }
+
+      .rsgm-pre-alert {
+        padding: 10px 12px;
+        border-radius: 6px;
+        font-size: 12.5px;
+        font-weight: 500;
+        line-height: 1.4;
+        margin-bottom: 16px;
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+        background: var(--pre-danger-bg);
+        border: 1px solid var(--pre-danger-border);
+        color: var(--pre-danger-fg);
+      }
+
+      .rsgm-pre-alert.is-warning {
+        background: var(--pre-warn-bg);
+        border-color: var(--pre-warn-border);
+        color: var(--pre-warn-fg);
+      }
+
+      .rsgm-pre-alert.is-success {
+        background: #ecfdf5;
+        border-color: #a7f3d0;
+        color: #047857;
+      }
+
+      .rsgm-pre-field {
+        margin-bottom: 15px;
+      }
+
+      .rsgm-pre-field label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--pre-text-secondary);
+        margin-bottom: 6px;
+      }
+
+      .rsgm-pre-input-wrap {
+        position: relative;
+      }
+
+      .rsgm-pre-input-icon {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: var(--pre-text-muted);
+        font-size: 13.5px;
+        pointer-events: none;
+      }
+
+      .rsgm-pre-input {
+        width: 100%;
+        height: 40px;
+        padding: 0 12px 0 36px;
+        border: 1px solid var(--pre-border);
+        border-radius: 6px;
+        background: var(--pre-surface);
+        color: var(--pre-text-primary);
+        font-size: 13.5px;
+        line-height: 1.4;
+        box-shadow: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .rsgm-pre-input.has-toggle {
+        padding-right: 40px;
+      }
+
+      .rsgm-pre-input::placeholder {
+        color: var(--pre-text-muted);
+        opacity: 0.8;
+      }
+
+      .rsgm-pre-input:focus {
+        border-color: var(--pre-primary);
+        box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.16);
+        outline: 2px solid transparent;
+      }
+
+      .rsgm-pre-pw-toggle {
+        position: absolute;
+        right: 4px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 32px;
+        height: 32px;
+        border: none;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--pre-text-muted);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .rsgm-pre-pw-toggle:hover {
+        background: var(--pre-subtle);
+        color: var(--pre-text-primary);
+      }
+
+      .rsgm-pre-remember-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin: 4px 0 18px;
+      }
+
+      .rsgm-pre-remember {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--pre-text-secondary);
+        margin: 0;
+        cursor: pointer;
+        user-select: none;
+      }
+
+      .rsgm-pre-remember input[type="checkbox"] {
+        width: 16px;
+        height: 16px;
+        margin: 0;
+        accent-color: var(--pre-primary);
+        cursor: pointer;
+      }
+
+      .rsgm-pre-submit {
+        width: 100%;
+        height: 42px;
+        border: 1px solid var(--pre-primary);
+        border-radius: 6px;
+        background: var(--pre-primary);
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0;
+        text-transform: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        cursor: pointer;
+        transition: background-color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .rsgm-pre-submit:hover,
+      .rsgm-pre-submit:focus-visible {
+        background: var(--pre-primary-hover);
+        border-color: var(--pre-primary-hover);
+        color: #ffffff;
+      }
+
+      .rsgm-pre-secondary-btn {
+        width: 100%;
+        height: 38px;
+        margin-top: 10px;
+        border: 1px solid var(--pre-border);
+        border-radius: 6px;
+        background: var(--pre-surface);
+        color: var(--pre-text-secondary);
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        text-decoration: none !important;
+        transition: background-color 0.15s ease, color 0.15s ease;
+      }
+
+      .rsgm-pre-secondary-btn:hover {
+        background: var(--pre-subtle);
+        color: var(--pre-text-primary);
+      }
+
+      .rsgm-pre-card-foot {
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid var(--pre-border-subtle);
+        font-size: 11.5px;
+        color: var(--pre-text-muted);
+        line-height: 1.45;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      /* --- MINIMAL STATUS FOOTER (DESKTOP) --- */
+      .rsgm-pre-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        z-index: 1020;
+        height: 32px;
+        padding: 0 20px;
+        background: rgba(255, 255, 255, 0.94);
+        border-top: 1px solid var(--pre-border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 11.5px;
+        color: var(--pre-text-muted);
+      }
+
+      .rsgm-pre-footer-group {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+      }
+
+      .rsgm-pre-footer-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .rsgm-pre-footer a {
+        color: var(--pre-text-secondary);
+        font-weight: 600;
+        text-decoration: none;
+      }
+
+      .rsgm-pre-footer a:hover {
+        color: var(--pre-primary);
+        text-decoration: underline;
+      }
+
+      /* --- RESPONSIVE: TABLET & MOBILE --- */
+      @media (max-width: 991px) {
+        .rsgm-pre-stage {
+          justify-content: center;
+          padding: 72px 16px 32px;
+          min-height: 100vh;
+          flex-direction: column;
+          gap: 16px;
+        }
+        .rsgm-pre-identity {
+          position: static;
+          max-width: 396px;
+          width: 100%;
+        }
+        .rsgm-pre-footer {
+          display: none;
+        }
+      }
+
+      @media (max-width: 767px) {
+        .rsgm-pre-header {
+          padding: 0 12px;
+        }
+        .rsgm-pre-brand-chip {
+          display: none;
+        }
+        .rsgm-pre-nav .dropdown-menu.anjungan-menu {
+          min-width: 280px;
+          max-width: calc(100vw - 24px);
+          max-height: 75vh;
+          overflow-y: auto;
+        }
+        .rsgm-pre-anjungan-grid {
+          grid-template-columns: 1fr;
+        }
+        .rsgm-pre-card {
+          padding: 22px 20px 18px;
+        }
+        .rsgm-pre-input,
+        .rsgm-pre-submit,
+        .rsgm-pre-nav > li > a {
+          min-height: 44px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *, *::before, *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
       }
     </style>
 </head>
-
 <body>
-  <div id="wrapper">
-    <!-- MOBILE TOPBAR -->
-    <nav class="navbar navbar-default mobile-fixed-top hidden-lg hidden-md" style="z-index:1000; background:rgba(255,255,255,0.96); border-bottom:1px solid #e2e8f0; margin:0; padding:6px 14px;">
-      <div style="display:flex; align-items:center; justify-content:space-between; width:100%;">
-        <a href="{?=url()?}/" style="display:inline-flex; align-items:center; gap:8px; text-decoration:none; color:#0f172a; font-weight:700;">
-          <img class="logo" src="{?=url()?}/{?=isset_or($settings.logo)?}" style="height:26px; width:auto;" alt="Logo">
-          <span style="font-size:13px; font-weight:700; color:#0f172a;">{?=isset_or($settings.nama_instansi)?}</span>
+
+  <!-- MINIMAL 1-ROW PUBLIC HEADER (Hanya Identitas, Anjungan Publik & Bantuan) -->
+  <header class="rsgm-pre-header">
+    <a href="{?=url()?}" class="rsgm-pre-brand" title="{?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?}">
+      <img src="{?=url()?}/favicon.png" alt="Logo RSGM">
+      <span class="rsgm-pre-brand-name">{?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?}</span>
+      <span class="rsgm-pre-brand-chip">SIMRS</span>
+    </a>
+
+    <ul class="rsgm-pre-nav">
+      <!-- Anjungan & Display Antrian Publik -->
+      <li class="dropdown">
+        <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
+          <i class="fa fa-television" aria-hidden="true"></i>
+          <span>Anjungan &amp; Display</span>
+          <i class="fa fa-angle-down" aria-hidden="true"></i>
         </a>
-        <a href="#" class="btn btn-primary btn-sm" data-toggle="modal" data-target="#menuModal" style="border-radius:6px; font-weight:600;">
-          <i class="fa fa-key"></i> Login
-        </a>
-      </div>
-    </nav>
-
-    <!-- RSGM 2-TIER CLINICAL HEADER (DESKTOP) -->
-    <nav class="navbar navbar-fixed-top visible-lg visible-md rsgm-header-nav">
-      <!-- BARIS 1: KATEGORI MODUL & SISTEM -->
-      <div class="rsgm-topbar">
-        <ul class="rsgm-topbar-nav">
-          <li class="rsgm-brand-item">
-            <a href="{?=url()?}/" title="{?=isset_or($settings.nama_instansi)?}">
-              <img src="{?=url()?}/favicon.png" alt="Logo" class="rsgm-brand-logo">
-              <span>{?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?}</span>
-            </a>
-          </li>
-          <li role="separator" class="rsgm-top-sep"></li>
-
-          <!-- 1. Layanan -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Layanan</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu">
-              {loop: $mlite.nav}
-              {if: $value.category == 'layanan'}
-              <li{if: !empty($value.subnav)} class="dropdown-submenu"{/if}>
-                {if: !empty($value.subnav)}
-                <a class="dropdown-toggle" href="#" role="button" data-toggle="dropdown" aria-expanded="false">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                <ul class="dropdown-menu">
-                  {loop: $value.subnav as $sub}
-                  <li><a href="#" data-toggle="modal" data-target="#menuModal">{?=isset_or($sub.name)?}</a></li>
-                  {/loop}
-                </ul>
-                {else}
-                <a href="#" data-toggle="modal" data-target="#menuModal">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                {/if}
-              </li>
-              {/if}
-              {/loop}
-            </ul>
-          </li>
-
-          <!-- 2. Manajemen -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Manajemen</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu">
-              {loop: $mlite.nav}
-              {if: $value.category == 'manajemen'}
-              <li{if: !empty($value.subnav)} class="dropdown-submenu"{/if}>
-                {if: !empty($value.subnav)}
-                <a class="dropdown-toggle" href="#" role="button" data-toggle="dropdown" aria-expanded="false">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                <ul class="dropdown-menu">
-                  {loop: $value.subnav as $sub}
-                  <li><a href="#" data-toggle="modal" data-target="#menuModal">{?=isset_or($sub.name)?}</a></li>
-                  {/loop}
-                </ul>
-                {else}
-                <a href="#" data-toggle="modal" data-target="#menuModal">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                {/if}
-              </li>
-              {/if}
-              {/loop}
-            </ul>
-          </li>
-
-          <!-- 3. Farmasi -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Farmasi</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu">
-              {loop: $mlite.nav}
-              {if: $value.category == 'farmasi'}
-              <li{if: !empty($value.subnav)} class="dropdown-submenu"{/if}>
-                {if: !empty($value.subnav)}
-                <a class="dropdown-toggle" href="#" role="button" data-toggle="dropdown" aria-expanded="false">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                <ul class="dropdown-menu">
-                  {loop: $value.subnav as $sub}
-                  <li><a href="#" data-toggle="modal" data-target="#menuModal">{?=isset_or($sub.name)?}</a></li>
-                  {/loop}
-                </ul>
-                {else}
-                <a href="#" data-toggle="modal" data-target="#menuModal">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                {/if}
-              </li>
-              {/if}
-              {/loop}
-            </ul>
-          </li>
-
-          <!-- 4. Rekam Medis -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Rekam Medis</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu">
-              {loop: $mlite.nav}
-              {if: $value.category == 'rekammedik'}
-              <li{if: !empty($value.subnav)} class="dropdown-submenu"{/if}>
-                {if: !empty($value.subnav)}
-                <a class="dropdown-toggle" href="#" role="button" data-toggle="dropdown" aria-expanded="false">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                <ul class="dropdown-menu">
-                  {loop: $value.subnav as $sub}
-                  <li><a href="#" data-toggle="modal" data-target="#menuModal">{?=isset_or($sub.name)?}</a></li>
-                  {/loop}
-                </ul>
-                {else}
-                <a href="#" data-toggle="modal" data-target="#menuModal">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                {/if}
-              </li>
-              {/if}
-              {/loop}
-            </ul>
-          </li>
-
-          <!-- 5. Bridging -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Bridging</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu columns-2">
-              {loop: $mlite.nav}
-              {if: $value.category == 'bridging'}
-              <li{if: !empty($value.subnav)} class="dropdown-submenu"{/if}>
-                {if: !empty($value.subnav)}
-                <a class="dropdown-toggle" href="#" role="button" data-toggle="dropdown" aria-expanded="false">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                <ul class="dropdown-menu">
-                  {loop: $value.subnav as $sub}
-                  <li><a href="#" data-toggle="modal" data-target="#menuModal">{?=isset_or($sub.name)?}</a></li>
-                  {/loop}
-                </ul>
-                {else}
-                <a href="#" data-toggle="modal" data-target="#menuModal">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                {/if}
-              </li>
-              {/if}
-              {/loop}
-            </ul>
-          </li>
-
-          <!-- 6. Keuangan -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Keuangan</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu">
-              {loop: $mlite.nav}
-              {if: $value.category == 'keuangan'}
-              <li{if: !empty($value.subnav)} class="dropdown-submenu"{/if}>
-                {if: !empty($value.subnav)}
-                <a class="dropdown-toggle" href="#" role="button" data-toggle="dropdown" aria-expanded="false">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                <ul class="dropdown-menu">
-                  {loop: $value.subnav as $sub}
-                  <li><a href="#" data-toggle="modal" data-target="#menuModal">{?=isset_or($sub.name)?}</a></li>
-                  {/loop}
-                </ul>
-                {else}
-                <a href="#" data-toggle="modal" data-target="#menuModal">
-                  <i class="fa fa-{?=isset_or($value.icon, 'circle-o')?} rsgm-dd-ico"></i>
-                  <span>{?=isset_or($value.name)?}</span>
-                </a>
-                {/if}
-              </li>
-              {/if}
-              {/loop}
-            </ul>
-          </li>
-
-          <!-- 7. Anjungan & Display Antrian Publik -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Anjungan</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu">
-              <li class="rsgm-dd-header">Layanan Mandiri (APM)</li>
+        <div class="dropdown-menu dropdown-menu-right anjungan-menu">
+          <div class="rsgm-pre-anjungan-grid">
+            <div>
+              <div class="rsgm-pre-dd-col-title">Layanan Mandiri (APM)</div>
               {if: $mlite.presensi}
-              <li><a href="{?=url()?}/anjungan/presensi" target="_blank"><i class="fa fa-id-badge rsgm-dd-ico"></i> Presensi Pegawai</a></li>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/presensi" target="_blank" rel="noopener"><i class="fa fa-id-badge" aria-hidden="true"></i> Presensi Pegawai</a>
               {/if}
-              <li><a href="{?=url()?}/anjungan/bed" target="_blank"><i class="fa fa-bed rsgm-dd-ico"></i> Ketersediaan Kamar</a></li>
-              <li><a href="{?=url()?}/anjungan/pasien" target="_blank"><i class="fa fa-desktop rsgm-dd-ico"></i> Anjungan Pasien Mandiri</a></li>
-              <li><a href="{?=url()?}/anjungan/sep" target="_blank"><i class="fa fa-print rsgm-dd-ico"></i> Anjungan Cetak SEP</a></li>
-              <li><a href="{?=url()?}/anjungan/apotek/ambilantrian" target="_blank"><i class="fa fa-ticket rsgm-dd-ico"></i> Anjungan Apotek</a></li>
-              <li><a href="{?=url()?}/jknmobilefktp/apm" target="_blank"><i class="fa fa-mobile rsgm-dd-ico"></i> Anjungan Pasien FKTP</a></li>
-              <li role="separator" class="divider"></li>
-              <li class="rsgm-dd-header">Display Antrian</li>
-              <li><a href="{?=url()?}/anjungan/loket" target="_blank"><i class="fa fa-television rsgm-dd-ico"></i> Antrian Loket</a></li>
-              <li><a href="{?=url()?}/anjungan/laboratorium" target="_blank"><i class="fa fa-flask rsgm-dd-ico"></i> Antrian Laboratorium</a></li>
-              <li><a href="{?=url()?}/anjungan/radiologi" target="_blank"><i class="fa fa-film rsgm-dd-ico"></i> Antrian Radiologi</a></li>
-              <li><a href="{?=url()?}/anjungan/apotek" target="_blank"><i class="fa fa-medkit rsgm-dd-ico"></i> Antrian Apotek</a></li>
-              <li><a href="{?=url()?}/anjungan/poli" target="_blank"><i class="fa fa-stethoscope rsgm-dd-ico"></i> Antrian Poliklinik</a></li>
-              <li><a href="{?=url()?}/anjungan/jadwaloperasi" target="_blank"><i class="fa fa-calendar-check-o rsgm-dd-ico"></i> Jadwal Operasi</a></li>
-              <li><a href="{?=url()?}/jknmobilefktp/display" target="_blank"><i class="fa fa-television rsgm-dd-ico"></i> Display Antrian FKTP</a></li>
-            </ul>
-          </li>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/bed" target="_blank" rel="noopener"><i class="fa fa-bed" aria-hidden="true"></i> Ketersediaan Kamar</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/pasien" target="_blank" rel="noopener"><i class="fa fa-desktop" aria-hidden="true"></i> Anjungan Pasien Mandiri</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/sep" target="_blank" rel="noopener"><i class="fa fa-print" aria-hidden="true"></i> Anjungan Cetak SEP</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/apotek/ambilantrian" target="_blank" rel="noopener"><i class="fa fa-ticket" aria-hidden="true"></i> Anjungan Apotek</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/jknmobilefktp/apm" target="_blank" rel="noopener"><i class="fa fa-mobile" aria-hidden="true"></i> Anjungan Pasien FKTP</a>
+            </div>
+            <div>
+              <div class="rsgm-pre-dd-col-title">Display Antrian</div>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/loket" target="_blank" rel="noopener"><i class="fa fa-television" aria-hidden="true"></i> Antrian Loket</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/poli" target="_blank" rel="noopener"><i class="fa fa-stethoscope" aria-hidden="true"></i> Antrian Poliklinik</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/laboratorium" target="_blank" rel="noopener"><i class="fa fa-flask" aria-hidden="true"></i> Antrian Laboratorium</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/radiologi" target="_blank" rel="noopener"><i class="fa fa-film" aria-hidden="true"></i> Antrian Radiologi</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/apotek" target="_blank" rel="noopener"><i class="fa fa-medkit" aria-hidden="true"></i> Antrian Apotek</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/anjungan/jadwaloperasi" target="_blank" rel="noopener"><i class="fa fa-calendar-check-o" aria-hidden="true"></i> Jadwal Operasi</a>
+              <a class="rsgm-pre-dd-link" href="{?=url()?}/jknmobilefktp/display" target="_blank" rel="noopener"><i class="fa fa-television" aria-hidden="true"></i> Display Antrian FKTP</a>
+            </div>
+          </div>
+        </div>
+      </li>
 
-          <!-- 8. Bantuan -->
-          <li class="dropdown">
-            <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
-              <span>Bantuan</span><i class="fa fa-angle-down rsgm-caret"></i>
-            </a>
-            <ul class="dropdown-menu">
-              <li><a href="#" data-toggle="modal" data-target="#bantuanModal"><i class="fa fa-question-circle rsgm-dd-ico"></i> Bantuan SIMRS</a></li>
-              <li><a href="#" data-toggle="modal" data-target="#tentangModal"><i class="fa fa-info-circle rsgm-dd-ico"></i> Tentang Aplikasi</a></li>
-            </ul>
-          </li>
+      <!-- Bantuan & Tentang -->
+      <li class="dropdown">
+        <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false">
+          <i class="fa fa-question-circle-o" aria-hidden="true"></i>
+          <span class="hidden-xs">Bantuan</span>
+          <i class="fa fa-angle-down" aria-hidden="true"></i>
+        </a>
+        <ul class="dropdown-menu dropdown-menu-right">
+          <li><a class="rsgm-pre-dd-link" href="#" data-toggle="modal" data-target="#bantuanModal"><i class="fa fa-question-circle" aria-hidden="true"></i> Bantuan SIMRS</a></li>
+          <li><a class="rsgm-pre-dd-link" href="#" data-toggle="modal" data-target="#tentangModal"><i class="fa fa-info-circle" aria-hidden="true"></i> Tentang Aplikasi</a></li>
         </ul>
-      </div>
+      </li>
+    </ul>
+  </header>
 
-      <!-- BARIS 2: SHORTCUT ALUR KLINIS RSGM -->
-      <div class="rsgm-quickbar">
-        <ul class="rsgm-quickbar-nav">
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk membuka Menu">
-              <i class="fa fa-th-large ico-launcher"></i><span>Menu</span>
-            </a>
-          </li>
-          <li role="separator" class="rsgm-qsep"></li>
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk akses Pasien">
-              <i class="fa fa-users ico-pasien"></i><span>Pasien</span>
-            </a>
-          </li>
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk akses IGD">
-              <i class="fa fa-ambulance ico-igd"></i><span>IGD</span>
-            </a>
-          </li>
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk akses Poliklinik">
-              <i class="fa fa-wheelchair ico-ralan"></i><span>Poliklinik</span>
-            </a>
-          </li>
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk akses Rawat Inap">
-              <i class="fa fa-hotel ico-ranap"></i><span>Rawat Inap</span>
-            </a>
-          </li>
-          <li role="separator" class="rsgm-qsep"></li>
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk akses Apotek">
-              <i class="fa fa-medkit ico-apotek"></i><span>Apotek</span>
-            </a>
-          </li>
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk akses Laboratorium">
-              <i class="fa fa-flask ico-lab"></i><span>Laboratorium</span>
-            </a>
-          </li>
-          <li>
-            <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-qpill" title="Masuk untuk akses Radiologi">
-              <i class="fa fa-film ico-rad"></i><span>Radiologi</span>
-            </a>
-          </li>
-        </ul>
-
+  <!-- MAIN PORTAL STAGE -->
+  <main class="rsgm-pre-stage">
+    <!-- Direct Login Card (Right-aligned so RSGM wallpaper on left remains unobstructed) -->
+    <section class="rsgm-pre-card" aria-labelledby="loginCardTitle">
+      <div class="rsgm-pre-card-head">
+        <img src="{?=url()?}/{?=isset_or($settings.logo)?}" class="rsgm-pre-card-logo" alt="Logo RSGM">
         <div>
-          <a href="#" data-toggle="modal" data-target="#menuModal" class="rsgm-login-btn">
-            <i class="fa fa-key"></i> <span>LOGIN</span>
-          </a>
+          <h1 class="rsgm-pre-card-title" id="loginCardTitle">
+            {if: isset($_SESSION['mlite_otp_pending'])}Verifikasi OTP{else}Masuk ke SIMRS{/if}
+          </h1>
+          <p class="rsgm-pre-card-sub">
+            {if: isset($_SESSION['mlite_otp_pending'])}Masukkan 6 digit kode OTP WhatsApp Anda.{else}Gunakan akun petugas {?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?}.{/if}
+          </p>
         </div>
       </div>
-    </nav>
 
-    <!-- WALLPAPER HOSPITAL IDENTITY -->
-    <div class="dashboard_wall">
-      <img src="{?=url()?}/{?=isset_or($settings.logo)?}" class="logo" alt="Logo RSGM">
-      <div class="wall-text">
-        <h1 class="title">{?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?}</h1>
-        <p class="alamat">{?=isset_or($settings.alamat)?} - {?=isset_or($settings.kota)?} - {?=isset_or($settings.propinsi)?}</p>
+      {if: $mlite.notify}
+      <div class="rsgm-pre-alert{if: isset_or($mlite.notify.type) == 'warning'} is-warning{elseif: isset_or($mlite.notify.type) == 'success'} is-success{/if}" role="alert">
+        <i class="fa fa-exclamation-circle" aria-hidden="true" style="margin-top: 2px; flex-shrink: 0;"></i>
+        <span>{?=isset_or($mlite.notify.text)?}</span>
+      </div>
+      {/if}
+
+      <form action="{?=url()?}/{?=ADMIN?}/" method="POST">
+        {if: isset($_SESSION['mlite_otp_pending'])}
+        <div class="rsgm-pre-field">
+          <label for="login_otp_code">Kode OTP (6 Digit)</label>
+          <div class="rsgm-pre-input-wrap">
+            <i class="fa fa-key rsgm-pre-input-icon" aria-hidden="true"></i>
+            <input type="text" id="login_otp_code" name="otp_code" class="rsgm-pre-input" placeholder="Masukkan 6 digit angka OTP" pattern="\d{6}" inputmode="numeric" title="Masukkan 6 digit angka OTP" required autocomplete="one-time-code" autofocus />
+          </div>
+        </div>
+        <button type="submit" name="verify_otp" class="rsgm-pre-submit">
+          <i class="fa fa-check" aria-hidden="true"></i> Verifikasi OTP
+        </button>
+        <a href="{?=url([ADMIN])?}?cancel_otp=1" class="rsgm-pre-secondary-btn">Batal (Login Ulang)</a>
+        {else}
+        <div class="rsgm-pre-field">
+          <label for="login_username">Nama Pengguna</label>
+          <div class="rsgm-pre-input-wrap">
+            <i class="fa fa-user rsgm-pre-input-icon" aria-hidden="true"></i>
+            <input type="text" id="login_username" name="username" class="rsgm-pre-input" placeholder="Masukkan NIP atau username" required autocomplete="username" autofocus />
+          </div>
+        </div>
+
+        <div class="rsgm-pre-field">
+          <label for="login_password">Kata Sandi</label>
+          <div class="rsgm-pre-input-wrap">
+            <i class="fa fa-lock rsgm-pre-input-icon" aria-hidden="true"></i>
+            <input type="password" id="login_password" name="password" class="rsgm-pre-input has-toggle" placeholder="Masukkan kata sandi" required autocomplete="current-password" />
+            <button type="button" id="btnTogglePassword" class="rsgm-pre-pw-toggle" aria-label="Tampilkan kata sandi" aria-pressed="false" title="Tampilkan kata sandi">
+              <i class="fa fa-eye" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <div class="rsgm-pre-remember-row">
+          <label class="rsgm-pre-remember" for="login_remember_me">
+            <input type="checkbox" id="login_remember_me" name="remember_me" />
+            <span>Ingat saya di perangkat ini</span>
+          </label>
+        </div>
+
+        <button type="submit" name="login" class="rsgm-pre-submit">
+          <i class="fa fa-sign-in" aria-hidden="true"></i> Masuk
+        </button>
+        {/if}
+      </form>
+
+      <div class="rsgm-pre-card-foot">
+        <i class="fa fa-shield" aria-hidden="true" style="color: #0f766e; flex-shrink: 0;"></i>
+        <span>Akses terbatas untuk pegawai dan tenaga kesehatan terdaftar.</span>
+      </div>
+    </section>
+
+    <!-- Institutional Identity Dock (Bottom Left) -->
+    <div class="rsgm-pre-identity">
+      <img src="{?=url()?}/{?=isset_or($settings.logo)?}" alt="Logo RSGM">
+      <div>
+        <div class="rsgm-pre-identity-title">{?=isset_or($settings.nama_instansi, 'RSGM Gusti Hasan Aman')?}</div>
+        <p class="rsgm-pre-identity-addr">{?=isset_or($settings.alamat)?}, {?=isset_or($settings.kota)?}, {?=isset_or($settings.propinsi)?}</p>
       </div>
     </div>
-  </div>
+  </main>
 
-  <!-- RSGM CLINICAL STATUS BAR DOCK (FOOTER) -->
-  <footer class="visible-lg visible-md rsgm-status-bar">
-    <div class="rsgm-status-left">
-      <span class="rsgm-status-chip">
-        <i class="fa fa-calendar-o rsgm-ico-cal"></i>
+  <!-- MINIMAL STATUS BAR (DESKTOP) -->
+  <footer class="rsgm-pre-footer">
+    <div class="rsgm-pre-footer-group">
+      <span class="rsgm-pre-footer-chip">
+        <i class="fa fa-calendar-o" aria-hidden="true"></i>
         <span>{?=isset_or($mlite.tanggal)?}</span>
       </span>
-      <span class="rsgm-status-chip">
-        <i class="fa fa-clock-o rsgm-ico-clock"></i>
+      <span class="rsgm-pre-footer-chip">
+        <i class="fa fa-clock-o" aria-hidden="true"></i>
         <span id="clock"></span>
-        <span class="rsgm-live-dot" title="Sistem Aktif &amp; Terhubung"></span>
-      </span>
-      <span class="rsgm-status-chip">
-        <i class="fa fa-user-circle rsgm-ico-user" style="color:#64748b !important;"></i>
-        <span>Belum login</span>
       </span>
     </div>
-
-    <div class="rsgm-status-right">
-      <span class="rsgm-credit-text">
-        Made with <i class="fa fa-heart text-danger rsgm-heart-beat"></i> by <a href="https://basoro.id/" target="_blank" class="rsgm-author-link">drg. F. Basoro</a>
-      </span>
-      <span class="rsgm-status-sep">&bull;</span>
-      <span class="rsgm-version-text">{?=isset_or($mlite.powered)?}</span>
+    <div class="rsgm-pre-footer-group">
+      <span>mLITE {?=isset_or($mlite.version)?} &middot; <a href="https://basoro.id/" target="_blank" rel="noopener">drg. F. Basoro</a></span>
     </div>
   </footer>
 
-  <!-- MOBILE BOTTOM ICON BAR -->
-  <div class="icon-bar hidden-lg hidden-md" style="position:fixed; bottom:0; left:0; right:0; height:46px; background:#ffffff; border-top:1px solid #e2e8f0; display:flex; align-items:center; justify-content:space-around; z-index:1000;">
-    <a href="#" data-toggle="modal" data-target="#menuModal" style="color:#2563eb; font-size:17px;"><i class="fa fa-home"></i></a>
-    <a href="#" data-toggle="modal" data-target="#menuModal" style="color:#64748b; font-size:17px;"><i class="fa fa-users"></i></a>
-    <a href="#" data-toggle="modal" data-target="#menuModal" style="color:#64748b; font-size:17px;"><i class="fa fa-ambulance"></i></a>
-    <a href="#" data-toggle="modal" data-target="#menuModal" style="color:#64748b; font-size:17px;"><i class="fa fa-wheelchair"></i></a>
-    <a href="#" data-toggle="modal" data-target="#menuModal" style="color:#2563eb; font-size:17px;"><i class="fa fa-key"></i></a>
-  </div>
-
-  <!-- POPUP LOGIN MODAL (ORIGINAL MLITE PANEL) -->
-  <div class="modal fade modal-xs" id="menuModal" tabindex="-1" role="dialog">
-    <div id="login">
-      <div class="panel panel-default">
-        <div class="panel-heading">
-          <img src="{?=url()?}/{?=isset_or($settings.logo)?}" alt="logo"> <h2>m<span>LITE</span></h2>
-        </div>
-        <div class="panel-body">
-          <form action="{?=url()?}/{?=ADMIN?}/" method="POST">
-          {if: isset($_SESSION['mlite_otp_pending'])}
-            <h4 class="text-center" style="margin-bottom:20px;">Verifikasi WhatsApp OTP</h4>
-            <div class="form-group">
-              <div class="input-group">
-                <div class="input-group-addon"><i class="fa fa-key"></i></div>
-                <input type="text" name="otp_code" class="form-control" placeholder="6-digit Kode OTP" pattern="\d{6}" title="Masukkan 6 digit angka OTP" required autocomplete="off" />
-              </div>
-            </div>
-            <div class="form-group">
-              <button type="submit" name="verify_otp" class="btn btn-primary btn-block">Verifikasi OTP</button>
-              <a href="{?=url([ADMIN])?}?cancel_otp=1" class="btn btn-default btn-block" style="margin-top:10px;">Batal (Login Ulang)</a>
-            </div>
-          {else}
-            <div class="form-group">
-              <div class="input-group">
-                <div class="input-group-addon"><i class="fa fa-user"></i></div>
-                <input type="text" name="username" class="form-control" placeholder="Nama Pengguna" required />
-              </div>
-            </div>
-            <div class="form-group">
-              <div class="input-group">
-                <div class="input-group-addon"><i class="fa fa-lock"></i></div>
-                <input type="password" name="password" class="form-control" placeholder="Password" required />
-              </div>
-            </div>
-            <div class="form-group">
-              <label class="remember-me pull-left">
-                <input type="checkbox" name="remember_me" />
-                Ingat saya
-              </label>
-              <button type="submit" name="login" class="btn btn-primary pull-right">Sign In</button>
-            </div>
-          {/if}
-          </form>
-        </div>
-      </div>
-      {if: $mlite.notify}
-      <div id="notify" class="alert-{?=isset_or($mlite.notify.type)?} animated shake">{?=isset_or($mlite.notify.text)?}</div>
-      {/if}
-    </div>
-  </div>
-
   <!-- MODAL BANTUAN -->
-  <div class="modal fade" id="bantuanModal" tabindex="-1" role="dialog">
+  <div class="modal fade" id="bantuanModal" tabindex="-1" role="dialog" aria-labelledby="bantuanModalTitle">
     <div class="modal-dialog modal-xs" role="document">
-      <div class="modal-content">
-        <div class="modal-header">
-          <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-          <h4 class="modal-title">Bantuan mLITE</h4>
+      <div class="modal-content" style="border-radius: 8px; overflow: hidden;">
+        <div class="modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Tutup jendela bantuan"><span aria-hidden="true">&times;</span></button>
+          <h4 class="modal-title" id="bantuanModalTitle" style="font-weight: 700; font-size: 15px; color: #0f172a;">Bantuan SIMRS mLITE</h4>
         </div>
-        <div class="modal-body">
-          <div class="text-center">
-            <img src="{?=url()?}/themes/admin/img/logo.png" width="100px" alt="">
-            <h4>
-              Telegram Group mLITE Indonesia
-              <div>
-                <small>{?=isset_or($mlite.version)?}</small>
-              </div>
-            </h4>
-            <p>
-              Sistem Informasi Manajemen Kesehatan yang Aman, Ringan &amp; Modular.<br/>
-              Info lebih lanjut di <a href="https://mlite.id" target="_blank">https://mlite.id</a>.<br><br>
-            </p>
-            <a href="tg://join?invite=fEeIXLsi5jc5YzZl" class="btn btn-primary"><span class="fa fa-send"></span> Join Group</a>
-          </div>
+        <div class="modal-body text-center" style="padding: 20px;">
+          <img src="{?=url()?}/themes/admin/img/logo.png" width="84" alt="Logo mLITE" style="margin-bottom: 10px;">
+          <h4 style="font-weight: 700; color: #0f172a; margin-bottom: 4px;">Komunitas mLITE Indonesia</h4>
+          <div style="font-size: 12px; color: #475569; margin-bottom: 12px;">Versi {?=isset_or($mlite.version)?}</div>
+          <p style="font-size: 13px; color: #334155; margin-bottom: 16px;">
+            Sistem Informasi Manajemen Kesehatan yang Aman, Ringan, dan Modular.<br>
+            Informasi resmi di <a href="https://mlite.id" target="_blank" rel="noopener">mlite.id</a>.
+          </p>
+          <a href="tg://join?invite=fEeIXLsi5jc5YzZl" class="btn btn-sm" style="background: #0f766e; color: #ffffff; border-radius: 6px; padding: 7px 14px; font-weight: 600;">
+            <i class="fa fa-send" aria-hidden="true"></i> Gabung Grup Telegram
+          </a>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-primary" data-dismiss="modal">Tutup</button>
+        <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0;">
+          <button type="button" class="btn btn-sm btn-default" data-dismiss="modal" style="border-radius: 6px;">Tutup</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- MODAL TENTANG -->
-  <div class="modal fade" id="tentangModal" tabindex="-1" role="dialog">
+  <div class="modal fade" id="tentangModal" tabindex="-1" role="dialog" aria-labelledby="tentangModalTitle">
     <div class="modal-dialog modal-xs" role="document">
-      <div class="modal-content">
-        <div class="modal-header">
-          <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-          <h4 class="modal-title">Tentang mLITE</h4>
+      <div class="modal-content" style="border-radius: 8px; overflow: hidden;">
+        <div class="modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0;">
+          <button type="button" class="close" data-dismiss="modal" aria-label="Tutup jendela tentang aplikasi"><span aria-hidden="true">&times;</span></button>
+          <h4 class="modal-title" id="tentangModalTitle" style="font-weight: 700; font-size: 15px; color: #0f172a;">Tentang Aplikasi</h4>
         </div>
-        <div class="modal-body">
-          <div class="text-center">
-            <img src="{?=url()?}/themes/admin/img/logo.png" width="50px" alt="">
-            <h4>
-              mLITE
-              <div>
-                <small>{?=isset_or($mlite.version)?}</small>
-              </div>
-            </h4>
-            <p><b>Medic LITE Indonesia</b><br>
-              Clean, Light and Modular Medical Management Systems</p>
-            <p>Made with <i class="fa fa-heart text-danger"></i> and <i class="fa fa-coffee text-primary"></i> by <a href="https://basoro.id/" target="_blank"><b>drg. F. Basoro</b></a> & Friends.</p>
-            <p>Thank you to our main sponsors <span class="badge badge-info badge-style-light">RSUD H. Damanhuri Barabai</span> and <span class="badge badge-warning badge-style-light">RS Aura Syifa Kediri</span>. Also the Klinik Utama Cahaya Imani Kandangan, RSUD Datu Sanggul Rantau, RSUD Daha Sejahtera Kandangan and other hospitals that we cannot mention one by one. Also contributors who have been involved in development.</p>
-            <p>Email: dentix.id@gmail.com - Telegram: @basoro</p>
-            <p>Copyright © 2018 - {?=date('Y')?}</p>
-          </div>
+        <div class="modal-body text-center" style="padding: 20px; font-size: 13px; color: #334155;">
+          <img src="{?=url()?}/themes/admin/img/logo.png" width="52" alt="Logo mLITE" style="margin-bottom: 8px;">
+          <h4 style="font-weight: 700; color: #0f172a; margin-bottom: 2px;">mLITE</h4>
+          <div style="font-size: 12px; color: #475569; margin-bottom: 12px;">Versi {?=isset_or($mlite.version)?}</div>
+          <p><strong>Medic LITE Indonesia</strong><br>Clean, Light and Modular Medical Management Systems</p>
+          <p>Dikembangkan oleh <a href="https://basoro.id/" target="_blank" rel="noopener"><strong>drg. F. Basoro</strong></a> &amp; Kontributor.</p>
+          <p style="font-size: 12px; color: #475569;">Email: dentix.id@gmail.com &middot; Telegram: @basoro</p>
+          <p style="font-size: 12px; color: #475569; margin-bottom: 0;">Copyright &copy; 2018 - {?=date('Y')?}</p>
         </div>
-        <div class="modal-footer">
-          <button type="button" class="btn btn-primary" data-dismiss="modal">Tutup</button>
+        <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0;">
+          <button type="button" class="btn btn-sm btn-default" data-dismiss="modal" style="border-radius: 6px;">Tutup</button>
         </div>
       </div>
     </div>
   </div>
 
   <script>
-    // Live clock update
     function updateClock() {
       var now = new Date();
       var hours = String(now.getHours()).padStart(2, '0');
@@ -1077,21 +845,29 @@
     setInterval(updateClock, 1000);
     updateClock();
 
-    $(document).ready(function() {
-      if (typeof $.fn.kalypto === 'function') {
-        $(':checkbox').kalypto();
+    (function() {
+      var toggleBtn = document.getElementById('btnTogglePassword');
+      var pwInput = document.getElementById('login_password');
+      if (toggleBtn && pwInput) {
+        toggleBtn.addEventListener('click', function() {
+          var showing = pwInput.type === 'text';
+          pwInput.type = showing ? 'password' : 'text';
+          toggleBtn.setAttribute('aria-pressed', showing ? 'false' : 'true');
+          toggleBtn.setAttribute('aria-label', showing ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi');
+          toggleBtn.setAttribute('title', showing ? 'Tampilkan kata sandi' : 'Sembunyikan kata sandi');
+          var ico = toggleBtn.querySelector('i');
+          if (ico) ico.className = showing ? 'fa fa-eye' : 'fa fa-eye-slash';
+          pwInput.focus();
+        });
       }
-      {if: isset($_SESSION['mlite_otp_pending']) || !empty($mlite.notify)}
-        $('#menuModal').modal('show');
-      {/if}
-    });
+    })();
   </script>
 
   <!-- PWA Support -->
   <script>
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", () => {
-      navigator.serviceWorker.register("{?=url()?}/service-worker.js").catch(() => {});
+    window.addEventListener("load", function() {
+      navigator.serviceWorker.register("{?=url()?}/service-worker.js").catch(function() {});
     });
   }
   </script>

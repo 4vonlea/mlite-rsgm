@@ -368,7 +368,7 @@ $(document).ready(function() {
     function cariPasien() {
         var no_rawat = $.trim($('#no_rawat').val());
         if (!no_rawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM', 'error');
             return;
         }
 
@@ -394,12 +394,12 @@ $(document).ready(function() {
                         $('input[name="finansial_status"]').val(res.png_jawab);
                     }
                 } else {
-                    alert('Data pasien dengan No. Rawat / RM "' + no_rawat + '" tidak ditemukan.');
+                    window.rmeNotify('Data pasien dengan No. Rawat / RM "' + no_rawat + '" tidak ditemukan.', 'error');
                 }
             },
             error: function() {
                 $('#btnCariPasien').prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-                alert('Gagal menghubungi server untuk pencarian pasien.');
+                window.rmeNotify('Gagal menghubungi server untuk pencarian pasien.', 'error');
             }
         });
     }
@@ -456,9 +456,7 @@ $(document).ready(function() {
         $('input[name="rencana_lain_4"]').val('Fasilitasi rujukan balik (PRB) ke faskes tingkat pertama');
         $('input[name="rencana_lain_5"]').val('Monitoring kepatuhan minum obat melalui kontak telepon keluarga');
 
-        if (typeof alert !== 'undefined') {
-            alert('Contoh data Form A MPP berhasil dimuat.');
-        }
+        window.rmeNotify('Contoh data Form A MPP berhasil dimuat.', 'success');
     });
 });
 </script>

@@ -14,7 +14,7 @@
             <div class="panel-body">
 
                 <!-- INFORMASI STANDAR PENCEGAHAN ISK & PENGENDALIAN INFEKSI (PPI) -->
-                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border-left: 4px solid #3498db;">
+                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border: 1px solid #bae6fd;">
                     <div class="row">
                         <div class="col-md-9">
                             <strong><i class="fa fa-info-circle"></i> Standar Akreditasi PPI (Pencegahan & Pengendalian Infeksi) - Monitoring Kateter Urin:</strong><br>
@@ -96,7 +96,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'monitoringkateterurinform', $value.id])?}" class="btn btn-warning btn-xs" title="Edit Lembar Monitoring">
                                             <i class="fa fa-edit"></i>
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'monitoringkateterurinhapus', $value.id])?}" onclick="return confirm('Apakah Anda yakin ingin menghapus data lembar monitoring kateter urin ini?');" class="btn btn-danger btn-xs" title="Hapus Data">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'monitoringkateterurinhapus', $value.id])?}" data-rme-confirm="Apakah Anda yakin ingin menghapus data lembar monitoring kateter urin ini?" class="btn btn-danger btn-xs" title="Hapus Data">
                                             <i class="fa fa-trash"></i>
                                         </a>
                                     </div>

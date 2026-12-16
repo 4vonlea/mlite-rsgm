@@ -127,7 +127,7 @@
                                 <i class="fa fa-book text-primary"></i> 1. Materi Informasi &amp; Hak Peserta Konseling Pra-Tes HIV
                             </div>
 
-                            <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; font-size: 12px; line-height: 1.6; color: #78350f;">
+                            <div style="background-color: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 12px 14px; margin-bottom: 14px; font-size: 12px; line-height: 1.6; color: #78350f;">
                                 <strong>Sebelum menandatangani formulir persetujuan ini, harap mengetahui bahwa:</strong><br>
                                 Anda mempunyai hak untuk berpartisipasi di dalam pemeriksaan dengan dasar kerahasiaan. Anda mempunyai hak untuk menarik persetujuan dari testing sebelum pemeriksaan tersebut dilangsungkan.
                             </div>
@@ -378,19 +378,19 @@ $(document).ready(function() {
     // Validasi sebelum submit
     $('#form-testing-hiv').on('submit', function(e) {
         if (!$('#no_rawat').val()) {
-            alert('Nomor Rawat wajib diisi!');
+            window.rmeNotify('Nomor Rawat wajib diisi!', 'error');
             $('#no_rawat').focus();
             e.preventDefault();
             return false;
         }
         if (!$('#kode_klien').val()) {
-            alert('Kode Klien VCT wajib diisi!');
+            window.rmeNotify('Kode Klien VCT wajib diisi!', 'error');
             $('#kode_klien').focus();
             e.preventDefault();
             return false;
         }
         if (!$('#kd_konselor').val()) {
-            alert('Konselor HIV wajib dipilih!');
+            window.rmeNotify('Konselor HIV wajib dipilih!', 'error');
             $('#kd_konselor').focus();
             e.preventDefault();
             return false;

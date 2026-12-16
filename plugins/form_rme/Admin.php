@@ -12,8 +12,11 @@ class Admin extends AdminModule
         $urlSeg = function_exists('parseURL') ? parseURL(2) : null;
         $isRmeRoute = ($urlSeg === 'form_rme' || $urlSeg === 'update_bmt' || strpos($uri, 'form_rme') !== false || strpos($uri, 'update_bmt') !== false);
         if ($isRmeRoute) {
-            $this->core->addCSS(url([ADMIN, 'form_rme', 'css']));
-            $this->core->addJS(url([ADMIN, 'form_rme', 'js']), 'footer');
+            $cssUrl = url([ADMIN, 'form_rme', 'css']);
+            $jsUrl = url([ADMIN, 'form_rme', 'js']);
+            $assetVer = @filemtime(__FILE__) ?: '20261216';
+            $this->core->addCSS($cssUrl . (strpos($cssUrl, '?') !== false ? '&' : '?') . 'v=' . $assetVer);
+            $this->core->addJS($jsUrl . (strpos($jsUrl, '?') !== false ? '&' : '?') . 'v=' . $assetVer, 'footer');
         }
         $this->core->addJS(url('assets/jscripts/qrcode.js'), 'footer');
         $this->core->addJS(url('assets/jscripts/jquery.qrcode.js'), 'footer');
@@ -249,7 +252,7 @@ class Admin extends AdminModule
                 . '<div style="display: flex; align-items: center; gap: 10px;">'
                 . '<i class="fa fa-lock fa-2x text-warning"></i>'
                 . '<div>'
-                . '<strong>Mode Baca Saja (Terkunci — Bukan Pengisi Berwenang)</strong><br>'
+                . '<strong>Mode Baca Saja (Terkunci: Bukan Pengisi Berwenang)</strong><br>'
                 . htmlspecialchars($variables['actor_permission_message'])
                 . '</div>'
                 . '</div>'
@@ -821,11 +824,72 @@ class Admin extends AdminModule
 
     public function getCss()
     {
-        header('Content-Type: text/css');
+        header('Content-Type: text/css; charset=UTF-8');
+        header('Cache-Control: no-cache, must-revalidate');
         echo <<<'CSS'
 /* ==============================================================
-   MODERN FORMULIR RME & CLINICAL CONTEXTUAL DROPDOWN STYLING
+   RSGM GUSTI HASAN AMAN - CLINICAL RME DESIGN SYSTEM (DESIGN.md)
+   Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
    ============================================================== */
+:root {
+    --rsgm-canvas: #f8fafc;
+    --rsgm-surface: #ffffff;
+    --rsgm-surface-subtle: #f1f5f9;
+    --rsgm-border: #cbd5e1;
+    --rsgm-border-subtle: #e2e8f0;
+    --rsgm-text-primary: #0f172a;
+    --rsgm-text-secondary: #334155;
+    --rsgm-text-muted: #475569;
+    --rsgm-primary: #0f766e;
+    --rsgm-success: #047857;
+    --rsgm-accent: #1d4ed8;
+    --rsgm-accent-hover: #1e40af;
+    --rsgm-accent-soft-bg: #e0f2fe;
+    --rsgm-accent-soft-fg: #0369a1;
+    --rsgm-warn-bg: #fffbeb;
+    --rsgm-warn-fg: #92400e;
+    --rsgm-warn-border: #f59e0b;
+    --rsgm-danger-bg: #fef2f2;
+    --rsgm-danger-fg: #b91c1c;
+    --rsgm-danger-border: #dc2626;
+    --rsgm-radius-badge: 4px;
+    --rsgm-radius-control: 6px;
+    --rsgm-radius-panel: 8px;
+}
+
+/* Base-layer Interactive Affordances & Keyboard Focus (R-32, R-39) */
+a[href]:not([disabled]),
+button:not(:disabled),
+summary,
+select:not(:disabled),
+label[for],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+[aria-disabled="true"] {
+    cursor: not-allowed !important;
+    opacity: 0.65;
+}
+
+a[href]:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible {
+    outline: 2px solid var(--rsgm-accent) !important;
+    outline-offset: 2px !important;
+}
 
 /* Dropdown Menu Enhancements */
 #display td .dropdown-menu,
@@ -842,31 +906,31 @@ class Admin extends AdminModule
     padding: 7px 12px !important;
     font-size: 12px !important;
     font-weight: 600 !important;
-    color: #1e293b !important;
-    border-radius: 5px !important;
+    color: var(--rsgm-text-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     text-decoration: none !important;
     white-space: nowrap !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 .rme-workbench-link:hover,
-.rme-workbench-link:focus {
+.rme-workbench-link:focus-visible {
     background-color: #eff6ff !important;
-    color: #1d4ed8 !important;
+    color: var(--rsgm-accent) !important;
 }
 .rme-workbench-badge {
     font-size: 10px !important;
     font-weight: 700 !important;
     padding: 2px 7px !important;
-    border-radius: 10px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     margin-left: 10px !important;
     flex-shrink: 0 !important;
     color: #ffffff !important;
 }
 .rme-badge-has-filled {
-    background: #10b981 !important;
+    background: var(--rsgm-success) !important;
 }
 .rme-badge-empty {
-    background: #94a3b8 !important;
+    background: var(--rsgm-text-muted) !important;
 }
 
 .rme-dropdown-container {
@@ -874,21 +938,22 @@ class Admin extends AdminModule
 }
 .rme-dropdown-container > a {
     font-weight: 500 !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     padding: 7px 12px !important;
-    border-radius: 5px !important;
+    border-radius: var(--rsgm-radius-control) !important;
     display: flex !important;
     align-items: center;
     justify-content: space-between;
     transition: background-color 0.15s ease, color 0.15s ease;
     white-space: nowrap !important;
 }
-.rme-dropdown-container > a:hover {
+.rme-dropdown-container > a:hover,
+.rme-dropdown-container > a:focus-visible {
     background-color: #eff6ff !important;
-    color: #1d4ed8 !important;
+    color: var(--rsgm-accent) !important;
 }
 
-/* Submenu Flyout Positioning */
+/* Submenu Flyout Positioning (floating elevation shadow) */
 .dropdown-submenu {
     position: relative;
 }
@@ -897,111 +962,113 @@ class Admin extends AdminModule
     left: 100%;
     margin-top: -6px;
     margin-left: -2px;
-    border-radius: 10px !important;
-    box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.08) !important;
-    border: 1px solid #e2e8f0 !important;
-    background: #ffffff !important;
-    padding: 8px !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.16) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    background: var(--rsgm-surface) !important;
+    padding: 6px !important;
 }
-.dropdown-submenu:hover > .dropdown-menu {
+.dropdown-submenu:hover > .dropdown-menu,
+.dropdown-submenu:focus-within > .dropdown-menu {
     display: block;
 }
 
-/* Modern Item Styling */
+/* Clinical Item Rows & Status Chips (WCAG AA >= 4.5:1) */
 .rme-item-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: var(--rsgm-radius-control);
     text-decoration: none !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     font-size: 12px;
     font-weight: 500;
-    transition: all 0.18s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
     margin-bottom: 2px;
 }
-.rme-item-row:hover {
-    background: #f1f5f9;
-    color: #2563eb !important;
-    transform: translateX(3px);
+.rme-item-row:hover,
+.rme-item-row:focus-visible {
+    background: var(--rsgm-surface-subtle);
+    color: var(--rsgm-accent) !important;
 }
 .rme-badge-filled {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    background: var(--rsgm-success);
     color: #ffffff;
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 700;
     padding: 2px 7px;
-    border-radius: 10px;
-    letter-spacing: 0.3px;
+    border-radius: var(--rsgm-radius-badge);
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    box-shadow: 0 1px 3px rgba(16, 185, 129, 0.3);
 }
 .rme-badge-new {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    color: #94a3b8;
-    font-size: 9px;
+    background: var(--rsgm-surface-subtle);
+    border: 1px solid var(--rsgm-border);
+    color: var(--rsgm-text-secondary);
+    font-size: 10px;
     font-weight: 600;
     padding: 1px 6px;
-    border-radius: 10px;
+    border-radius: var(--rsgm-radius-badge);
 }
 .btn-rme-quick-print {
-    color: #0284c7;
-    background: #e0f2fe;
-    padding: 3px 7px;
-    border-radius: 6px;
+    color: var(--rsgm-accent-soft-fg);
+    background: var(--rsgm-accent-soft-bg);
+    border: 1px solid #bae6fd;
+    padding: 3px 8px;
+    border-radius: var(--rsgm-radius-badge);
     font-size: 11px;
+    font-weight: 600;
     margin-left: 6px;
     text-decoration: none !important;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
     display: inline-flex;
     align-items: center;
 }
-.btn-rme-quick-print:hover {
-    background: #0284c7;
+.btn-rme-quick-print:hover,
+.btn-rme-quick-print:focus-visible {
+    background: var(--rsgm-accent-soft-fg);
     color: #ffffff !important;
-    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
 }
 
 /* ==============================================================
-   UNIVERSAL MODERN RME CARD & FORM DESIGN SYSTEM (ALL 58 FORMS)
+   UNIFIED CLINICAL RME CARD & FORM DESIGN SYSTEM (ALL RME FORMS)
+   Flat page surfaces; crisp border hierarchy; no decorative stripes
    ============================================================== */
 .panel-default:has(form),
 form[action*="form_rme"] .panel,
 form[action*="update_bmt"] .panel,
 .rme-modern-panel,
 .rme-card {
-    border-radius: 12px !important;
-    border: 1px solid #e2e8f0 !important;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
-    background: #ffffff !important;
-    margin-bottom: 22px !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    box-shadow: none !important;
+    background: var(--rsgm-surface) !important;
+    margin-bottom: 18px !important;
 }
 
 .panel-default:has(form) > .panel-heading,
 form[action*="form_rme"] .panel-heading,
 .rme-card-header {
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-    border-bottom: 1px solid #e2e8f0 !important;
-    padding: 14px 18px !important;
+    background: var(--rsgm-canvas) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 12px 16px !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
     flex-wrap: wrap !important;
     gap: 10px !important;
-    border-top-left-radius: 11px !important;
-    border-top-right-radius: 11px !important;
+    border-top-left-radius: 7px !important;
+    border-top-right-radius: 7px !important;
 }
 
 .panel-default:has(form) > .panel-heading .panel-title,
 form[action*="form_rme"] .panel-title,
 .rme-card-title {
-    font-size: 15px !important;
+    font-size: 14px !important;
     font-weight: 700 !important;
-    color: #0f172a !important;
+    color: var(--rsgm-text-primary) !important;
     margin: 0 !important;
     display: flex !important;
     align-items: center !important;
@@ -1011,42 +1078,67 @@ form[action*="form_rme"] .panel-title,
 
 .panel-default:has(form) > .panel-body,
 form[action*="form_rme"] .panel-body {
-    padding: 20px 22px !important;
+    padding: 16px 18px !important;
 }
 
-/* Document Code Badge */
+/* Nested clinical section panels inside .rsgm-reg-body (clean, flat, no nested-box noise) */
+.rsgm-reg-form .rsgm-reg-body .panel {
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: none !important;
+    margin-bottom: 16px !important;
+    background: var(--rsgm-surface) !important;
+}
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-heading {
+    background: var(--rsgm-canvas) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    border-left: none !important;
+    color: var(--rsgm-text-primary) !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    padding: 10px 14px !important;
+    border-radius: 7px 7px 0 0 !important;
+}
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-body {
+    padding: 14px 16px !important;
+}
+.rsgm-reg-form .form-horizontal .control-label {
+    font-size: 12px;
+    color: var(--rsgm-text-secondary);
+    font-weight: 600;
+}
+
+/* Document Code Badge (RSGM Identity Motif) */
 .rme-doc-badge {
-    background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%) !important;
+    background: var(--rsgm-accent) !important;
     color: #ffffff !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    padding: 3px 9px !important;
-    border-radius: 6px !important;
-    letter-spacing: 0.5px !important;
+    padding: 3px 8px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     display: inline-flex !important;
     align-items: center !important;
-    box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
 }
 
-/* Modern Inputs, Selects, & Textareas */
+/* Inputs, Selects, & Textareas */
 form[action*="form_rme"] .form-control,
 form[action*="update_bmt"] .form-control,
 .rme-input {
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     padding: 7px 11px !important;
     font-size: 13px !important;
-    color: #1e293b !important;
-    background-color: #ffffff !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    color: var(--rsgm-text-primary) !important;
+    background-color: var(--rsgm-surface) !important;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 form[action*="form_rme"] .form-control:focus,
 form[action*="update_bmt"] .form-control:focus,
 .rme-input:focus {
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
-    outline: none !important;
+    border-color: var(--rsgm-accent) !important;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2) !important;
+    outline: 2px solid transparent !important;
 }
 
 .rsgm-input-icon {
@@ -1058,7 +1150,7 @@ form[action*="update_bmt"] .form-control:focus,
     left: 10px !important;
     top: 50% !important;
     transform: translateY(-50%) !important;
-    color: #94a3b8 !important;
+    color: var(--rsgm-text-muted) !important;
     font-size: 13px !important;
     pointer-events: none !important;
     z-index: 3 !important;
@@ -1070,16 +1162,16 @@ form[action*="update_bmt"] .rsgm-input-icon > .form-control {
 }
 form[action*="form_rme"] .form-control[readonly],
 form[action*="form_rme"] .form-control[disabled] {
-    background-color: #f8fafc !important;
-    color: #64748b !important;
-    border-color: #e2e8f0 !important;
+    background-color: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    border-color: var(--rsgm-border-subtle) !important;
     cursor: not-allowed !important;
 }
 
 form[action*="form_rme"] label {
     font-size: 12px !important;
     font-weight: 600 !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     margin-bottom: 5px !important;
 }
 
@@ -1087,52 +1179,49 @@ form[action*="form_rme"] label {
 form[action*="form_rme"] fieldset,
 form[action*="form_rme"] .panel-info,
 .rme-subpanel {
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 8px !important;
-    padding: 16px 18px 18px !important;
-    margin-bottom: 18px !important;
-    background: #fbfcfe !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    padding: 14px 16px 16px !important;
+    margin-bottom: 16px !important;
+    background: var(--rsgm-surface) !important;
 }
 form[action*="form_rme"] legend,
-form[action*="form_rme"] .panel-info > .panel-heading,
 .rme-subpanel-title {
     width: auto !important;
     border: none !important;
-    font-size: 11px !important;
+    font-size: 12px !important;
     font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.6px !important;
-    color: #1e40af !important;
-    background: #eff6ff !important;
-    padding: 3px 10px !important;
-    border-radius: 4px !important;
+    color: var(--rsgm-text-primary) !important;
+    background: var(--rsgm-surface-subtle) !important;
+    padding: 4px 10px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     margin-bottom: 12px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px !important;
 }
 
-/* Modern Tables & Unclipped Dropdowns */
+/* Tables & Unclipped Dropdowns (Desktop) */
 form[action*="form_rme"] .table-bordered,
 form[action*="update_bmt"] .table-bordered {
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 8px !important;
-    overflow: visible !important;
-    background: #ffffff !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background: var(--rsgm-surface) !important;
 }
 
-form[action*="form_rme"] .table-responsive,
-form[action*="update_bmt"] .table-responsive,
-.rsgm-soap-section .table-responsive,
-.table-responsive:has(.options-visible),
-.table-responsive:has(.open),
-.table-responsive:has(.selectator_element.focused) {
-    overflow: visible !important;
-}
-
-form[action*="form_rme"] .table,
-form[action*="update_bmt"] .table {
-    overflow: visible !important;
+@media (min-width: 992px) {
+    form[action*="form_rme"] .table-responsive,
+    form[action*="update_bmt"] .table-responsive,
+    .rsgm-soap-section .table-responsive,
+    .table-responsive:has(.options-visible),
+    .table-responsive:has(.open),
+    .table-responsive:has(.selectator_element.focused) {
+        overflow: visible !important;
+    }
+    form[action*="form_rme"] .table,
+    form[action*="update_bmt"] .table {
+        overflow: visible !important;
+    }
 }
 
 /* Stacking context for table rows and cells with active dropdown */
@@ -1144,24 +1233,23 @@ form[action*="form_rme"] td:has(.selectator_element.options-visible) {
     z-index: 1050 !important;
 }
 
-/* Modern Selectator Element Styling */
+/* Selectator Element Styling */
 .selectator_element {
     position: relative !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
-    background-color: #ffffff !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background-color: var(--rsgm-surface) !important;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 
 .selectator_element.focused,
 .selectator_element.options-visible {
     z-index: 1055 !important;
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+    border-color: var(--rsgm-accent) !important;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2) !important;
 }
 
-/* Selectator Arrow - Crisp Elegant SVG Chevron */
 .selectator_element:after {
     content: "" !important;
     position: absolute !important;
@@ -1170,21 +1258,21 @@ form[action*="form_rme"] td:has(.selectator_element.options-visible) {
     width: 14px !important;
     height: 14px !important;
     margin-top: -7px !important;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23475569'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
     background-repeat: no-repeat !important;
     background-position: center !important;
     background-size: 13px 13px !important;
     border: none !important;
     transform: none !important;
     pointer-events: none !important;
-    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transition: transform 0.15s ease !important;
 }
 
 .selectator_element.options-visible:after {
     transform: rotate(180deg) !important;
 }
 
-/* Modern Elegant Select Dropdown for Native Selects */
+/* Native Select Dropdown */
 form[action*="form_rme"] select.form-control,
 form[action*="update_bmt"] select.form-control,
 .rsgm-reg-form select.form-control,
@@ -1193,8 +1281,8 @@ form[action*="update_bmt"] select.form-control,
     -webkit-appearance: none !important;
     -moz-appearance: none !important;
     appearance: none !important;
-    background-color: #ffffff !important;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
+    background-color: var(--rsgm-surface) !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23475569'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
     background-repeat: no-repeat !important;
     background-position: right 10px center !important;
     background-size: 14px 14px !important;
@@ -1211,33 +1299,33 @@ form[action*="form_rme"] select[multiple].form-control,
     padding-right: 10px !important;
 }
 
-/* Selectator Options Popup Menu */
+/* Selectator Options Popup Menu (floating elevation) */
 .selectator_options {
     z-index: 1060 !important;
     position: absolute !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 8px !important;
-    box-shadow: 0 12px 28px -5px rgba(15, 23, 42, 0.2), 0 8px 10px -6px rgba(15, 23, 42, 0.1) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.18) !important;
     padding: 4px !important;
-    background: #ffffff !important;
+    background: var(--rsgm-surface) !important;
     max-height: 220px !important;
     overflow-y: auto !important;
 }
 
 .selectator_options .selectator_option {
     padding: 7px 10px !important;
-    border-radius: 5px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     font-size: 12px !important;
     font-weight: 500 !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 
 .selectator_options .selectator_option.active,
 .selectator_options .selectator_option:hover {
     background-color: #eff6ff !important;
-    color: #1d4ed8 !important;
+    color: var(--rsgm-accent) !important;
 }
 
 #selectator_dimmer,
@@ -1246,27 +1334,26 @@ form[action*="form_rme"] select[multiple].form-control,
     pointer-events: none !important;
     z-index: 99 !important;
 }
+
 form[action*="form_rme"] .table-bordered thead th,
 form[action*="update_bmt"] .table-bordered thead th {
-    background: #f8fafc !important;
-    color: #475569 !important;
-    font-size: 11px !important;
+    background: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    font-size: 11.5px !important;
     font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.5px !important;
-    border-bottom: 2px solid #e2e8f0 !important;
+    border-bottom: 2px solid var(--rsgm-border-subtle) !important;
     padding: 9px 12px !important;
 }
 form[action*="form_rme"] .table-bordered tbody td,
 form[action*="update_bmt"] .table-bordered tbody td {
     padding: 8px 12px !important;
     font-size: 12px !important;
-    color: #334155 !important;
-    border-color: #f1f5f9 !important;
+    color: var(--rsgm-text-primary) !important;
+    border-color: var(--rsgm-surface-subtle) !important;
     vertical-align: middle !important;
 }
 form[action*="form_rme"] .table-bordered tbody tr:hover {
-    background: #f8fafc !important;
+    background: var(--rsgm-canvas) !important;
 }
 
 /* Unified Input-Group Search & Action Buttons across all RME forms */
@@ -1278,7 +1365,6 @@ form[action*="form_rme"] .input-group .input-group-btn {
 form[action*="form_rme"] .input-group .input-group-btn > .btn {
     height: 34px !important;
     min-height: 34px !important;
-    max-height: 34px !important;
     padding: 0 12px !important;
     line-height: 32px !important;
     display: inline-flex !important;
@@ -1292,35 +1378,35 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn {
 }
 .rsgm-reg-form .input-group .input-group-btn:last-child > .btn,
 form[action*="form_rme"] .input-group .input-group-btn:last-child > .btn {
-    border-radius: 0 6px 6px 0 !important;
+    border-radius: 0 var(--rsgm-radius-control) var(--rsgm-radius-control) 0 !important;
     margin-left: -1px !important;
 }
 .rsgm-reg-form .input-group .input-group-btn:first-child > .btn,
 form[action*="form_rme"] .input-group .input-group-btn:first-child > .btn {
-    border-radius: 6px 0 0 6px !important;
+    border-radius: var(--rsgm-radius-control) 0 0 var(--rsgm-radius-control) !important;
     margin-right: -1px !important;
 }
 .rsgm-reg-form .input-group .input-group-btn > .btn-default,
 form[action*="form_rme"] .input-group .input-group-btn > .btn-default {
-    background-color: #f8fafc !important;
-    border: 1px solid #cbd5e1 !important;
-    color: #334155 !important;
+    background-color: var(--rsgm-canvas) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    color: var(--rsgm-text-secondary) !important;
 }
 .rsgm-reg-form .input-group .input-group-btn > .btn-default:hover,
-.rsgm-reg-form .input-group .input-group-btn > .btn-default:focus,
+.rsgm-reg-form .input-group .input-group-btn > .btn-default:focus-visible,
 form[action*="form_rme"] .input-group .input-group-btn > .btn-default:hover,
-form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
-    background-color: #f1f5f9 !important;
-    border-color: #94a3b8 !important;
-    color: #1d4ed8 !important;
+form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus-visible {
+    background-color: var(--rsgm-surface-subtle) !important;
+    border-color: var(--rsgm-text-muted) !important;
+    color: var(--rsgm-accent) !important;
 }
 
-/* Patient Live Summary Card */
+/* Patient Live Summary Banner (semantic clinical context surface) */
 .rme-patient-live-banner {
-    background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%) !important;
-    border: 1px solid #bfdbfe !important;
-    border-left: 4px solid #2563eb !important;
-    border-radius: 8px !important;
+    background: var(--rsgm-canvas) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-left: 3px solid var(--rsgm-accent) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
     padding: 10px 14px !important;
     margin-top: 8px !important;
     margin-bottom: 14px !important;
@@ -1329,63 +1415,370 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     justify-content: space-between !important;
     flex-wrap: wrap !important;
     gap: 8px !important;
-    animation: rmeFadeIn 0.3s ease-out !important;
-}
-@keyframes rmeFadeIn {
-    from { opacity: 0; transform: translateY(-4px); }
-    to { opacity: 1; transform: translateY(0); }
 }
 .rme-patient-live-banner .patient-name {
     font-size: 14px !important;
     font-weight: 700 !important;
-    color: #1e3a8a !important;
+    color: var(--rsgm-text-primary) !important;
 }
 .rme-patient-live-banner .patient-meta {
-    font-size: 11px !important;
-    color: #334155 !important;
+    font-size: 12px !important;
+    color: var(--rsgm-text-secondary) !important;
     display: flex !important;
-    gap: 10px !important;
+    gap: 8px !important;
     flex-wrap: wrap !important;
     margin-top: 3px !important;
 }
 .rme-patient-live-banner .meta-pill {
-    background: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
-    padding: 2px 7px !important;
-    border-radius: 10px !important;
+    background: var(--rsgm-surface) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 2px 8px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     font-weight: 600 !important;
-}
-
-/* Live Print Preview Buttons */
-.btn-rme-sticky-preview {
-    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
-    color: #ffffff !important;
-    border: none !important;
-    border-radius: 30px !important;
-    font-weight: 600 !important;
-    font-size: 12px !important;
-    padding: 7px 15px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    box-shadow: 0 3px 8px rgba(2, 132, 199, 0.3) !important;
-    cursor: pointer !important;
-    transition: all 0.2s ease !important;
-}
-.btn-rme-sticky-preview:hover {
-    transform: translateY(-1px) !important;
-    box-shadow: 0 5px 12px rgba(2, 132, 199, 0.4) !important;
+    color: var(--rsgm-text-secondary) !important;
 }
 
 /* ==============================================================
-   SMART RME STICKY FLOATING ACTION BAR & AUTO-SAVE TOAST
+   UNIFIED CLINICAL RME FORM WORKSTATION (ALL 92 RME FORMS)
+   Consistent with Manajemen Form RME: ENERGY 1 / RHYTHM 2 / MOTION 1
    ============================================================== */
-/* Jarak bawah normal formulir (tidak berlebihan) */
-#form_soap {
+#form_soap.rsgm-reg-form,
+form[action*="form_rme"] .rsgm-reg-shell,
+form[action*="update_bmt"] .rsgm-reg-shell {
+    color: var(--rsgm-text-primary);
+}
+
+#form_soap .rsgm-reg-shell,
+form[action*="form_rme"] .rsgm-reg-shell {
+    background-color: var(--rsgm-surface) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: none !important;
+}
+
+/* Left Patient Rail: pinned on desktop, calm tinted header */
+@media (min-width: 1024px) {
+    #form_soap .rsgm-patient-side-shell {
+        position: sticky;
+        top: 90px;
+    }
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-header {
+    background: var(--rsgm-canvas) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 12px 16px !important;
+    border-radius: 7px 7px 0 0 !important;
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-title {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--rsgm-text-primary) !important;
+    text-transform: none !important;
+    letter-spacing: -0.01em !important;
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-icon {
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background: #f0fdfa !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid #ccfbf1 !important;
+}
+
+/* Right Clinical Form Shell Header: prominent document title, clean tags */
+#form_soap .col-md-9 .rsgm-reg-shell > .rsgm-reg-header,
+#form_soap .col-md-12 .rsgm-reg-shell > .rsgm-reg-header {
+    background: var(--rsgm-surface) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 14px 20px !important;
+    border-radius: 7px 7px 0 0 !important;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+#form_soap .col-md-9 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-title,
+#form_soap .col-md-12 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-title {
+    font-size: 15.5px !important;
+    font-weight: 700 !important;
+    color: var(--rsgm-text-primary) !important;
+    text-transform: none !important;
+    letter-spacing: -0.015em !important;
+    line-height: 1.3 !important;
+}
+
+#form_soap .col-md-9 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-icon,
+#form_soap .col-md-12 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-icon {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background: #f0fdfa !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid #ccfbf1 !important;
+    font-size: 13px !important;
+}
+
+#form_soap .rsgm-reg-badge-hint {
+    border-radius: var(--rsgm-radius-badge) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    padding: 3px 9px !important;
+    background-color: var(--rsgm-surface-subtle) !important;
+    color: var(--rsgm-text-secondary) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+}
+
+#form_soap .rsgm-reg-body {
+    padding: 16px 20px 12px !important;
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-body {
+    padding: 14px 16px 12px !important;
+}
+
+/* Clinical Section Blocks inside RME Forms */
+#form_soap .rsgm-soap-section {
+    background-color: var(--rsgm-surface) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    padding: 16px 18px;
     margin-bottom: 16px !important;
 }
 
-/* Standarisasi Footer Card RME agar proporsional dan tidak mepet batas card (seperti akgmuform) */
+#form_soap .rsgm-soap-sec-title {
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: var(--rsgm-text-primary) !important;
+    padding-bottom: 10px !important;
+    margin-bottom: 14px !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+}
+
+#form_soap .rsgm-soap-sec-title .fa,
+#form_soap .rsgm-soap-section .text-primary {
+    color: var(--rsgm-primary) !important;
+}
+
+#form_soap .rsgm-compact-label {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--rsgm-text-secondary) !important;
+    margin-bottom: 5px !important;
+}
+
+#form_soap .rsgm-compact-label .fa {
+    color: var(--rsgm-text-muted) !important;
+    margin-right: 3px;
+}
+
+/* High-Contrast Clinical Checkboxes & Radios (replaces faint #ccc .toggle) */
+#form_soap .toggle,
+form[action*="form_rme"] .toggle,
+#manage .toggle {
+    width: 18px !important;
+    height: 18px !important;
+    border: 1.5px solid #64748b !important;
+    border-radius: 4px !important;
+    background: var(--rsgm-surface) !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    cursor: pointer !important;
+}
+
+#form_soap .toggle:hover,
+form[action*="form_rme"] .toggle:hover,
+#manage .toggle:hover {
+    border-color: var(--rsgm-primary) !important;
+    background: #f0fdfa !important;
+}
+
+#form_soap .toggle.checked,
+form[action*="form_rme"] .toggle.checked,
+#manage .toggle.checked {
+    background: var(--rsgm-primary) !important;
+    border-color: var(--rsgm-primary) !important;
+}
+
+#form_soap .toggle.checked:after,
+form[action*="form_rme"] .toggle.checked:after,
+#manage .toggle.checked:after {
+    color: #ffffff !important;
+    font-size: 12px !important;
+    line-height: 1 !important;
+}
+
+#form_soap .toggleR,
+form[action*="form_rme"] .toggleR,
+#manage .toggleR {
+    width: 18px !important;
+    height: 18px !important;
+    border: 1.5px solid #64748b !important;
+    background: var(--rsgm-surface) !important;
+    cursor: pointer !important;
+}
+
+#form_soap .toggleR.checked,
+form[action*="form_rme"] .toggleR.checked,
+#manage .toggleR.checked {
+    border-color: var(--rsgm-primary) !important;
+}
+
+#form_soap .toggleR.checked:after,
+form[action*="form_rme"] .toggleR.checked:after,
+#manage .toggleR.checked:after {
+    background-color: var(--rsgm-primary) !important;
+}
+
+#form_soap input[type="checkbox"],
+#form_soap input[type="radio"],
+form[action*="form_rme"] input[type="checkbox"],
+form[action*="form_rme"] input[type="radio"] {
+    accent-color: var(--rsgm-primary) !important;
+}
+
+/* Clearer Placeholders & Clean Clinical Tables inside RME Forms */
+#form_soap .form-control::placeholder,
+form[action*="form_rme"] .form-control::placeholder {
+    color: var(--rsgm-text-muted) !important;
+    opacity: 0.8 !important;
+}
+
+#form_soap .table-striped > tbody > tr:nth-of-type(odd),
+form[action*="form_rme"] .table-striped > tbody > tr:nth-of-type(odd) {
+    background-color: var(--rsgm-surface) !important;
+}
+
+#form_soap .table > tbody > tr:hover,
+form[action*="form_rme"] .table > tbody > tr:hover {
+    background-color: var(--rsgm-canvas) !important;
+}
+
+#form_soap .table-bordered > thead > tr > th,
+#form_soap .table-bordered > tbody > tr > td {
+    border-color: var(--rsgm-border-subtle) !important;
+    padding: 10px 12px !important;
+}
+
+#form_soap .table-bordered > thead > tr > th {
+    background-color: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    border-bottom: 1px solid var(--rsgm-border) !important;
+}
+
+/* Calm Demo Button & Non-Uppercase Form Buttons */
+#form_soap .btn,
+form[action*="form_rme"] .btn {
+    border-radius: var(--rsgm-radius-control) !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#form_soap #btn_demo {
+    background: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    height: 34px !important;
+    font-size: 12.5px !important;
+}
+
+#form_soap #btn_demo:hover,
+#form_soap #btn_demo:focus-visible {
+    background: var(--rsgm-surface-subtle) !important;
+    color: var(--rsgm-text-primary) !important;
+    border-color: #94a3b8 !important;
+}
+
+/* Simulation Preview Top Banner */
+#rme-preview-mode-banner {
+    background: var(--rsgm-warn-bg);
+    border: 1px solid #fde68a;
+    border-left: 4px solid #d97706;
+    border-radius: var(--rsgm-radius-panel);
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    color: var(--rsgm-warn-fg);
+    font-size: 12.5px;
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+#rme-preview-mode-banner .rme-preview-btn-top {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    height: 32px !important;
+    padding: 0 13px !important;
+    background: var(--rsgm-primary) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--rsgm-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    flex-shrink: 0 !important;
+    box-shadow: none !important;
+}
+
+#rme-preview-mode-banner .rme-preview-btn-top:hover,
+#rme-preview-mode-banner .rme-preview-btn-top:focus-visible {
+    background: #115e59 !important;
+    border-color: #115e59 !important;
+    color: #ffffff !important;
+}
+
+/* Live Print Preview Button (Secondary Outline on Edit; Solid Teal on Simulation) */
+.btn-rme-sticky-preview {
+    background: var(--rsgm-surface) !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid var(--rsgm-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    font-weight: 600 !important;
+    font-size: 12.5px !important;
+    padding: 7px 14px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+.btn-rme-sticky-preview:hover,
+.btn-rme-sticky-preview:focus-visible {
+    background: #f0fdfa !important;
+    color: #115e59 !important;
+}
+.rme-sticky-bar.is-preview-mode .btn-rme-sticky-preview {
+    background: var(--rsgm-primary) !important;
+    color: #ffffff !important;
+    border-color: var(--rsgm-primary) !important;
+}
+.rme-sticky-bar.is-preview-mode .btn-rme-sticky-preview:hover,
+.rme-sticky-bar.is-preview-mode .btn-rme-sticky-preview:focus-visible {
+    background: #115e59 !important;
+    border-color: #115e59 !important;
+    color: #ffffff !important;
+}
+
+/* ==============================================================
+   RME STICKY ACTION BAR & AUTO-SAVE TOAST (Solid, Elevated, Safe)
+   ============================================================== */
+#form_soap {
+    margin-bottom: 16px !important;
+    padding-bottom: 96px !important;
+}
+
 .rsgm-reg-footer {
     display: flex !important;
     align-items: center !important;
@@ -1393,13 +1786,12 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     gap: 10px !important;
     flex-wrap: wrap !important;
     padding: 12px 20px !important;
-    background-color: #f8fafc !important;
-    border-top: 1px solid #e2e8f0 !important;
-    border-radius: 0 0 8px 8px !important;
+    background-color: var(--rsgm-canvas) !important;
+    border-top: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: 0 0 7px 7px !important;
     margin: 0 !important;
 }
 
-/* Jarak aman tombol aksi jika masih berada di ujung rsgm-reg-body */
 .rsgm-reg-body > div:last-child[style*="border-top"] {
     margin-top: 16px !important;
     padding-top: 14px !important;
@@ -1409,7 +1801,7 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
 
 .rme-sticky-bar {
     position: fixed;
-    bottom: 16px;
+    bottom: 24px;
     left: 50%;
     transform: translateX(-50%);
     right: auto;
@@ -1417,46 +1809,39 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     display: flex;
     align-items: center;
     gap: 10px;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    padding: 8px 16px;
-    border-radius: 50px;
-    box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(226, 232, 240, 0.9);
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    animation: rmeSlideUp 0.4s ease-out;
-    max-width: calc(100vw - 32px);
+    background: var(--rsgm-surface);
+    padding: 9px 14px;
+    border-radius: var(--rsgm-radius-panel);
+    border: 1px solid var(--rsgm-border);
+    box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.2);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    max-width: calc(100vw - 24px);
     box-sizing: border-box;
     white-space: nowrap;
 }
-@keyframes rmeSlideUp {
-    from { opacity: 0; transform: translate(-50%, 20px); }
-    to { opacity: 1; transform: translate(-50%, 0); }
-}
-.rme-sticky-bar:hover {
-    box-shadow: 0 16px 36px -4px rgba(15, 23, 42, 0.28), 0 0 0 1px #cbd5e1;
-}
 .rme-btn-toggle-bar {
     background: transparent !important;
-    border: none !important;
-    color: #94a3b8 !important;
-    padding: 4px 6px !important;
-    font-size: 11px !important;
+    border: 1px solid transparent !important;
+    color: var(--rsgm-text-muted) !important;
+    padding: 5px 7px !important;
+    font-size: 12px !important;
     cursor: pointer !important;
-    border-radius: 50% !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     line-height: 1 !important;
-    transition: all 0.2s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
     margin-left: 2px;
 }
-.rme-btn-toggle-bar:hover {
-    color: #0f172a !important;
-    background: #f1f5f9 !important;
+.rme-btn-toggle-bar:hover,
+.rme-btn-toggle-bar:focus-visible {
+    color: var(--rsgm-text-primary) !important;
+    background: var(--rsgm-surface-subtle) !important;
 }
 .rme-sticky-bar.is-minimized {
     transform: translate(-50%, calc(100% - 14px)) !important;
-    opacity: 0.75;
+    opacity: 0.88;
 }
-.rme-sticky-bar.is-minimized:hover {
+.rme-sticky-bar.is-minimized:hover,
+.rme-sticky-bar.is-minimized:focus-within {
     opacity: 1;
     transform: translate(-50%, 0) !important;
 }
@@ -1466,85 +1851,81 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     gap: 8px;
     font-size: 12px;
     font-weight: 600;
-    color: #475569;
-    padding-right: 8px;
-    border-right: 1px solid #e2e8f0;
+    color: var(--rsgm-text-secondary);
+    padding-right: 10px;
+    border-right: 1px solid var(--rsgm-border-subtle);
 }
 .rme-status-dot {
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: #10b981;
+    background: var(--rsgm-success);
     display: inline-block;
-    transition: background 0.3s ease;
+    flex-shrink: 0;
 }
 .rme-status-dot.saving {
-    background: #3b82f6;
-    animation: rmePulse 1s infinite;
+    background: var(--rsgm-accent);
 }
 .rme-status-dot.dirty {
-    background: #f59e0b;
+    background: var(--rsgm-warn-border);
 }
 .rme-status-dot.error {
-    background: #ef4444;
-}
-@keyframes rmePulse {
-    0% { transform: scale(0.9); opacity: 0.6; }
-    50% { transform: scale(1.3); opacity: 1; }
-    100% { transform: scale(0.9); opacity: 0.6; }
+    background: var(--rsgm-danger-border);
 }
 .rme-btn-quick-save {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+    background: var(--rsgm-primary) !important;
     color: #ffffff !important;
-    border: none !important;
-    border-radius: 30px !important;
+    border: 1px solid var(--rsgm-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     font-weight: 600 !important;
-    font-size: 13px !important;
-    padding: 7px 16px !important;
+    font-size: 12.5px !important;
+    padding: 7px 14px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px !important;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+    box-shadow: none !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease !important;
 }
-.rme-btn-quick-save:hover {
-    transform: translateY(-1px) !important;
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45) !important;
-}
-.rme-btn-quick-save:active {
-    transform: translateY(1px) !important;
+.rme-btn-quick-save:hover,
+.rme-btn-quick-save:focus-visible {
+    background: #115e59 !important;
+    border-color: #115e59 !important;
+    color: #ffffff !important;
 }
 .rme-hotkey-badge {
-    background: rgba(255, 255, 255, 0.25) !important;
+    background: rgba(255, 255, 255, 0.2) !important;
     color: #ffffff !important;
     font-size: 10px !important;
     font-weight: 700 !important;
-    border-radius: 4px !important;
-    padding: 2px 5px !important;
+    border-radius: 3px !important;
+    padding: 1px 5px !important;
     margin-left: 2px;
 }
 .rme-btn-done {
-    background: #f1f5f9 !important;
-    color: #334155 !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 30px !important;
+    background: var(--rsgm-surface-subtle) !important;
+    color: var(--rsgm-text-primary) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     font-weight: 600 !important;
     font-size: 12px !important;
     padding: 7px 14px !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    transition: background-color 0.15s ease !important;
 }
-.rme-btn-done:hover {
-    background: #e2e8f0 !important;
-    color: #0f172a !important;
+.rme-btn-done:hover,
+.rme-btn-done:focus-visible {
+    background: var(--rsgm-border-subtle) !important;
+    color: var(--rsgm-text-primary) !important;
 }
 .rme-autosave-toggle {
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    color: #64748b;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--rsgm-text-secondary);
     cursor: pointer;
     user-select: none;
     margin-right: 4px;
@@ -1555,44 +1936,45 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
 }
 .rme-toast {
     position: fixed;
-    top: 24px;
-    right: 24px;
+    top: 20px;
+    right: 20px;
     z-index: 10000;
-    background: #0f172a;
+    background: var(--rsgm-text-primary);
     color: #ffffff;
-    padding: 12px 20px;
-    border-radius: 10px;
+    padding: 11px 16px;
+    border-radius: var(--rsgm-radius-panel);
     font-size: 13px;
     font-weight: 600;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
     display: flex;
     align-items: center;
     gap: 8px;
     opacity: 0;
-    transform: translateY(-15px);
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    transform: translateY(-10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
     pointer-events: none;
+    max-width: calc(100vw - 32px);
 }
 .rme-toast.show {
     opacity: 1;
     transform: translateY(0);
 }
 .rme-toast.success {
-    border-left: 4px solid #10b981;
+    border-left: 4px solid var(--rsgm-success);
 }
 .rme-toast.error {
-    border-left: 4px solid #ef4444;
+    border-left: 4px solid var(--rsgm-danger-border);
 }
 
 /* Readonly No. Rawat & Patient Context Display */
 input[name="no_rawat"][readonly],
 input#no_rawat[readonly],
 input#no_rawat_input[readonly] {
-    background-color: #f8fafc !important;
+    background-color: var(--rsgm-canvas) !important;
     font-weight: 700 !important;
-    color: #1d4ed8 !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     cursor: default !important;
 }
 
@@ -1617,12 +1999,123 @@ input[name="pekerjaan"][readonly],
 input[name="status_perkawinan"][readonly],
 input[name="alamat_pasien"][readonly],
 textarea[name="alamat_pasien"][readonly] {
-    background-color: #f8fafc !important;
+    background-color: var(--rsgm-canvas) !important;
     font-weight: 700 !important;
-    color: #1e293b !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
+    color: var(--rsgm-text-primary) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     cursor: default !important;
+}
+
+/* ==============================================================
+   RESPONSIVE REFLOW: TABLET (768-1023px) & MOBILE (<768px) (R-03)
+   ============================================================== */
+@media (max-width: 1023px) {
+    .rsgm-soap-flex-row {
+        display: block !important;
+    }
+    .rsgm-soap-flex-row > .col-md-3,
+    .rsgm-soap-flex-row > .col-md-9 {
+        width: 100% !important;
+        float: none !important;
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+    .rsgm-patient-side-shell {
+        margin-bottom: 14px !important;
+    }
+    .rsgm-master-toolbar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+    .rsgm-master-toolbar > div {
+        width: 100% !important;
+        flex-wrap: wrap !important;
+    }
+}
+
+@media (max-width: 767px) {
+    #form_soap,
+    #manage {
+        padding-bottom: 112px !important;
+    }
+    .panel-default:has(form) > .panel-body,
+    form[action*="form_rme"] .panel-body,
+    .rsgm-reg-form .rsgm-reg-body .panel > .panel-body {
+        padding: 12px !important;
+    }
+    .rsgm-reg-footer {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        padding: 12px !important;
+        gap: 8px !important;
+    }
+    .rsgm-reg-footer .rsgm-reg-actions,
+    .rsgm-reg-footer > div {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        width: 100% !important;
+    }
+    .rsgm-reg-footer .btn,
+    .rsgm-master-toolbar .btn,
+    .rsgm-master-toolbar select.form-control,
+    .rsgm-master-toolbar input.form-control,
+    .rme-sticky-bar button,
+    .rme-sticky-bar a {
+        min-height: 44px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+    .rsgm-master-toolbar select.form-control,
+    .rsgm-master-toolbar input.form-control {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .rme-sticky-bar {
+        left: 8px !important;
+        right: 8px !important;
+        bottom: max(8px, env(safe-area-inset-bottom)) !important;
+        transform: none !important;
+        max-width: none !important;
+        width: auto !important;
+        flex-wrap: wrap !important;
+        justify-content: space-between !important;
+        white-space: normal !important;
+        gap: 8px !important;
+        padding: 8px 10px !important;
+    }
+    .rme-sticky-bar.is-minimized {
+        transform: translateY(calc(100% - 14px)) !important;
+    }
+    .rme-sticky-bar.is-minimized:hover,
+    .rme-sticky-bar.is-minimized:focus-within {
+        transform: none !important;
+    }
+    .rme-status-box {
+        border-right: none !important;
+        padding-right: 0 !important;
+        width: 100% !important;
+    }
+    .rme-hotkey-badge {
+        display: none !important;
+    }
+    form[action*="form_rme"] .table-responsive,
+    #manage .table-responsive {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
 CSS;
         exit();
@@ -1630,7 +2123,8 @@ CSS;
 
 public function getJs()
     {
-        header('Content-Type: application/javascript');
+        header('Content-Type: application/javascript; charset=UTF-8');
+        header('Cache-Control: no-cache, must-revalidate');
 
         // Build complete route mapping for all 59 forms
         $routeToCetak = [];
@@ -1693,6 +2187,64 @@ public function getJs()
         echo <<<'JS'
 (function($) {
     'use strict';
+
+    // Global Clinical Notification & Confirmation Helpers (replaces native alert/confirm)
+    window.rmeNotify = function(msg, type) {
+        var text = String(msg || '');
+        var level = (type === 'error' || type === 'danger') ? 'error' : 'success';
+        var $toast = $('#rme-toast');
+        if (!$toast.length) {
+            $toast = $('<div id="rme-toast" class="rme-toast" role="status" aria-live="polite"><i class="fa fa-info-circle" aria-hidden="true"></i> <span id="rme-toast-msg"></span></div>');
+            $('body').append($toast);
+        }
+        var iconClass = (level === 'error') ? 'fa fa-exclamation-circle text-danger' : 'fa fa-check-circle text-success';
+        $toast.find('i').attr('class', iconClass);
+        $('#rme-toast-msg').text(text);
+        $toast.removeClass('success error').addClass(level).addClass('show');
+        clearTimeout(window._rmeNotifyTimer);
+        window._rmeNotifyTimer = setTimeout(function() {
+            $toast.removeClass('show');
+        }, 4200);
+    };
+
+    window.rmeConfirm = function(msg, onConfirm) {
+        var text = String(msg || 'Yakin ingin melanjutkan tindakan ini?');
+        var safeHtml = $('<div>').text(text).html();
+        if (typeof bootbox !== 'undefined') {
+            bootbox.confirm({
+                title: 'Konfirmasi Tindakan',
+                message: safeHtml,
+                buttons: {
+                    confirm: { label: 'Ya, Lanjutkan', className: 'btn-danger' },
+                    cancel: { label: 'Batal', className: 'btn-default' }
+                },
+                callback: function(ok) {
+                    if (ok && typeof onConfirm === 'function') onConfirm();
+                }
+            });
+        } else if (typeof onConfirm === 'function') {
+            onConfirm();
+        }
+    };
+
+    $(document).on('click', 'a[data-rme-confirm], button[data-rme-confirm]', function(e) {
+        var $el = $(this);
+        if ($el.data('rmeConfirmed')) {
+            $el.removeData('rmeConfirmed');
+            return true;
+        }
+        e.preventDefault();
+        var msg = String($el.attr('data-rme-confirm') || 'Yakin ingin menghapus data ini?');
+        var href = $el.attr('href');
+        window.rmeConfirm(msg, function() {
+            if (href && href !== '#' && href.indexOf('javascript:') !== 0) {
+                window.location.href = href;
+            } else {
+                $el.data('rmeConfirmed', true);
+                $el.trigger('click');
+            }
+        });
+    });
     $(document).ready(function() {
         var routeMap = window._RME_ROUTES || {};
         var cetakBaseUrl = window._RME_CETAK_BASE || '';
@@ -1979,35 +2531,29 @@ public function getJs()
             if (!document.getElementById('rme-preview-mode-banner')) {
                 var banner = document.createElement('div');
                 banner.id = 'rme-preview-mode-banner';
-                banner.style.background = '#fffbeb';
-                banner.style.border = '1px solid #fde68a';
-                banner.style.borderLeft = '4px solid #d97706';
-                banner.style.borderRadius = '8px';
-                banner.style.padding = '10px 14px';
-                banner.style.marginBottom = '14px';
-                banner.style.color = '#92400e';
-                banner.style.fontSize = '12.5px';
-                banner.style.display = 'flex';
-                banner.style.alignItems = 'center';
-                banner.style.justifyContent = 'space-between';
-                banner.style.flexWrap = 'wrap';
-                banner.style.gap = '10px';
+                banner.setAttribute('role', 'status');
 
                 var txtWrap = document.createElement('div');
+                txtWrap.style.flex = '1 1 360px';
                 var ico = document.createElement('i');
                 ico.className = 'fa fa-flask';
+                ico.setAttribute('aria-hidden', 'true');
                 ico.style.marginRight = '7px';
                 txtWrap.appendChild(ico);
                 var strong = document.createElement('strong');
-                strong.textContent = 'Mode Simulasi / Pratinjau: ';
+                strong.textContent = 'Mode Simulasi: ';
                 txtWrap.appendChild(strong);
-                txtWrap.appendChild(document.createTextNode('Formulir dibuka di luar Lembar Kerja Pasien. Anda dapat mengisi dan klik "Lihat Output (Cetak)" untuk pratinjau hasil. Data TIDAK disimpan ke database maupun riwayat pasien — untuk pengisian resmi, buka dari Lembar Kerja RME Pasien.'));
+                txtWrap.appendChild(document.createTextNode('Data tidak disimpan ke database maupun riwayat pasien. Gunakan "Lihat Output (Cetak)" untuk pratinjau hasil, atau buka dari Lembar Kerja RME Pasien untuk pengisian resmi.'));
                 banner.appendChild(txtWrap);
 
                 var btnTopOut = document.createElement('button');
                 btnTopOut.type = 'button';
-                btnTopOut.className = 'btn btn-xs btn-primary btn-trigger-rme-preview';
-                btnTopOut.textContent = 'Lihat Output (Cetak)';
+                btnTopOut.className = 'btn btn-sm rme-preview-btn-top btn-trigger-rme-preview';
+                var btnIco = document.createElement('i');
+                btnIco.className = 'fa fa-print';
+                btnIco.setAttribute('aria-hidden', 'true');
+                btnTopOut.appendChild(btnIco);
+                btnTopOut.appendChild(document.createTextNode(' Lihat Output (Cetak)'));
                 banner.appendChild(btnTopOut);
 
                 $form.before(banner);
@@ -2094,37 +2640,38 @@ public function getJs()
                 '    <span id="rme-status-text">Siap Mengisi</span>',
                 '  </div>',
                 '  <div id="rme-completeness-wrap" style="position:relative; display:inline-flex; align-items:center;">',
-                '    <button type="button" id="rme-completeness-pill" title="Klik untuk melihat daftar isian formulir yang masih kosong" style="display:inline-flex; align-items:center; gap:7px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:999px; padding:4px 10px; font-size:11.5px; font-weight:700; color:#334155; cursor:pointer;">',
-                '      <span style="width:46px; height:6px; background:#e2e8f0; border-radius:999px; overflow:hidden; display:inline-block;">',
-                '        <span id="rme-completeness-bar" style="display:block; height:100%; width:0%; background:#3b82f6; transition:width .2s;"></span>',
+                '    <button type="button" id="rme-completeness-pill" aria-haspopup="true" aria-expanded="false" title="Klik untuk melihat daftar isian formulir yang masih kosong" style="display:inline-flex; align-items:center; gap:7px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; color:#334155; cursor:pointer;">',
+                '      <span style="width:44px; height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden; display:inline-block;">',
+                '        <span id="rme-completeness-bar" style="display:block; height:100%; width:0%; background:#475569; transition:width .2s;"></span>',
                 '      </span>',
                 '      <span id="rme-completeness-txt">0%</span>',
                 '    </button>',
-                '    <div id="rme-completeness-pop" style="display:none; position:absolute; bottom:42px; right:0; width:300px; max-height:280px; overflow-y:auto; background:#fff; border:1px solid #cbd5e1; border-radius:10px; box-shadow:0 12px 28px rgba(15,23,42,.22); padding:10px 12px; z-index:9999; text-align:left;">',
-                '      <div style="font-weight:700; font-size:12px; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">',
-                '        <span><i class="fa fa-tasks text-primary"></i> Kelengkapan Form Real-Time</span>',
-                '        <span id="rme-completeness-count" style="font-size:11px; color:#64748b;">0/0</span>',
+                '    <div id="rme-completeness-pop" style="display:none; position:absolute; bottom:44px; right:0; width:310px; max-height:280px; overflow-y:auto; background:#fff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 12px 28px rgba(15,23,42,.2); padding:12px 14px; z-index:9999; text-align:left;">',
+                '      <div style="font-weight:700; font-size:12.5px; color:#0f172a; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">',
+                '        <span><i class="fa fa-tasks" aria-hidden="true" style="color:#0f766e;margin-right:4px;"></i>Kelengkapan Isian</span>',
+                '        <span id="rme-completeness-count" style="font-size:11px; color:#475569; font-weight:600;">0/0</span>',
                 '      </div>',
-                '      <div id="rme-completeness-missing" style="font-size:11.5px; color:#475569;"></div>',
+                '      <div id="rme-completeness-missing" style="font-size:12px; color:#334155;"></div>',
                 '    </div>',
                 '  </div>',
                 '  <button type="button" class="btn-rme-sticky-preview btn-trigger-rme-preview" title="Lihat hasil formulir cetak tanpa harus keluar atau menyimpan terlebih dahulu">',
-                '    <i class="fa fa-print"></i> Lihat Output (Cetak)',
+                '    <i class="fa fa-print" aria-hidden="true"></i> Lihat Output (Cetak)',
                 '  </button>',
                 '  <button type="button" id="btn-rme-quick-save" class="rme-btn-quick-save" title="Simpan data seketika tanpa menutup atau merefresh halaman (Ctrl+S)">',
-                '    <i class="fa fa-floppy-o"></i> Simpan Cepat <span class="rme-hotkey-badge">Ctrl+S</span>',
+                '    <i class="fa fa-floppy-o" aria-hidden="true"></i> Simpan Cepat <span class="rme-hotkey-badge">Ctrl+S</span>',
                 '  </button>',
                 '  <button type="button" id="btn-rme-done" class="rme-btn-done" title="Simpan data dan kembali ke daftar formulir">',
-                '    <i class="fa fa-check"></i> Selesai',
+                '    <i class="fa fa-check" aria-hidden="true"></i> Selesai',
                 '  </button>',
-                '  <button type="button" id="btn-rme-toggle-bar" class="rme-btn-toggle-bar" title="Sembunyikan / minimalkan toolbar">',
-                '    <i class="fa fa-chevron-down"></i>',
+                '  <button type="button" id="btn-rme-toggle-bar" class="rme-btn-toggle-bar" aria-label="Sembunyikan atau tampilkan bilah aksi" title="Sembunyikan / minimalkan toolbar">',
+                '    <i class="fa fa-chevron-down" aria-hidden="true"></i>',
                 '  </button>',
                 '</div>'
             ].join('');
 
             $('body').append(stickyHtml);
             if (isPreviewMode) {
+                $('#rme-sticky-bar').addClass('is-preview-mode');
                 $('#rme-sticky-bar .rme-autosave-toggle').hide();
                 $('#btn-rme-quick-save, #btn-rme-done').hide();
                 $('#rme-status-text').text('Mode Simulasi (Tidak Disimpan)');
@@ -2219,28 +2766,30 @@ public function getJs()
                 else missing.push(g);
             }
             var pct = total > 0 ? Math.round((filled / total) * 100) : 100;
-            var color = pct >= 80 ? '#10b981' : (pct >= 50 ? '#f59e0b' : '#ef4444');
-            var bg = pct >= 80 ? '#ecfdf5' : (pct >= 50 ? '#fffbeb' : '#fef2f2');
-            var bd = pct >= 80 ? '#a7f3d0' : (pct >= 50 ? '#fde68a' : '#fecaca');
+            var color = pct >= 80 ? '#047857' : (pct >= 50 ? '#92400e' : '#334155');
+            var barColor = pct >= 80 ? '#047857' : (pct >= 50 ? '#d97706' : '#475569');
+            var bg = pct >= 80 ? '#ecfdf5' : (pct >= 50 ? '#fffbeb' : '#f8fafc');
+            var bd = pct >= 80 ? '#a7f3d0' : (pct >= 50 ? '#fde68a' : '#cbd5e1');
 
-            $('#rme-completeness-bar').css({ width: pct + '%', background: color });
-            $('#rme-completeness-txt').text('Kelengkapan ' + pct + '%').css('color', color);
+            $('#rme-completeness-bar').css({ width: pct + '%', background: barColor });
+            $('#rme-completeness-txt').text('Terisi ' + pct + '%').css('color', color);
             $('#rme-completeness-pill').css({ background: bg, borderColor: bd });
             $('#rme-completeness-count').text(filled + '/' + total + ' isian');
 
             var $missBox = $('#rme-completeness-missing').empty();
             if (!missing.length) {
-                $missBox.append($('<div style="color:#047857;font-weight:600;padding:4px 0;"></div>').text('Seluruh isian inti yang tampil sudah terisi!'));
+                $missBox.append($('<div style="color:#047857;font-weight:600;padding:4px 0;"></div>').text('Seluruh isian inti yang tampil sudah terisi.'));
             } else {
-                $missBox.append($('<div style="font-size:11px;color:#64748b;margin-bottom:5px;"></div>').text('Klik item di bawah untuk langsung menuju field yang kosong:'));
+                $missBox.append($('<div style="font-size:11.5px;color:#475569;margin-bottom:6px;"></div>').text('Klik item di bawah untuk langsung menuju kolom kosong:'));
                 var maxShow = Math.min(missing.length, 15);
                 for (var m = 0; m < maxShow; m++) {
                     (function(item) {
-                        var $row = $('<a href="#" style="display:block;padding:4px 6px;border-radius:5px;color:#991b1b;text-decoration:none;border-bottom:1px solid #f1f5f9;"></a>')
+                        var $row = $('<a href="#" style="display:block;padding:5px 6px;border-radius:4px;color:#991b1b;text-decoration:none;border-bottom:1px solid #f1f5f9;"></a>')
                             .text('• ' + item.label)
                             .on('click', function(ev) {
                                 ev.preventDefault();
                                 $('#rme-completeness-pop').hide();
+                                $('#rme-completeness-pill').attr('aria-expanded', 'false');
                                 if (item.el) {
                                     item.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                     setTimeout(function() { try { item.el.focus(); } catch (e) {} }, 250);
@@ -2250,7 +2799,7 @@ public function getJs()
                     })(missing[m]);
                 }
                 if (missing.length > maxShow) {
-                    $missBox.append($('<div style="font-size:10.5px;color:#64748b;margin-top:4px;"></div>').text('... dan ' + (missing.length - maxShow) + ' field lainnya.'));
+                    $missBox.append($('<div style="font-size:11px;color:#475569;margin-top:5px;"></div>').text('... dan ' + (missing.length - maxShow) + ' kolom lainnya.'));
                 }
             }
         }
@@ -2265,11 +2814,21 @@ public function getJs()
             e.preventDefault();
             e.stopPropagation();
             computeRealtimeCompleteness();
-            $('#rme-completeness-pop').toggle();
+            var $pop = $('#rme-completeness-pop');
+            var willOpen = !$pop.is(':visible');
+            $pop.toggle(willOpen);
+            $(this).attr('aria-expanded', willOpen ? 'true' : 'false');
         });
         $(document).on('click', function(e) {
             if (!$(e.target).closest('#rme-completeness-wrap').length) {
                 $('#rme-completeness-pop').hide();
+                $('#rme-completeness-pill').attr('aria-expanded', 'false');
+            }
+        });
+        $(document).on('keydown', function(e) {
+            if (e.key === 'Escape' && $('#rme-completeness-pop').is(':visible')) {
+                $('#rme-completeness-pop').hide();
+                $('#rme-completeness-pill').attr('aria-expanded', 'false').focus();
             }
         });
         setTimeout(computeRealtimeCompleteness, 350);
@@ -2484,7 +3043,7 @@ public function getJs()
             // Opsi 3A: Form baru belum pernah disimpan -> Auto-Save nonaktif sampai pengguna menekan Simpan pertama kali
             autoSaveEnabled = false;
             $('#rme-toggle-autosave').prop('checked', false).prop('disabled', true).closest('.rme-autosave-toggle').attr('title', 'Auto-Save otomatis aktif setelah Anda klik Simpan pertama kali');
-            setStatus('clean', 'Form baru — klik Simpan terlebih dahulu');
+            setStatus('clean', 'Form baru: klik Simpan terlebih dahulu');
         }
 
         // Toggle Auto-Save
@@ -2508,7 +3067,7 @@ public function getJs()
             if (!e.originalEvent && !hasUserInteracted) return;
             hasUserInteracted = true;
             isDirty = true;
-            setStatus('dirty', hasExistingRecordId ? 'Ada perubahan...' : 'Belum disimpan — klik Simpan');
+            setStatus('dirty', hasExistingRecordId ? 'Ada perubahan...' : 'Belum disimpan, klik Simpan');
             if (autoSaveEnabled && hasExistingRecordId) {
                 scheduleAutoSave();
             }
@@ -6087,7 +6646,7 @@ public function getPatientContext($no_rawat)
             if ($fillCount > 0) {
                 $fillTooltip = !empty($fillMissingList)
                     ? 'Terisi ' . $fillFilledFields . '/' . $fillTotalFields . ' isian (' . $fillPct . '%). Belum terisi: ' . implode(', ', $fillMissingList) . ($fillMissingCount > count($fillMissingList) ? ', ...' : '')
-                    : 'Terisi ' . $fillFilledFields . '/' . $fillTotalFields . ' isian (' . $fillPct . '%) — Lengkap';
+                    : 'Terisi ' . $fillFilledFields . '/' . $fillTotalFields . ' isian (' . $fillPct . '%) (Lengkap)';
             }
             $fillBarColor = $fillPct >= 80 ? '#059669' : ($fillPct >= 50 ? '#0284c7' : '#d97706');
             $fillBadgeClass = $fillPct >= 80 ? 'rsgm-badge-emerald' : ($fillPct >= 50 ? 'rsgm-badge-sky' : 'rsgm-badge-amber');

@@ -276,7 +276,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var noRawat = $('#no_rawat').val().trim();
         if (!noRawat) {
-            alert('Masukkan Nomor Rawat atau Nomor Rekam Medis terlebih dahulu!');
+            window.rmeNotify('Masukkan Nomor Rawat atau Nomor Rekam Medis terlebih dahulu!', 'error');
             return;
         }
 
@@ -300,10 +300,10 @@ $(document).ready(function() {
                     $('#agama_kepercayaan').val(d.agama);
                 }
             } else {
-                alert('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan.');
+                window.rmeNotify('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan.', 'error');
             }
         }).fail(function() {
-            alert('Terjadi kesalahan koneksi saat mencari data pasien.');
+            window.rmeNotify('Terjadi kesalahan koneksi saat mencari data pasien.', 'error');
         });
     });
 
@@ -322,7 +322,7 @@ $(document).ready(function() {
         var alamat = $('#alamat_pasien').val();
 
         if (!nm) {
-            alert('Cari data pasien terlebih dahulu!');
+            window.rmeNotify('Cari data pasien terlebih dahulu!', 'error');
             return;
         }
 

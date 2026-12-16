@@ -35,7 +35,7 @@
                                     <a href="{?=url([ADMIN, 'form_rme', 'pulangapscetak', '?id='.$value.id])?}" class="btn btn-xs btn-success" target="_blank"><i class="fa fa-print"></i></a>
                                     <a href="{?=url([ADMIN, 'form_rme', 'pulangapscetak', '?id='.$value.id])?}&pdf=1" class="btn btn-xs btn-danger" target="_blank"><i class="fa fa-file-pdf-o"></i> Unduh PDF</a>
                                     <a href="{?=url([ADMIN, 'form_rme', 'pulangapsform', '?id='.$value.id])?}" class="btn btn-xs btn-primary"><i class="fa fa-edit"></i></a>
-                                    <a href="{?=url([ADMIN, 'form_rme', 'pulangapshapus', '?id='.$value.id])?}" class="btn btn-xs btn-danger" onclick="return confirm('Hapus data?');"><i class="fa fa-trash"></i></a>
+                                    <a href="{?=url([ADMIN, 'form_rme', 'pulangapshapus', '?id='.$value.id])?}" class="btn btn-xs btn-danger" data-rme-confirm="Hapus data?"><i class="fa fa-trash"></i></a>
                                 </td>
                             </tr>
                             {/loop}

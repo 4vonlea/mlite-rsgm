@@ -141,19 +141,19 @@
                                     <table class="table table-bordered table-condensed" style="background-color: #fff; margin-bottom: 0; font-size: 11.5px;">
                                         <tr class="success">
                                             <td style="width: 55px; font-weight: bold; text-align: center;">0</td>
-                                            <td><strong>Tidak ada phlebitis</strong> &mdash; IV line nampak sehat</td>
+                                            <td><strong>Tidak ada phlebitis</strong> - IV line nampak sehat</td>
                                         </tr>
                                         <tr class="warning">
                                             <td style="font-weight: bold; text-align: center;">1 - 2</td>
-                                            <td><strong>Tahap awal</strong> &mdash; Nyeri ringan, eritema atau edema</td>
+                                            <td><strong>Tahap awal</strong> - Nyeri ringan, eritema atau edema</td>
                                         </tr>
                                         <tr style="background-color: #fff3cd;">
                                             <td style="font-weight: bold; text-align: center; color: #856404;">3 - 4</td>
-                                            <td><strong>Awal trombophlebitis</strong> &mdash; Nyeri kanul, eritema, edema, vena keras</td>
+                                            <td><strong>Awal trombophlebitis</strong> - Nyeri kanul, eritema, edema, vena keras</td>
                                         </tr>
                                         <tr class="danger">
                                             <td style="font-weight: bold; text-align: center;">5</td>
-                                            <td><strong>Lanjut</strong> &mdash; Tanda jelas disertai demam/periksia</td>
+                                            <td><strong>Lanjut</strong> - Tanda jelas disertai demam/periksia</td>
                                         </tr>
                                     </table>
                                 </div>
@@ -222,7 +222,7 @@
                                             </div>
 
                                             <!-- CARD TOTAL SKOR & STATUS INTERVENSI -->
-                                            <div style="background-color: #f8fafc; border: 1.5px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 10px; border-left: 4px solid #1e40af;">
+                                            <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-top: 10px;">
                                                 <div style="font-size: 11px; text-transform: uppercase; color: #64748b; font-weight: 700;">
                                                     Hasil Penilaian Hari Ke-{$value.hari}:
                                                 </div>
@@ -409,7 +409,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var noRawat = $('#no_rawat').val().trim();
         if (!noRawat) {
-            alert('Masukkan Nomor Rawat atau Nomor Rekam Medis terlebih dahulu!');
+            window.rmeNotify('Masukkan Nomor Rawat atau Nomor Rekam Medis terlebih dahulu!', 'error');
             return;
         }
 
@@ -427,10 +427,10 @@ $(document).ready(function() {
                     $('#kamar_inap').val(res.ruang_perawatan);
                 }
             } else {
-                alert('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan.');
+                window.rmeNotify('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan.', 'error');
             }
         }).fail(function() {
-            alert('Terjadi kesalahan koneksi saat mencari data pasien.');
+            window.rmeNotify('Terjadi kesalahan koneksi saat mencari data pasien.', 'error');
         });
     });
 
@@ -499,14 +499,14 @@ $(document).ready(function() {
             var dd = String(curr.getDate()).padStart(2, '0');
             $('#tgl_' + h).val(yyyy + '-' + mm + '-' + dd);
         }
-        alert('Tanggal pemantauan Hari Ke-1 s/d Ke-9 berhasil diisi berurutan!');
+        window.rmeNotify('Tanggal pemantauan Hari Ke-1 s/d Ke-9 berhasil diisi berurutan!', 'success');
     });
 
     // 4. Helper: Salin Petugas ke Semua Hari
     $('#btn-isi-petugas-semua').on('click', function() {
         var petugas1 = $('#petugas_1').val().trim();
         if (!petugas1) {
-            alert('Silakan isi Nama Perawat pada Hari Ke-1 terlebih dahulu sebagai acuan!');
+            window.rmeNotify('Silakan isi Nama Perawat pada Hari Ke-1 terlebih dahulu sebagai acuan!', 'error');
             return;
         }
 
@@ -515,7 +515,7 @@ $(document).ready(function() {
                 $('#petugas_' + h).val(petugas1);
             }
         }
-        alert('Nama petugas berhasil disalin ke hari pemantauan lainnya!');
+        window.rmeNotify('Nama petugas berhasil disalin ke hari pemantauan lainnya!', 'success');
     });
 });
 </script>

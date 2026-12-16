@@ -633,7 +633,7 @@ $(document).ready(function() {
 
         if (total === 0) {
             if ($('#tbody-record-nyeri .empty-tr').length === 0) {
-                $('#tbody-record-nyeri').append('<tr class="empty-tr"><td colspan="9" style="text-align: center; color: #94a3b8; padding: 22px;"><em>Belum ada data observasi intervensi nyeri. Klik tombol "+ Tambah Baris Observasi" untuk mencatat.</em></td></tr>');
+                $('#tbody-record-nyeri').append('<tr class="empty-tr"><td colspan="9" style="text-align: center; color: #475569; padding: 22px;"><em>Belum ada data observasi intervensi nyeri. Klik tombol "+ Tambah Baris Observasi" untuk mencatat.</em></td></tr>');
             }
         } else {
             $('#tbody-record-nyeri .empty-tr').remove();
@@ -707,7 +707,7 @@ $(document).ready(function() {
 
         var tglJam = $('#m_tgl_jam').val().trim();
         if (!tglJam) {
-            alert('Tanggal & Waktu Observasi wajib diisi!');
+            window.rmeNotify('Tanggal & Waktu Observasi wajib diisi!', 'error');
             $('#m_tgl_jam').focus();
             return;
         }
@@ -827,17 +827,18 @@ $(document).ready(function() {
     // Hapus Baris
     $(document).on('click', '.btn-hapus-row', function(e) {
         e.preventDefault();
-        if (confirm('Apakah Anda yakin ingin menghapus baris observasi ini?')) {
-            $(this).closest('tr.row-item-nyeri').remove();
+        var $row = $(this).closest('tr.row-item-nyeri');
+        window.rmeConfirm('Apakah Anda yakin ingin menghapus baris observasi ini?', function() {
+            $row.remove();
             renumberRows();
-        }
+        });
     });
 
     // Auto search pasien AJAX
     function cariPasien() {
         var noRawat = $('#no_rawat').val().trim();
         if (!noRawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!', 'error');
             return;
         }
 
@@ -865,12 +866,12 @@ $(document).ready(function() {
                         $('#instalasi_unit').val(res.ruang_perawatan);
                     }
                 } else {
-                    alert('Data pasien tidak ditemukan untuk No. Rawat / RM: ' + noRawat);
+                    window.rmeNotify('Data pasien tidak ditemukan untuk No. Rawat / RM: ' + noRawat, 'error');
                 }
             },
             error: function() {
                 $('#btnCariPasien').prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-                alert('Gagal menghubungi server untuk pencarian pasien.');
+                window.rmeNotify('Gagal menghubungi server untuk pencarian pasien.', 'error');
             }
         });
     }
@@ -1009,9 +1010,7 @@ $(document).ready(function() {
 
         renumberRows();
 
-        if (typeof alert !== 'undefined') {
-            alert('Data contoh simulasi observasi nyeri (2 baris observasi realistis) berhasil dimuat!');
-        }
+        window.rmeNotify('Data contoh simulasi observasi nyeri (2 baris observasi realistis) berhasil dimuat!', 'success');
     });
 
 });

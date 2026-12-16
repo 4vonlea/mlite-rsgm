@@ -1,27 +1,3 @@
-<style>
-.rsgm-reg-form .rsgm-reg-body .panel {
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    box-shadow: none;
-    margin-bottom: 14px;
-    background: #ffffff;
-}
-.rsgm-reg-form .rsgm-reg-body .panel > .panel-heading {
-    background: #f8fafc;
-    border-bottom: 1px solid #e2e8f0;
-    color: #0f172a;
-    font-size: 12.5px;
-    font-weight: 700;
-    padding: 9px 14px;
-    border-radius: 7px 7px 0 0;
-}
-.rsgm-reg-form .rsgm-reg-body .panel-info > .panel-heading { border-left: 4px solid #2563eb; color: #1e3a8a; background: #eff6ff; }
-.rsgm-reg-form .rsgm-reg-body .panel-success > .panel-heading { border-left: 4px solid #16a34a; color: #166534; background: #f0fdf4; }
-.rsgm-reg-form .rsgm-reg-body .panel-warning > .panel-heading { border-left: 4px solid #d97706; color: #92400e; background: #fffbeb; }
-.rsgm-reg-form .rsgm-reg-body .panel-danger > .panel-heading { border-left: 4px solid #dc2626; color: #991b1b; background: #fef2f2; }
-.rsgm-reg-form .rsgm-reg-body .panel > .panel-body { padding: 14px; }
-.rsgm-reg-form .form-horizontal .control-label { font-size: 12px; color: #334155; font-weight: 600; }
-</style>
 <div id="form_soap" class="rsgm-reg-form clearfix">
     <form action="{?=url([ADMIN, 'form_rme', 'icumasuksave'])?}" method="POST" id="frm_icu_masuk" class="form-horizontal">
         <input type="hidden" name="id" value="{$data.id}">
@@ -286,13 +262,13 @@
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        <tr><td>RR /menit</td><td>&le;8</td><td>&mdash;</td><td>9&ndash;11</td><td>12&ndash;20</td><td>&mdash;</td><td>21&ndash;24</td><td>&ge;25</td><td><input type="number" min="0" max="3" name="news2_rr" class="form-control input-sm news2-inp" value="{$data.news2_rr}"></td></tr>
-                                        <tr><td>SpO2 Skala 1</td><td>&le;91%</td><td>92&ndash;93%</td><td>94&ndash;95%</td><td>&ge;96%</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td><input type="number" min="0" max="3" name="news2_spo2" class="form-control input-sm news2-inp" value="{$data.news2_spo2}"></td></tr>
-                                        <tr><td>Oksigen tambahan</td><td>&mdash;</td><td>Ya</td><td>&mdash;</td><td>Tidak</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td><input type="number" min="0" max="2" name="news2_oksigen" class="form-control input-sm news2-inp" value="{$data.news2_oksigen}"></td></tr>
-                                        <tr><td>TD sistolik mmHg</td><td>&le;90</td><td>91&ndash;100</td><td>101&ndash;110</td><td>111&ndash;219</td><td>&mdash;</td><td>&mdash;</td><td>&ge;220</td><td><input type="number" min="0" max="3" name="news2_td" class="form-control input-sm news2-inp" value="{$data.news2_td}"></td></tr>
-                                        <tr><td>Nadi /menit</td><td>&le;40</td><td>&mdash;</td><td>41&ndash;50</td><td>51&ndash;90</td><td>91&ndash;110</td><td>111&ndash;130</td><td>&ge;131</td><td><input type="number" min="0" max="3" name="news2_nadi" class="form-control input-sm news2-inp" value="{$data.news2_nadi}"></td></tr>
-                                        <tr><td>Kesadaran (ACVPU)</td><td>&mdash;</td><td>&mdash;</td><td>&mdash;</td><td>Alert</td><td>&mdash;</td><td>&mdash;</td><td>C/V/P/U</td><td><input type="number" min="0" max="3" name="news2_kesadaran" class="form-control input-sm news2-inp" value="{$data.news2_kesadaran}"></td></tr>
-                                        <tr><td>Suhu &deg;C</td><td>&le;35,0</td><td>&mdash;</td><td>35,1&ndash;36,0</td><td>36,1&ndash;38,0</td><td>38,1&ndash;39,0</td><td>&ge;39,1</td><td>&mdash;</td><td><input type="number" min="0" max="3" name="news2_suhu" class="form-control input-sm news2-inp" value="{$data.news2_suhu}"></td></tr>
+                                        <tr><td>RR /menit</td><td>&le;8</td><td>-</td><td>9&ndash;11</td><td>12&ndash;20</td><td>-</td><td>21&ndash;24</td><td>&ge;25</td><td><input type="number" min="0" max="3" name="news2_rr" class="form-control input-sm news2-inp" value="{$data.news2_rr}"></td></tr>
+                                        <tr><td>SpO2 Skala 1</td><td>&le;91%</td><td>92&ndash;93%</td><td>94&ndash;95%</td><td>&ge;96%</td><td>-</td><td>-</td><td>-</td><td><input type="number" min="0" max="3" name="news2_spo2" class="form-control input-sm news2-inp" value="{$data.news2_spo2}"></td></tr>
+                                        <tr><td>Oksigen tambahan</td><td>-</td><td>Ya</td><td>-</td><td>Tidak</td><td>-</td><td>-</td><td>-</td><td><input type="number" min="0" max="2" name="news2_oksigen" class="form-control input-sm news2-inp" value="{$data.news2_oksigen}"></td></tr>
+                                        <tr><td>TD sistolik mmHg</td><td>&le;90</td><td>91&ndash;100</td><td>101&ndash;110</td><td>111&ndash;219</td><td>-</td><td>-</td><td>&ge;220</td><td><input type="number" min="0" max="3" name="news2_td" class="form-control input-sm news2-inp" value="{$data.news2_td}"></td></tr>
+                                        <tr><td>Nadi /menit</td><td>&le;40</td><td>-</td><td>41&ndash;50</td><td>51&ndash;90</td><td>91&ndash;110</td><td>111&ndash;130</td><td>&ge;131</td><td><input type="number" min="0" max="3" name="news2_nadi" class="form-control input-sm news2-inp" value="{$data.news2_nadi}"></td></tr>
+                                        <tr><td>Kesadaran (ACVPU)</td><td>-</td><td>-</td><td>-</td><td>Alert</td><td>-</td><td>-</td><td>C/V/P/U</td><td><input type="number" min="0" max="3" name="news2_kesadaran" class="form-control input-sm news2-inp" value="{$data.news2_kesadaran}"></td></tr>
+                                        <tr><td>Suhu &deg;C</td><td>&le;35,0</td><td>-</td><td>35,1&ndash;36,0</td><td>36,1&ndash;38,0</td><td>38,1&ndash;39,0</td><td>&ge;39,1</td><td>-</td><td><input type="number" min="0" max="3" name="news2_suhu" class="form-control input-sm news2-inp" value="{$data.news2_suhu}"></td></tr>
                                     </tbody>
                                 </table>
                             </div>
@@ -444,8 +420,8 @@
                 <img src="{$data.ttd_dokter_penilai}" style="max-height: 70px; max-width: 100%;" alt="TTD">
             {/if}
         {else}
-            <div style="color: #94a3b8; font-size: 11.5px; font-style: italic; padding: 6px;">
-                <i class="fa fa-clock-o" style="display: block; font-size: 18px; margin-bottom: 3px; color: #cbd5e1;"></i>
+            <div style="color: #475569; font-size: 11.5px; font-style: italic; padding: 6px;">
+                <i class="fa fa-clock-o" aria-hidden="true" style="display: block; font-size: 18px; margin-bottom: 3px; color: #475569;"></i>
                 Belum Ditandatangani (TTE)
             </div>
         {/if}
@@ -501,8 +477,8 @@
                 <img src="{$data.ttd_dpjp_icu}" style="max-height: 70px; max-width: 100%;" alt="TTD">
             {/if}
         {else}
-            <div style="color: #94a3b8; font-size: 11.5px; font-style: italic; padding: 6px;">
-                <i class="fa fa-clock-o" style="display: block; font-size: 18px; margin-bottom: 3px; color: #cbd5e1;"></i>
+            <div style="color: #475569; font-size: 11.5px; font-style: italic; padding: 6px;">
+                <i class="fa fa-clock-o" aria-hidden="true" style="display: block; font-size: 18px; margin-bottom: 3px; color: #475569;"></i>
                 Belum Ditandatangani (TTE)
             </div>
         {/if}

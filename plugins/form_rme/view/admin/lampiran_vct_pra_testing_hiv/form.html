@@ -762,7 +762,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var no_rawat = $('#no_rawat').val().trim();
         if (!no_rawat) {
-            alert('Silakan masukkan Nomor Rawat atau No. RM terlebih dahulu!');
+            window.rmeNotify('Silakan masukkan Nomor Rawat atau No. RM terlebih dahulu!', 'error');
             return;
         }
 
@@ -790,11 +790,11 @@ $(document).ready(function() {
                     $('#jenis_klien').val('1');
                 }
             } else {
-                alert('Data pasien dengan No. Rawat / RM "' + no_rawat + '" tidak ditemukan.');
+                window.rmeNotify('Data pasien dengan No. Rawat / RM "' + no_rawat + '" tidak ditemukan.', 'error');
             }
         }).fail(function() {
             btn.prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-            alert('Terjadi kesalahan saat mencari data pasien.');
+            window.rmeNotify('Terjadi kesalahan saat mencari data pasien.', 'error');
         });
     });
 
@@ -808,19 +808,19 @@ $(document).ready(function() {
     // Validasi submit form
     $('#form-vct-pra-testing').on('submit', function(e) {
         if (!$('#no_rawat').val()) {
-            alert('Nomor Rawat wajib diisi!');
+            window.rmeNotify('Nomor Rawat wajib diisi!', 'error');
             $('#no_rawat').focus();
             e.preventDefault();
             return false;
         }
         if (!$('#kode_klien').val()) {
-            alert('Kode Klien VCT wajib diisi!');
+            window.rmeNotify('Kode Klien VCT wajib diisi!', 'error');
             $('#kode_klien').focus();
             e.preventDefault();
             return false;
         }
         if (!$('#kd_konselor').val()) {
-            alert('Konselor penanggung jawab wajib dipilih!');
+            window.rmeNotify('Konselor penanggung jawab wajib dipilih!', 'error');
             $('#kd_konselor').focus();
             e.preventDefault();
             return false;

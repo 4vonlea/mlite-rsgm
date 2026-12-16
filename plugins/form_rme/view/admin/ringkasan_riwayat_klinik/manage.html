@@ -52,7 +52,7 @@
                                 <td>
                                     <a href="{?=url([ADMIN, 'form_rme', 'ringkasanriwayatklinikcetak', 'id=' . $value.id])?}" target="_blank" class="btn btn-xs btn-info" title="Cetak"><i class="fa fa-print"></i> Cetak</a>
                                     <a href="{?=url([ADMIN, 'form_rme', 'ringkasanriwayatklinikform', 'id=' . $value.id])?}" class="btn btn-xs btn-warning" title="Edit"><i class="fa fa-edit"></i> Edit</a>
-                                    <a href="{?=url([ADMIN, 'form_rme', 'ringkasanriwayatklinikhapus', 'id=' . $value.id])?}" class="btn btn-xs btn-danger" onclick="return confirm('Yakin ingin menghapus data ini?');" title="Hapus"><i class="fa fa-trash"></i></a>
+                                    <a href="{?=url([ADMIN, 'form_rme', 'ringkasanriwayatklinikhapus', 'id=' . $value.id])?}" class="btn btn-xs btn-danger" data-rme-confirm="Yakin ingin menghapus data ini?" title="Hapus"><i class="fa fa-trash"></i></a>
                                 </td>
                             </tr>
                             {/loop}

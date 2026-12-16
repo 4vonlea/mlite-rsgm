@@ -80,7 +80,7 @@
                                     <a href="{?=url([ADMIN, 'form_rme', 'ans4form', $value.id])?}" class="btn btn-xs btn-warning" title="Edit Data"><i class="fa fa-pencil"></i></a>
                                     <a href="{?=url([ADMIN, 'form_rme', 'ans4cetak', $value.id])?}" class="btn btn-xs btn-primary" target="_blank" title="Cetak HTML"><i class="fa fa-print"></i></a>
                                     <a href="{?=url([ADMIN, 'form_rme', 'ans4cetak', $value.id])?}?pdf=1" class="btn btn-xs btn-danger" target="_blank" title="Download PDF"><i class="fa fa-file-pdf-o"></i> PDF</a>
-                                    <a href="{?=url([ADMIN, 'form_rme', 'ans4manage'])?}?action=delete&id={$value.id}" class="btn btn-xs btn-danger" onclick="return confirm('Apakah Anda yakin ingin menghapus data ini?')" title="Hapus"><i class="fa fa-trash"></i></a>
+                                    <a href="{?=url([ADMIN, 'form_rme', 'ans4manage'])?}?action=delete&id={$value.id}" class="btn btn-xs btn-danger" data-rme-confirm="Apakah Anda yakin ingin menghapus data ini?" title="Hapus"><i class="fa fa-trash"></i></a>
                                 </td>
                             </tr>
                             {/loop}
