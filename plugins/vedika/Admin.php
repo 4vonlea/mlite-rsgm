@@ -2728,6 +2728,7 @@ class Admin extends AdminModule
 
        $reg_periksa = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
        if($reg_periksa['status_lanjut'] == 'Ralan') {
+          $claim_no_rawats = $this->_getClaimNoRawats($no_rawat);
           $result_detail['billing'] = $this->db('mlite_billing')->where('no_rawat', $no_rawat)->like('kd_billing', 'RJ%')->desc('id_billing')->oneArray();
           $result_detail['fullname'] = isset($result_detail['billing']['id_user']) ? $this->core->getUserInfo('fullname', $result_detail['billing']['id_user'], true) : '';
 
@@ -2735,6 +2736,16 @@ class Admin extends AdminModule
             ->join('reg_periksa', 'reg_periksa.kd_poli = poliklinik.kd_poli')
             ->where('reg_periksa.no_rawat', $no_rawat)
             ->oneArray();
+          if (count($claim_no_rawats) > 1 && is_array($result_detail['poliklinik'])) {
+            $sumBiayaRegPdf = $this->db('reg_periksa')
+              ->select(['biaya_reg' => 'SUM(biaya_reg)'])
+              ->in('no_rawat', $claim_no_rawats)
+              ->oneArray();
+            if ($sumBiayaRegPdf && isset($sumBiayaRegPdf['biaya_reg'])) {
+              $result_detail['poliklinik']['biaya_reg'] = floatval($sumBiayaRegPdf['biaya_reg']);
+              $result_detail['poliklinik']['registrasi'] = floatval($sumBiayaRegPdf['biaya_reg']);
+            }
+          }
 
           $result_detail['rawat_jl_dr'] = $this->db('rawat_jl_dr')
             ->select('jns_perawatan.nm_perawatan')
@@ -2742,7 +2753,7 @@ class Admin extends AdminModule
             ->select(['jml' => 'COUNT(rawat_jl_dr.kd_jenis_prw)'])
             ->select(['total_biaya_rawat_dr' => 'SUM(rawat_jl_dr.biaya_rawat)'])
             ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw = rawat_jl_dr.kd_jenis_prw')
-            ->where('rawat_jl_dr.no_rawat', $no_rawat)
+            ->in('rawat_jl_dr.no_rawat', $claim_no_rawats)
             ->group('jns_perawatan.nm_perawatan')
             ->toArray();
 
@@ -2757,7 +2768,7 @@ class Admin extends AdminModule
             ->select(['jml' => 'COUNT(rawat_jl_pr.kd_jenis_prw)'])
             ->select(['total_biaya_rawat_pr' => 'SUM(rawat_jl_pr.biaya_rawat)'])
             ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw = rawat_jl_pr.kd_jenis_prw')
-            ->where('rawat_jl_pr.no_rawat', $no_rawat)
+            ->in('rawat_jl_pr.no_rawat', $claim_no_rawats)
             ->group('jns_perawatan.nm_perawatan')
             ->toArray();
 
@@ -2772,7 +2783,7 @@ class Admin extends AdminModule
             ->select(['jml' => 'COUNT(rawat_jl_drpr.kd_jenis_prw)'])
             ->select(['total_biaya_rawat_drpr' => 'SUM(rawat_jl_drpr.biaya_rawat)'])
             ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw = rawat_jl_drpr.kd_jenis_prw')
-            ->where('rawat_jl_drpr.no_rawat', $no_rawat)
+            ->in('rawat_jl_drpr.no_rawat', $claim_no_rawats)
             ->group('jns_perawatan.nm_perawatan')
             ->toArray();
 
@@ -2783,7 +2794,7 @@ class Admin extends AdminModule
 
           $result_detail['detail_pemberian_obat'] = $this->db('detail_pemberian_obat')
             ->join('databarang', 'databarang.kode_brng=detail_pemberian_obat.kode_brng')
-            ->where('no_rawat', $no_rawat)
+            ->in('detail_pemberian_obat.no_rawat', $claim_no_rawats)
             ->where('detail_pemberian_obat.status', 'Ralan')
             ->toArray();
 
@@ -2794,7 +2805,7 @@ class Admin extends AdminModule
 
           $result_detail['periksa_lab'] = $this->db('periksa_lab')
             ->join('jns_perawatan_lab', 'jns_perawatan_lab.kd_jenis_prw=periksa_lab.kd_jenis_prw')
-            ->where('no_rawat', $no_rawat)
+            ->in('periksa_lab.no_rawat', $claim_no_rawats)
             ->where('periksa_lab.status', 'Ralan')
             ->toArray();
 
@@ -2805,7 +2816,7 @@ class Admin extends AdminModule
 
           $result_detail['periksa_radiologi'] = $this->db('periksa_radiologi')
             ->join('jns_perawatan_radiologi', 'jns_perawatan_radiologi.kd_jenis_prw=periksa_radiologi.kd_jenis_prw')
-            ->where('no_rawat', $no_rawat)
+            ->in('periksa_radiologi.no_rawat', $claim_no_rawats)
             ->where('periksa_radiologi.status', 'Ralan')
             ->toArray();
 
@@ -2815,7 +2826,7 @@ class Admin extends AdminModule
           }
 
           $jumlah_total_operasi = 0;
-          $operasis = $this->db('operasi')->join('paket_operasi', 'paket_operasi.kode_paket=operasi.kode_paket')->where('no_rawat', $no_rawat)->where('operasi.status', 'Ralan')->toArray();
+          $operasis = $this->db('operasi')->join('paket_operasi', 'paket_operasi.kode_paket=operasi.kode_paket')->in('operasi.no_rawat', $claim_no_rawats)->where('operasi.status', 'Ralan')->toArray();
           $result_detail['operasi'] = [];
           foreach ($operasis as $operasi) {
             $operasi['jumlah'] = $operasi['biayaoperator1']+$operasi['biayaoperator2']+$operasi['biayaoperator3']+$operasi['biayaasisten_operator1']+$operasi['biayaasisten_operator2']+$operasi['biayadokter_anak']+$operasi['biayaperawaat_resusitas']+$operasi['biayadokter_anestesi']+$operasi['biayaasisten_anestesi']+$operasi['biayabidan']+$operasi['biayaperawat_luar'];
@@ -2823,7 +2834,7 @@ class Admin extends AdminModule
             $result_detail['operasi'][] = $operasi;
           }
           $jumlah_total_obat_operasi = 0;
-          $obat_operasis = $this->db('beri_obat_operasi')->join('obatbhp_ok', 'obatbhp_ok.kd_obat=beri_obat_operasi.kd_obat')->where('no_rawat', $no_rawat)->toArray();
+          $obat_operasis = $this->db('beri_obat_operasi')->join('obatbhp_ok', 'obatbhp_ok.kd_obat=beri_obat_operasi.kd_obat')->in('beri_obat_operasi.no_rawat', $claim_no_rawats)->toArray();
           $result_detail['obat_operasi'] = [];
           foreach ($obat_operasis as $obat_operasi) {
             $obat_operasi['harga'] = $obat_operasi['hargasatuan'] * $obat_operasi['jumlah'];
@@ -2833,11 +2844,11 @@ class Admin extends AdminModule
 
           $result_detail['resep_pulang'] = $this->db('resep_pulang')
             ->join('databarang', 'databarang.kode_brng=resep_pulang.kode_brng')
-            ->where('resep_pulang.no_rawat', $no_rawat)
+            ->in('resep_pulang.no_rawat', $claim_no_rawats)
             ->toArray();
 
           $result_detail['tambahan_biaya'] = $this->db('tambahan_biaya')
-            ->where('no_rawat', $no_rawat)
+            ->in('no_rawat', $claim_no_rawats)
             ->toArray();
 
        } else {
@@ -3130,21 +3141,22 @@ class Admin extends AdminModule
       ->asc('tgl_perawatan')
       ->asc('jam_rawat')
       ->toArray();
+    $claim_no_rawats_pdf = $this->_getClaimNoRawats($this->revertNorawat($id));
     $rawat_jl_dr = $this->db('rawat_jl_dr')
       ->join('jns_perawatan', 'rawat_jl_dr.kd_jenis_prw=jns_perawatan.kd_jenis_prw')
       ->join('dokter', 'rawat_jl_dr.kd_dokter=dokter.kd_dokter')
-      ->where('no_rawat', $this->revertNorawat($id))
+      ->in('rawat_jl_dr.no_rawat', $claim_no_rawats_pdf)
       ->toArray();
     $rawat_jl_pr = $this->db('rawat_jl_pr')
       ->join('jns_perawatan', 'rawat_jl_pr.kd_jenis_prw=jns_perawatan.kd_jenis_prw')
       ->join('petugas', 'rawat_jl_pr.nip=petugas.nip')
-      ->where('no_rawat', $this->revertNorawat($id))
+      ->in('rawat_jl_pr.no_rawat', $claim_no_rawats_pdf)
       ->toArray();
     $rawat_jl_drpr = $this->db('rawat_jl_drpr')
       ->join('jns_perawatan', 'rawat_jl_drpr.kd_jenis_prw=jns_perawatan.kd_jenis_prw')
       ->join('dokter', 'rawat_jl_drpr.kd_dokter=dokter.kd_dokter')
       ->join('petugas', 'rawat_jl_drpr.nip=petugas.nip')
-      ->where('no_rawat', $this->revertNorawat($id))
+      ->in('rawat_jl_drpr.no_rawat', $claim_no_rawats_pdf)
       ->toArray();
     $rawat_inap_dr = $this->db('rawat_inap_dr')
       ->join('jns_perawatan_inap', 'rawat_inap_dr.kd_jenis_prw=jns_perawatan_inap.kd_jenis_prw')
@@ -3939,14 +3951,55 @@ class Admin extends AdminModule
     exit();
   }
 
+  /**
+   * Kembalikan daftar no_rawat dalam satu episode klaim BPJS.
+   * Jika kunjungan poli spesialis ini merupakan rujukan dari Oral Diagnostic (OD) yang ditautkan
+   * di mlite_rujukan_internal_poli ([NR:<no_rawat>]) dan OD belum punya SEP sendiri, ikut sertakan
+   * no_rawat OD agar total tarif RS (tindakan/registrasi OD + poli tujuan) tergabung utuh ke E-Klaim/PDF
+   * sementara Kasir Rawat Jalan & Laporan tetap terpisah 2 invoice/baris.
+   *
+   * @return string[]
+   */
+  private function _getClaimNoRawats($no_rawat): array
+  {
+    $no_rawat = trim((string)$no_rawat);
+    $list = $no_rawat !== '' ? [$no_rawat] : [];
+    if ($no_rawat === '') {
+      return $list;
+    }
+    try {
+      $pdo = $this->db()->pdo();
+      $st = $pdo->prepare(
+        "SELECT r.no_rawat
+         FROM mlite_rujukan_internal_poli r
+         INNER JOIN reg_periksa rp_od ON rp_od.no_rawat = r.no_rawat
+         LEFT JOIN bridging_sep sep_od ON sep_od.no_rawat = r.no_rawat
+         WHERE r.isi_rujukan LIKE ?
+           AND rp_od.stts != 'Batal'
+           AND sep_od.no_sep IS NULL"
+      );
+      $st->execute(['%[NR:' . $no_rawat . ']%']);
+      foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $odNr) {
+        $odNr = trim((string)$odNr);
+        if ($odNr !== '' && !in_array($odNr, $list, true)) {
+          $list[] = $odNr;
+        }
+      }
+    } catch (\Throwable $e) {
+    }
+    return $list;
+  }
+
   public function getBridgingInacbgs($no_rawat)
   {
+    $no_rawat_real = revertNoRawat($no_rawat);
+    $claim_no_rawats = $this->_getClaimNoRawats($no_rawat_real);
     $reg_periksa = $this->db('reg_periksa')
       ->join('pasien', 'pasien.no_rkm_medis=reg_periksa.no_rkm_medis')
       ->join('poliklinik', 'poliklinik.kd_poli=reg_periksa.kd_poli')
       ->join('dokter', 'dokter.kd_dokter=reg_periksa.kd_dokter')
       ->join('penjab', 'penjab.kd_pj=reg_periksa.kd_pj')
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->where('no_rawat', $no_rawat_real)
       ->oneArray();
     $pemeriksaan = $this->db('pemeriksaan_ralan')->where('no_rawat', $reg_periksa['no_rawat'])->limit(1)->desc('tgl_perawatan')->desc('jam_rawat')->toArray();
     if($reg_periksa['status_lanjut'] == 'Ranap') {
@@ -4007,21 +4060,21 @@ class Admin extends AdminModule
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_dr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_prosedur_non_bedah'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     $biaya_non_bedah_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_pr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_prosedur_non_bedah'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     $biaya_non_bedah_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_drpr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_prosedur_non_bedah'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     /* End prosedur non bedah ralan */
 
@@ -4058,21 +4111,21 @@ class Admin extends AdminModule
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_dr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_prosedur_bedah'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     $biaya_bedah_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_pr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_prosedur_bedah'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     $biaya_bedah_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_drpr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_prosedur_bedah'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     /* End prosedur bedah ralan */
@@ -4103,7 +4156,7 @@ class Admin extends AdminModule
     /* Start biaya operasi */
     $biaya_operasi = $this->db('operasi')
       ->select(['biaya_rawat' => 'SUM(biayaoperator1 + biayaoperator2 + biayaoperator3 + biayaasisten_operator1 + biayaasisten_operator2 + biayadokter_anak + biayaperawaat_resusitas + biayadokter_anestesi + biayaasisten_anestesi + biayabidan + biayaperawat_luar)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->where('status', 'Ralan')
       ->toArray();
 
@@ -4122,11 +4175,18 @@ class Admin extends AdminModule
     }
 
     /* Biaya Konsultasi */
-    $biaya_poliklinik = $this->db('reg_periksa')
-      ->select(['biaya_rawat' => 'SUM(registrasi)'])
-      ->join('poliklinik', 'poliklinik.kd_poli=reg_periksa.kd_poli')
-      ->where('no_rawat', revertNoRawat($no_rawat))
-      ->toArray();
+    if (count($claim_no_rawats) > 1) {
+      $biaya_poliklinik = $this->db('reg_periksa')
+        ->select(['biaya_rawat' => 'SUM(biaya_reg)'])
+        ->in('no_rawat', $claim_no_rawats)
+        ->toArray();
+    } else {
+      $biaya_poliklinik = $this->db('reg_periksa')
+        ->select(['biaya_rawat' => 'SUM(registrasi)'])
+        ->join('poliklinik', 'poliklinik.kd_poli=reg_periksa.kd_poli')
+        ->where('no_rawat', $no_rawat_real)
+        ->toArray();
+    }
 
     $biaya_konsultasi_dr = $this->db('rawat_inap_dr')
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
@@ -4186,11 +4246,11 @@ class Admin extends AdminModule
     /* Biaya Keperawatan */
     $biaya_keperawatan_jl_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(tarif_tindakanpr)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_keperawatan_jl_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(tarif_tindakanpr)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_keperawatan_inap_pr = $this->db('rawat_inap_pr')
       ->select(['biaya_rawat' => 'SUM(tarif_tindakanpr)'])
@@ -4210,15 +4270,15 @@ class Admin extends AdminModule
     /* Biaya Penunjang */
     $biaya_penunjang_jl_dr = $this->db('rawat_jl_dr')
       ->select(['biaya_rawat' => 'SUM(menejemen)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_penunjang_jl_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(menejemen)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_penunjang_jl_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(menejemen)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_penunjang_inap_dr = $this->db('rawat_inap_dr')
       ->select(['biaya_rawat' => 'SUM(menejemen)'])
@@ -4242,7 +4302,7 @@ class Admin extends AdminModule
     $total_biaya_radiologi = 0;
     $rows_periksa_radiologi = $this->db('periksa_radiologi')
     ->join('jns_perawatan_radiologi', 'jns_perawatan_radiologi.kd_jenis_prw=periksa_radiologi.kd_jenis_prw')
-    ->where('no_rawat', revertNoRawat($no_rawat))
+    ->in('periksa_radiologi.no_rawat', $claim_no_rawats)
     ->where('periksa_radiologi.status', 'Ralan')
     ->toArray();
 
@@ -4266,7 +4326,7 @@ class Admin extends AdminModule
 
     $rows_periksa_lab = $this->db('periksa_lab')
     ->join('jns_perawatan_lab', 'jns_perawatan_lab.kd_jenis_prw=periksa_lab.kd_jenis_prw')
-    ->where('no_rawat', revertNoRawat($no_rawat))
+    ->in('periksa_lab.no_rawat', $claim_no_rawats)
     ->where('periksa_lab.status', 'Ralan')
     ->toArray();
 
@@ -4293,21 +4353,21 @@ class Admin extends AdminModule
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_dr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_rehabilitasi'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     $biaya_rehabilitasi_jl_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_pr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_rehabilitasi'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     $biaya_rehabilitasi_jl_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(biaya_rawat)'])
       ->join('jns_perawatan', 'jns_perawatan.kd_jenis_prw=rawat_jl_drpr.kd_jenis_prw')
       ->where('jns_perawatan.kd_kategori', $this->settings->get('vedika.inacbgs_rehabilitasi'))
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
 
     $biaya_rehabilitasi_dr = $this->db('rawat_inap_dr')
@@ -4339,7 +4399,15 @@ class Admin extends AdminModule
 
     $total_biaya_kamar = 0;
     if($reg_periksa['status_lanjut'] == 'Ralan') {
-      $total_biaya_kamar = $reg_periksa['biaya_reg'];
+      if (count($claim_no_rawats) > 1) {
+        $sumKamarReg = $this->db('reg_periksa')
+          ->select(['biaya_reg' => 'SUM(biaya_reg)'])
+          ->in('no_rawat', $claim_no_rawats)
+          ->oneArray();
+        $total_biaya_kamar = floatval($sumKamarReg['biaya_reg'] ?? $reg_periksa['biaya_reg']);
+      } else {
+        $total_biaya_kamar = $reg_periksa['biaya_reg'];
+      }
     }
     $subtotal_biaya_kamar = '0';
     if($reg_periksa['status_lanjut'] == 'Ranap') {
@@ -4383,7 +4451,7 @@ class Admin extends AdminModule
 
     $rows_pemberian_obat = $this->db('detail_pemberian_obat')
     ->join('databarang', 'databarang.kode_brng=detail_pemberian_obat.kode_brng')
-    ->where('detail_pemberian_obat.no_rawat', revertNoRawat($no_rawat))
+    ->in('detail_pemberian_obat.no_rawat', $claim_no_rawats)
     ->where('detail_pemberian_obat.status', 'Ralan')
     ->toArray();
 
@@ -4405,7 +4473,7 @@ class Admin extends AdminModule
 
 
     $jumlah_total_obat_operasi = 0;
-    $obat_operasis = $this->db('beri_obat_operasi')->where('no_rawat', revertNoRawat($no_rawat))->toArray();
+    $obat_operasis = $this->db('beri_obat_operasi')->in('no_rawat', $claim_no_rawats)->toArray();
     foreach ($obat_operasis as $obat_operasi) {
       $obat_operasi['harga'] = $obat_operasi['hargasatuan'] * $obat_operasi['jumlah'];
       $jumlah_total_obat_operasi += $obat_operasi['harga'];
@@ -4419,15 +4487,15 @@ class Admin extends AdminModule
     /* Biaya Alkes */
     $biaya_alkes_jl_dr = $this->db('rawat_jl_dr')
       ->select(['biaya_rawat' => 'SUM(material)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_alkes_jl_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(material)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_alkes_jl_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(material)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_alkes_inap_dr = $this->db('rawat_inap_dr')
       ->select(['biaya_rawat' => 'SUM(material)'])
@@ -4451,15 +4519,15 @@ class Admin extends AdminModule
     /* Biaya BMHP */
     $biaya_bmhp_jl_dr = $this->db('rawat_jl_dr')
       ->select(['biaya_rawat' => 'SUM(bhp)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_bmhp_jl_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(bhp)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_bmhp_jl_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(bhp)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_bmhp_inap_dr = $this->db('rawat_inap_dr')
       ->select(['biaya_rawat' => 'SUM(bhp)'])
@@ -4483,15 +4551,15 @@ class Admin extends AdminModule
     /* Biaya KSO */
     $biaya_sewa_alat_jl_dr = $this->db('rawat_jl_dr')
       ->select(['biaya_rawat' => 'SUM(kso)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_sewa_alat_jl_pr = $this->db('rawat_jl_pr')
       ->select(['biaya_rawat' => 'SUM(kso)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_sewa_alat_jl_drpr = $this->db('rawat_jl_drpr')
       ->select(['biaya_rawat' => 'SUM(kso)'])
-      ->where('no_rawat', revertNoRawat($no_rawat))
+      ->in('no_rawat', $claim_no_rawats)
       ->toArray();
     $biaya_sewa_alat_inap_dr = $this->db('rawat_inap_dr')
       ->select(['biaya_rawat' => 'SUM(kso)'])

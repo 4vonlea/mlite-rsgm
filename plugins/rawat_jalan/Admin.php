@@ -1416,19 +1416,43 @@ class Admin extends AdminModule
             $success = true;
             $query = true;
           } else if (!$existingReg) {
-            // Cegah duplikasi pasien pada poli & tanggal yang sama (misal 2 petugas klik bersamaan)
-            $dupSameDay = $this->db('reg_periksa')
-              ->where('no_rkm_medis', $noRmPost)
-              ->where('tgl_registrasi', $tglReg)
-              ->where('kd_poli', $kdPoliPost)
-              ->where('stts', '!=', 'Batal')
-              ->oneArray();
-            if ($dupSameDay) {
+            // Cegah klik ganda sesaat (<= 10 detik) pada pasien, poli, dan dokter yang sama
+            $dupRecent = null;
+            $stDupReg = $pdo->prepare(
+              "SELECT no_rawat, tgl_registrasi, jam_reg
+               FROM reg_periksa
+               WHERE no_rkm_medis = ? AND tgl_registrasi = ? AND kd_poli = ? AND kd_dokter = ? AND stts != 'Batal'
+               ORDER BY no_rawat DESC LIMIT 1"
+            );
+            $stDupReg->execute([$noRmPost, $tglReg, $kdPoliPost, $kdDokterPost]);
+            $lastSameReg = $stDupReg->fetch(\PDO::FETCH_ASSOC);
+            if ($lastSameReg) {
+              $lastRegTs = strtotime(($lastSameReg['tgl_registrasi'] ?? '') . ' ' . ($lastSameReg['jam_reg'] ?? ''));
+              if ($tglReg === date('Y-m-d') && $lastRegTs !== false && abs(time() - $lastRegTs) <= 10) {
+                $dupRecent = $lastSameReg['no_rawat'] ?? '';
+              } else {
+                try {
+                  $cutoff10s = date('Y-m-d H:i:s', time() - 10);
+                  $stDupLog = $pdo->prepare(
+                    "SELECT no_rawat FROM mlite_pendaftaran_log
+                     WHERE no_rkm_medis = ? AND tanggal_periksa = ? AND kd_poli = ? AND kd_dokter = ? AND created_at >= ?
+                     ORDER BY id DESC LIMIT 1"
+                  );
+                  $stDupLog->execute([$noRmPost, $tglReg, $kdPoliPost, $kdDokterPost, $cutoff10s]);
+                  $recentLogNr = $stDupLog->fetchColumn();
+                  if ($recentLogNr !== false) {
+                    $dupRecent = (string)($recentLogNr ?: ($lastSameReg['no_rawat'] ?? ''));
+                  }
+                } catch (\Throwable $eDupLog) {
+                }
+              }
+            }
+            if ($dupRecent !== null) {
               $pdo->rollBack();
               KuotaDokterService::releaseLock($pdo, $lockKey);
               echo json_encode([
                 'status' => 'error',
-                'msg'    => 'Pasien ini sudah terdaftar pada poliklinik dan tanggal yang sama (No. Rawat: ' . ($dupSameDay['no_rawat'] ?? '') . ').',
+                'msg'    => 'Pendaftaran identik baru saja disimpan beberapa detik lalu (No. Rawat: ' . $dupRecent . '). Silakan tunggu beberapa detik jika memang ingin mendaftarkan kunjungan kedua.',
               ]);
               exit();
             }
