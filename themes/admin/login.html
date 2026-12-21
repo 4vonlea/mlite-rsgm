@@ -79,9 +79,56 @@
         padding: 0;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
         color: var(--auth-text-primary);
-        background: rgba(248, 250, 252, 0.25);
+        background: transparent;
         display: flex;
         flex-direction: column;
+      }
+
+      /* Ambient Video Background (Fallback Wallpaper Statis + Kontrol Jeda) */
+      .rsgm-bg-video-wrap {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+        background: transparent;
+      }
+
+      .rsgm-bg-video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .rsgm-bg-video-scrim {
+        position: absolute;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.22);
+      }
+
+      .rsgm-bg-video-toggle {
+        position: fixed;
+        right: 20px;
+        bottom: 44px;
+        z-index: 30;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 11px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(15, 23, 42, 0.78);
+        color: #f8fafc;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+      }
+
+      .rsgm-bg-video-toggle:hover {
+        background: rgba(15, 23, 42, 0.92);
       }
 
       a[href]:focus-visible,
@@ -92,6 +139,8 @@
       }
 
       .rsgm-auth-stage {
+        position: relative;
+        z-index: 10;
         flex: 1 0 auto;
         min-height: 100vh;
         padding: 28px 16px 56px;
@@ -414,9 +463,20 @@
         .rsgm-auth-footer {
           display: none;
         }
+        .rsgm-bg-video-toggle {
+          right: 12px;
+          bottom: 12px;
+          min-width: 44px;
+          min-height: 44px;
+          padding: 0 12px;
+        }
       }
 
       @media (prefers-reduced-motion: reduce) {
+        .rsgm-bg-video-wrap,
+        .rsgm-bg-video-toggle {
+          display: none !important;
+        }
         *, *::before, *::after {
           transition-duration: 0.01ms !important;
           animation-duration: 0.01ms !important;
@@ -426,6 +486,17 @@
 </head>
 
 <body>
+  <div class="rsgm-bg-video-wrap" aria-hidden="true">
+    <video id="rsgmAuthBgVideo" class="rsgm-bg-video" width="1280" height="720" autoplay muted loop playsinline preload="metadata" poster="{?=url()?}/{$mlite.wallpaper}">
+      <source src="{$mlite.path}/assets/bg-web.mp4" type="video/mp4">
+    </video>
+    <div class="rsgm-bg-video-scrim"></div>
+  </div>
+  <button type="button" id="btnToggleAuthBgVideo" class="rsgm-bg-video-toggle" aria-label="Jeda video latar" aria-pressed="false" title="Jeda atau putar video latar">
+    <i class="fa fa-pause" aria-hidden="true"></i>
+    <span class="hidden-xs">Jeda latar</span>
+  </button>
+
   <main class="rsgm-auth-stage">
     <section id="login" class="rsgm-auth-card" aria-labelledby="adminLoginTitle">
       <div class="rsgm-auth-hero">
@@ -544,6 +615,34 @@
         var ico = toggleBtn.querySelector('i');
         if (ico) ico.className = showing ? 'fa fa-eye' : 'fa fa-eye-slash';
         pwInput.focus();
+      });
+    }
+
+    var bgVideo = document.getElementById('rsgmAuthBgVideo');
+    var bgToggle = document.getElementById('btnToggleAuthBgVideo');
+    if (bgVideo && bgToggle) {
+      var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      function syncBgBtn(isPaused) {
+        bgToggle.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
+        bgToggle.setAttribute('aria-label', isPaused ? 'Putar video latar' : 'Jeda video latar');
+        var ico = bgToggle.querySelector('i');
+        var lbl = bgToggle.querySelector('span');
+        if (ico) ico.className = isPaused ? 'fa fa-play' : 'fa fa-pause';
+        if (lbl) lbl.textContent = isPaused ? 'Putar latar' : 'Jeda latar';
+      }
+      if (reduceMotion) {
+        bgVideo.pause();
+        syncBgBtn(true);
+      }
+      bgToggle.addEventListener('click', function() {
+        if (bgVideo.paused) {
+          var p = bgVideo.play();
+          if (p && typeof p.catch === 'function') p.catch(function() {});
+          syncBgBtn(false);
+        } else {
+          bgVideo.pause();
+          syncBgBtn(true);
+        }
       });
     }
   })();

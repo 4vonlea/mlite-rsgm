@@ -79,6 +79,53 @@
         flex-direction: column;
       }
 
+      /* --- AMBIENT VIDEO BACKGROUND (WITH WALLPAPER FALLBACK & PAUSE CONTROL) --- */
+      .rsgm-bg-video-wrap {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        overflow: hidden;
+        pointer-events: none;
+        background: transparent;
+      }
+
+      .rsgm-bg-video {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+
+      .rsgm-bg-video-scrim {
+        position: absolute;
+        inset: 0;
+        background: rgba(15, 23, 42, 0.16);
+      }
+
+      .rsgm-bg-video-toggle {
+        position: fixed;
+        right: 20px;
+        bottom: 44px;
+        z-index: 30;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 32px;
+        padding: 0 11px;
+        border-radius: 6px;
+        border: 1px solid rgba(255, 255, 255, 0.24);
+        background: rgba(15, 23, 42, 0.78);
+        color: #f8fafc;
+        font-size: 11.5px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+      }
+
+      .rsgm-bg-video-toggle:hover {
+        background: rgba(15, 23, 42, 0.92);
+      }
+
       a[href]:focus-visible,
       button:focus-visible,
       input[type="checkbox"]:focus-visible {
@@ -253,6 +300,7 @@
         align-items: center;
         justify-content: flex-end;
         position: relative;
+        z-index: 10;
       }
 
       /* Hospital Identity Dock (Bottom Left, Clear of Login Card) */
@@ -619,9 +667,20 @@
         .rsgm-pre-nav > li > a.rsgm-pre-icon-btn {
           width: 44px;
         }
+        .rsgm-bg-video-toggle {
+          right: 12px;
+          bottom: 12px;
+          min-width: 44px;
+          min-height: 44px;
+          padding: 0 12px;
+        }
       }
 
       @media (prefers-reduced-motion: reduce) {
+        .rsgm-bg-video-wrap,
+        .rsgm-bg-video-toggle {
+          display: none !important;
+        }
         *, *::before, *::after {
           transition-duration: 0.01ms !important;
           animation-duration: 0.01ms !important;
@@ -630,6 +689,17 @@
     </style>
 </head>
 <body>
+  <!-- VIDEO BACKGROUND (Ringan untuk Web, Fallback Wallpaper Statis) -->
+  <div class="rsgm-bg-video-wrap" aria-hidden="true">
+    <video id="rsgmBgVideo" class="rsgm-bg-video" width="1280" height="720" autoplay muted loop playsinline preload="metadata" poster="{?=url()?}/{?=isset_or($settings.wallpaper)?}">
+      <source src="{?=url()?}/assets/bg-web.mp4" type="video/mp4">
+    </video>
+    <div class="rsgm-bg-video-scrim"></div>
+  </div>
+  <button type="button" id="btnToggleBgVideo" class="rsgm-bg-video-toggle" aria-label="Jeda video latar" aria-pressed="false" title="Jeda atau putar video latar">
+    <i class="fa fa-pause" aria-hidden="true"></i>
+    <span class="hidden-xs">Jeda latar</span>
+  </button>
 
   <!-- MINIMAL 1-ROW PUBLIC HEADER (Hanya Identitas, Anjungan Publik & Bantuan) -->
   <header class="rsgm-pre-header">
@@ -867,6 +937,34 @@
           var ico = toggleBtn.querySelector('i');
           if (ico) ico.className = showing ? 'fa fa-eye' : 'fa fa-eye-slash';
           pwInput.focus();
+        });
+      }
+
+      var bgVideo = document.getElementById('rsgmBgVideo');
+      var bgToggle = document.getElementById('btnToggleBgVideo');
+      if (bgVideo && bgToggle) {
+        var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        function syncBgBtn(isPaused) {
+          bgToggle.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
+          bgToggle.setAttribute('aria-label', isPaused ? 'Putar video latar' : 'Jeda video latar');
+          var ico = bgToggle.querySelector('i');
+          var lbl = bgToggle.querySelector('span');
+          if (ico) ico.className = isPaused ? 'fa fa-play' : 'fa fa-pause';
+          if (lbl) lbl.textContent = isPaused ? 'Putar latar' : 'Jeda latar';
+        }
+        if (reduceMotion) {
+          bgVideo.pause();
+          syncBgBtn(true);
+        }
+        bgToggle.addEventListener('click', function() {
+          if (bgVideo.paused) {
+            var p = bgVideo.play();
+            if (p && typeof p.catch === 'function') p.catch(function() {});
+            syncBgBtn(false);
+          } else {
+            bgVideo.pause();
+            syncBgBtn(true);
+          }
         });
       }
     })();
