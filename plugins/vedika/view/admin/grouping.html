@@ -111,6 +111,12 @@
   <div class="panel-heading">
     <h3 class="panel-title">
       <b>Daftar Pasien Ber-SEP untuk Grouping INA-CBG</b>
+      {if: !empty($satusehat_summary)}
+      <span class="label label-success" style="margin-left:8px;" title="Pasien dengan RME SATUSEHAT lengkap pada halaman ini"><i class="fa fa-heartbeat"></i> SATUSEHAT Lengkap: {?=$satusehat_summary.lengkap?}</span>
+      {if: ($satusehat_summary.parsial + $satusehat_summary.belum) > 0}
+      <span class="label label-warning" style="margin-left:3px;" title="Parsial: {?=$satusehat_summary.parsial?} | Belum: {?=$satusehat_summary.belum?}">Belum Lengkap: {?=$satusehat_summary.parsial + $satusehat_summary.belum?}</span>
+      {/if}
+      {/if}
     </h3>
   </div>
   <div class="table-responsive">
@@ -123,6 +129,7 @@
           <th>Poliklinik & DPJP</th>
           <th>Koding Klinis (ICD-10 / 9-CM)</th>
           <th>Tarif Billing RS</th>
+          <th class="text-center">SATUSEHAT</th>
           <th class="text-center">Status Grouping</th>
           <th class="text-center" style="width:160px;">Aksi Grouping</th>
         </tr>
@@ -161,6 +168,16 @@
           <td>
             <b>Rp {?=number_format($row.tarif_rs, 0, ',', '.')?}</b>
           </td>
+          <td class="text-center" style="white-space:nowrap;">
+            <a href="{?=$row.satusehat_url?}" target="_blank" title="{?=$row.satusehat_title?} (Klik untuk cek/kirim di SATUSEHAT)" style="text-decoration:none;">
+              <span class="label {?=$row.satusehat_badge?}"><i class="fa fa-heartbeat"></i> {?=$row.satusehat_label?}</span>
+            </a>
+            {if: $row.satusehat_status == 'lengkap' && $row.satusehat_finished}
+              <br><small class="text-success" style="font-size:10px;">finished</small>
+            {elseif: !empty($row.satusehat_missing)}
+              <br><small class="text-muted" style="font-size:10px;">{?=$row.satusehat_missing?}</small>
+            {/if}
+          </td>
           <td class="text-center">
             {if: $row.is_grouped}
               <span class="label label-success"><i class="fa fa-check"></i> Sudah Grouping</span>
@@ -186,7 +203,7 @@
         {/loop}
         {else}
         <tr>
-          <td colspan="8" class="text-center" style="padding:30px;">
+          <td colspan="9" class="text-center" style="padding:30px;">
             <i class="fa fa-info-circle fa-2x text-muted"></i><br>
             <b style="font-size:14px;color:#4a5568;">Tidak ada data pasien ber-SEP pada periode ini.</b><br>
             <span class="text-muted">Gunakan filter periode di atas untuk menampilkan data pasien bulan lain.</span>

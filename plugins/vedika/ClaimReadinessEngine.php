@@ -423,6 +423,67 @@ class ClaimReadinessEngine
             'action_url' => url([ADMIN, 'vedika', 'berkasperawatan', convertNorawat($no_rawat)])
         ];
 
+        // 9.5 INTEROPERABILITAS RME SATUSEHAT (Kepatuhan SE 2027 - Informatif, tidak mengurangi skor wajib eksisting)
+        $ssRow = null;
+        $ssEncFinished = false;
+        try {
+            $ssStmt = $this->db->pdo()->prepare("SELECT id_encounter, id_condition, id_procedure, id_composition FROM mlite_satu_sehat_response WHERE no_rawat = ? LIMIT 1");
+            $ssStmt->execute([$no_rawat]);
+            $ssRow = $ssStmt->fetch(\PDO::FETCH_ASSOC) ?: null;
+        } catch (\Throwable $e) {
+            $ssRow = null;
+        }
+        try {
+            $ssEncStmt = $this->db->pdo()->prepare("SELECT encounter_status FROM mlite_satu_sehat_encounter_status WHERE no_rawat = ? LIMIT 1");
+            $ssEncStmt->execute([$no_rawat]);
+            $ssEncFinished = (trim((string) $ssEncStmt->fetchColumn()) === 'finished');
+        } catch (\Throwable $e) {
+            $ssEncFinished = false;
+        }
+
+        $hasEnc = !empty($ssRow['id_encounter']);
+        $hasCond = !empty($ssRow['id_condition']);
+        $hasProc = !empty($ssRow['id_procedure']);
+        $hasComp = !empty($ssRow['id_composition']);
+        $needsProc = (count($prosedurs) > 0);
+
+        $ssMissing = [];
+        if (!$hasEnc) $ssMissing[] = 'Encounter';
+        if (!$hasCond) $ssMissing[] = 'Condition (ICD-10)';
+        if ($needsProc && !$hasProc) $ssMissing[] = 'Procedure (ICD-9-CM)';
+        if (!$hasComp) $ssMissing[] = 'Resume Medis (Composition)';
+
+        $isSatusehatReady = empty($ssMissing);
+        if ($isSatusehatReady) {
+            $ssValue = $ssEncFinished ? 'Lengkap (Encounter Finished)' : 'Lengkap (Encounter Arrived)';
+        } elseif ($hasEnc) {
+            $ssValue = 'Parsial (' . count($ssMissing) . ' item belum)';
+        } else {
+            $ssValue = 'Belum Terkirim';
+        }
+        $ssDetailParts = [
+            'Encounter: ' . ($hasEnc ? ($ssEncFinished ? 'OK (finished)' : 'OK (arrived)') : 'Belum'),
+            'Condition: ' . ($hasCond ? 'OK' : 'Belum'),
+            'Procedure: ' . ($hasProc ? 'OK' : ($needsProc ? 'Belum' : 'N/A')),
+            'Resume: ' . ($hasComp ? 'OK' : 'Belum')
+        ];
+        $ssUrl = url([ADMIN, 'satu_sehat', 'response', '?tanggal_awal=' . $pasien['tgl_registrasi'] . '&tanggal_akhir=' . $pasien['tgl_registrasi'] . '&search=' . urlencode($no_rawat)]);
+
+        $items['satusehat'] = [
+            'name' => 'Integrasi RME SATUSEHAT',
+            'category' => 'Interoperabilitas RME',
+            'requirement' => 'Kepatuhan RME 2027',
+            'is_ready' => $isSatusehatReady,
+            'value' => $ssValue,
+            'detail' => implode(' | ', $ssDetailParts),
+            'reason' => 'Pengiriman Encounter, Condition, Procedure, dan Resume Medis ke SATUSEHAT Kemenkes sebagai bukti RME pra-klaim.',
+            'source_module' => 'satu_sehat',
+            'pic' => 'Auto-Send SATUSEHAT / Tim RM',
+            'action_label' => 'Cek / Kirim SATUSEHAT',
+            'action_url' => $ssUrl,
+            'action_target' => '_blank'
+        ];
+
         // 10. VERIFIKASI INTERNAL (ADMINISTRASI & MEDIS)
         $verifStmt = $this->db->pdo()->prepare("SELECT * FROM mlite_klaim_verifikasi WHERE no_rawat = ? LIMIT 1");
         $verifStmt->execute([$no_rawat]);

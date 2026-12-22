@@ -302,6 +302,7 @@ try {
         $failedSteps = [];
         $depMap = [
             'clinical_impression' => ['condition'],
+            'encounter_finish' => ['condition'],
             'medication_dispense' => ['medication_request'],
             'medication_statement' => ['medication_request'],
             'lab_specimen' => ['lab_request'],

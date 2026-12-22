@@ -10,6 +10,7 @@ class Site extends SiteModule
     {
         $this->route('satu-sehat/ping', 'pingAutoSend');
         $this->route('satu-sehat/encounter/(:any)', 'forwardEncounter');
+        $this->route('satu-sehat/encounter-finish/(:any)', 'forwardEncounterFinish');
         $this->route('satu-sehat/condition/(:any)', 'forwardCondition');
         $this->route('satu-sehat/observation/(:any)/(:any)', 'forwardObservation');
         $this->route('satu-sehat/procedure/(:any)', 'forwardProcedure');
@@ -57,6 +58,20 @@ class Site extends SiteModule
         $admin = new \Plugins\Satu_Sehat\Admin($this->core);
         $admin->init();
         return $admin->getEncounter($no_rawat, false);
+    }
+
+    public function forwardEncounterFinish($no_rawat = null)
+    {
+        if ($no_rawat === null && isset($_GET['no_rawat'])) {
+            $no_rawat = $_GET['no_rawat'];
+        }
+        if ($no_rawat === null) {
+            echo json_encode(['error' => 'no_rawat kosong']);
+            exit();
+        }
+        $admin = new \Plugins\Satu_Sehat\Admin($this->core);
+        $admin->init();
+        return $admin->getUpdateEncounter($no_rawat, false);
     }
 
     public function forwardCondition($no_rawat = null)

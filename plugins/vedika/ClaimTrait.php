@@ -115,6 +115,142 @@ trait ClaimTrait
     }
 
     /**
+     * Lampirkan ringkasan status pengiriman RME SATUSEHAT pada daftar baris pasien Vedika.
+     * Menggunakan batch query ringan (aman bila tabel tracking belum terbentuk).
+     *
+     * @param array<int, array<string, mixed>> $rows
+     * @return array{lengkap:int,parsial:int,belum:int,finished:int}
+     */
+    protected function attachSatusehatStatus(array &$rows)
+    {
+        $summary = ['lengkap' => 0, 'parsial' => 0, 'belum' => 0, 'finished' => 0];
+        if (empty($rows)) {
+            return $summary;
+        }
+
+        $noRawats = [];
+        foreach ($rows as $r) {
+            $nr = trim((string) ($r['no_rawat'] ?? ''));
+            if ($nr !== '') {
+                $noRawats[$nr] = true;
+            }
+        }
+        $nrList = array_keys($noRawats);
+        if (empty($nrList)) {
+            return $summary;
+        }
+
+        $ph = implode(',', array_fill(0, count($nrList), '?'));
+        $respMap = [];
+        $encStatusMap = [];
+        $procCountMap = [];
+
+        try {
+            $stmt = $this->db()->pdo()->prepare(
+                "SELECT no_rawat, id_encounter, id_condition, id_procedure, id_composition
+                 FROM mlite_satu_sehat_response
+                 WHERE no_rawat IN ($ph)"
+            );
+            $stmt->execute($nrList);
+            foreach ((array) $stmt->fetchAll(\PDO::FETCH_ASSOC) as $sr) {
+                $respMap[$sr['no_rawat']] = $sr;
+            }
+        } catch (\Throwable $e) {
+        }
+
+        try {
+            $stmt = $this->db()->pdo()->prepare(
+                "SELECT no_rawat, encounter_status
+                 FROM mlite_satu_sehat_encounter_status
+                 WHERE no_rawat IN ($ph)"
+            );
+            $stmt->execute($nrList);
+            foreach ((array) $stmt->fetchAll(\PDO::FETCH_ASSOC) as $er) {
+                $encStatusMap[$er['no_rawat']] = trim((string) ($er['encounter_status'] ?? ''));
+            }
+        } catch (\Throwable $e) {
+        }
+
+        try {
+            $stmt = $this->db()->pdo()->prepare(
+                "SELECT no_rawat, COUNT(*) AS cnt
+                 FROM prosedur_pasien
+                 WHERE no_rawat IN ($ph)
+                 GROUP BY no_rawat"
+            );
+            $stmt->execute($nrList);
+            foreach ((array) $stmt->fetchAll(\PDO::FETCH_ASSOC) as $pr) {
+                $procCountMap[$pr['no_rawat']] = (int) $pr['cnt'];
+            }
+        } catch (\Throwable $e) {
+        }
+
+        foreach ($rows as $idx => $r) {
+            $nr = trim((string) ($r['no_rawat'] ?? ''));
+            $tgl = trim((string) ($r['tgl_registrasi'] ?? ''));
+            if ($tgl === '' && preg_match('#^(\d{4})/(\d{2})/(\d{2})/#', $nr, $m)) {
+                $tgl = $m[1] . '-' . $m[2] . '-' . $m[3];
+            }
+
+            $sr = $respMap[$nr] ?? null;
+            $hasEnc = !empty($sr['id_encounter']);
+            $hasCond = !empty($sr['id_condition']);
+            $hasProc = !empty($sr['id_procedure']);
+            $hasComp = !empty($sr['id_composition']);
+            $needsProc = (($procCountMap[$nr] ?? 0) > 0);
+            $isFinished = ($hasEnc && (($encStatusMap[$nr] ?? '') === 'finished'));
+
+            $missingShort = [];
+            if (!$hasEnc) $missingShort[] = 'Enc';
+            if (!$hasCond) $missingShort[] = 'Cond';
+            if ($needsProc && !$hasProc) $missingShort[] = 'Proc';
+            if (!$hasComp) $missingShort[] = 'Resume';
+
+            if (!$hasEnc) {
+                $st = 'belum';
+                $label = 'Belum';
+                $badge = 'label-danger';
+                $summary['belum']++;
+            } elseif (empty($missingShort)) {
+                $st = 'lengkap';
+                $label = 'Lengkap';
+                $badge = 'label-success';
+                $summary['lengkap']++;
+            } else {
+                $st = 'parsial';
+                $label = 'Parsial';
+                $badge = 'label-warning';
+                $summary['parsial']++;
+            }
+            if ($isFinished) {
+                $summary['finished']++;
+            }
+
+            $titleParts = [
+                'Encounter: ' . ($hasEnc ? ($isFinished ? 'OK (finished)' : 'OK (arrived)') : 'Belum'),
+                'Condition: ' . ($hasCond ? 'OK' : 'Belum'),
+                'Procedure: ' . ($hasProc ? 'OK' : ($needsProc ? 'Belum' : 'N/A')),
+                'Resume: ' . ($hasComp ? 'OK' : 'Belum')
+            ];
+            $qStr = http_build_query([
+                'tanggal_awal' => $tgl,
+                'tanggal_akhir' => $tgl,
+                'search' => $nr
+            ]);
+
+            $rows[$idx]['satusehat_status'] = $st;
+            $rows[$idx]['satusehat_label'] = $label;
+            $rows[$idx]['satusehat_badge'] = $badge;
+            $rows[$idx]['satusehat_finished'] = $isFinished;
+            $rows[$idx]['satusehat_missing'] = !empty($missingShort) ? ('-' . implode(', -', $missingShort)) : '';
+            $rows[$idx]['satusehat_title'] = implode(' | ', $titleParts);
+            $rows[$idx]['satusehat_url'] = url([ADMIN, 'satu_sehat', 'response', '?' . $qStr]);
+        }
+
+        return $summary;
+    }
+
+    /**
      * AJAX Endpoint: Cek Kesiapan Klaim Real-Time
      */
     public function anyCheckReadiness($no_rawat = null)
@@ -840,6 +976,7 @@ trait ClaimTrait
             }
         }
 
+        $satusehatSummary = $this->attachSatusehatStatus($rows);
         $polis = $this->db('poliklinik')->where('status', '1')->toArray();
 
         // Siapkan data tombol halaman
@@ -856,6 +993,7 @@ trait ClaimTrait
 
         return $this->draw('belumsiap.html', [
             'rows' => $rows,
+            'satusehat_summary' => $satusehatSummary,
             'tgl_awal' => $tgl_awal,
             'tgl_akhir' => $tgl_akhir,
             'periode' => $periode,
@@ -1004,6 +1142,8 @@ trait ClaimTrait
             }
         }
 
+        $satusehatSummary = $this->attachSatusehatStatus($rows);
+
         // Ambil daftar batch aktif untuk dropdown tambah ke batch
         $batches = $this->db('mlite_klaim_batch')->where('status_batch', 'draft')->toArray();
 
@@ -1021,6 +1161,7 @@ trait ClaimTrait
 
         return $this->draw('siapklaim.html', [
             'rows' => $rows,
+            'satusehat_summary' => $satusehatSummary,
             'tgl_awal' => $tgl_awal,
             'tgl_akhir' => $tgl_akhir,
             'periode' => $periode,
@@ -1402,8 +1543,11 @@ trait ClaimTrait
             $rows[] = $row;
         }
 
+        $satusehatSummary = $this->attachSatusehatStatus($rows);
+
         return $this->draw('grouping.html', [
             'rows' => $rows,
+            'satusehat_summary' => $satusehatSummary,
             'tgl_awal' => $tgl_awal,
             'tgl_akhir' => $tgl_akhir,
             'periode' => $periode,
