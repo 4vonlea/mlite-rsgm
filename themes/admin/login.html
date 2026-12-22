@@ -432,7 +432,10 @@
         height: 32px;
         padding: 0 20px;
         background: rgba(255, 255, 255, 0.92);
+        backdrop-filter: blur(10px);
+        -webkit-backdrop-filter: blur(10px);
         border-top: 1px solid var(--auth-border-subtle);
+        box-shadow: 0 -2px 10px rgba(15, 23, 42, 0.04);
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -441,10 +444,27 @@
         z-index: 1000;
       }
 
+      .rsgm-auth-footer-credit {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .rsgm-auth-heart {
+        color: #dc2626;
+        margin: 0 1px;
+      }
+
+      .rsgm-auth-sep {
+        color: var(--auth-border);
+        user-select: none;
+      }
+
       .rsgm-auth-footer a {
-        color: var(--auth-text-secondary);
+        color: var(--auth-text-primary);
         font-weight: 600;
         text-decoration: none;
+        transition: color 0.15s ease;
       }
 
       .rsgm-auth-footer a:hover {
@@ -597,8 +617,12 @@
   </main>
 
   <footer class="rsgm-auth-footer">
-    <span>{$mlite.nama_instansi}</span>
-    <span>mLITE {$mlite.version} &middot; <a href="https://basoro.id/" target="_blank" rel="noopener">drg. F. Basoro</a></span>
+    <span class="rsgm-auth-footer-inst">{$mlite.nama_instansi}</span>
+    <span class="rsgm-auth-footer-credit">
+      <span>Made with <i class="fa fa-heart rsgm-auth-heart" aria-hidden="true"></i> by <a href="https://basoro.id/" target="_blank" rel="noopener">drg. F. Basoro</a></span>
+      <span class="rsgm-auth-sep" aria-hidden="true">&middot;</span>
+      <span class="rsgm-auth-powered">{$mlite.powered}</span>
+    </span>
   </footer>
 
   <script>

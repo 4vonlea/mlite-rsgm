@@ -3600,7 +3600,7 @@ class Admin extends AdminModule
             ) END AS laundry,
             CASE WHEN aps.id IS NOT NULL THEN 0 ELSE (SELECT IFNULL(SUM(biaya),0) FROM periksa_radiologi WHERE no_rawat=b.no_rawat AND status='Ralan') END AS radiologi,
             CASE WHEN aps.unit = 'apotek' THEN b.jumlah_bayar WHEN aps.id IS NOT NULL THEN 0 ELSE (
-                (SELECT IFNULL(SUM(total+embalase+tuslah),0) FROM detail_pemberian_obat WHERE no_rawat=b.no_rawat AND status='Ralan') +
+                (SELECT IFNULL(SUM(total),0) FROM detail_pemberian_obat WHERE no_rawat=b.no_rawat AND status='Ralan') +
                 (SELECT IFNULL(SUM(total),0) FROM resep_pulang WHERE no_rawat=b.no_rawat) +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_pr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'FART%') +
                 (SELECT IFNULL(SUM(biaya_rawat),0) FROM rawat_jl_dr WHERE no_rawat=b.no_rawat AND stts_bayar != 'Suspen' AND kd_jenis_prw LIKE 'FART%') +
