@@ -147,7 +147,11 @@
               <div class="form-group">
                 <label for="no_ktp" class="col-sm-3 control-label">Nomor KTP</label>
                 <div class="col-sm-9">
-                  <input type="text" name="no_ktp" id="no_ktp" class="form-control no_ktp" placeholder="16 digit NIK (tekan Enter untuk cek BPJS)" maxlength="16" inputmode="numeric" autocomplete="off" value="{$pasien.no_ktp}">
+                  <div class="rsgm-input-icon rsgm-search-wrap">
+                    <i class="fa fa-id-card-o rsgm-field-icon"></i>
+                    <input type="text" name="no_ktp" id="no_ktp" class="form-control no_ktp" style="padding-right: 96px !important;" placeholder="16 digit NIK (tekan Enter untuk cek BPJS)" maxlength="16" inputmode="numeric" autocomplete="off" value="{$pasien.no_ktp}">
+                    <button type="button" id="btn_cek_bpjs_ktp" class="rsgm-search-trigger" title="Cek data peserta BPJS berdasarkan NIK (Enter)">Cek BPJS &#8629;</button>
+                  </div>
                 </div>
               </div>
               <div class="form-group">
@@ -449,60 +453,80 @@
     } catch(e) {}
   }
 
-  {if: $cek_pcare}
-  $("#no_ktp").on('keyup', function (event) {
+  function cekBpjsByKtp() {
     var baseURL = mlite.url + '/' + mlite.admin;
     var tgl = $('input:text[name=tgl_daftar]').val();
-    var no_ktp = $('input:text[name=no_ktp]').val();
+    var no_ktp = $.trim($('input:text[name=no_ktp]').val() || '');
+    if (no_ktp === '') {
+      alert('Masukkan 16 digit NIK terlebih dahulu.');
+      $('#no_ktp').focus();
+      return;
+    }
+
+    var btnEl = $('#btn_cek_bpjs_ktp');
+    if (btnEl.prop('disabled')) return;
+    var origHtml = btnEl.html();
+    btnEl.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Cek...');
+
+    {if: $cek_pcare}
     var url = baseURL + '/pcare/byjeniskartu/nik/' + no_ktp + '/' + tgl + '?t=' + mlite.token;
-
-    if (event.key === 'Enter' || event.keyCode === 13) {
-      $.get(url, function(raw){
-        var data = parseBpjsResponse(raw);
-        if(!data || !data.metaData) {
-          alert('Koneksi ke server BPJS terputus atau format respon tidak valid.');
-        } else if(data.metaData.code == 200) {
-          $('.nama').val(data.response.nama);
-          $('.noKartu').val(data.response.noKartu);
-          setGenderFromBPJS(data.response.sex);
-          $('.tgl_lahir').val(moment(data.response.tglLahir, ['DD-MM-YYYY', 'YYYY-MM-DD']).format('DD-MM-YYYY'));
-          $('.noTelepon').val(data.response.noHP);
-          if(data.response.kdProviderPst && (data.response.kdProviderPst.kdProvider !== '{$usernamePcare}' || data.response.kdProviderPst.kdProviderGigi !== '{$usernamePcare}')){
-            alert('Pasien tidak terdaftar sebagai peserta.');
-          }
-        } else {
-          alert(data.metaData.message);
+    $.get(url, function(raw){
+      var data = parseBpjsResponse(raw);
+      if(!data || !data.metaData) {
+        alert('Koneksi ke server BPJS terputus atau format respon tidak valid.');
+      } else if(data.metaData.code == 200) {
+        $('.nama').val(data.response.nama);
+        $('.noKartu').val(data.response.noKartu);
+        setGenderFromBPJS(data.response.sex);
+        $('.tgl_lahir').val(moment(data.response.tglLahir, ['DD-MM-YYYY', 'YYYY-MM-DD']).format('DD-MM-YYYY'));
+        $('.noTelepon').val(data.response.noHP);
+        if(data.response.kdProviderPst && (data.response.kdProviderPst.kdProvider !== '{$usernamePcare}' || data.response.kdProviderPst.kdProviderGigi !== '{$usernamePcare}')){
+          alert('Pasien tidak terdaftar sebagai peserta.');
         }
-      });
-    }
-  });
-  {else}
-  $("#no_ktp").on('keyup', function (event) {
-    var baseURL = mlite.url + '/' + mlite.admin;
-    var tgl = $('input:text[name=tgl_daftar]').val();
-    var no_ktp = $('input:text[name=no_ktp]').val();
+      } else {
+        alert(data.metaData.message);
+      }
+    }).fail(function(){
+      alert('Gagal menghubungi server BPJS.');
+    }).always(function(){
+      btnEl.prop('disabled', false).html(origHtml);
+    });
+    {else}
     var url = baseURL + '/vclaim/bynik/' + no_ktp + '/' + tgl + '?t=' + mlite.token;
-
-    if (event.key === 'Enter' || event.keyCode === 13) {
-      $.get(url, function(raw){
-        var data = parseBpjsResponse(raw);
-        if(!data || !data.metaData) {
-          alert('Koneksi ke server BPJS terputus atau format respon tidak valid.');
-        } else if(data.metaData.code == 200) {
-          $('.nama').val(data.response.peserta.nama);
-          $('.noKartu').val(data.response.peserta.noKartu);
-          setGenderFromBPJS(data.response.peserta.sex);
-          $('.tgl_lahir').val(moment(data.response.peserta.tglLahir, ['YYYY-MM-DD', 'DD-MM-YYYY']).format('DD-MM-YYYY'));
-          if (data.response.peserta.mr) {
-            $('.noTelepon').val(data.response.peserta.mr.noTelepon);
-          }
-        } else {
-          alert(data.metaData.message);
+    $.get(url, function(raw){
+      var data = parseBpjsResponse(raw);
+      if(!data || !data.metaData) {
+        alert('Koneksi ke server BPJS terputus atau format respon tidak valid.');
+      } else if(data.metaData.code == 200) {
+        $('.nama').val(data.response.peserta.nama);
+        $('.noKartu').val(data.response.peserta.noKartu);
+        setGenderFromBPJS(data.response.peserta.sex);
+        $('.tgl_lahir').val(moment(data.response.peserta.tglLahir, ['YYYY-MM-DD', 'DD-MM-YYYY']).format('DD-MM-YYYY'));
+        if (data.response.peserta.mr) {
+          $('.noTelepon').val(data.response.peserta.mr.noTelepon);
         }
-      });
+      } else {
+        alert(data.metaData.message);
+      }
+    }).fail(function(){
+      alert('Gagal menghubungi server BPJS.');
+    }).always(function(){
+      btnEl.prop('disabled', false).html(origHtml);
+    });
+    {/if}
+  }
+
+  $("#no_ktp").on('keyup', function (event) {
+    if (event.key === 'Enter' || event.keyCode === 13) {
+      event.preventDefault();
+      cekBpjsByKtp();
     }
   });
-  {/if}
+
+  $("#btn_cek_bpjs_ktp").on('click', function (event) {
+    event.preventDefault();
+    cekBpjsByKtp();
+  });
   {if: $cek_pcare}
   $("#no_peserta").on('keyup', function (event) {
     var baseURL = mlite.url + '/' + mlite.admin;
