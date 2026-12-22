@@ -9,20 +9,112 @@ use LZCompressor\LZString;
 class Admin extends AdminModule
 {
   protected $oral_diagnostic;
+  protected $oral_diagnostic_integrasi;
   protected $consid;
   protected $secretkey;
   protected $user_key;
   protected $api_url;
   protected $assign = [];
   private $_uploads = WEBAPPS_PATH . '/berkasrawat/pages/upload';
+  private $odiPoliEnsured = false;
 
   public function init()
   {
     $this->oral_diagnostic = 'OD';
+    $this->oral_diagnostic_integrasi = 'ODI';
     $this->consid = $this->settings->get('settings.BpjsConsID');
     $this->secretkey = $this->settings->get('settings.BpjsSecretKey');
     $this->user_key = $this->settings->get('settings.BpjsUserKey');
     $this->api_url = $this->settings->get('settings.BpjsApiUrl');
+  }
+
+  /**
+   * Pastikan poliklinik OD Integrasi (Coass) dengan kode 'ODI' tersedia di tabel poliklinik.
+   * Tarif registrasi awal 0 (dapat diubah sewaktu-waktu di menu Master -> Poliklinik).
+   */
+  private function _ensureOdIntegrasiPoli()
+  {
+    if ($this->odiPoliEnsured) {
+      return;
+    }
+    $this->odiPoliEnsured = true;
+    try {
+      $exists = $this->db('poliklinik')->where('kd_poli', $this->oral_diagnostic_integrasi)->oneArray();
+      if (!$exists) {
+        $this->db('poliklinik')->save([
+          'kd_poli' => $this->oral_diagnostic_integrasi,
+          'nm_poli' => 'Oral Diagnostic Integrasi',
+          'registrasi' => 0,
+          'registrasilama' => 0,
+          'status' => '1',
+        ]);
+      }
+    } catch (\Throwable $e) {
+    }
+  }
+
+  /**
+   * Normalisasi pilihan unit OD: 'OD' (OD Utama), 'ODI' (OD Integrasi / Coass), atau 'ALL' (opsional).
+   */
+  private function _normalizeOdUnit($raw, $allowAll = false)
+  {
+    $val = strtoupper(trim((string) $raw));
+    if ($val === $this->oral_diagnostic_integrasi) {
+      return $this->oral_diagnostic_integrasi;
+    }
+    if ($allowAll && $val === 'ALL') {
+      return 'ALL';
+    }
+    return $this->oral_diagnostic;
+  }
+
+  private function _isOdPoli($kd_poli)
+  {
+    $code = strtoupper(trim((string) $kd_poli));
+    return ($code === $this->oral_diagnostic || $code === $this->oral_diagnostic_integrasi);
+  }
+
+  /**
+   * Tentukan unit OD yang boleh diakses akun aktif berdasarkan hak akses unit (mlite_users.cap).
+   * - Role admin / rekammedis: selalu bebas mengakses OD & ODI.
+   * - Role lain dengan cap hanya 'OD': terkunci ke ['OD'].
+   * - Role lain dengan cap hanya 'ODI': terkunci ke ['ODI'].
+   * - Role lain dengan cap 'OD' + 'ODI' atau belum mencantumkan keduanya: bebas mengakses ['OD', 'ODI'].
+   *
+   * @return array<int, string>
+   */
+  private function _resolveAllowedOdUnits()
+  {
+    $role = strtolower(trim((string) $this->core->getUserInfo('role', null, true)));
+    if ($role === 'admin' || $role === 'rekammedis') {
+      return [$this->oral_diagnostic, $this->oral_diagnostic_integrasi];
+    }
+
+    $capRaw = (string) $this->core->getUserInfo('cap', null, true);
+    $caps = array_values(array_filter(array_map(function ($item) {
+      return strtoupper(trim((string) $item));
+    }, explode(',', $capRaw))));
+
+    $hasOd = in_array($this->oral_diagnostic, $caps, true);
+    $hasOdi = in_array($this->oral_diagnostic_integrasi, $caps, true);
+
+    if ($hasOd && !$hasOdi) {
+      return [$this->oral_diagnostic];
+    }
+    if ($hasOdi && !$hasOd) {
+      return [$this->oral_diagnostic_integrasi];
+    }
+
+    return [$this->oral_diagnostic, $this->oral_diagnostic_integrasi];
+  }
+
+  private function _enforceOdUnitAccess($requestedUnit, $allowAll = false)
+  {
+    $allowed = $this->_resolveAllowedOdUnits();
+    if (count($allowed) === 1) {
+      return $allowed[0];
+    }
+    return $this->_normalizeOdUnit($requestedUnit, $allowAll);
   }
 
   public function navigation()
@@ -34,10 +126,12 @@ class Admin extends AdminModule
 
   public function anyManage()
   {
+    $this->_ensureOdIntegrasiPoli();
     $tgl_kunjungan = date('Y-m-d');
     $tgl_kunjungan_akhir = date('Y-m-d');
     $status_periksa = '';
     $status_bayar = '';
+    $unit_od = $this->_enforceOdUnitAccess($_POST['unit_od'] ?? ($_GET['unit_od'] ?? 'OD'), true);
 
     if (isset($_POST['periode_rawat_jalan'])) {
       $tgl_kunjungan = $_POST['periode_rawat_jalan'];
@@ -53,15 +147,17 @@ class Admin extends AdminModule
     }
     $cek_vclaim = $this->db('mlite_modules')->where('dir', 'vclaim')->oneArray();
     $master_berkas_digital = $this->db('master_berkas_digital')->toArray();
-    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa, $status_bayar);
+    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa, $status_bayar, $unit_od);
     return $this->draw('manage.html', ['rawat_jalan' => htmlspecialchars_array($this->assign), 'cek_vclaim' => htmlspecialchars_array($cek_vclaim), 'master_berkas_digital' => htmlspecialchars_array($master_berkas_digital), 'admin_mode' => $this->settings->get('settings.admin_mode')]);
   }
 
   public function anyDisplay()
   {
+    $this->_ensureOdIntegrasiPoli();
     $tgl_kunjungan = date('Y-m-d');
     $tgl_kunjungan_akhir = date('Y-m-d');
     $status_periksa = '';
+    $unit_od = $this->_enforceOdUnitAccess($_POST['unit_od'] ?? ($_GET['unit_od'] ?? 'OD'), true);
 
     if (isset($_POST['periode_rawat_jalan'])) {
       $tgl_kunjungan = $_POST['periode_rawat_jalan'];
@@ -73,22 +169,36 @@ class Admin extends AdminModule
       $status_periksa = $_POST['status_periksa'];
     }
     $cek_vclaim = $this->db('mlite_modules')->where('dir', 'vclaim')->oneArray();
-    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa);
+    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa, '', $unit_od);
     echo $this->draw('display.html', ['rawat_jalan' => htmlspecialchars_array($this->assign), 'cek_vclaim' => htmlspecialchars_array($cek_vclaim), 'admin_mode' => $this->settings->get('settings.admin_mode')]);
     exit();
   }
 
-  public function _Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa = '', $status_bayar = '')
+  public function _Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa = '', $status_bayar = '', $unit_od = 'OD')
   {
+    $this->_ensureOdIntegrasiPoli();
     $this->_addHeaderFiles();
+    $allowedUnits = $this->_resolveAllowedOdUnits();
+    $unit_od = $this->_enforceOdUnitAccess($unit_od, true);
 
     $this->assign['poliklinik'] = $this->db('poliklinik')->where('status', '1')->toArray();
     $this->assign['dokter'] = $this->db('dokter')->where('status', '1')->toArray();
     $this->assign['penjab'] = $this->db('penjab')->where('status', '1')->toArray();
+    $this->assign['unit_od'] = $unit_od;
+    $this->assign['od_unit_locked'] = (count($allowedUnits) === 1) ? '1' : '0';
+    $this->assign['od_locked_label'] = ($unit_od === $this->oral_diagnostic_integrasi)
+      ? 'OD Integrasi / Coass (ODI)'
+      : 'OD Utama (OD)';
     $this->assign['no_rawat'] = '';
     $this->assign['no_reg'] = '';
     $this->assign['tgl_registrasi'] = date('Y-m-d');
     $this->assign['jam_reg'] = date('H:i:s');
+
+    if ($unit_od === 'ALL') {
+      $poliFilterSql = "mlite_pendaftaran_oral_diagnostic.kd_poli IN ('{$this->oral_diagnostic}', '{$this->oral_diagnostic_integrasi}')";
+    } else {
+      $poliFilterSql = "mlite_pendaftaran_oral_diagnostic.kd_poli = '{$unit_od}'";
+    }
 
     $sql = "SELECT mlite_pendaftaran_oral_diagnostic.*,
             pasien.*,
@@ -98,7 +208,7 @@ class Admin extends AdminModule
             penjab.*
           FROM mlite_pendaftaran_oral_diagnostic, pasien, dokter, poliklinik, penjab
           WHERE mlite_pendaftaran_oral_diagnostic.no_rkm_medis = pasien.no_rkm_medis
-          AND mlite_pendaftaran_oral_diagnostic.kd_poli = '$this->oral_diagnostic'
+          AND {$poliFilterSql}
           AND mlite_pendaftaran_oral_diagnostic.tgl_registrasi BETWEEN '$tgl_kunjungan' AND '$tgl_kunjungan_akhir'
           AND mlite_pendaftaran_oral_diagnostic.kd_dokter = dokter.kd_dokter
           AND mlite_pendaftaran_oral_diagnostic.kd_poli = poliklinik.kd_poli
@@ -229,6 +339,7 @@ class Admin extends AdminModule
       $targetDisplayPoli = !empty($row['kd_poli_rujukan']) ? (string)$row['kd_poli_rujukan'] : (string)$row['kd_poli'];
       $displayNoRegVal = ($target_reg && !empty($target_reg['no_reg'])) ? (string)$target_reg['no_reg'] : (string)$row['no_reg'];
       $row['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $targetDisplayPoli, $displayNoRegVal, (string)$row['kd_poli_bpjs']);
+      $row['is_od_integrasi'] = (strtoupper(trim((string)($row['kd_poli'] ?? ''))) === $this->oral_diagnostic_integrasi) ? '1' : '0';
 
       $this->assign['list'][] = $row;
     }
@@ -251,7 +362,7 @@ class Admin extends AdminModule
         'jam_reg' => '',
         'kd_dokter' => '',
         'no_rm' => '',
-        'kd_poli' => '',
+        'kd_poli' => ($unit_od === $this->oral_diagnostic_integrasi ? $this->oral_diagnostic_integrasi : $this->oral_diagnostic),
         'p_jawab' => '',
         'almt_pj' => '',
         'hubunganpj' => '',
@@ -281,10 +392,14 @@ class Admin extends AdminModule
 
   public function anyForm()
   {
-
+    $this->_ensureOdIntegrasiPoli();
+    $allowedUnits = $this->_resolveAllowedOdUnits();
+    $defaultUnit = $this->_enforceOdUnitAccess($_POST['unit_od'] ?? ($_GET['unit_od'] ?? 'OD'), false);
     $this->assign['poliklinik'] = $this->db('poliklinik')->where('status', '1')->toArray();
     $this->assign['dokter'] = $this->db('dokter')->where('status', '1')->toArray();
     $this->assign['penjab'] = $this->db('penjab')->where('status', '1')->toArray();
+    $this->assign['unit_od'] = $defaultUnit;
+    $this->assign['od_unit_locked'] = (count($allowedUnits) === 1) ? '1' : '0';
     $this->assign['no_rawat'] = '';
     $this->assign['no_reg'] = '';
     $this->assign['tgl_registrasi'] = date('Y-m-d');
@@ -310,6 +425,9 @@ class Admin extends AdminModule
         ->join('penjab', 'penjab.kd_pj=mlite_pendaftaran_oral_diagnostic.kd_pj')
         ->where('no_rawat', $no_rawat)
         ->oneArray();
+      if (!empty($this->assign['mlite_pendaftaran_oral_diagnostic']['kd_poli'])) {
+        $this->assign['unit_od'] = $this->_normalizeOdUnit($this->assign['mlite_pendaftaran_oral_diagnostic']['kd_poli'], false);
+      }
       echo $this->draw('form.html', [
         'rawat_jalan' => $this->assign
       ]);
@@ -323,7 +441,7 @@ class Admin extends AdminModule
         'jam_reg' => '',
         'kd_dokter' => '',
         'no_rm' => '',
-        'kd_poli' => '',
+        'kd_poli' => $defaultUnit,
         'p_jawab' => '',
         'almt_pj' => '',
         'hubunganpj' => '',
@@ -390,6 +508,8 @@ class Admin extends AdminModule
 
   public function postSave()
   {
+    $this->_ensureOdIntegrasiPoli();
+    $targetOdPoli = $this->_enforceOdUnitAccess($_POST['kd_poli'] ?? '', false);
     if (!$this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->oneArray()) {
 
       $_POST['status_lanjut'] = 'Ralan';
@@ -399,9 +519,9 @@ class Admin extends AdminModule
       $_POST['almt_pj'] = '-';
       $_POST['hubunganpj'] = '-';
 
-      $poliklinik = $this->db('poliklinik')->where('kd_poli', $this->oral_diagnostic)->oneArray();
+      $poliklinik = $this->db('poliklinik')->where('kd_poli', $targetOdPoli)->oneArray();
 
-      $_POST['biaya_reg'] = $poliklinik['registrasi'];
+      $_POST['biaya_reg'] = isset($poliklinik['registrasi']) ? $poliklinik['registrasi'] : 0;
 
       $pasien = $this->db('pasien')->where('no_rkm_medis', $_POST['no_rkm_medis'])->oneArray();
 
@@ -428,7 +548,7 @@ class Admin extends AdminModule
       $_POST['umurdaftar'] = $umur_daftar;
       $_POST['sttsumur'] = $status_umur;
       $_POST['status_poli'] = 'Lama';
-      $_POST['kd_poli'] = $this->oral_diagnostic;
+      $_POST['kd_poli'] = $targetOdPoli;
 
       $query = $this->db('mlite_pendaftaran_oral_diagnostic')->save($_POST);
       if ($query) {
@@ -436,14 +556,20 @@ class Admin extends AdminModule
       }
     } else {
       $query = $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $_POST['no_rawat'])->save([
+        'kd_poli' => $targetOdPoli,
         'kd_dokter' => $_POST['kd_dokter'],
         'kd_pj' => $_POST['kd_pj']
       ]);
       if ($query) {
-        $this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->save([
+        $regUpd = [
           'kd_dokter' => $_POST['kd_dokter'],
           'kd_pj' => $_POST['kd_pj']
-        ]);
+        ];
+        $currRegEdit = $this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->oneArray();
+        if ($currRegEdit && $this->_isOdPoli($currRegEdit['kd_poli'] ?? '')) {
+          $regUpd['kd_poli'] = $targetOdPoli;
+        }
+        $this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->save($regUpd);
       }
     }
 
@@ -464,9 +590,9 @@ class Admin extends AdminModule
         'tanggal_periksa' => (string)($_POST['tgl_registrasi'] ?? date('Y-m-d')),
         'no_rawat'        => (string)($_POST['no_rawat'] ?? ''),
         'no_rkm_medis'    => (string)($_POST['no_rkm_medis'] ?? ''),
-        'kd_poli'         => (string)$this->oral_diagnostic,
+        'kd_poli'         => (string)$targetOdPoli,
         'kd_dokter'       => (string)($_POST['kd_dokter'] ?? ''),
-        'sumber'          => 'Loket Oral Diagnostic',
+        'sumber'          => ($targetOdPoli === $this->oral_diagnostic_integrasi ? 'Loket OD Integrasi (Coass)' : 'Loket Oral Diagnostic'),
         'username'        => (string)$this->core->getUserInfo('username', null, true),
         'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
       ]);
@@ -1213,9 +1339,15 @@ class Admin extends AdminModule
           exit();
         }
 
+        $odRowOrigin = $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $no_rawat)->oneArray();
+        $odOriginPoli = $this->_normalizeOdUnit(
+          ($odRowOrigin['kd_poli'] ?? '') !== '' ? $odRowOrigin['kd_poli'] : ($curr_reg['kd_poli'] ?? ''),
+          false
+        );
+
         // Pengaman 1 (Staging MJKN): bila pasien hari ini sudah terlanjur punya reg_periksa aktif di poli tujuan (mis. dari verifikasi staging)
         $preExistingPoliReg = null;
-        if (empty($existingTargetReg) && $kd_poli !== (string)$this->oral_diagnostic && $noRm !== '') {
+        if (empty($existingTargetReg) && !$this->_isOdPoli($kd_poli) && $noRm !== '') {
           $preExistingPoliReg = $this->db('reg_periksa')
             ->where('no_rkm_medis', $noRm)
             ->where('tgl_registrasi', $tglReg)
@@ -1229,11 +1361,11 @@ class Admin extends AdminModule
         $isLegacyAlreadyMoved = (
           empty($existingTargetReg)
           && empty($preExistingPoliReg)
-          && ((string)($curr_reg['kd_poli'] ?? '') !== (string)$this->oral_diagnostic)
+          && !$this->_isOdPoli($curr_reg['kd_poli'] ?? '')
         );
 
-        // Bila target poli adalah poli OD sendiri, cukup perbarui dokter pada no_rawat OD (tidak perlu membuat kunjungan kedua ke OD)
-        $isSameAsOdPoli = ($kd_poli === (string)$this->oral_diagnostic);
+        // Bila target poli adalah poli OD asal sendiri, cukup perbarui dokter pada no_rawat OD (tidak perlu membuat kunjungan kedua ke OD)
+        $isSameAsOdPoli = ($kd_poli === $odOriginPoli);
         $canReuseExistingTarget = (
           !$isSameAsOdPoli
           && !empty($existingTargetReg)
@@ -1480,9 +1612,10 @@ class Admin extends AdminModule
         if (!$isSameAsOdPoli) {
           try {
             if (!empty($targetDokter)) {
+              $rujukPrefix = ($odOriginPoli === $this->oral_diagnostic_integrasi) ? 'Rujukan dari OD Integrasi' : 'Rujukan dari Oral Diagnostic';
               $isiRujukan = ($targetNoRawat !== $no_rawat)
-                ? ('Rujukan dari Oral Diagnostic [NR:' . $targetNoRawat . ']')
-                : 'Rujukan dari Oral Diagnostic';
+                ? ($rujukPrefix . ' [NR:' . $targetNoRawat . ']')
+                : $rujukPrefix;
               $rujukan_data = [
                 'no_rawat'    => $no_rawat,
                 'kd_poli'     => $kd_poli,
@@ -1511,7 +1644,7 @@ class Admin extends AdminModule
           'no_rkm_medis'    => $noRm,
           'kd_poli'         => $kd_poli,
           'kd_dokter'       => $targetDokter,
-          'sumber'          => 'Oral Diagnostic (Rujuk Poli)',
+          'sumber'          => ($odOriginPoli === $this->oral_diagnostic_integrasi ? 'OD Integrasi (Rujuk Poli)' : 'Oral Diagnostic (Rujuk Poli)'),
           'username'        => (string)$this->core->getUserInfo('username', null, true),
           'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
         ]);
@@ -2402,14 +2535,16 @@ class Admin extends AdminModule
 
   public function postMaxAntrian()
   {
+    $this->_ensureOdIntegrasiPoli();
     if (isset($_POST['tgl_registrasi'])) {
       $tgl_registrasi = $_POST['tgl_registrasi'];
     } else {
       $tgl_registrasi = date('Y-m-d');
     }
+    $targetOdPoli = $this->_enforceOdUnitAccess($_POST['kd_poli'] ?? '', false);
 
     $urut = $this->db('reg_periksa')
-      ->where('kd_poli', $this->oral_diagnostic)
+      ->where('kd_poli', $targetOdPoli)
       ->where('tgl_registrasi', $tgl_registrasi)
       ->nextRightNumber('no_reg', 3);
 
@@ -2720,10 +2855,15 @@ class Admin extends AdminModule
 
   public function postCetak()
   {
+    $this->_ensureOdIntegrasiPoli();
     $this->db()->pdo()->exec("DELETE FROM `mlite_temporary`");
 
     $tgl_awal = $_POST['tgl_awal'];
     $tgl_akhir = $_POST['tgl_akhir'];
+    $unit_od = $this->_enforceOdUnitAccess($_POST['unit_od'] ?? 'OD', true);
+    $poliWhere = ($unit_od === 'ALL')
+      ? "`kd_poli` IN ('{$this->oral_diagnostic}', '{$this->oral_diagnostic_integrasi}')"
+      : "`kd_poli` = '{$unit_od}'";
 
     $this->db()->pdo()->exec("
             INSERT INTO `mlite_temporary` (
@@ -2733,7 +2873,7 @@ class Admin extends AdminModule
             )
             SELECT *
             FROM `mlite_pendaftaran_oral_diagnostic`
-            WHERE `kd_poli` = '{$this->oral_diagnostic}'
+            WHERE {$poliWhere}
             AND `tgl_registrasi` BETWEEN '$tgl_awal' AND '$tgl_akhir'
         ");
 
