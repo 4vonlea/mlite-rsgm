@@ -1,63 +1,487 @@
 <style>
-    .stat-wrap { font-family: 'Segoe UI', Arial, sans-serif; }
+    :root {
+        --ss-canvas: #f8fafc;
+        --ss-surface: #ffffff;
+        --ss-surface-subtle: #f1f5f9;
+        --ss-border: #cbd5e1;
+        --ss-border-subtle: #e2e8f0;
+        --ss-text-primary: #0f172a;
+        --ss-text-secondary: #334155;
+        --ss-text-muted: #475569;
+        --ss-primary: #0f766e;
+        --ss-primary-soft: #f0fdfa;
+        --ss-primary-border: #99f6e4;
+        --ss-success: #047857;
+        --ss-success-soft: #ecfdf5;
+        --ss-accent: #1d4ed8;
+        --ss-accent-soft: #eff6ff;
+        --ss-warn-bg: #fffbeb;
+        --ss-warn-fg: #92400e;
+        --ss-warn-border: #f59e0b;
+        --ss-danger-bg: #fef2f2;
+        --ss-danger-fg: #b91c1c;
+        --ss-danger-border: #dc2626;
+    }
 
-    .stat-cards { margin-bottom: 18px; }
+    .stat-wrap {
+        color: var(--ss-text-primary);
+        font-variant-numeric: tabular-nums;
+    }
+    .stat-wrap a:focus-visible,
+    .stat-wrap button:focus-visible,
+    .stat-wrap input:focus-visible,
+    .stat-wrap select:focus-visible {
+        outline: 2px solid var(--ss-accent);
+        outline-offset: 2px;
+    }
+
+    /* ===== Hero Header ===== */
+    .ss-hero {
+        background: var(--ss-surface);
+        border: 1px solid var(--ss-border-subtle);
+        border-radius: 8px;
+        padding: 18px 22px;
+        margin-bottom: 16px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+    }
+    .ss-hero-left {
+        display: flex;
+        align-items: flex-start;
+        gap: 14px;
+    }
+    .ss-hero-icon {
+        width: 44px;
+        height: 44px;
+        border-radius: 8px;
+        background: var(--ss-primary-soft);
+        border: 1px solid var(--ss-primary-border);
+        color: var(--ss-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 20px;
+        flex-shrink: 0;
+    }
+    .ss-hero-title {
+        font-size: 18px;
+        font-weight: 700;
+        color: var(--ss-text-primary);
+        margin: 0 0 3px 0;
+        line-height: 1.25;
+    }
+    .ss-hero-sub {
+        font-size: 12.5px;
+        color: var(--ss-text-muted);
+        margin: 0;
+    }
+    .ss-hero-actions {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    .ss-period-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 10px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--ss-primary-soft);
+        color: var(--ss-primary);
+        border: 1px solid var(--ss-primary-border);
+    }
+
+    /* ===== Filter Grid Panel ===== */
+    .ss-filter-panel {
+        background: var(--ss-surface);
+        border: 1px solid var(--ss-border-subtle);
+        border-radius: 8px;
+        padding: 16px 18px 14px 18px;
+        margin-bottom: 16px;
+    }
+    .ss-filter-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        align-items: end;
+    }
+    .ss-filter-field label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        color: var(--ss-text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        margin-bottom: 5px;
+    }
+    .ss-filter-field .form-control {
+        width: 100%;
+        height: 36px;
+        border-radius: 6px;
+        border: 1px solid var(--ss-border);
+        box-shadow: none;
+        font-size: 13px;
+        color: var(--ss-text-primary);
+    }
+    .ss-filter-field .form-control:focus {
+        border-color: var(--ss-accent);
+        box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
+    }
+    .ss-filter-footer {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 12px;
+        padding-top: 12px;
+        border-top: 1px solid var(--ss-border-subtle);
+    }
+    .ss-filter-hint {
+        font-size: 11.5px;
+        color: var(--ss-text-muted);
+    }
+    .ss-filter-btns {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+    }
+    .ss-btn {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+    .ss-btn-primary {
+        background: var(--ss-primary);
+        border-color: var(--ss-primary);
+        color: #fff;
+    }
+    .ss-btn-primary:hover,
+    .ss-btn-primary:focus {
+        background: #115e59;
+        border-color: #115e59;
+        color: #fff;
+    }
+    .ss-btn-excel {
+        background: var(--ss-surface);
+        border-color: var(--ss-success);
+        color: var(--ss-success);
+    }
+    .ss-btn-excel:hover,
+    .ss-btn-excel:focus {
+        background: var(--ss-success);
+        color: #fff;
+    }
+    .ss-btn-subtle {
+        background: var(--ss-surface);
+        border-color: var(--ss-border);
+        color: var(--ss-text-secondary);
+    }
+    .ss-btn-subtle:hover,
+    .ss-btn-subtle:focus {
+        background: var(--ss-surface-subtle);
+        color: var(--ss-text-primary);
+    }
+
+    /* ===== Top 4 KPI Cards ===== */
+    .ss-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 16px;
+    }
     .stat-card {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
+        background: var(--ss-surface);
+        border: 1px solid var(--ss-border-subtle);
+        border-radius: 8px;
         padding: 16px 18px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
-        height: 100%;
+        position: relative;
+        overflow: hidden;
+        transition: border-color 150ms ease;
+    }
+    .stat-card:hover {
+        border-color: var(--ss-border);
+    }
+    .stat-card-bar {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+    }
+    .stat-card-bar.bar-teal { background: var(--ss-primary); }
+    .stat-card-bar.bar-green { background: var(--ss-success); }
+    .stat-card-bar.bar-blue { background: var(--ss-accent); }
+    .stat-card-bar.bar-slate { background: #64748b; }
+
+    .sc-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 8px;
     }
     .stat-card .sc-label {
         font-size: 11px;
         font-weight: 700;
-        letter-spacing: 0.5px;
+        letter-spacing: 0.45px;
         text-transform: uppercase;
-        color: #718096;
-        margin-bottom: 6px;
+        color: var(--ss-text-muted);
     }
+    .sc-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 14px;
+    }
+    .sc-icon.ic-teal { background: var(--ss-primary-soft); color: var(--ss-primary); }
+    .sc-icon.ic-green { background: var(--ss-success-soft); color: var(--ss-success); }
+    .sc-icon.ic-blue { background: var(--ss-accent-soft); color: var(--ss-accent); }
+    .sc-icon.ic-slate { background: var(--ss-surface-subtle); color: var(--ss-text-secondary); }
+
     .stat-card .sc-value {
-        font-size: 24px;
-        font-weight: 700;
-        color: #1a202c;
-        line-height: 1.2;
+        font-size: 26px;
+        font-weight: 800;
+        color: var(--ss-text-primary);
+        line-height: 1.15;
     }
     .stat-card .sc-sub {
-        font-size: 11px;
-        color: #a0aec0;
-        margin-top: 4px;
+        font-size: 11.5px;
+        color: var(--ss-text-muted);
+        margin-top: 5px;
+        line-height: 1.4;
     }
 
+    /* ===== Panels ===== */
     .stat-panel {
-        background: #fff;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 14px 16px;
-        margin-bottom: 18px;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        background: var(--ss-surface);
+        border: 1px solid var(--ss-border-subtle);
+        border-radius: 8px;
+        margin-bottom: 16px;
+        overflow: hidden;
+    }
+    .sp-header {
+        background: var(--ss-canvas);
+        border-bottom: 1px solid var(--ss-border-subtle);
+        padding: 12px 18px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .sp-header.header-teal {
+        background: var(--ss-primary-soft);
+        border-bottom-color: var(--ss-primary-border);
+    }
+    .sp-title-wrap {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
     }
     .stat-panel .sp-title {
-        font-size: 13px;
+        font-size: 13.5px;
         font-weight: 700;
-        color: #2d3748;
-        margin-bottom: 4px;
+        color: var(--ss-text-primary);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0;
+    }
+    .stat-panel .sp-title i {
+        color: var(--ss-primary);
     }
     .stat-panel .sp-sub {
+        font-size: 11.5px;
+        color: var(--ss-text-muted);
+        margin: 0;
+    }
+    .sp-body {
+        padding: 16px 18px;
+    }
+    .sp-badge-group {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    .ss-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 9px;
+        border-radius: 4px;
+        font-size: 11.5px;
+        font-weight: 700;
+        background: var(--ss-surface);
+        color: var(--ss-text-secondary);
+        border: 1px solid var(--ss-border-subtle);
+    }
+    .ss-chip.chip-ok {
+        background: var(--ss-success-soft);
+        color: var(--ss-success);
+        border-color: #a7f3d0;
+    }
+    .ss-chip.chip-warn {
+        background: var(--ss-warn-bg);
+        color: var(--ss-warn-fg);
+        border-color: #fde68a;
+    }
+
+    /* ===== Modul Wajib SE 8399/2026 Showcase Grid ===== */
+    .mw-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+    }
+    .mw-item {
+        background: var(--ss-canvas);
+        border: 1px solid var(--ss-border-subtle);
+        border-radius: 6px;
+        padding: 11px 13px;
+        transition: border-color 150ms ease, background-color 150ms ease;
+    }
+    .mw-item:hover {
+        border-color: var(--ss-border);
+        background: var(--ss-surface);
+    }
+    .mw-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 8px;
+    }
+    .mw-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+    }
+    .mw-num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 24px;
+        height: 22px;
+        padding: 0 5px;
+        border-radius: 4px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         font-size: 11px;
-        color: #a0aec0;
-        margin-bottom: 10px;
+        font-weight: 700;
+        background: var(--ss-surface);
+        color: var(--ss-text-secondary);
+        border: 1px solid var(--ss-border-subtle);
+        flex-shrink: 0;
+    }
+    .mw-label-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+    }
+    .mw-name {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--ss-text-primary);
+    }
+    .mw-fhir-chip {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 10.5px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 4px;
+        background: var(--ss-surface-subtle);
+        color: var(--ss-text-muted);
+        border: 1px solid var(--ss-border-subtle);
+    }
+    .mw-right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+    }
+    .mw-ratio {
+        font-size: 11.5px;
+        font-weight: 600;
+        color: var(--ss-text-muted);
+        white-space: nowrap;
+    }
+    .mw-pct-badge {
+        display: inline-block;
+        min-width: 54px;
+        text-align: center;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-size: 11.5px;
+        font-weight: 700;
+    }
+    .mw-pct-badge.pct-ok { background: var(--ss-success-soft); color: var(--ss-success); }
+    .mw-pct-badge.pct-mid { background: var(--ss-warn-bg); color: var(--ss-warn-fg); }
+    .mw-pct-badge.pct-low { background: var(--ss-danger-bg); color: var(--ss-danger-fg); }
+    .mw-pct-badge.pct-na { background: var(--ss-surface-subtle); color: var(--ss-text-muted); font-weight: 600; }
+
+    .mw-bar {
+        height: 7px;
+        background: var(--ss-border-subtle);
+        border-radius: 4px;
+        overflow: hidden;
+    }
+    .mw-bar > div {
+        height: 100%;
+        border-radius: 4px;
+        background: var(--ss-success);
+        transition: width 250ms ease;
+    }
+    .mw-bar.low > div { background: var(--ss-danger-border); }
+    .mw-bar.mid > div { background: var(--ss-warn-border); }
+    .mw-bar.na > div { background: #cbd5e1; }
+    .mw-item.is-na {
+        opacity: 0.85;
+    }
+    .mw-item.is-na .mw-name {
+        color: var(--ss-text-muted);
+    }
+    .mw-source {
+        margin-top: 6px;
+        font-size: 11px;
+        line-height: 1.4;
+        color: var(--ss-text-muted);
+    }
+    .mw-source strong {
+        color: var(--ss-text-secondary);
+        font-weight: 600;
     }
 
     /* ===== Tabel agregasi per tanggal ===== */
     .stat-scroll {
         overflow-x: auto;
-        max-height: 480px;
+        max-height: 460px;
         overflow-y: auto;
+        border: 1px solid var(--ss-border-subtle);
+        border-radius: 6px;
     }
     #tbl_stat {
-        border-collapse: collapse;
+        border-collapse: separate;
+        border-spacing: 0;
         width: 100%;
         font-size: 11px;
     }
@@ -65,297 +489,269 @@
     #tbl_stat td {
         white-space: nowrap;
         padding: 6px 8px;
-        border: 1px solid #e2e8f0;
+        border-right: 1px solid var(--ss-border-subtle);
+        border-bottom: 1px solid var(--ss-border-subtle);
         text-align: center;
     }
     #tbl_stat thead th {
-        background: #ecf0f1;
-        color: #2c3e50;
+        background: #0f172a;
+        color: #f8fafc;
         font-weight: 700;
         font-size: 10px;
         position: sticky;
         top: 0;
-        z-index: 1;
+        z-index: 2;
+        border-color: #1e293b;
+    }
+    #tbl_stat thead th:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 4;
+    }
+    #tbl_stat thead th:last-child {
+        position: sticky;
+        right: 0;
+        z-index: 4;
+        background: var(--ss-primary);
     }
     #tbl_stat tbody tr:hover td {
-        background-color: #edf2f7;
+        filter: brightness(0.96);
     }
     #tbl_stat td.frst {
-        background: #f7fafc;
-        font-weight: 600;
-        color: #4a5568;
+        background: var(--ss-canvas);
+        font-weight: 700;
+        color: var(--ss-text-primary);
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        box-shadow: 1px 0 0 var(--ss-border);
+    }
+    #tbl_stat td.last-col {
+        background: var(--ss-canvas);
+        font-weight: 700;
+        color: var(--ss-text-primary);
+        position: sticky;
+        right: 0;
+        z-index: 1;
+        box-shadow: -1px 0 0 var(--ss-border);
     }
     #tbl_stat tr.foot-row td {
-        background: #fffbeb;
+        background: var(--ss-warn-bg);
         font-weight: 700;
-        color: #744210;
+        color: var(--ss-warn-fg);
     }
     #tbl_stat tr.foot-row.kunj td {
-        background: #f7fafc;
+        background: var(--ss-canvas);
         font-weight: 600;
-        color: #718096;
+        color: var(--ss-text-muted);
     }
     #tbl_stat tr.foot-row.hdr td {
-        background: #fff;
-        font-weight: 600;
-        color: #2d3748;
-        border-top: 2px solid #cbd5e0;
+        background: var(--ss-surface);
+        font-weight: 700;
+        color: var(--ss-text-primary);
+        border-top: 2px solid var(--ss-border);
     }
-    #tbl_stat td.res-0 { background: #fff5f5; color: #c53030; }
-    #tbl_stat td.res-ok { background: #f0fff4; color: #276749; }
-
-    /* ===== Modul wajib ===== */
-    .mw-item { margin-bottom: 14px; }
-    .mw-item .mw-top {
-        display: flex;
-        justify-content: space-between;
-        font-size: 12px;
-        margin-bottom: 5px;
+    #tbl_stat tfoot td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        text-align: left;
+        box-shadow: 1px 0 0 var(--ss-border);
     }
-    .mw-item .mw-top b { color: #2d3748; }
-    .mw-item .mw-top span { font-weight: 700; color: #4a5568; }
-    .mw-bar {
-        height: 10px;
-        background: #edf2f7;
-        border-radius: 6px;
-        overflow: hidden;
+    #tbl_stat tfoot td:last-child {
+        position: sticky;
+        right: 0;
+        z-index: 2;
+        box-shadow: -1px 0 0 var(--ss-border);
     }
-    .mw-bar > div {
-        height: 100%;
-        border-radius: 6px;
-        background: linear-gradient(90deg, #48bb78, #38a169);
-    }
-    .mw-bar.low > div { background: linear-gradient(90deg, #fc8181, #e53e3e); }
-    .mw-bar.mid > div { background: linear-gradient(90deg, #f6ad55, #ed8936); }
 
     /* ===== Catatan ===== */
-    .stat-notes { font-size: 11.5px; color: #4a5568; line-height: 1.7; }
-    .stat-notes li { margin-bottom: 6px; }
+    .stat-notes {
+        font-size: 12px;
+        color: var(--ss-text-secondary);
+        line-height: 1.65;
+        padding-left: 18px;
+        margin-bottom: 0;
+        columns: 2;
+        column-gap: 28px;
+    }
+    .stat-notes li {
+        margin-bottom: 7px;
+        break-inside: avoid;
+    }
 
-    #stat_loading { text-align: center; padding: 40px; color: #a0aec0; }
+    #stat_loading {
+        text-align: center;
+        padding: 48px 20px;
+        background: var(--ss-surface);
+        border: 1px solid var(--ss-border-subtle);
+        border-radius: 8px;
+        color: var(--ss-text-muted);
+    }
     #stat_error {
         display: none;
-        background: #fed7d7;
-        color: #c53030;
-        border: 1px solid #feb2b2;
-        border-radius: 8px;
+        background: var(--ss-danger-bg);
+        color: var(--ss-danger-fg);
+        border: 1px solid #fecaca;
+        border-left: 4px solid var(--ss-danger-border);
+        border-radius: 6px;
         padding: 12px 16px;
         font-size: 13px;
         margin-bottom: 14px;
     }
-    .chart-box { position: relative; height: 320px; }
+    #stat_warning {
+        display: none;
+        background: var(--ss-warn-bg);
+        color: var(--ss-warn-fg);
+        border: 1px solid #fde68a;
+        border-left: 4px solid var(--ss-warn-border);
+        border-radius: 6px;
+        padding: 11px 16px;
+        font-size: 12.5px;
+        margin-bottom: 14px;
+    }
+    .chart-box { position: relative; height: 300px; }
+
+    /* Modal polish */
+    #rekapModal .modal-content {
+        border-radius: 8px;
+        overflow: hidden;
+        border: 1px solid var(--ss-border);
+    }
+    #rekapModal .modal-header {
+        background: var(--ss-primary);
+        color: #fff;
+        padding: 14px 18px;
+        border-bottom: none;
+    }
+    #rekapModal .modal-header .close {
+        color: #fff;
+        opacity: 0.85;
+    }
+    #rekapModal .form-group label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.35px;
+        color: var(--ss-text-muted);
+        margin-bottom: 4px;
+    }
+    #rekapModal .form-control {
+        height: 36px;
+        border-radius: 6px;
+        border-color: var(--ss-border);
+        box-shadow: none;
+    }
+
+    /* Responsive Breakpoints */
+    @media (max-width: 1199px) {
+        .ss-filter-grid,
+        .ss-kpi-grid {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+    @media (max-width: 991px) {
+        .mw-grid {
+            grid-template-columns: 1fr;
+        }
+        .stat-notes {
+            columns: 1;
+        }
+    }
+    @media (max-width: 767px) {
+        .ss-filter-grid,
+        .ss-kpi-grid {
+            grid-template-columns: 1fr;
+        }
+        .ss-filter-btns {
+            width: 100%;
+        }
+        .ss-filter-btns .ss-btn {
+            flex: 1;
+            justify-content: center;
+            min-height: 44px;
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .stat-wrap * {
+            transition: none !important;
+        }
+    }
 </style>
 
 <div class="stat-wrap">
-    <div class="stat-panel">
-        <form class="form-inline" id="form_stat" style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;">
-            <div class="form-group" style="margin:0;">
-                <label style="display:block;font-size:11px;font-weight:700;color:#718096;text-transform:uppercase;letter-spacing:.5px;">Tanggal Awal</label>
-                <input type="text" name="tanggal_awal" id="tanggal_awal" class="form-control tanggal" value="" autocomplete="off" style="width:150px;" />
+    <!-- Hero Header -->
+    <div class="ss-hero">
+        <div class="ss-hero-left">
+            <div class="ss-hero-icon" aria-hidden="true"><i class="fa fa-heartbeat"></i></div>
+            <div>
+                <h1 class="ss-hero-title">Statistik &amp; Kepatuhan Integrasi SATUSEHAT</h1>
+                <p class="ss-hero-sub">Pemantauan capaian 10 data wajib (SE Dirjen Keslan No. RS.01.04/D/8399/2026) dan 16 resource Playbook Gigi RSGM.</p>
             </div>
-            <div class="form-group" style="margin:0;">
-                <label style="display:block;font-size:11px;font-weight:700;color:#718096;text-transform:uppercase;letter-spacing:.5px;">Tanggal Akhir</label>
-                <input type="text" name="tanggal_akhir" id="tanggal_akhir" class="form-control tanggal" value="" autocomplete="off" style="width:150px;" />
-            </div>
-            <div class="form-group" style="margin:0;">
-                <label style="display:block;font-size:11px;font-weight:700;color:#718096;text-transform:uppercase;letter-spacing:.5px;">Dokter</label>
-                <select id="stat_filter_dokter" class="form-control" style="width:180px;">
-                    <option value="">Semua Dokter</option>
-                    {loop: $dokter_list}
-                    <option value="{?=$value.kd_dokter?}">{?=$value.kd_dokter?} - {?=$value.nm_dokter?}</option>
-                    {/loop}
-                </select>
-            </div>
-            <div class="form-group" style="margin:0;">
-                <label style="display:block;font-size:11px;font-weight:700;color:#718096;text-transform:uppercase;letter-spacing:.5px;">Poli/Unit</label>
-                <select id="stat_filter_poli" class="form-control" style="width:160px;">
-                    <option value="">Semua Poli</option>
-                    {loop: $poli_list}
-                    <option value="{?=$value.kd_poli?}">{?=$value.kd_poli?} - {?=$value.nm_poli?}</option>
-                    {/loop}
-                </select>
-            </div>
-            <div class="form-group" style="margin:0;">
-                <label style="display:block;font-size:11px;font-weight:700;color:#718096;text-transform:uppercase;letter-spacing:.5px;">Status Keterangan</label>
-                <select id="stat_filter_ket" class="form-control" style="width:200px;">
-                    <option value="">Semua Status</option>
-                    <option value="Belum Closing & Belum Input Diagnosa">Belum Closing & Belum Input Diagnosa</option>
-                    <option value="Belum Closing">Belum Closing</option>
-                    <option value="Belum Input Diagnosa">Belum Input Diagnosa</option>
-                    <option value="Belum di Kirim">Belum di Kirim</option>
-                    <option value="Sudah di Kirim">Sudah di Kirim</option>
-                    <option value="Sudah di Kirim Sebagian">Sudah di Kirim Sebagian</option>
-                </select>
-            </div>
-            <div class="form-group" style="margin:0;">
-                <label style="display:block;font-size:11px;font-weight:700;color:#718096;text-transform:uppercase;letter-spacing:.5px;">Status Bayar</label>
-                <select id="stat_filter_bayar" class="form-control" style="width:150px;">
-                    <option value="Sudah Bayar" selected>Sudah Bayar</option>
-                    <option value="Belum Bayar">Belum Bayar</option>
-                    <option value="Semua">Semua (Sudah + Belum)</option>
-                </select>
-            </div>
-            <button type="button" class="btn btn-primary" id="btn_lihat">
-                <i class="fa fa-search"></i> Lihat
-            </button>
-            <button type="button" class="btn btn-success" id="btn_rekap_excel" data-toggle="modal" data-target="#rekapModal">
-                <i class="fa fa-file-excel-o"></i> Rekap Excel
-            </button>
-            <button type="button" class="btn btn-default" id="btn_refresh" title="Muat ulang (abaikan cache)">
-                <i class="fa fa-refresh"></i>
-            </button>
-            <span style="font-size:11px;color:#a0aec0;margin-left:2px;width:100%;">
-                Rentang tanggal maksimal 31 hari. Filter mengikuti default rekap (rawat jalan, tidak batal); status bayar default <b>Sudah Bayar</b>.
+        </div>
+        <div class="ss-hero-actions">
+            <span class="ss-period-chip" id="stat_period_chip">
+                <i class="fa fa-calendar" aria-hidden="true"></i>
+                <span>Memuat periode...</span>
             </span>
-        </form>
-    </div>
-
-    <div id="stat_error"></div>
-
-    <div id="stat_loading">
-        <i class="fa fa-spinner fa-spin" style="font-size:28px;"></i>
-        <div style="margin-top:8px;">Memuat statistik pengiriman Satu Sehat...</div>
-    </div>
-
-    <div id="stat_content" style="display:none;">
-        <div class="row stat-cards">
-            <div class="col-md-3 col-sm-6">
-                <div class="stat-card">
-                    <div class="sc-label">Total Kunjungan</div>
-                    <div class="sc-value" id="stat_kunjungan">0</div>
-                    <div class="sc-sub" id="stat_kunjungan_sub">-</div>
-                </div>
-            </div>
-            <div class="col-md-3 col-sm-6">
-                <div class="stat-card">
-                    <div class="sc-label">Total Item Wajib Terkirim</div>
-                    <div class="sc-value" id="stat_terkirim">0</div>
-                    <div class="sc-sub" id="stat_terkirim_sub">-</div>
-                </div>
-            </div>
-            <div class="col-md-3 col-sm-6">
-                <div class="stat-card">
-                    <div class="sc-label">Persentase Terkirim</div>
-                    <div class="sc-value" id="stat_persen">0%</div>
-                    <div class="sc-sub" id="stat_persen_sub">-</div>
-                </div>
-            </div>
-            <div class="col-md-3 col-sm-6">
-                <div class="stat-card">
-                    <div class="sc-label">Target Item Wajib (Total Pembanding)</div>
-                    <div class="sc-value" id="stat_target">0</div>
-                    <div class="sc-sub">16 resource wajib RSGM, pembanding per kategori</div>
-                </div>
-            </div>
-        </div>
-
-        <div id="stat_warning" style="display:none;background:#fefcbf;color:#744210;border:1px solid #f6e05e;border-radius:8px;padding:12px 16px;font-size:13px;margin-bottom:14px;"></div>
-
-        <div class="stat-panel">
-            <div class="sp-title">Tren Pengiriman per Tanggal</div>
-            <div class="sp-sub" id="chart_sub">-</div>
-            <div class="chart-box">
-                <canvas id="statChart"></canvas>
-            </div>
-        </div>
-
-        <div class="row">
-            <div class="col-md-6">
-                <div class="stat-panel">
-                    <div class="sp-title">Tren Status Pengiriman per Tanggal</div>
-                    <div class="sp-sub">Sudah di Kirim / Sebagian / Belum Terkirim (jumlah kunjungan).</div>
-                    <div class="chart-box" style="height:280px;">
-                        <canvas id="chart_status"></canvas>
-                    </div>
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="stat-panel">
-                    <div class="sp-title">Distribusi Kunjungan per Poli</div>
-                    <div class="sp-sub">Proporsi kunjungan per poli; tooltip menampilkan % item terkirim.</div>
-                    <div class="chart-box" style="height:280px;">
-                        <canvas id="chart_poli"></canvas>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div class="stat-panel">
-            <div class="sp-title">Agregasi per Tanggal</div>
-            <div class="sp-sub">Kolom = 31 resource Satu Sehat. Isi = jumlah item terkirim pada tanggal tersebut; warna semakin pekat = semakin tinggi persentasenya. Encounter/Diagnostik dibanding kunjungan; kolom seluruh sub-resource obat, lab & radiologi dibanding pemakai layanan tsb dengan lengkap klinis (Basis layak kirim), sehingga satu kesatuan kategori sinkron. TOTAL = rata-rata % 6 modul wajib hari itu; angka di depan TOTAL = jumlah seluruh item terkirim.</div>
-            <div class="stat-scroll">
-                <table id="tbl_stat"></table>
-            </div>
-        </div>
-
-        <div class="row">
-            <div class="col-md-6">
-                <div class="stat-panel">
-                    <div class="sp-title">Persentase Modul Wajib Satusehat</div>
-                    <div class="sp-sub">% = terkirim &divide; pembanding. Encounter/Diagnostik = total kunjungan; Obat/Lab/Rad = kunjungan pemakai layanan dengan lengkap klinis (Encounter+Diagnosa+Closing). Semesta lengkap klinis: <b id="mw_base">-</b></div>
-                    <div id="mw_list"></div>
-                </div>
-            </div>
-            <div class="col-md-6">
-                <div class="stat-panel">
-                    <div class="sp-title">Keterangan / Catatan</div>
-                    <ol class="stat-notes" id="stat_catatan"></ol>
-                </div>
-            </div>
         </div>
     </div>
-</div>
 
-<!-- Modal Rekap Data (sama seperti di Data Response Satu Sehat) -->
-<div class="modal fade" id="rekapModal" tabindex="-1" role="dialog" aria-labelledby="rekapModalLabel">
-    <div class="modal-dialog modal-md" role="document">
-        <div class="modal-content">
-            <div class="modal-header bg-success">
-                <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
-                <h4 class="modal-title" id="rekapModalLabel"><i class="fa fa-file-excel-o"></i> Rekap Data Satu Sehat</h4>
-            </div>
-            <div class="modal-body">
-                <div class="alert alert-info" style="font-size:12px;padding:8px 12px;">
-                    <i class="fa fa-info-circle"></i>
-                    Biarkan semua filter <b>Semua</b> untuk rekap lengkap sesuai default. Atur filter bila ingin rekap per dokter / poli / status.
+    <!-- Filter Panel -->
+    <div class="ss-filter-panel">
+        <form id="form_stat" onsubmit="return false;">
+            <div class="ss-filter-grid">
+                <div class="ss-filter-field">
+                    <label for="tanggal_awal">Tanggal Awal</label>
+                    <input type="text" name="tanggal_awal" id="tanggal_awal" class="form-control tanggal" value="" autocomplete="off" />
                 </div>
-                <div class="form-group">
-                    <label style="font-size:12px;margin-bottom:2px;">Tanggal Awal</label>
-                    <div class="input-group">
-                        <input type="text" id="rekap_tanggal_awal" class="form-control tanggal" placeholder="YYYY-MM-DD">
-                        <span class="input-group-addon"><i class="fa fa-calendar"></i></span>
-                    </div>
+                <div class="ss-filter-field">
+                    <label for="tanggal_akhir">Tanggal Akhir</label>
+                    <input type="text" name="tanggal_akhir" id="tanggal_akhir" class="form-control tanggal" value="" autocomplete="off" />
                 </div>
-                <div class="form-group">
-                    <label style="font-size:12px;margin-bottom:2px;">Tanggal Akhir</label>
-                    <div class="input-group">
-                        <input type="text" id="rekap_tanggal_akhir" class="form-control tanggal" placeholder="YYYY-MM-DD">
-                        <span class="input-group-addon"><i class="fa fa-calendar"></i></span>
-                    </div>
+                <div class="ss-filter-field">
+                    <label for="stat_filter_layanan">Layanan</label>
+                    <select id="stat_filter_layanan" class="form-control">
+                        <option value="">Semua Layanan</option>
+                        <option value="ralan">Rawat Jalan</option>
+                        <option value="igd">IGD</option>
+                        <option value="ranap">Rawat Inap</option>
+                    </select>
                 </div>
-                <div class="form-group">
-                    <label style="font-size:12px;margin-bottom:2px;">Dokter</label>
-                    <select id="rekap_filter_dokter" class="form-control">
+                <div class="ss-filter-field">
+                    <label for="stat_filter_penjab">Penjamin</label>
+                    <select id="stat_filter_penjab" class="form-control">
+                        <option value="">Semua Penjamin</option>
+                        <option value="__bpjs__">BPJS (Semua)</option>
+                        <option value="__non_bpjs__">Non-BPJS / Umum</option>
+                        {loop: $penjab_list}
+                        <option value="{?=$value.kd_pj?}">{?=$value.kd_pj?} - {?=$value.png_jawab?}</option>
+                        {/loop}
+                    </select>
+                </div>
+                <div class="ss-filter-field">
+                    <label for="stat_filter_dokter">Dokter</label>
+                    <select id="stat_filter_dokter" class="form-control">
                         <option value="">Semua Dokter</option>
                         {loop: $dokter_list}
                         <option value="{?=$value.kd_dokter?}">{?=$value.kd_dokter?} - {?=$value.nm_dokter?}</option>
                         {/loop}
                     </select>
                 </div>
-                <div class="form-group">
-                    <label style="font-size:12px;margin-bottom:2px;">Poli/Unit</label>
-                    <select id="rekap_filter_poli" class="form-control">
+                <div class="ss-filter-field">
+                    <label for="stat_filter_poli">Poli / Unit</label>
+                    <select id="stat_filter_poli" class="form-control">
                         <option value="">Semua Poli</option>
                         {loop: $poli_list}
                         <option value="{?=$value.kd_poli?}">{?=$value.kd_poli?} - {?=$value.nm_poli?}</option>
                         {/loop}
                     </select>
                 </div>
-                <div class="form-group" style="margin-bottom:0;">
-                    <label style="font-size:12px;margin-bottom:2px;">Status Keterangan</label>
-                    <select id="rekap_filter_ket" class="form-control">
+                <div class="ss-filter-field">
+                    <label for="stat_filter_ket">Status Keterangan</label>
+                    <select id="stat_filter_ket" class="form-control">
                         <option value="">Semua Status</option>
-                        <option value="Belum Closing & Belum Input Diagnosa">Belum Closing & Belum Input Diagnosa</option>
+                        <option value="Belum Closing & Belum Input Diagnosa">Belum Closing &amp; Belum Input Diagnosa</option>
                         <option value="Belum Closing">Belum Closing</option>
                         <option value="Belum Input Diagnosa">Belum Input Diagnosa</option>
                         <option value="Belum di Kirim">Belum di Kirim</option>
@@ -363,18 +759,298 @@
                         <option value="Sudah di Kirim Sebagian">Sudah di Kirim Sebagian</option>
                     </select>
                 </div>
-                <div class="form-group" style="margin-bottom:0;">
-                    <label style="font-size:12px;margin-bottom:2px;">Status Bayar</label>
-                    <select id="rekap_filter_bayar" class="form-control">
+                <div class="ss-filter-field">
+                    <label for="stat_filter_bayar">Status Bayar</label>
+                    <select id="stat_filter_bayar" class="form-control">
                         <option value="Sudah Bayar" selected>Sudah Bayar</option>
                         <option value="Belum Bayar">Belum Bayar</option>
                         <option value="Semua">Semua (Sudah + Belum)</option>
                     </select>
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
-                <button type="button" class="btn btn-success" id="btn-rekap-download"><i class="fa fa-download"></i> Download Rekap</button>
+
+            <div class="ss-filter-footer">
+                <div class="ss-filter-hint">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                    Rentang maksimal 31 hari. Status bayar default <b>Sudah Bayar</b>; gunakan filter <b>Layanan</b> &amp; <b>Penjamin</b> untuk audit spesifik.
+                </div>
+                <div class="ss-filter-btns">
+                    <button type="button" class="ss-btn ss-btn-primary" id="btn_lihat">
+                        <i class="fa fa-search" aria-hidden="true"></i> Tampilkan
+                    </button>
+                    <button type="button" class="ss-btn ss-btn-excel" id="btn_rekap_excel" data-toggle="modal" data-target="#rekapModal">
+                        <i class="fa fa-file-excel-o" aria-hidden="true"></i> Rekap Excel
+                    </button>
+                    <button type="button" class="ss-btn ss-btn-subtle" id="btn_refresh" title="Muat ulang data terbaru (abaikan cache)" aria-label="Muat ulang statistik">
+                        <i class="fa fa-refresh" aria-hidden="true"></i> Segarkan
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div id="stat_error" role="alert"></div>
+
+    <div id="stat_loading">
+        <i class="fa fa-spinner fa-spin" style="font-size:26px;color:var(--ss-primary);" aria-hidden="true"></i>
+        <div style="margin-top:8px;font-weight:600;color:var(--ss-text-secondary);">Memuat statistik pengiriman SATUSEHAT...</div>
+    </div>
+
+    <div id="stat_content" style="display:none;">
+        <!-- 4 KPI Cards -->
+        <div class="ss-kpi-grid">
+            <div class="stat-card">
+                <div class="stat-card-bar bar-teal"></div>
+                <div class="sc-head">
+                    <div class="sc-label">Total Kunjungan</div>
+                    <div class="sc-icon ic-teal" aria-hidden="true"><i class="fa fa-users"></i></div>
+                </div>
+                <div class="sc-value" id="stat_kunjungan">0</div>
+                <div class="sc-sub" id="stat_kunjungan_sub">-</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-card-bar bar-green"></div>
+                <div class="sc-head">
+                    <div class="sc-label">Item Wajib Terkirim</div>
+                    <div class="sc-icon ic-green" aria-hidden="true"><i class="fa fa-check-circle"></i></div>
+                </div>
+                <div class="sc-value" id="stat_terkirim" style="color:var(--ss-success);">0</div>
+                <div class="sc-sub" id="stat_terkirim_sub">-</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-card-bar bar-blue"></div>
+                <div class="sc-head">
+                    <div class="sc-label">Persentase Terkirim</div>
+                    <div class="sc-icon ic-blue" aria-hidden="true"><i class="fa fa-percent"></i></div>
+                </div>
+                <div class="sc-value" id="stat_persen" style="color:var(--ss-accent);">0%</div>
+                <div class="sc-sub" id="stat_persen_sub">-</div>
+            </div>
+
+            <div class="stat-card">
+                <div class="stat-card-bar bar-slate"></div>
+                <div class="sc-head">
+                    <div class="sc-label">Target Pembanding</div>
+                    <div class="sc-icon ic-slate" aria-hidden="true"><i class="fa fa-bullseye"></i></div>
+                </div>
+                <div class="sc-value" id="stat_target">0</div>
+                <div class="sc-sub">16 resource wajib Playbook Gigi, basis per kategori</div>
+            </div>
+        </div>
+
+        <div id="stat_warning" role="status"></div>
+
+        <!-- SHOWCASE: 10 Modul Wajib SE 8399/2026 (+ Encounter finished & Resume Medis) -->
+        <div class="stat-panel">
+            <div class="sp-header header-teal">
+                <div class="sp-title-wrap">
+                    <h2 class="sp-title"><i class="fa fa-shield" aria-hidden="true"></i> Persentase Modul Wajib SATUSEHAT (SE 8399/2026)</h2>
+                    <div class="sp-sub">Target 100% mulai 1 Januari 2027. Klinis inti dibanding total kunjungan; Obat, Lab &amp; Radiologi dibanding pemakai layanan yang lengkap klinis.</div>
+                </div>
+                <div class="sp-badge-group">
+                    <span class="ss-chip" id="mw_summary_chip">Menghitung capaian...</span>
+                    <span class="ss-chip">Lengkap Klinis: <b id="mw_base">-</b></span>
+                </div>
+            </div>
+            <div class="sp-body">
+                <div class="mw-grid" id="mw_list"></div>
+            </div>
+        </div>
+
+        <!-- Grafik Tren Utama -->
+        <div class="stat-panel">
+            <div class="sp-header">
+                <div class="sp-title-wrap">
+                    <h2 class="sp-title"><i class="fa fa-line-chart" aria-hidden="true"></i> Tren Pengiriman per Tanggal</h2>
+                    <div class="sp-sub" id="chart_sub">-</div>
+                </div>
+            </div>
+            <div class="sp-body">
+                <div class="chart-box">
+                    <canvas id="statChart"></canvas>
+                </div>
+            </div>
+        </div>
+
+        <!-- Grafik Status & Distribusi Poli -->
+        <div class="row">
+            <div class="col-md-6">
+                <div class="stat-panel">
+                    <div class="sp-header">
+                        <div class="sp-title-wrap">
+                            <h2 class="sp-title"><i class="fa fa-bar-chart" aria-hidden="true"></i> Tren Status Pengiriman per Tanggal</h2>
+                            <div class="sp-sub">Jumlah kunjungan: Sudah Terkirim, Sebagian, dan Belum Terkirim.</div>
+                        </div>
+                    </div>
+                    <div class="sp-body">
+                        <div class="chart-box" style="height:270px;">
+                            <canvas id="chart_status"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="stat-panel">
+                    <div class="sp-header">
+                        <div class="sp-title-wrap">
+                            <h2 class="sp-title"><i class="fa fa-pie-chart" aria-hidden="true"></i> Distribusi Kunjungan per Poli</h2>
+                            <div class="sp-sub">Proporsi kunjungan per poliklinik; arahkan kursor untuk melihat persentase kirim.</div>
+                        </div>
+                    </div>
+                    <div class="sp-body">
+                        <div class="chart-box" style="height:270px;">
+                            <canvas id="chart_poli"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabel Agregasi 32 Kolom -->
+        <div class="stat-panel">
+            <div class="sp-header">
+                <div class="sp-title-wrap">
+                    <h2 class="sp-title"><i class="fa fa-table" aria-hidden="true"></i> Agregasi Detail per Tanggal (32 Resource)</h2>
+                    <div class="sp-sub">Warna hijau semakin pekat menandakan persentase kirim makin tinggi. Kolom Tanggal &amp; TOTAL tetap terkunci saat digeser horizontal.</div>
+                </div>
+            </div>
+            <div class="sp-body">
+                <div class="stat-scroll">
+                    <table id="tbl_stat"></table>
+                </div>
+            </div>
+        </div>
+
+        <!-- Catatan & Referensi Perhitungan -->
+        <div class="stat-panel">
+            <div class="sp-header">
+                <div class="sp-title-wrap">
+                    <h2 class="sp-title"><i class="fa fa-book" aria-hidden="true"></i> Keterangan &amp; Dasar Perhitungan</h2>
+                    <div class="sp-sub">Acuan pembanding metrik SE 8399/2026 dan Playbook Use Case Gigi SATUSEHAT.</div>
+                </div>
+            </div>
+            <div class="sp-body">
+                <ol class="stat-notes" id="stat_catatan"></ol>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Rekap Excel -->
+<div class="modal fade" id="rekapModal" tabindex="-1" role="dialog" aria-labelledby="rekapModalLabel">
+    <div class="modal-dialog modal-md" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="rekapModalLabel" style="font-size:15px;font-weight:700;"><i class="fa fa-file-excel-o" aria-hidden="true"></i> Unduh Rekap Excel SATUSEHAT</h4>
+            </div>
+            <div class="modal-body" style="padding:18px;">
+                <div style="background:var(--ss-primary-soft);border:1px solid var(--ss-primary-border);border-radius:6px;padding:9px 12px;font-size:12px;color:#134e4a;margin-bottom:14px;">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                    Filter disinkronkan otomatis dari layar statistik. Sesuaikan seperlunya sebelum mengunduh berkas <code>.xlsx</code>.
+                </div>
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            <label for="rekap_tanggal_awal">Tanggal Awal</label>
+                            <div class="input-group">
+                                <input type="text" id="rekap_tanggal_awal" class="form-control tanggal" placeholder="YYYY-MM-DD">
+                                <span class="input-group-addon"><i class="fa fa-calendar" aria-hidden="true"></i></span>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            <label for="rekap_tanggal_akhir">Tanggal Akhir</label>
+                            <div class="input-group">
+                                <input type="text" id="rekap_tanggal_akhir" class="form-control tanggal" placeholder="YYYY-MM-DD">
+                                <span class="input-group-addon"><i class="fa fa-calendar" aria-hidden="true"></i></span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            <label for="rekap_filter_layanan">Layanan</label>
+                            <select id="rekap_filter_layanan" class="form-control">
+                                <option value="">Semua Layanan</option>
+                                <option value="ralan">Rawat Jalan</option>
+                                <option value="igd">IGD</option>
+                                <option value="ranap">Rawat Inap</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            <label for="rekap_filter_penjab">Penjamin</label>
+                            <select id="rekap_filter_penjab" class="form-control">
+                                <option value="">Semua Penjamin</option>
+                                <option value="__bpjs__">BPJS (Semua)</option>
+                                <option value="__non_bpjs__">Non-BPJS / Umum</option>
+                                {loop: $penjab_list}
+                                <option value="{?=$value.kd_pj?}">{?=$value.kd_pj?} - {?=$value.png_jawab?}</option>
+                                {/loop}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            <label for="rekap_filter_dokter">Dokter</label>
+                            <select id="rekap_filter_dokter" class="form-control">
+                                <option value="">Semua Dokter</option>
+                                {loop: $dokter_list}
+                                <option value="{?=$value.kd_dokter?}">{?=$value.kd_dokter?} - {?=$value.nm_dokter?}</option>
+                                {/loop}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-group">
+                            <label for="rekap_filter_poli">Poli / Unit</label>
+                            <select id="rekap_filter_poli" class="form-control">
+                                <option value="">Semua Poli</option>
+                                {loop: $poli_list}
+                                <option value="{?=$value.kd_poli?}">{?=$value.kd_poli?} - {?=$value.nm_poli?}</option>
+                                {/loop}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+                <div class="row">
+                    <div class="col-sm-6">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="rekap_filter_ket">Status Keterangan</label>
+                            <select id="rekap_filter_ket" class="form-control">
+                                <option value="">Semua Status</option>
+                                <option value="Belum Closing & Belum Input Diagnosa">Belum Closing &amp; Belum Input Diagnosa</option>
+                                <option value="Belum Closing">Belum Closing</option>
+                                <option value="Belum Input Diagnosa">Belum Input Diagnosa</option>
+                                <option value="Belum di Kirim">Belum di Kirim</option>
+                                <option value="Sudah di Kirim">Sudah di Kirim</option>
+                                <option value="Sudah di Kirim Sebagian">Sudah di Kirim Sebagian</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-sm-6">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label for="rekap_filter_bayar">Status Bayar</label>
+                            <select id="rekap_filter_bayar" class="form-control">
+                                <option value="Sudah Bayar" selected>Sudah Bayar</option>
+                                <option value="Belum Bayar">Belum Bayar</option>
+                                <option value="Semua">Semua (Sudah + Belum)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer" style="background:var(--ss-canvas);border-top:1px solid var(--ss-border-subtle);">
+                <button type="button" class="ss-btn ss-btn-subtle" data-dismiss="modal">Batal</button>
+                <button type="button" class="ss-btn ss-btn-primary" id="btn-rekap-download"><i class="fa fa-download" aria-hidden="true"></i> Unduh Rekap</button>
             </div>
         </div>
     </div>
@@ -393,6 +1069,31 @@
         try { return Number(x).toLocaleString('id-ID'); } catch (e) { return String(x); }
     }
 
+    function escHtml(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    function parseModulLabel(raw) {
+        var text = String(raw || '').trim();
+        var num = '';
+        var fhir = '';
+        var numMatch = text.match(/^([0-9]+[a-z]?|\+)\.?\s+(.+)$/);
+        if (numMatch) {
+            num = numMatch[1];
+            text = numMatch[2];
+        }
+        var parenMatch = text.match(/^(.+?)\s*\(([^)]+)\)\s*$/);
+        if (parenMatch) {
+            text = parenMatch[1].trim();
+            fhir = parenMatch[2].trim();
+        }
+        return { num: num || '-', name: text, fhir: fhir };
+    }
+
     function loadStat(force) {
         $('#stat_loading').show();
         $('#stat_content').hide();
@@ -401,6 +1102,8 @@
 
         var awal = $('#tanggal_awal').val();
         var akhir = $('#tanggal_akhir').val();
+        var layanan = $('#stat_filter_layanan').val() || '';
+        var penjab = $('#stat_filter_penjab').val() || '';
         var dokter = $('#stat_filter_dokter').val() || '';
         var poli = $('#stat_filter_poli').val() || '';
         var ket = $('#stat_filter_ket').val() || '';
@@ -409,6 +1112,8 @@
             + '&_=' + new Date().getTime()
             + '&tanggal_awal=' + encodeURIComponent(awal || '')
             + '&tanggal_akhir=' + encodeURIComponent(akhir || '')
+            + '&filter_layanan=' + encodeURIComponent(layanan)
+            + '&filter_penjab=' + encodeURIComponent(penjab)
             + '&filter_dokter=' + encodeURIComponent(dokter)
             + '&filter_poli=' + encodeURIComponent(poli)
             + '&filter_ket=' + encodeURIComponent(ket)
@@ -423,16 +1128,17 @@
         }).done(function (res) {
             if (!res || res.ok !== true) {
                 $('#stat_loading').hide();
-                $('#stat_error').show().html('Respons server tidak valid dari endpoint statistik.');
+                var errTxt = (res && res.error) ? escHtml(res.error) : 'Respons server tidak valid dari endpoint statistik.';
+                $('#stat_error').show().html(errTxt);
                 return;
             }
             renderStat(res);
-        }).fail(function (xhr, status, err) {
+        }).fail(function (xhr, status) {
             $('#stat_loading').hide();
             var msg = 'Gagal memuat statistik (' + status + (xhr.status ? ', HTTP ' + xhr.status : '') + '). Coba lagi.';
             if (xhr.responseText) {
                 var t = String(xhr.responseText).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
-                if (t) msg += '<div style="margin-top:6px;font-size:11px;">' + t.substring(0, 250) + '</div>';
+                if (t) msg += '<div style="margin-top:6px;font-size:11px;">' + escHtml(t.substring(0, 250)) + '</div>';
             }
             $('#stat_error').html(msg).show();
         });
@@ -441,23 +1147,34 @@
     function renderStat(res) {
         labelsCache = res.resource_labels;
 
-        // Kartu
+        // Chip periode di hero header
+        $('#stat_period_chip span').text(res.periode.label);
+
+        // 4 KPI Cards
         $('#stat_kunjungan').text(nf(res.total_kunjungan));
         var bayar = $('#stat_filter_bayar').val() || 'Sudah Bayar';
-        $('#stat_kunjungan_sub').text(res.periode.label + ' \u00b7 ' + (bayar === 'Semua' ? 'Semua Status Bayar' : bayar));
+        var layananTxt = $('#stat_filter_layanan option:selected').text() || 'Semua Layanan';
+        var penjabVal = $('#stat_filter_penjab').val() || '';
+        var penjabTxt = penjabVal ? (' / ' + $('#stat_filter_penjab option:selected').text()) : '';
+        $('#stat_kunjungan_sub').text(layananTxt + penjabTxt + ' (' + (bayar === 'Semua' ? 'Semua Bayar' : bayar) + ')');
 
         var jml = Number(res.wajib_jml_items) || 0;
         var target = nf(jml);
         $('#stat_terkirim').text(nf(res.wajib_terkirim));
         $('#stat_terkirim_sub').text('dari target ' + target + ' item wajib');
 
-        $('#stat_persen').text(Number(res.wajib_pct_ttl).toFixed(2).replace('.', ',') + '%');
-        $('#stat_persen_sub').text(Number(res.wajib_pct_dec).toLocaleString('id-ID') + ' (desimal, ' + res.wajib_pct_int + '%)');
+        var pctVal = Number(res.wajib_pct_ttl) || 0;
+        $('#stat_persen').text(pctVal.toFixed(2).replace('.', ',') + '%');
+        $('#stat_persen').css('color', pctVal >= 95 ? '#047857' : (pctVal >= 80 ? '#1d4ed8' : '#b91c1c'));
+        $('#stat_persen_sub').text('Desimal ' + Number(res.wajib_pct_dec).toLocaleString('id-ID') + ' (bulat ' + res.wajib_pct_int + '%)');
 
         $('#stat_target').text(target);
-        $('#chart_sub').text('Periode ' + res.periode.label + ' — sumbu kiri: jumlah, sumbu kanan: persentase terkirim.');
+        $('#chart_sub').text('Periode ' + res.periode.label + '. Sumbu kiri: jumlah kunjungan/item; sumbu kanan: rata-rata % modul wajib.');
 
-        // Chart
+        // Modul wajib SE 8399/2026
+        renderModul(res);
+
+        // Chart tren utama
         var labels = res.dates.map(function (d) { return d.label; });
         var kunjungan = res.dates.map(function (d) { return d.kunjungan; });
         var terkirim = res.dates.map(function (d) { return d.total; });
@@ -473,31 +1190,34 @@
                     {
                         label: 'Kunjungan',
                         data: kunjungan,
-                        borderColor: '#3182ce',
-                        backgroundColor: 'rgba(49,130,206,0.12)',
+                        borderColor: '#1d4ed8',
+                        backgroundColor: 'rgba(29, 78, 216, 0.08)',
                         borderWidth: 2,
                         pointRadius: 3,
+                        tension: 0.2,
                         fill: true,
                         yAxisID: 'y'
                     },
                     {
                         label: 'Item Terkirim',
                         data: terkirim,
-                        borderColor: '#38a169',
-                        backgroundColor: 'rgba(56,161,105,0.12)',
+                        borderColor: '#0f766e',
+                        backgroundColor: 'rgba(15, 118, 110, 0.10)',
                         borderWidth: 2,
                         pointRadius: 3,
+                        tension: 0.2,
                         fill: true,
                         yAxisID: 'y'
                     },
                     {
-                        label: '% Terkirim',
+                        label: '% Modul Wajib',
                         data: persen,
-                        borderColor: '#e53e3e',
-                        backgroundColor: 'rgba(229,62,62,0.05)',
+                        borderColor: '#d97706',
+                        backgroundColor: 'rgba(217, 119, 6, 0.05)',
                         borderWidth: 2,
                         borderDash: [5, 4],
-                        pointRadius: 0,
+                        pointRadius: 2,
+                        tension: 0.2,
                         fill: false,
                         yAxisID: 'y1'
                     }
@@ -508,28 +1228,25 @@
                 maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
                 scales: {
-                    x: { ticks: { maxRotation: 60, minRotation: 0, font: { size: 10 } } },
+                    x: { ticks: { maxRotation: 45, minRotation: 0, font: { size: 10 }, color: '#475569' }, grid: { display: false } },
                     y: {
                         beginAtZero: true,
-                        title: { display: true, text: 'Jumlah' },
-                        ticks: { font: { size: 10 } },
-                        grid: { color: 'rgba(0,0,0,0.05)' }
+                        title: { display: true, text: 'Jumlah', color: '#475569', font: { size: 11, weight: '600' } },
+                        ticks: { font: { size: 10 }, color: '#475569' },
+                        grid: { color: '#f1f5f9' }
                     },
                     y1: {
                         beginAtZero: true,
                         position: 'right',
                         max: 100,
-                        title: { display: true, text: '%' },
-                        ticks: { callback: function (v) { return v + '%'; }, font: { size: 10 } },
+                        title: { display: true, text: '%', color: '#475569', font: { size: 11, weight: '600' } },
+                        ticks: { callback: function (v) { return v + '%'; }, font: { size: 10 }, color: '#475569' },
                         grid: { drawOnChartArea: false }
                     }
                 },
-                plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 14, font: { size: 11 } } } }
+                plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 12, padding: 14, font: { size: 11 }, color: '#334155' } } }
             }
         });
-
-        // Tabel agregasi
-        renderTable(res);
 
         // Chart tren status (stacked bar)
         renderStatusChart(res);
@@ -537,19 +1254,19 @@
         // Chart distribusi per poli (doughnut)
         renderPoliChart(res);
 
-        // Modul wajib
-        renderModul(res);
+        // Tabel agregasi
+        renderTable(res);
 
         // Catatan
         var cat = res.catatan || [];
         var html = '';
-        cat.forEach(function (c) { html += '<li>' + c + '</li>'; });
-        $('#stat_catatan').html(html || '<li style="color:#a0aec0;">Tidak ada catatan.</li>');
+        cat.forEach(function (c) { html += '<li>' + escHtml(String(c).replace(/^-\s*/, '')) + '</li>'; });
+        $('#stat_catatan').html(html || '<li style="color:#94a3b8;">Tidak ada catatan.</li>');
 
         // Warning rentang tanggal dibatasi
         $('#stat_warning').hide().empty();
         if (res.warning) {
-            $('#stat_warning').append('<i class="fa fa-exclamation-triangle"></i> ' + res.warning).show();
+            $('#stat_warning').html('<i class="fa fa-exclamation-triangle" aria-hidden="true"></i> ' + escHtml(res.warning)).show();
         }
 
         $('#stat_loading').hide();
@@ -569,9 +1286,9 @@
             data: {
                 labels: labels,
                 datasets: [
-                    { label: 'Sudah di Kirim', data: sudah, backgroundColor: '#38a169' },
-                    { label: 'Sudah Sebagian', data: sebagian, backgroundColor: '#ed8936' },
-                    { label: 'Belum Terkirim', data: belum, backgroundColor: '#e53e3e' }
+                    { label: 'Sudah Terkirim', data: sudah, backgroundColor: '#047857', borderRadius: 2 },
+                    { label: 'Terkirim Sebagian', data: sebagian, backgroundColor: '#f59e0b', borderRadius: 2 },
+                    { label: 'Belum Terkirim', data: belum, backgroundColor: '#dc2626', borderRadius: 2 }
                 ]
             },
             options: {
@@ -579,10 +1296,10 @@
                 maintainAspectRatio: false,
                 interaction: { mode: 'index', intersect: false },
                 scales: {
-                    x: { stacked: true, ticks: { maxRotation: 60, minRotation: 0, font: { size: 10 } } },
-                    y: { stacked: true, beginAtZero: true, title: { display: true, text: 'Kunjungan' }, ticks: { font: { size: 10 } } }
+                    x: { stacked: true, ticks: { maxRotation: 45, minRotation: 0, font: { size: 10 }, color: '#475569' }, grid: { display: false } },
+                    y: { stacked: true, beginAtZero: true, title: { display: true, text: 'Kunjungan', color: '#475569', font: { size: 11, weight: '600' } }, ticks: { font: { size: 10 }, color: '#475569' }, grid: { color: '#f1f5f9' } }
                 },
-                plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 14, font: { size: 11 } } } }
+                plugins: { legend: { display: true, position: 'bottom', labels: { boxWidth: 12, padding: 12, font: { size: 11 }, color: '#334155' } } }
             }
         });
     }
@@ -605,7 +1322,7 @@
         });
         var data = poli.map(function (p) { return p.kunjungan; });
 
-        var palette = ['#3182ce', '#38a169', '#ed8936', '#805ad5', '#d53f8c', '#dd6b20', '#2c7a7b', '#718096', '#c53030', '#975a16', '#275e8f', '#234e52'];
+        var palette = ['#0f766e', '#1d4ed8', '#047857', '#d97706', '#0369a1', '#475569', '#0d9488', '#4f46e5', '#b45309', '#64748b', '#15803d', '#1e40af'];
         var colors = poli.map(function (_, i) { return palette[i % palette.length]; });
 
         poliChart = new Chart(ctx, {
@@ -617,14 +1334,14 @@
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                cutout: '55%',
+                cutout: '58%',
                 plugins: {
-                    legend: { display: true, position: 'bottom', labels: { boxWidth: 14, font: { size: 10 } } },
+                    legend: { display: true, position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 10 }, color: '#334155' } },
                     tooltip: {
                         callbacks: {
                             label: function (item) {
                                 var p = poli[item.dataIndex];
-                                return p.nm_poli + ': ' + nf(p.kunjungan) + ' kunjungan \u00b7 ' + nf(p.total) + ' item terkirim (' + p.pct + '%)';
+                                return p.nm_poli + ': ' + nf(p.kunjungan) + ' kunjungan (' + nf(p.total) + ' item, ' + p.pct + '%)';
                             }
                         }
                     }
@@ -635,14 +1352,12 @@
 
     function polichartEmpty(ctx) {
         if (poliChart) { poliChart.destroy(); poliChart = null; }
-        $(ctx).closest('.chart-box').append('<div class="poli-empty" style="position:absolute;top:0;left:0;right:0;bottom:0;text-align:center;color:#a0aec0;padding-top:100px;background:#fff;">Tidak ada data poli pada periode/filter terpilih.</div>');
+        $(ctx).closest('.chart-box').append('<div class="poli-empty" style="position:absolute;top:0;left:0;right:0;bottom:0;text-align:center;color:#94a3b8;padding-top:105px;background:#fff;font-size:12.5px;">Tidak ada data poli pada periode/filter terpilih.</div>');
     }
 
     function renderTable(res) {
         var keys = res.resource_keys;
         var labels = res.resource_labels;
-        var colCount = keys.length + 2;
-        // Denominator per kategori kesatuan kirim: seluruh sub-resource obat/lab PK/radiologi
         var DEN_GROUP = {
             'id_medication_request': 'id_medication_request',
             'id_medication_dispense': 'id_medication_request',
@@ -658,17 +1373,17 @@
             'id_lab_pk_diagnostic': 'id_lab_pk_specimen'
         };
 
-        var h = '<thead><tr><th rowspan="2">Tanggal</th>';
+        var h = '<thead><tr><th>Tanggal</th>';
         for (var i = 0; i < keys.length; i++) {
-            h += '<th>' + labels[i] + '</th>';
+            h += '<th>' + escHtml(labels[i]) + '</th>';
         }
-        h += '<th rowspan="2">TOTAL</th></tr></thead>';
+        h += '<th>TOTAL</th></tr></thead>';
 
         var body = '<tbody>';
         res.dates.forEach(function (d) {
             var dmod = d.modul_den || {};
             body += '<tr>';
-            body += '<td class="frst">' + d.label + '</td>';
+            body += '<td class="frst">' + escHtml(d.label) + '</td>';
             for (var i = 0; i < keys.length; i++) {
                 var k = keys[i];
                 var v = d.resource[k] || 0;
@@ -688,22 +1403,21 @@
                     var ratio = Math.min(v / den, 1);
                     var pct = Math.round(ratio * 100);
                     if (v > 0) {
-                        var alpha = Math.min(0.06 + ratio * 0.85, 0.95);
-                        bg = 'background:rgba(56,161,105,' + alpha.toFixed(2) + ');';
+                        var alpha = Math.min(0.08 + ratio * 0.42, 0.50);
+                        bg = 'background:rgba(4,120,87,' + alpha.toFixed(2) + ');color:#0f172a;font-weight:600;';
                     } else {
-                        bg = 'background:rgba(229,62,62,0.08);';
+                        bg = 'background:rgba(220,38,38,0.06);color:#94a3b8;';
                     }
                     tip = ' title="' + nf(v) + ' / ' + nf(den) + ' ' + denLabel + ' (' + pct + '%)"';
                 }
                 body += '<td style="' + bg + '"' + tip + '>' + v + '</td>';
             }
-            body += '<td class="frst">' + nf(d.total) + ' <small>(' + d.persen + '%)</small></td>';
+            body += '<td class="last-col">' + nf(d.total) + ' <small style="color:#475569;font-weight:600;">(' + d.persen + '%)</small></td>';
             body += '</tr>';
         });
         body += '</tbody>';
 
         var foot = '<tfoot>';
-        // TOTAL per resource
         foot += '<tr class="foot-row"><td>Total</td>';
         for (var i = 0; i < keys.length; i++) {
             var tv = res.totals[keys[i]] || 0;
@@ -711,21 +1425,18 @@
         }
         foot += '<td>' + nf(res.grand_total) + '</td></tr>';
 
-        // KUNJUNGAN PASIEN
         foot += '<tr class="foot-row kunj"><td>Kunjungan Pasien</td>';
         for (var i = 0; i < keys.length; i++) {
             foot += '<td>' + nf(res.total_kunjungan) + '</td>';
         }
         foot += '<td>-</td></tr>';
 
-        // Kekurangan
         foot += '<tr class="foot-row hdr"><td>(-) Kekurangan</td>';
         for (var i = 0; i < keys.length; i++) {
             foot += '<td>' + nf(res.kekurangan[keys[i]] || 0) + '</td>';
         }
         foot += '<td>-</td></tr>';
 
-        // %
         foot += '<tr class="foot-row hdr"><td>% (Basis layak kirim)</td>';
         for (var i = 0; i < keys.length; i++) {
             foot += '<td>' + (res.persen[keys[i]] || 0) + '%</td>';
@@ -733,23 +1444,77 @@
         foot += '<td>-</td></tr>';
         foot += '</tfoot>';
 
-        var html = '<table id="tbl_stat" class="table-bordered">' + h + body + foot + '</table>';
+        var html = '<table id="tbl_stat">' + h + body + foot + '</table>';
         $('#tbl_stat').replaceWith(html);
     }
+
+    var MODUL_SOURCE_MAP = {
+        'id_encounter': 'Loket Pendaftaran (kunjungan sudah closing serta NIK/IHS pasien & dokter valid).',
+        'se_encounter_finished': 'Otomatis oleh sistem setelah Diagnosis terkirim (berjalan pada kunjungan baru & backfill).',
+        'se_observation': 'Menu SOAP Perawat/Dokter: Tanda Vital (Tensi, Nadi, Suhu, Respirasi, SpO2, dll).',
+        'id_condition': 'Menu Pemeriksaan tab Diagnosa: kode ICD-10 (utama & sekunder).',
+        'id_procedure': 'Menu Pemeriksaan tab Prosedur: kode ICD-9-CM (utama & sekunder).',
+        'id_medication_request': 'Menu E-Resep / Apotek: resep dokter dengan item obat ter-mapping KFA.',
+        'id_medication_dispense': 'Menu Farmasi / Apotek: resep yang sudah divalidasi & diserahkan ke pasien.',
+        'se_service_request': 'Order pemeriksaan Laboratorium PK dan Radiologi dari dokter poli.',
+        'id_lab_pk_specimen': 'Unit Laboratorium PK: pemrosesan sampel dari order pemeriksaan lab.',
+        'se_diagnostic_report': 'Hasil akhir Lab PK (nilai & tgl hasil) dan teks bacaan/expertise di menu Radiologi.',
+        'id_imaging_study': 'Unit Radiologi / Mini PACS: foto DICOM yang masuk & cocok nomor order-nya.',
+        'id_composition': 'Otomatis dirangkum sistem dari data kunjungan, SOAP, diagnosis & tindakan.'
+    };
 
     function renderModul(res) {
         $('#mw_base').text(nf(res.kunjungan_eligible != null ? res.kunjungan_eligible : res.total_kunjungan));
         var list = res.modul_wajib || [];
         var html = '';
+        var activeCnt = 0;
+        var passCnt = 0;
+
         list.forEach(function (m) {
+            var parsed = parseModulLabel(m.modul);
+            var fhirHtml = parsed.fhir ? '<span class="mw-fhir-chip">' + escHtml(parsed.fhir) + '</span>' : '';
+            var srcTxt = MODUL_SOURCE_MAP[m.key] || '';
+            var srcHtml = srcTxt ? '<div class="mw-source"><strong>Sumber:</strong> ' + escHtml(srcTxt) + '</div>' : '';
+
+            if (m.na) {
+                html += '<div class="mw-item is-na">'
+                    + '<div class="mw-top">'
+                    +   '<div class="mw-left"><span class="mw-num">' + escHtml(parsed.num) + '</span><div class="mw-label-wrap"><span class="mw-name">' + escHtml(parsed.name) + '</span>' + fhirHtml + '</div></div>'
+                    +   '<div class="mw-right"><span class="mw-pct-badge pct-na">Tidak ada layanan</span></div>'
+                    + '</div>'
+                    + '<div class="mw-bar na"><div style="width:100%"></div></div>'
+                    + srcHtml
+                    + '</div>';
+                return;
+            }
+
+            activeCnt++;
             var pct = Number(m.persen) || 0;
-            var cls = pct <= 50 ? 'low' : (pct <= 80 ? 'mid' : '');
+            if (pct >= 95) { passCnt++; }
+            var barCls = pct < 75 ? 'low' : (pct < 95 ? 'mid' : '');
+            var pctCls = pct < 75 ? 'pct-low' : (pct < 95 ? 'pct-mid' : 'pct-ok');
+            var pctStr = pct.toFixed(pct % 1 === 0 ? 0 : 1).replace('.', ',') + '%';
+
             html += '<div class="mw-item">'
-                + '<div class="mw-top"><b>' + m.modul + '</b><span>' + nf(m.terkirim) + ' / ' + nf(m.kunjungan) + ' = ' + pct + '%</span></div>'
-                + '<div class="mw-bar ' + cls + '"><div style="width:' + Math.min(pct, 100) + '%"></div></div>'
+                + '<div class="mw-top">'
+                +   '<div class="mw-left"><span class="mw-num">' + escHtml(parsed.num) + '</span><div class="mw-label-wrap"><span class="mw-name">' + escHtml(parsed.name) + '</span>' + fhirHtml + '</div></div>'
+                +   '<div class="mw-right"><span class="mw-ratio">' + nf(m.terkirim) + ' / ' + nf(m.kunjungan) + '</span><span class="mw-pct-badge ' + pctCls + '">' + pctStr + '</span></div>'
+                + '</div>'
+                + '<div class="mw-bar ' + barCls + '"><div style="width:' + Math.min(pct, 100) + '%"></div></div>'
+                + srcHtml
                 + '</div>';
         });
-        $('#mw_list').html(html || '<div style="color:#a0aec0;font-size:12px;">Tidak ada data.</div>');
+
+        var summaryChip = $('#mw_summary_chip');
+        summaryChip.removeClass('chip-ok chip-warn');
+        if (activeCnt > 0) {
+            summaryChip.text(passCnt + ' / ' + activeCnt + ' modul aktif >= 95%');
+            summaryChip.addClass(passCnt === activeCnt ? 'chip-ok' : 'chip-warn');
+        } else {
+            summaryChip.text('Belum ada data pada periode ini');
+        }
+
+        $('#mw_list').html(html || '<div style="color:#94a3b8;font-size:12.5px;">Tidak ada data.</div>');
     }
 
     $(document).ready(function () {
@@ -772,24 +1537,27 @@
         $('#btn_lihat').on('click', function () { loadStat(false); });
         $('#btn_refresh').on('click', function () { loadStat(true); });
 
-        // Sinkronkan tanggal & filter statistik ke modal rekap
         function syncRekapDates() {
             var tgl_awal = $('#tanggal_awal').val();
             var tgl_akhir = $('#tanggal_akhir').val();
             if (tgl_awal) $('#rekap_tanggal_awal').val(tgl_awal);
             if (tgl_akhir) $('#rekap_tanggal_akhir').val(tgl_akhir);
+            $('#rekap_filter_layanan').val($('#stat_filter_layanan').val());
+            $('#rekap_filter_penjab').val($('#stat_filter_penjab').val());
             $('#rekap_filter_dokter').val($('#stat_filter_dokter').val());
             $('#rekap_filter_poli').val($('#stat_filter_poli').val());
             $('#rekap_filter_ket').val($('#stat_filter_ket').val());
             $('#rekap_filter_bayar').val($('#stat_filter_bayar').val());
         }
         $('#tanggal_awal, #tanggal_akhir').on('change dp.change', syncRekapDates);
-        $('#stat_filter_dokter, #stat_filter_poli, #stat_filter_ket, #stat_filter_bayar').on('change', syncRekapDates);
+        $('#stat_filter_layanan, #stat_filter_penjab, #stat_filter_dokter, #stat_filter_poli, #stat_filter_ket, #stat_filter_bayar').on('change', syncRekapDates);
         $('#rekapModal').on('show.bs.modal', syncRekapDates);
 
         $('#btn-rekap-download').on('click', function () {
             var tgl_awal = $('#rekap_tanggal_awal').val() || '';
             var tgl_akhir = $('#rekap_tanggal_akhir').val() || '';
+            var layanan = $('#rekap_filter_layanan').val() || '';
+            var penjab = $('#rekap_filter_penjab').val() || '';
             var dokter = $('#rekap_filter_dokter').val() || '';
             var poli = $('#rekap_filter_poli').val() || '';
             var ket = $('#rekap_filter_ket').val() || '';
@@ -797,6 +1565,8 @@
             var params = ['t=' + encodeURIComponent(mlite.token)];
             if (tgl_awal) params.push('tanggal_awal=' + encodeURIComponent(tgl_awal));
             if (tgl_akhir) params.push('tanggal_akhir=' + encodeURIComponent(tgl_akhir));
+            if (layanan) params.push('filter_layanan=' + encodeURIComponent(layanan));
+            if (penjab) params.push('filter_penjab=' + encodeURIComponent(penjab));
             if (dokter) params.push('filter_dokter=' + encodeURIComponent(dokter));
             if (poli) params.push('filter_poli=' + encodeURIComponent(poli));
             if (ket) params.push('filter_ket=' + encodeURIComponent(ket));
@@ -804,7 +1574,6 @@
             window.open(baseURL + '/rekap?' + params.join('&'), '_blank');
         });
 
-        // Tanggal akhir default = hari ini, awal = 1 hari sebelumnya (agar langsung terlihat data)
         var today = new Date();
         var yes = new Date(today.getTime() - 86400000);
         function fmt(d) {
