@@ -1,228 +1,877 @@
 <style>
-  .nowrap th, .nowrap td {
-    white-space: nowrap;
-  }
+    :root {
+        --bo-canvas: #f8fafc;
+        --bo-surface: #ffffff;
+        --bo-surface-subtle: #f1f5f9;
+        --bo-border: #cbd5e1;
+        --bo-border-subtle: #e2e8f0;
+        --bo-text-primary: #0f172a;
+        --bo-text-secondary: #334155;
+        --bo-text-muted: #475569;
+        --bo-primary: #0f766e;
+        --bo-primary-soft: #f0fdfa;
+        --bo-primary-border: #99f6e4;
+        --bo-success: #047857;
+        --bo-success-soft: #ecfdf5;
+        --bo-accent: #1d4ed8;
+        --bo-accent-soft: #eff6ff;
+        --bo-warn-bg: #fffbeb;
+        --bo-warn-fg: #92400e;
+        --bo-warn-border: #f59e0b;
+        --bo-danger-bg: #fef2f2;
+        --bo-danger-fg: #b91c1c;
+        --bo-danger-border: #dc2626;
+    }
+
+    .bo-wrap {
+        color: var(--bo-text-primary);
+        font-variant-numeric: tabular-nums;
+    }
+    .bo-wrap a:focus-visible,
+    .bo-wrap button:focus-visible,
+    .bo-wrap input:focus-visible,
+    .bo-wrap select:focus-visible {
+        outline: 2px solid var(--bo-accent);
+        outline-offset: 2px;
+    }
+
+    /* Hero */
+    .bo-hero {
+        background: var(--bo-surface);
+        border: 1px solid var(--bo-border-subtle);
+        border-radius: 8px;
+        padding: 16px 20px;
+        margin-bottom: 16px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+    }
+    .bo-hero-left {
+        display: flex;
+        align-items: flex-start;
+        gap: 12px;
+    }
+    .bo-hero-icon {
+        width: 42px;
+        height: 42px;
+        border-radius: 8px;
+        background: var(--bo-primary-soft);
+        border: 1px solid var(--bo-primary-border);
+        color: var(--bo-primary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 19px;
+        flex-shrink: 0;
+    }
+    .bo-hero-title {
+        font-size: 17px;
+        font-weight: 700;
+        color: var(--bo-text-primary);
+        margin: 0 0 2px 0;
+        line-height: 1.25;
+    }
+    .bo-hero-sub {
+        font-size: 12.5px;
+        color: var(--bo-text-muted);
+        margin: 0;
+    }
+    .bo-hero-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 10px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--bo-success-soft);
+        color: var(--bo-success);
+        border: 1px solid #a7f3d0;
+    }
+
+    /* 4 KPI Cards */
+    .bo-kpi-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-bottom: 16px;
+    }
+    .bo-kpi-card {
+        background: var(--bo-surface);
+        border: 1px solid var(--bo-border-subtle);
+        border-radius: 8px;
+        padding: 13px 16px;
+        position: relative;
+        overflow: hidden;
+    }
+    .bo-kpi-top {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 3px;
+    }
+    .bo-kpi-top.t-teal { background: var(--bo-primary); }
+    .bo-kpi-top.t-amber { background: var(--bo-warn-border); }
+    .bo-kpi-top.t-blue { background: var(--bo-accent); }
+    .bo-kpi-top.t-green { background: var(--bo-success); }
+    .bo-kpi-label {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        color: var(--bo-text-muted);
+        margin-bottom: 4px;
+    }
+    .bo-kpi-val {
+        font-size: 24px;
+        font-weight: 800;
+        line-height: 1.15;
+        color: var(--bo-text-primary);
+    }
+    .bo-kpi-sub {
+        font-size: 11px;
+        color: var(--bo-text-muted);
+        margin-top: 3px;
+    }
+
+    /* Panel */
+    .bo-panel {
+        background: var(--bo-surface);
+        border: 1px solid var(--bo-border-subtle);
+        border-radius: 8px;
+        margin-bottom: 16px;
+        overflow: hidden;
+    }
+    .bo-panel-head {
+        background: var(--bo-canvas);
+        border-bottom: 1px solid var(--bo-border-subtle);
+        padding: 11px 18px;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+    }
+    .bo-panel-title {
+        font-size: 13px;
+        font-weight: 700;
+        color: var(--bo-text-primary);
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        margin: 0;
+    }
+    .bo-panel-title i {
+        color: var(--bo-primary);
+    }
+    .bo-panel-body {
+        padding: 16px 18px;
+    }
+
+    /* Form Controls */
+    .bo-field-label {
+        display: block;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.35px;
+        color: var(--bo-text-muted);
+        margin-bottom: 5px;
+    }
+    .bo-wrap .form-control {
+        height: 36px;
+        border-radius: 6px;
+        border: 1px solid var(--bo-border);
+        box-shadow: none;
+        font-size: 13px;
+        color: var(--bo-text-primary);
+    }
+    .bo-wrap .form-control:focus {
+        border-color: var(--bo-accent);
+        box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
+    }
+    .bo-wrap .form-control[readonly] {
+        background: var(--bo-surface-subtle);
+        color: var(--bo-text-secondary);
+    }
+
+    /* Patient Search Bar */
+    .bo-search-box {
+        background: var(--bo-primary-soft);
+        border: 1px solid var(--bo-primary-border);
+        border-radius: 6px;
+        padding: 12px 14px;
+        margin-bottom: 14px;
+    }
+    .bo-search-row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+    }
+    .bo-selected-strip {
+        display: none;
+        background: var(--bo-accent-soft);
+        border: 1px solid #bfdbfe;
+        border-radius: 6px;
+        padding: 9px 14px;
+        margin-bottom: 14px;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 8px;
+        font-size: 12.5px;
+        color: #1e3a8a;
+    }
+    .bo-mode-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 700;
+        background: var(--bo-primary-soft);
+        color: var(--bo-primary);
+        border: 1px solid var(--bo-primary-border);
+    }
+    .bo-mode-chip.is-edit {
+        background: var(--bo-warn-bg);
+        color: var(--bo-warn-fg);
+        border-color: #fde68a;
+    }
+
+    /* Buttons */
+    .bo-btn {
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 6px;
+        font-size: 13px;
+        font-weight: 600;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        border: 1px solid transparent;
+        transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+    }
+    .bo-btn-primary {
+        background: var(--bo-primary);
+        border-color: var(--bo-primary);
+        color: #fff;
+    }
+    .bo-btn-primary:hover, .bo-btn-primary:focus {
+        background: #115e59;
+        color: #fff;
+    }
+    .bo-btn-accent {
+        background: var(--bo-accent);
+        border-color: var(--bo-accent);
+        color: #fff;
+    }
+    .bo-btn-accent:hover, .bo-btn-accent:focus {
+        background: #1e40af;
+        color: #fff;
+    }
+    .bo-btn-danger {
+        background: var(--bo-surface);
+        border-color: var(--bo-danger-border);
+        color: var(--bo-danger-fg);
+    }
+    .bo-btn-danger:hover, .bo-btn-danger:focus {
+        background: var(--bo-danger-border);
+        color: #fff;
+    }
+    .bo-btn-subtle {
+        background: var(--bo-surface);
+        border-color: var(--bo-border);
+        color: var(--bo-text-secondary);
+    }
+    .bo-btn-subtle:hover, .bo-btn-subtle:focus {
+        background: var(--bo-surface-subtle);
+        color: var(--bo-text-primary);
+    }
+    .bo-actions-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 14px;
+        margin-top: 6px;
+        border-top: 1px solid var(--bo-border-subtle);
+    }
+    .bo-actions-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    /* Filter Bar & Badges */
+    .bo-filter-bar {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        margin-bottom: 12px;
+    }
+    .bo-filter-dates {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+    }
+    .bo-status-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .bo-tab-btn {
+        height: 30px;
+        padding: 0 10px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: 600;
+        background: var(--bo-surface);
+        border: 1px solid var(--bo-border-subtle);
+        color: var(--bo-text-secondary);
+        cursor: pointer;
+    }
+    .bo-tab-btn.active {
+        background: var(--bo-primary);
+        border-color: var(--bo-primary);
+        color: #fff;
+    }
+
+    .bo-code-chip {
+        display: inline-block;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 2px 6px;
+        border-radius: 4px;
+        background: var(--bo-surface-subtle);
+        color: var(--bo-text-primary);
+        border: 1px solid var(--bo-border-subtle);
+    }
+    .bo-badge {
+        display: inline-block;
+        font-size: 10.5px;
+        font-weight: 700;
+        padding: 2px 7px;
+        border-radius: 4px;
+        white-space: nowrap;
+    }
+    .bo-badge-amber { background: var(--bo-warn-bg); color: var(--bo-warn-fg); border: 1px solid #fde68a; }
+    .bo-badge-blue { background: var(--bo-accent-soft); color: var(--bo-accent); border: 1px solid #bfdbfe; }
+    .bo-badge-green { background: var(--bo-success-soft); color: var(--bo-success); border: 1px solid #a7f3d0; }
+    .bo-badge-red { background: var(--bo-danger-bg); color: var(--bo-danger-fg); border: 1px solid #fecaca; }
+    .bo-badge-slate { background: var(--bo-surface-subtle); color: var(--bo-text-secondary); border: 1px solid var(--bo-border-subtle); }
+
+    #tblBookingOperasi {
+        font-size: 12px;
+        width: 100%;
+    }
+    #tblBookingOperasi thead th {
+        background: #0f172a;
+        color: #f8fafc;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.3px;
+        white-space: nowrap;
+        padding: 9px 10px;
+        border-color: #1e293b;
+    }
+    #tblBookingOperasi tbody tr.bookingoperasi {
+        cursor: pointer;
+    }
+    #tblBookingOperasi tbody tr.bookingoperasi.is-selected td {
+        background: var(--bo-accent-soft) !important;
+    }
+    #tblBookingOperasi tbody td {
+        vertical-align: middle;
+        padding: 8px 10px;
+    }
+
+    @media (max-width: 991px) {
+        .bo-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 767px) {
+        .bo-kpi-grid { grid-template-columns: 1fr; }
+        .bo-search-row { flex-direction: column; align-items: stretch; }
+        .bo-btn { min-height: 44px; justify-content: center; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .bo-wrap * { transition: none !important; }
+    }
 </style>
-{if: $this->core->getUserInfo('role') == 'admin' || $this->core->getUserInfo('role') == 'rekammedis'}
-<form action="{?=url(ADMIN.'/operasi/savebookingoperasi')?}" method="POST">
-    <div class="panel panel-default">
-        <div class="panel-heading">
-            <h3 class="panel-title">Data Booking Operasi</h3>
+
+<div class="bo-wrap">
+    <!-- Hero Header -->
+    <div class="bo-hero">
+        <div class="bo-hero-left">
+            <div class="bo-hero-icon" aria-hidden="true"><i class="fa fa-calendar-check-o"></i></div>
+            <div>
+                <h1 class="bo-hero-title">Jadwal &amp; Booking Operasi (UBS)</h1>
+                <p class="bo-hero-sub">Pengelolaan jadwal kamar operasi yang terhubung langsung ke Web Service Jadwal Operasi BPJS / Mobile JKN.</p>
+            </div>
         </div>
-        <div class="panel-body">
-            <div class="row">
-                <div class="col-md-6">
-                    <div class="form-group" id="cari_pasien">
-                      <label>Pasien</label>
-                      <input type="text" name="pasien" class="form-control" placeholder="Cari nomor rawat" value="">
-                    </div>
-                    <div id="pasien">
-                    </div>
-                    <div class="form-group">
-                      <label>Nomor RM</label>
-                      <input type="text" name="no_rkm_medis" class="form-control" placeholder="Nomor rekam medik" value="" readonly>
-                    </div>
-                    <div class="form-group">
-                      <label>Nama Pasien</label>
-                      <input type="text" name="nm_pasien" class="form-control" placeholder="Nama pasien" value="" readonly>
-                    </div>
-                    <div class="form-group">
-                        <label>Nomor Rawat</label>
-                        <input type="text" name="no_rawat" class="form-control" value="" required />
-                    </div>
-                    <div class="form-group">
-                        <label>Dokter</label>
-                        <select name="kd_dokter" id="kd_dokter" class="form-control" data-use-search="true">
-                          {loop: $dokter}
-                            <option value="{?=isset_or($value.kd_dokter)?}">{?=isset_or($value.nm_dokter)?}</option>
-                          {/loop}
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Ruang OK</label>
-                        <select name="kd_ruang_ok" id="kd_ruang_ok" class="form-control" data-use-search="true">
-                          {loop: $ruang_ok}
-                            <option value="{?=isset_or($value.kd_ruang_ok)?}">{?=isset_or($value.nm_ruang_ok)?}</option>
-                          {/loop}
-                        </select>
-                    </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="form-group">
-                        <label>Paket Operasi</label>
-                        <select name="kode_paket" id="kode_paket" class="form-control" data-use-search="true">
-                          {loop: $paket_operasi}
-                            <option value="{?=isset_or($value.kode_paket)?}">{?=isset_or($value.nm_perawatan)?}</option>
-                          {/loop}
-                        </select>
-                    </div>
-                    <div class="form-group">
-                        <label>Tanggal</label>
-                        <input type="text" name="tanggal" class="form-control tanggal" value="" />
-                    </div>
-                    <div class="form-group">
-                        <label>Jam Mulai</label>
-                        <input type="text" name="jam_mulai" class="form-control jam" value="" />
-                    </div>
-                    <div class="form-group">
-                        <label>Jam Selesai</label>
-                        <input type="text" name="jam_selesai" class="form-control jam" value="" />
-                    </div>
-                    <div class="form-group">
-                        <label>Status</label>
-                        <select name="status" id="status" class="form-control" data-use-search="true">
-                          {loop: $status}
-                            <option value="{?=isset_or($value)?}">{?=isset_or($value)?}</option>
-                          {/loop}
-                        </select>
+        <div>
+            <span class="bo-hero-chip" title="Jumlah jadwal pasien BPJS yang siap ditarik Web Service BPJS">
+                <i class="fa fa-shield" aria-hidden="true"></i>
+                Siap BPJS: <strong>{$stats.bpjs_siap} / {$stats.bpjs_total}</strong>
+            </span>
+        </div>
+    </div>
+
+    <!-- 4 KPI Ringkasan -->
+    <div class="bo-kpi-grid">
+        <div class="bo-kpi-card">
+            <div class="bo-kpi-top t-teal"></div>
+            <div class="bo-kpi-label">Total Jadwal</div>
+            <div class="bo-kpi-val">{$stats.total}</div>
+            <div class="bo-kpi-sub">Semua jadwal pada filter aktif</div>
+        </div>
+        <div class="bo-kpi-card">
+            <div class="bo-kpi-top t-amber"></div>
+            <div class="bo-kpi-label">Menunggu</div>
+            <div class="bo-kpi-val" style="color:var(--bo-warn-fg);">{$stats.menunggu}</div>
+            <div class="bo-kpi-sub">Terjadwal (terlaksana = 0 di BPJS)</div>
+        </div>
+        <div class="bo-kpi-card">
+            <div class="bo-kpi-top t-blue"></div>
+            <div class="bo-kpi-label">Proses Operasi</div>
+            <div class="bo-kpi-val" style="color:var(--bo-accent);">{$stats.proses}</div>
+            <div class="bo-kpi-sub">Sedang berlangsung di kamar OK</div>
+        </div>
+        <div class="bo-kpi-card">
+            <div class="bo-kpi-top t-green"></div>
+            <div class="bo-kpi-label">Selesai</div>
+            <div class="bo-kpi-val" style="color:var(--bo-success);">{$stats.selesai}</div>
+            <div class="bo-kpi-sub">Tindakan selesai (terlaksana = 1 di BPJS)</div>
+        </div>
+    </div>
+
+    <!-- Form Input / Edit Booking Operasi -->
+    {if: $can_edit == '1'}
+    <form id="formBookingOperasi" action="{?=url(ADMIN.'/operasi/savebookingoperasi')?}" method="POST">
+        <input type="hidden" name="orig_kode_paket" id="orig_kode_paket" value="">
+        <input type="hidden" name="orig_tanggal" id="orig_tanggal" value="">
+        <div class="bo-panel">
+            <div class="bo-panel-head">
+                <h2 class="bo-panel-title"><i class="fa fa-plus-square" aria-hidden="true"></i> Input &amp; Ubah Jadwal Booking Operasi</h2>
+                <span class="bo-mode-chip" id="boModeChip">Mode: Tambah Jadwal Baru</span>
+            </div>
+            <div class="bo-panel-body">
+                <!-- Cari Pasien -->
+                <div class="bo-search-box" id="cari_pasien">
+                    <label class="bo-field-label" for="inputCariPasien">Cari Pasien (Nama Pasien / No. RM / No. Rawat / No. Kartu BPJS)</label>
+                    <div class="bo-search-row">
+                        <input type="text" id="inputCariPasien" name="pasien" class="form-control" placeholder="Ketik minimal 2 karakter lalu tekan Enter atau klik Cari..." value="" autocomplete="off">
+                        <button type="button" id="btnCariPasienOp" class="bo-btn bo-btn-primary" style="flex-shrink:0;">
+                            <i class="fa fa-search" aria-hidden="true"></i> Cari &#8629;
+                        </button>
                     </div>
                 </div>
-                <div class="col-md-12" style="padding-top: 20px;">
-                    <input type="submit" name="simpan" class="btn btn-success" value="Simpan" />
-                    <input type="submit" name="update" class="btn btn-info" value="Update" />
-                    <input type="submit" name="hapus" class="btn btn-danger" value="Hapus" />
+                <div id="pasien"></div>
+
+                <!-- Ringkasan Pasien Terpilih -->
+                <div class="bo-selected-strip" id="boSelectedStrip">
+                    <div>
+                        <i class="fa fa-user-circle" aria-hidden="true"></i>
+                        <strong>Pasien Terpilih:</strong>
+                        <span id="boSelNama">-</span>
+                        (<span class="bo-code-chip" id="boSelRm">-</span> / <span class="bo-code-chip" id="boSelRawat">-</span>)
+                    </div>
+                    <button type="button" id="btnGantiPasienOp" class="btn btn-xs btn-default"><i class="fa fa-exchange"></i> Ganti Pasien</button>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label">Nomor Rawat *</label>
+                            <input type="text" name="no_rawat" id="bo_no_rawat" class="form-control" placeholder="Pilih pasien dari pencarian di atas" value="" required readonly />
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label">Nomor RM</label>
+                            <input type="text" name="no_rkm_medis" id="bo_no_rkm_medis" class="form-control" placeholder="Otomatis terisi" value="" readonly>
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-sm-12">
+                        <div class="form-group">
+                            <label class="bo-field-label">Nama Pasien</label>
+                            <input type="text" name="nm_pasien" id="bo_nm_pasien" class="form-control" placeholder="Otomatis terisi" value="" readonly>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-4 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label" for="kd_dokter">Dokter Operator *</label>
+                            <select name="kd_dokter" id="kd_dokter" class="form-control" data-use-search="true" required>
+                                {loop: $dokter}
+                                <option value="{?=isset_or($value.kd_dokter)?}">{?=isset_or($value.nm_dokter)?}</option>
+                                {/loop}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label" for="kd_ruang_ok">Ruang OK *</label>
+                            <select name="kd_ruang_ok" id="kd_ruang_ok" class="form-control" data-use-search="true" required>
+                                {loop: $ruang_ok}
+                                <option value="{?=isset_or($value.kd_ruang_ok)?}">{?=isset_or($value.nm_ruang_ok)?}</option>
+                                {/loop}
+                            </select>
+                        </div>
+                    </div>
+                    <div class="col-md-4 col-sm-12">
+                        <div class="form-group">
+                            <label class="bo-field-label" for="kode_paket">Paket / Jenis Operasi *</label>
+                            <select name="kode_paket" id="kode_paket" class="form-control" data-use-search="true" required>
+                                {loop: $paket_operasi}
+                                <option value="{?=isset_or($value.kode_paket)?}">{?=isset_or($value.nm_perawatan)?} ({?=isset_or($value.kode_paket)?})</option>
+                                {/loop}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-3 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label" for="bo_tanggal">Tanggal Operasi *</label>
+                            <input type="text" name="tanggal" id="bo_tanggal" class="form-control tanggal" value="{$today}" autocomplete="off" required />
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label" for="bo_jam_mulai">Jam Mulai *</label>
+                            <input type="text" name="jam_mulai" id="bo_jam_mulai" class="form-control jam" value="08:00:00" autocomplete="off" required />
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label" for="bo_jam_selesai">Jam Selesai *</label>
+                            <input type="text" name="jam_selesai" id="bo_jam_selesai" class="form-control jam" value="09:00:00" autocomplete="off" required />
+                        </div>
+                    </div>
+                    <div class="col-md-3 col-sm-6">
+                        <div class="form-group">
+                            <label class="bo-field-label" for="status">Status Pelaksanaan *</label>
+                            <select name="status" id="status" class="form-control" required>
+                                {loop: $status}
+                                <option value="{?=isset_or($value)?}">{?=isset_or($value)?}</option>
+                                {/loop}
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bo-actions-bar">
+                    <div class="bo-actions-group">
+                        <button type="submit" name="simpan" value="1" id="btnBoSimpan" class="bo-btn bo-btn-primary">
+                            <i class="fa fa-save" aria-hidden="true"></i> Simpan Jadwal
+                        </button>
+                        <button type="submit" name="update" value="1" id="btnBoUpdate" class="bo-btn bo-btn-accent" style="display:none;">
+                            <i class="fa fa-check" aria-hidden="true"></i> Perbarui Jadwal
+                        </button>
+                        <button type="submit" name="hapus" value="1" id="btnBoHapus" class="bo-btn bo-btn-danger" style="display:none;" onclick="return confirm('Yakin ingin menghapus jadwal booking operasi ini?');">
+                            <i class="fa fa-trash" aria-hidden="true"></i> Hapus
+                        </button>
+                        <button type="button" id="btnBoReset" class="bo-btn bo-btn-subtle">
+                            <i class="fa fa-refresh" aria-hidden="true"></i> Reset / Baru
+                        </button>
+                    </div>
+                    <span style="font-size:11.5px;color:var(--bo-text-muted);">
+                        <i class="fa fa-info-circle" aria-hidden="true"></i> Klik baris pada tabel di bawah untuk mengubah status (mis. ke <b>Selesai</b>) atau mengedit jadwal.
+                    </span>
                 </div>
             </div>
         </div>
+    </form>
+    {/if}
+
+    <!-- Daftar Jadwal Operasi -->
+    <div class="bo-panel">
+        <div class="bo-panel-head">
+            <h2 class="bo-panel-title"><i class="fa fa-list-alt" aria-hidden="true"></i> Daftar Jadwal Booking Operasi</h2>
+            <form method="GET" action="{?=url([ADMIN, 'operasi', 'bookingoperasi'])?}" class="bo-filter-dates">
+                <input type="text" name="tgl_awal" class="form-control tanggal" placeholder="Dari tanggal" value="{$tgl_awal}" style="width:130px;height:30px;font-size:12px;" autocomplete="off">
+                <span style="color:var(--bo-text-muted);font-size:12px;">s/d</span>
+                <input type="text" name="tgl_akhir" class="form-control tanggal" placeholder="Sampai tanggal" value="{$tgl_akhir}" style="width:130px;height:30px;font-size:12px;" autocomplete="off">
+                <button type="submit" class="bo-btn bo-btn-primary" style="height:30px;padding:0 10px;font-size:12px;"><i class="fa fa-filter" aria-hidden="true"></i> Filter</button>
+                {if: $tgl_awal != '' || $tgl_akhir != ''}
+                <a href="{?=url([ADMIN, 'operasi', 'bookingoperasi'])?}" class="bo-btn bo-btn-subtle" style="height:30px;padding:0 10px;font-size:12px;text-decoration:none;">Semua</a>
+                {/if}
+            </form>
+        </div>
+        <div class="bo-panel-body">
+            <div class="bo-filter-bar">
+                <div class="bo-status-tabs" id="boStatusTabs">
+                    <button type="button" class="bo-tab-btn active" data-filter="all">Semua ({$stats.total})</button>
+                    <button type="button" class="bo-tab-btn" data-filter="Menunggu">Menunggu ({$stats.menunggu})</button>
+                    <button type="button" class="bo-tab-btn" data-filter="Proses Operasi">Proses ({$stats.proses})</button>
+                    <button type="button" class="bo-tab-btn" data-filter="Selesai">Selesai ({$stats.selesai})</button>
+                    <button type="button" class="bo-tab-btn" data-filter="bpjs">BPJS Saja ({$stats.bpjs_total})</button>
+                </div>
+            </div>
+
+            <div class="table-responsive no-margin" id="bookingoperasi">
+                <table id="tblBookingOperasi" class="table table-striped table-bordered table-hover">
+                    <thead>
+                        <tr>
+                            <th>Tanggal &amp; Jam</th>
+                            <th>No. Rawat</th>
+                            <th>Pasien</th>
+                            <th>Tindakan / Paket Operasi</th>
+                            <th>Dokter Operator</th>
+                            <th>Ruang OK</th>
+                            <th>Status</th>
+                            <th>Kesiapan BPJS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {loop: $bookingoperasi}
+                        <tr class="bookingoperasi"
+                            data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}"
+                            data-nm_pasien="{?=isset_or($value.nm_pasien)?}"
+                            data-no_rawat="{?=isset_or($value.no_rawat)?}"
+                            data-kode_paket="{?=isset_or($value.kode_paket)?}"
+                            data-tanggal="{?=isset_or($value.tanggal)?}"
+                            data-jam_mulai="{?=isset_or($value.jam_mulai)?}"
+                            data-jam_selesai="{?=isset_or($value.jam_selesai)?}"
+                            data-status="{?=isset_or($value.status)?}"
+                            data-kd_dokter="{?=isset_or($value.kd_dokter)?}"
+                            data-kd_ruang_ok="{?=isset_or($value.kd_ruang_ok)?}"
+                            data-is_bpjs="{?=isset_or($value.is_bpjs, '0')?}">
+                            <td style="white-space:nowrap;" data-order="{?=isset_or($value.tanggal)?} {?=isset_or($value.jam_mulai)?}">
+                                <div style="font-weight:700;color:var(--bo-text-primary);">{?=isset_or($value.tanggal)?}</div>
+                                <div style="font-size:11px;color:var(--bo-text-muted);">{?=isset_or($value.jam_mulai)?} - {?=isset_or($value.jam_selesai)?}</div>
+                            </td>
+                            <td style="white-space:nowrap;">
+                                <span class="bo-code-chip">{?=isset_or($value.no_rawat)?}</span>
+                            </td>
+                            <td>
+                                <div style="font-weight:700;color:var(--bo-text-primary);">{?=isset_or($value.nm_pasien)?}</div>
+                                <div style="font-size:11px;color:var(--bo-text-muted);">
+                                    RM: <span style="font-family:monospace;">{?=isset_or($value.no_rkm_medis)?}</span>
+                                    {if: isset_or($value.nm_poli) != ''} &middot; {?=isset_or($value.nm_poli)?}{/if}
+                                </div>
+                            </td>
+                            <td>
+                                <div style="font-weight:600;color:var(--bo-text-primary);">{?=isset_or($value.nm_perawatan)?}</div>
+                                <div style="font-size:10.5px;color:var(--bo-text-muted);font-family:monospace;">{?=isset_or($value.kode_paket)?}</div>
+                            </td>
+                            <td>{?=isset_or($value.nm_dokter)?}</td>
+                            <td style="white-space:nowrap;">{?=isset_or($value.nm_ruang_ok)?}</td>
+                            <td style="white-space:nowrap;">
+                                {if: isset_or($value.status) == 'Selesai'}
+                                <span class="bo-badge bo-badge-green"><i class="fa fa-check"></i> Selesai</span>
+                                {elseif: isset_or($value.status) == 'Proses Operasi'}
+                                <span class="bo-badge bo-badge-blue"><i class="fa fa-spinner"></i> Proses Operasi</span>
+                                {else}
+                                <span class="bo-badge bo-badge-amber"><i class="fa fa-clock-o"></i> Menunggu</span>
+                                {/if}
+                            </td>
+                            <td style="white-space:nowrap;">
+                                {if: isset_or($value.bpjs_status) == 'siap'}
+                                <span class="bo-badge bo-badge-green" title="{?=isset_or($value.bpjs_note)?}"><i class="fa fa-check-circle"></i> Siap BPJS</span>
+                                {elseif: isset_or($value.bpjs_status) == 'warn'}
+                                <span class="bo-badge bo-badge-red" title="{?=isset_or($value.bpjs_note)?}"><i class="fa fa-exclamation-triangle"></i> {?=isset_or($value.bpjs_note)?}</span>
+                                {else}
+                                <span class="bo-badge bo-badge-slate">{?=isset_or($value.bpjs_note)?}</span>
+                                {/if}
+                            </td>
+                        </tr>
+                        {/loop}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
-</form>
-{/if}
-<div class="row">
-  <div class="col-md-12">
-    <div class="table-responsive no-margin" id="bookingoperasi">
-      <table class="table table-striped table-bordered no-padding nowrap dataTables" width="100%">
-        <thead>
-          <tr>
-            <th>Nomor Rawat</th>
-            <th>Nomor RM</th>
-            <th>Nama Pasien</th>
-            <th>Paket Operasi</th>
-            <th>Tanggal</th>
-            <th>Jam Mulai</th>
-            <th>Jam Selesai</th>
-            <th>Status</th>
-            <th>Dokter</th>
-            <th>Ruang OK</th>
-          </tr>
-        </thead>
-        <tbody>
-          {loop: $bookingoperasi}
-          <tr class="bookingoperasi"
-          data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}"
-          data-nm_pasien="{?=isset_or($value.nm_pasien)?}"
-          data-no_rawat="{?=isset_or($value.no_rawat)?}"
-          data-kode_paket="{?=isset_or($value.kode_paket)?}"
-          data-tanggal="{?=isset_or($value.tanggal)?}"
-          data-jam_mulai="{?=isset_or($value.jam_mulai)?}"
-          data-jam_selesai="{?=isset_or($value.jam_selesai)?}"
-          data-status="{?=isset_or($value.status)?}"
-          data-kd_dokter="{?=isset_or($value.kd_dokter)?}"
-          data-kd_ruang_ok="{?=isset_or($value.kd_ruang_ok)?}"
-          >
-            <td>{?=isset_or($value.no_rawat)?}</td>
-            <td>{?=isset_or($value.no_rkm_medis)?}</td>
-            <td>{?=isset_or($value.nm_pasien)?}</td>
-            <td>{?=isset_or($value.kode_paket)?}</td>
-            <td>{?=isset_or($value.tanggal)?}</td>
-            <td>{?=isset_or($value.jam_mulai)?}</td>
-            <td>{?=isset_or($value.jam_selesai)?}</td>
-            <td>{?=isset_or($value.status)?}</td>
-            <td>{?=isset_or($value.nm_dokter)?}</td>
-            <td>{?=isset_or($value.nm_ruang_ok)?}</td>
-          </tr>
-          {/loop}
-        </tbody>
-      </table>
-    </div>
-  </div>
 </div>
-<script type="text/javascript">
-  $(function () {
-      $('.tanggal').datetimepicker({
-        format: 'YYYY-MM-DD',
-        locale: 'id'
-      });
-      $('.jam').datetimepicker({
-        format: 'HH:mm:ss',
-        locale: 'id'
-      });
-  });
-</script>
-<script type="text/javascript">
-  $('.dataTables').DataTable({
-    "order": [[ 3, "desc" ]],
-    "pagingType": "full",
-    "language": {
-      "paginate": {
-        "first": "&laquo;",
-        "last": "&raquo;",
-        "previous": "‹",
-        "next":     "›"
-      },
-      "search": "",
-      "searchPlaceholder": "Search..."
-    },
-    "lengthChange": false,
-    "scrollX": true,
-    dom: "<<'data-table-title'><'datatable-search'f>><'row'<'col-sm-12'tr>><<'pmd-datatable-pagination' l i p>>"
-  });
-  var t = $(".dataTables").DataTable().rows().count();
-  $(".data-table-title").html('<h3 style="display:inline;float:left;margin-top:0;" class="hidden-xs">Total: ' + t + '</h3>');
-  // ketika baris data diklik
-  $("#bookingoperasi").on("click", ".bookingoperasi", function(event){
-    var no_rkm_medis  = $(this).attr("data-no_rkm_medis");
-    var nm_pasien  = $(this).attr("data-nm_pasien");
-    var no_rawat  = $(this).attr("data-no_rawat");
-    var kode_paket  = $(this).attr("data-kode_paket");
-    var tanggal  = $(this).attr("data-tanggal");
-    var jam_mulai  = $(this).attr("data-jam_mulai");
-    var jam_selesai  = $(this).attr("data-jam_selesai");
-    var status  = $(this).attr("data-status");
-    var kd_dokter  = $(this).attr("data-kd_dokter");
-    var kd_ruang_ok  = $(this).attr("data-kd_ruang_ok");
-    $('input:text[name=no_rkm_medis]').val(no_rkm_medis);
-    $('input:text[name=nm_pasien]').val(nm_pasien);
-    $('input:text[name=no_rawat]').val(no_rawat);
-    $('input:text[name=kode_paket]').val(kode_paket);
-    $('input:text[name=tanggal]').val(tanggal);
-    $('input:text[name=jam_mulai]').val(jam_mulai);
-    $('input:text[name=jam_selesai]').val(jam_selesai);
-    $('#status').val(status).change();
-    $('#kd_dokter').val(kd_dokter).change();
-    $('#kd_ruang_ok').val(kd_ruang_ok).change();
-    $('#kode_paket').val(kode_paket).change();
-    $('#cari_pasien').hide();
-  });
 
-  $('input:text[name=pasien]').on('input',function(e){
-    var baseURL = mlite.url + '/' + mlite.admin;
-    var url    = baseURL + '/operasi/pasien?t=' + mlite.token;
-    var cari = $('input:text[name=pasien]').val();
+<script type="text/javascript">
+(function () {
+    var todayStr = '{$today}';
+    var activeFilter = 'all';
+    var cariTimer = null;
 
-    if(cari!="") {
-        $.post(url, {cari: cari} ,function(data) {
-        // tampilkan data yang sudah di perbaharui
-          console.log(data);
-          $("#pasien").html(data).show();
+    $(function () {
+        $('.tanggal').datetimepicker({
+            format: 'YYYY-MM-DD',
+            locale: 'id'
+        });
+        $('.jam').datetimepicker({
+            format: 'HH:mm:ss',
+            locale: 'id'
+        });
+    });
+
+    $.fn.dataTable.ext.search.push(function (settings, data, dataIndex) {
+        if (settings.nTable.id !== 'tblBookingOperasi') return true;
+        if (activeFilter === 'all') return true;
+        var rowNode = settings.aoData[dataIndex].nTr;
+        if (!rowNode) return true;
+        if (activeFilter === 'bpjs') {
+            return $(rowNode).attr('data-is_bpjs') === '1';
+        }
+        return $(rowNode).attr('data-status') === activeFilter;
+    });
+
+    var boTable = $('#tblBookingOperasi').DataTable({
+        "order": [[ 0, "desc" ]],
+        "pageLength": 15,
+        "lengthMenu": [[15, 25, 50, 100], [15, 25, 50, 100]],
+        "language": {
+            "paginate": {
+                "first": "&laquo;",
+                "last": "&raquo;",
+                "previous": "&lsaquo;",
+                "next": "&rsaquo;"
+            },
+            "search": "",
+            "searchPlaceholder": "Cari pasien, tindakan, dokter..."
+        }
+    });
+
+    $('#boStatusTabs').on('click', '.bo-tab-btn', function () {
+        $('#boStatusTabs .bo-tab-btn').removeClass('active');
+        $(this).addClass('active');
+        activeFilter = $(this).attr('data-filter') || 'all';
+        boTable.draw();
+    });
+
+    function showSelectedPatient(rm, nama, rawat) {
+        $('#boSelRm').text(rm || '-');
+        $('#boSelNama').text(nama || '-');
+        $('#boSelRawat').text(rawat || '-');
+        $('#boSelectedStrip').css('display', 'flex');
+        $('#cari_pasien').hide();
+        $('#pasien').hide().empty();
+    }
+
+    function resetBookingForm() {
+        $('#bo_no_rkm_medis').val('');
+        $('#bo_nm_pasien').val('');
+        $('#bo_no_rawat').val('');
+        $('#orig_kode_paket').val('');
+        $('#orig_tanggal').val('');
+        $('#bo_tanggal').val(todayStr);
+        $('#bo_jam_mulai').val('08:00:00');
+        $('#bo_jam_selesai').val('09:00:00');
+        $('#status').val('Menunggu').trigger('change');
+        $('#inputCariPasien').val('');
+        $('#pasien').hide().empty();
+        $('#boSelectedStrip').hide();
+        $('#cari_pasien').show();
+        $('#btnBoSimpan').show();
+        $('#btnBoUpdate').hide();
+        $('#btnBoHapus').hide();
+        $('#boModeChip').removeClass('is-edit').text('Mode: Tambah Jadwal Baru');
+        $('#tblBookingOperasi tbody tr').removeClass('is-selected');
+    }
+
+    $('#btnBoReset').on('click', resetBookingForm);
+
+    $('#btnGantiPasienOp').on('click', function () {
+        $('#cari_pasien').show();
+        $('#inputCariPasien').focus();
+    });
+
+    function runCariPasien() {
+        var cari = String($('#inputCariPasien').val() || '').trim();
+        if (cari.length < 2) {
+            $('#pasien').hide().empty();
+            return;
+        }
+        var url = mlite.url + '/' + mlite.admin + '/operasi/pasien?t=' + encodeURIComponent(mlite.token);
+        $.post(url, { cari: cari }, function (data) {
+            $('#pasien').html(data).show();
         });
     }
-  });
-  // ketika baris data diklik
-  $("#pasien").on("click", ".pilih", function(event){
-    var baseURL = mlite.url + '/' + mlite.admin;
-    event.preventDefault();
 
-    var no_rkm_medis		   = $(this).attr("data-no_rkm_medis");
-    var nm_pasien    = $(this).attr("data-nm_pasien");
-    var no_rawat      = $(this).attr("data-no_rawat");
+    $('#btnCariPasienOp').on('click', runCariPasien);
+    $('#inputCariPasien').on('keydown', function (e) {
+        if (e.which === 13) {
+            e.preventDefault();
+            runCariPasien();
+        }
+    });
+    $('#inputCariPasien').on('input', function () {
+        clearTimeout(cariTimer);
+        var val = String($(this).val() || '').trim();
+        if (val.length < 2) {
+            $('#pasien').hide().empty();
+            return;
+        }
+        cariTimer = setTimeout(runCariPasien, 300);
+    });
 
-    $('input:text[name=no_rkm_medis]').val(no_rkm_medis);
-    $('input:text[name=nm_pasien]').val(nm_pasien);
-    $('input:text[name=no_rawat]').val(no_rawat);
+    $('#pasien').on('click', '.rsgm-pasien-close', function () {
+        $('#pasien').hide().empty();
+    });
 
-    $("#pasien").hide();
-    $("#cari_pasien").hide();
+    $('#pasien').on('click', '.pilih', function (event) {
+        event.preventDefault();
+        var rm = $(this).attr('data-no_rkm_medis') || '';
+        var nama = $(this).attr('data-nm_pasien') || '';
+        var rawat = $(this).attr('data-no_rawat') || '';
+        var kdDok = $(this).attr('data-kd_dokter') || '';
 
-  });
+        $('#bo_no_rkm_medis').val(rm);
+        $('#bo_nm_pasien').val(nama);
+        $('#bo_no_rawat').val(rawat);
+        if (kdDok && $('#kd_dokter option[value="' + kdDok + '"]').length) {
+            $('#kd_dokter').val(kdDok).trigger('change');
+        }
+        showSelectedPatient(rm, nama, rawat);
+    });
 
+    $('#bookingoperasi').on('click', 'tr.bookingoperasi', function () {
+        if (!$('#formBookingOperasi').length) return;
+        $('#tblBookingOperasi tbody tr').removeClass('is-selected');
+        $(this).addClass('is-selected');
+
+        var rm = $(this).attr('data-no_rkm_medis') || '';
+        var nama = $(this).attr('data-nm_pasien') || '';
+        var rawat = $(this).attr('data-no_rawat') || '';
+        var kodePaket = $(this).attr('data-kode_paket') || '';
+        var tanggal = $(this).attr('data-tanggal') || '';
+        var jamMulai = $(this).attr('data-jam_mulai') || '';
+        var jamSelesai = $(this).attr('data-jam_selesai') || '';
+        var st = $(this).attr('data-status') || 'Menunggu';
+        var kdDokter = $(this).attr('data-kd_dokter') || '';
+        var kdRuang = $(this).attr('data-kd_ruang_ok') || '';
+
+        $('#bo_no_rkm_medis').val(rm);
+        $('#bo_nm_pasien').val(nama);
+        $('#bo_no_rawat').val(rawat);
+        $('#orig_kode_paket').val(kodePaket);
+        $('#orig_tanggal').val(tanggal);
+        $('#bo_tanggal').val(tanggal);
+        $('#bo_jam_mulai').val(jamMulai);
+        $('#bo_jam_selesai').val(jamSelesai);
+        $('#status').val(st).trigger('change');
+        $('#kd_dokter').val(kdDokter).trigger('change');
+        $('#kd_ruang_ok').val(kdRuang).trigger('change');
+        $('#kode_paket').val(kodePaket).trigger('change');
+
+        showSelectedPatient(rm, nama, rawat);
+        $('#btnBoSimpan').hide();
+        $('#btnBoUpdate').show();
+        $('#btnBoHapus').show();
+        $('#boModeChip').addClass('is-edit').text('Mode: Edit Jadwal (' + rawat + ')');
+
+        $('html, body').animate({ scrollTop: $('#formBookingOperasi').offset().top - 70 }, 200);
+    });
+})();
 </script>

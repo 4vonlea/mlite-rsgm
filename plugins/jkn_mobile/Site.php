@@ -102,7 +102,7 @@ class Site extends SiteModule
         $query->execute();
         $bedlist = $query->fetchAll();
         foreach ($bedlist as $value) {
-          $kelas[] = $value;
+            $kelas[] = $value;
         }
 
         echo $this->draw('index.html', ['referensi_poli' => $referensi_poli, 'kelas' => $kelas]);
@@ -111,7 +111,7 @@ class Site extends SiteModule
 
     private function _getRequestHeader($name)
     {
-        $target = strtolower(trim((string)$name));
+        $target = strtolower(trim((string) $name));
         if ($target === '') {
             return null;
         }
@@ -128,7 +128,7 @@ class Site extends SiteModule
             }
         }
         foreach ($headers as $k => $v) {
-            if (strtolower(trim((string)$k)) === $target) {
+            if (strtolower(trim((string) $k)) === $target) {
                 return $v;
             }
         }
@@ -143,7 +143,7 @@ class Site extends SiteModule
     {
         if (!headers_sent()) {
             header("Content-Type: application/json; charset=utf-8");
-            http_response_code((int)$httpCode);
+            http_response_code((int) $httpCode);
         }
         echo json_encode($response, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     }
@@ -167,8 +167,8 @@ class Site extends SiteModule
         $reqUser = $this->_getRequestHeader($usernameHeader);
         $reqPass = $this->_getRequestHeader($passwordHeader);
 
-        $usernameMatch = ($reqUser !== null && (string)$reqUser === (string)$usernameValue);
-        $passwordMatch = ($reqPass !== null && (string)$reqPass === (string)$passwordValue);
+        $usernameMatch = ($reqUser !== null && (string) $reqUser === (string) $usernameValue);
+        $passwordMatch = ($reqPass !== null && (string) $reqPass === (string) $passwordValue);
 
         if ($usernameMatch && $passwordMatch) {
             $response = array(
@@ -225,15 +225,15 @@ class Site extends SiteModule
                     )
                 );
                 $httpCode = 201;
-            } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
+            } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
 
-                $nomorkartu = trim((string)($decode['nomorkartu'] ?? ''));
-                $nik = trim((string)($decode['nik'] ?? ''));
-                $tanggal = trim((string)($decode['tanggalperiksa'] ?? ''));
-                $kodepoli = trim((string)($decode['kodepoli'] ?? ''));
-                $kodedokter = trim((string)($decode['kodedokter'] ?? ''));
-                $nomorreferensi = trim((string)($decode['nomorreferensi'] ?? ''));
-                $jeniskunjungan = isset($decode['jeniskunjungan']) ? (int)$decode['jeniskunjungan'] : 1;
+                $nomorkartu = trim((string) ($decode['nomorkartu'] ?? ''));
+                $nik = trim((string) ($decode['nik'] ?? ''));
+                $tanggal = trim((string) ($decode['tanggalperiksa'] ?? ''));
+                $kodepoli = trim((string) ($decode['kodepoli'] ?? ''));
+                $kodedokter = trim((string) ($decode['kodedokter'] ?? ''));
+                $nomorreferensi = trim((string) ($decode['nomorreferensi'] ?? ''));
+                $jeniskunjungan = isset($decode['jeniskunjungan']) ? (int) $decode['jeniskunjungan'] : 1;
 
                 $day = array(
                     'Sun' => 'AKHAD',
@@ -298,21 +298,21 @@ class Site extends SiteModule
                     if ($rowJadwal) {
                         $kdDokterRs = $rowJadwal['kd_dokter'];
                         $kdPoliRs = $rowJadwal['kd_poli'];
-                        $totalKuota = (int)$rowJadwal['kuota'];
+                        $totalKuota = (int) $rowJadwal['kuota'];
 
                         // Hitung jumlah riil seluruh pasien terdaftar secara komprehensif via KuotaDokterService
                         // (booking_registrasi + reg_periksa + bridging_surat_kontrol_bpjs + skdp_bpjs + staging + referensi)
                         $hasilCekKuota = KuotaDokterService::cek($this->db()->pdo(), [
-                            'kd_dokter'    => $kdDokterRs,
-                            'kd_poli'      => $kdPoliRs,
+                            'kd_dokter' => $kdDokterRs,
+                            'kd_poli' => $kdPoliRs,
                             'kd_dokter_bpjs' => $kodedokter,
                             'kd_poli_bpjs' => $kodepoli,
-                            'tanggal'      => $tanggal,
+                            'tanggal' => $tanggal,
                             'no_rkm_medis' => $data_pasien['no_rkm_medis'] ?? '',
-                            'per_dokter'   => true,
+                            'per_dokter' => true,
                             'include_bpjs_antrean' => 'cache_only',
                         ]);
-                        $totalTerdaftar = (int)($hasilCekKuota['terpakai'] ?? 0);
+                        $totalTerdaftar = (int) ($hasilCekKuota['terpakai'] ?? 0);
                         $sisaKuota = max(0, $totalKuota - $totalTerdaftar);
 
                         // HARD LOCK: Jika total pendaftar sudah mencapai atau melebihi kuota, kunci seketika!
@@ -466,9 +466,9 @@ class Site extends SiteModule
                             $this->db()->pdo(),
                             KuotaDokterService::buildLockKey($this->db()->pdo(), [
                                 'kd_dokter' => $kdDokLock,
-                                'kd_poli'   => $kdPolLock,
-                                'tanggal'   => $tanggal,
-                                'per_dokter'=> true,
+                                'kd_poli' => $kdPolLock,
+                                'tanggal' => $tanggal,
+                                'per_dokter' => true,
                             ]),
                             5
                         );
@@ -476,17 +476,17 @@ class Site extends SiteModule
                         if (!$lockTimedOutMjkn) {
                             // Re-check atomik setelah memegang lock agar dua request paralel tidak menembus slot terakhir
                             $recheckMjkn = KuotaDokterService::cek($this->db()->pdo(), [
-                                'kd_dokter'      => $kdDokLock,
-                                'kd_poli'        => $kdPolLock,
+                                'kd_dokter' => $kdDokLock,
+                                'kd_poli' => $kdPolLock,
                                 'kd_dokter_bpjs' => $kodedokter,
-                                'kd_poli_bpjs'   => $kodepoli,
-                                'tanggal'        => $tanggal,
-                                'no_rkm_medis'   => $data_pasien['no_rkm_medis'] ?? '',
-                                'per_dokter'     => true,
+                                'kd_poli_bpjs' => $kodepoli,
+                                'tanggal' => $tanggal,
+                                'no_rkm_medis' => $data_pasien['no_rkm_medis'] ?? '',
+                                'per_dokter' => true,
                                 'include_bpjs_antrean' => 'cache_only',
                             ]);
-                            $cek_kuota['sisa_kuota'] = (int)($recheckMjkn['sisa'] ?? 0);
-                            $cek_kuota['total_terdaftar'] = (int)($recheckMjkn['terpakai'] ?? 0);
+                            $cek_kuota['sisa_kuota'] = (int) ($recheckMjkn['sisa'] ?? 0);
+                            $cek_kuota['total_terdaftar'] = (int) ($recheckMjkn['terpakai'] ?? 0);
                             $cek_kuota['own_reserved'] = !empty($recheckMjkn['pasien_punya_slot']);
                             if (!empty($recheckMjkn['dibatasi']) && empty($recheckMjkn['boleh'])) {
                                 $cek_kuota = false;
@@ -494,32 +494,157 @@ class Site extends SiteModule
                         }
                     }
                     try {
-                    if ($lockTimedOutMjkn) {
-                        $response = array(
-                            'metadata' => array(
-                                'message' => 'Antrean dokter sedang sibuk memproses peserta lain, silakan coba beberapa detik lagi.',
-                                'code' => 201
-                            )
-                        );
-                        $httpCode = 201;
-                    } elseif (!empty($cek_kuota) && ((int)$cek_kuota['sisa_kuota'] > 0 || !empty($cek_kuota['own_reserved']))) {
-                        if (empty($data_pasien)) {
-                            $autoPasienBaru = strtolower(trim((string)($this->settings->get('jkn_mobile.auto_pasien_baru') ?? 'ya')));
-                            if ($autoPasienBaru === 'tidak') {
-                                $pesanTolak = trim((string)($this->settings->get('jkn_mobile.pesan_pasien_baru_nonaktif') ?? ''));
-                                if ($pesanTolak === '') {
-                                    $pesanTolak = 'Pasien baru harap mendaftar terlebih dahulu di loket admisi RS untuk pembuatan Nomor Rekam Medis.';
-                                }
-                                $response = array(
-                                    'metadata' => array(
-                                        'message' => $pesanTolak,
-                                        'code' => 201
-                                    )
-                                );
-                                $httpCode = 201;
-                            } else if ($autoPasienBaru === 'staging') {
-                                $stagingPasien = $this->_findStagingPasien($nomorkartu, $nik);
-                                if (empty($stagingPasien)) {
+                        if ($lockTimedOutMjkn) {
+                            $response = array(
+                                'metadata' => array(
+                                    'message' => 'Antrean dokter sedang sibuk memproses peserta lain, silakan coba beberapa detik lagi.',
+                                    'code' => 201
+                                )
+                            );
+                            $httpCode = 201;
+                        } elseif (!empty($cek_kuota) && ((int) $cek_kuota['sisa_kuota'] > 0 || !empty($cek_kuota['own_reserved']))) {
+                            if (empty($data_pasien)) {
+                                $autoPasienBaru = strtolower(trim((string) ($this->settings->get('jkn_mobile.auto_pasien_baru') ?? 'ya')));
+                                if ($autoPasienBaru === 'tidak') {
+                                    $pesanTolak = trim((string) ($this->settings->get('jkn_mobile.pesan_pasien_baru_nonaktif') ?? ''));
+                                    if ($pesanTolak === '') {
+                                        $pesanTolak = 'Pasien baru harap mendaftar terlebih dahulu di loket admisi RS untuk pembuatan Nomor Rekam Medis.';
+                                    }
+                                    $response = array(
+                                        'metadata' => array(
+                                            'message' => $pesanTolak,
+                                            'code' => 201
+                                        )
+                                    );
+                                    $httpCode = 201;
+                                } else if ($autoPasienBaru === 'staging') {
+                                    $stagingPasien = $this->_findStagingPasien($nomorkartu, $nik);
+                                    if (empty($stagingPasien)) {
+                                        $response = array(
+                                            'metadata' => array(
+                                                'message' => 'Data pasien ini tidak ditemukan',
+                                                'code' => 202
+                                            )
+                                        );
+                                        $httpCode = 202;
+                                    } else {
+                                        $existingStagingBooking = $this->db('mlite_jkn_booking_baru')
+                                            ->where('temp_norm', $stagingPasien['temp_norm'])
+                                            ->where('tanggal_periksa', $tanggal)
+                                            ->desc('id')
+                                            ->oneArray();
+                                        if (!empty($existingStagingBooking) && ($existingStagingBooking['status'] ?? '') === 'Batal') {
+                                            $existingStagingBooking = null;
+                                        }
+                                        if (!empty($existingStagingBooking)) {
+                                            $response = array(
+                                                'metadata' => array(
+                                                    'message' => 'Anda sudah terdaftar dalam antrian ditanggal ' . $tanggal . '. Silahkan pilih tanggal lain.',
+                                                    'code' => 201
+                                                )
+                                            );
+                                            $httpCode = 201;
+                                        } else {
+                                            $kdDokterRs = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
+                                            $kdPoliRs = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
+
+                                            $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
+
+                                            $no_urut_reg = max(1, intval(preg_replace('/\D/', '', (string) $no_reg)));
+                                            $estInfo = KuotaDokterService::hitungEstimasiDokter(
+                                                $this->db()->pdo(),
+                                                (string) $kdDokterRs,
+                                                (string) $kdPoliRs,
+                                                $tanggal,
+                                                (string) ($cek_kuota['jam_mulai'] ?? '08:00:00'),
+                                                (string) ($cek_kuota['jam_selesai'] ?? ''),
+                                                (int) ($cek_kuota['kuota'] ?? 0),
+                                                $no_urut_reg,
+                                                true
+                                            );
+                                            $jamMulaiEst = $estInfo['jam_est'];
+                                            $estimasi = $estInfo['timestamp_ms'];
+                                            $keterangan = 'Pasien baru harap datang 30 menit lebih awal ke loket admisi membawa KTP & Kartu BPJS untuk pembuatan No. RM resmi.';
+
+                                            $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
+                                            $savedStaging = $this->db('mlite_jkn_booking_baru')->save([
+                                                'temp_norm' => $stagingPasien['temp_norm'],
+                                                'tanggal_booking' => date('Y-m-d'),
+                                                'jam_booking' => date('H:i:s'),
+                                                'tanggal_periksa' => $tanggal,
+                                                'kd_dokter' => $kdDokterRs,
+                                                'kd_poli' => $kdPoliRs,
+                                                'no_reg' => $no_reg,
+                                                'kd_pj' => $this->settings->get('jkn_mobile.kd_pj_bpjs') ?: 'BPJ',
+                                                'waktu_kunjungan' => $tanggal . ' ' . $jamMulaiEst,
+                                                'kodebooking' => $kodebooking,
+                                                'nomor_referensi' => $nomorreferensi,
+                                                'jenis_kunjungan' => (string) $jeniskunjungan,
+                                                'status' => 'Belum'
+                                            ]);
+
+                                            if ($savedStaging) {
+                                                KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                                                    'tanggal_periksa' => $tanggal,
+                                                    'no_rkm_medis' => (string) $stagingPasien['temp_norm'],
+                                                    'kodebooking' => $kodebooking,
+                                                    'kd_poli' => (string) $kdPoliRs,
+                                                    'kd_dokter' => (string) $kdDokterRs,
+                                                    'sumber' => 'Mobile JKN (Pasien Baru)',
+                                                    'username' => 'mobile_jkn',
+                                                    'nama_user' => 'Pasien (Mobile JKN)',
+                                                ]);
+                                                $sisaKuota = max(0, (int) $cek_kuota['sisa_kuota'] - 1);
+                                                $totalKuota = (int) $cek_kuota['kuota'];
+                                                $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
+
+                                                $response = array(
+                                                    'response' => array(
+                                                        'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRs ?? '', $no_reg, $kodepoli),
+                                                        'angkaantrean' => (int) $no_reg,
+                                                        'kodebooking' => $kodebooking,
+                                                        'pasienbaru' => 1,
+                                                        'norm' => (string) $stagingPasien['temp_norm'],
+                                                        'namapoli' => (string) $cek_kuota['nm_poli'],
+                                                        'namadokter' => (string) $namaDokter,
+                                                        'estimasidilayani' => (int) $estimasi,
+                                                        'sisakuotajkn' => $sisaKuota,
+                                                        'kuotajkn' => $totalKuota,
+                                                        'sisakuotanonjkn' => $sisaKuota,
+                                                        'kuotanonjkn' => $totalKuota,
+                                                        'keterangan' => $keterangan
+                                                    ),
+                                                    'metadata' => array(
+                                                        'message' => 'Ok',
+                                                        'code' => 200
+                                                    )
+                                                );
+                                                $httpCode = 200;
+
+                                                if ($nomorreferensi !== '') {
+                                                    $this->db('mlite_antrian_referensi')->save([
+                                                        'tanggal_periksa' => $tanggal,
+                                                        'no_rkm_medis' => $stagingPasien['temp_norm'],
+                                                        'nomor_kartu' => $nomorkartu,
+                                                        'nomor_referensi' => $nomorreferensi,
+                                                        'kodebooking' => $kodebooking,
+                                                        'jenis_kunjungan' => $jeniskunjungan,
+                                                        'status_kirim' => 'Belum',
+                                                        'keterangan' => 'STAGING_PASIEN_BARU'
+                                                    ]);
+                                                }
+                                            } else {
+                                                $response = array(
+                                                    'metadata' => array(
+                                                        'message' => 'Maaf Terjadi Kesalahan, Hubungi layanan pelanggan Rumah Sakit..',
+                                                        'code' => 201
+                                                    )
+                                                );
+                                                $httpCode = 201;
+                                            }
+                                        }
+                                    }
+                                } else {
                                     $response = array(
                                         'metadata' => array(
                                             'message' => 'Data pasien ini tidak ditemukan',
@@ -527,16 +652,129 @@ class Site extends SiteModule
                                         )
                                     );
                                     $httpCode = 202;
-                                } else {
-                                    $existingStagingBooking = $this->db('mlite_jkn_booking_baru')
-                                        ->where('temp_norm', $stagingPasien['temp_norm'])
+                                }
+                            } else {
+                                // Cek apakah pasien sudah terdaftar di booking_registrasi pada tanggal yang sama
+                                $existingBooking = $this->db('booking_registrasi')
+                                    ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
+                                    ->where('tanggal_periksa', $tanggal)
+                                    ->oneArray();
+
+                                if (!empty($existingBooking) && ($existingBooking['status'] ?? '') === 'Batal') {
+                                    $this->db('booking_registrasi')
+                                        ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
                                         ->where('tanggal_periksa', $tanggal)
-                                        ->desc('id')
-                                        ->oneArray();
-                                    if (!empty($existingStagingBooking) && ($existingStagingBooking['status'] ?? '') === 'Batal') {
-                                        $existingStagingBooking = null;
+                                        ->delete();
+                                    $existingBooking = null;
+                                }
+
+                                if (!empty($existingBooking)) {
+                                    // Cek apakah booking di booking_registrasi berasal dari booking manual / Surat Kontrol SIMRS
+                                    // yang belum terhubung ke mlite_antrian_referensi -> jika cocok poli & dokter, sambungkan otomatis ke Mobile JKN!
+                                    $kdDokterRsMatch = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
+                                    $kdPoliRsMatch = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
+
+                                    $stLinked = $this->db()->pdo()->prepare(
+                                        "SELECT kodebooking FROM mlite_antrian_referensi
+                                     WHERE no_rkm_medis = ? AND tanggal_periksa = ?
+                                       AND (status_kirim IS NULL OR status_kirim != 'Batal')
+                                     LIMIT 1"
+                                    );
+                                    $stLinked->execute([$data_pasien['no_rkm_medis'], $tanggal]);
+                                    $linkedKb = $stLinked->fetchColumn();
+                                    if ($linkedKb) {
+                                        $isLinkedBatal = $this->db('mlite_antrian_referensi_batal')->where('kodebooking', $linkedKb)->oneArray();
+                                        if ($isLinkedBatal) {
+                                            $linkedKb = false;
+                                        }
                                     }
-                                    if (!empty($existingStagingBooking)) {
+
+                                    $canAutoLinkSuratKontrol = (
+                                        !$linkedKb &&
+                                        ($existingBooking['status'] ?? '') === 'Belum' &&
+                                        ($existingBooking['kd_poli'] ?? '') === $kdPoliRsMatch &&
+                                        ($kodedokter === '' || ($existingBooking['kd_dokter'] ?? '') === $kdDokterRsMatch)
+                                    );
+
+                                    if ($canAutoLinkSuratKontrol) {
+                                        $no_reg = (string) $existingBooking['no_reg'];
+                                        $no_urut_reg = max(1, intval(preg_replace('/\D/', '', $no_reg)));
+                                        $estInfo = KuotaDokterService::hitungEstimasiDokter(
+                                            $this->db()->pdo(),
+                                            (string) $kdDokterRsMatch,
+                                            (string) $kdPoliRsMatch,
+                                            $tanggal,
+                                            (string) ($cek_kuota['jam_mulai'] ?? '08:00:00'),
+                                            (string) ($cek_kuota['jam_selesai'] ?? ''),
+                                            (int) ($cek_kuota['kuota'] ?? 0),
+                                            $no_urut_reg,
+                                            true
+                                        );
+                                        $jamMulaiEst = $estInfo['jam_est'];
+                                        $estimasi = $estInfo['timestamp_ms'];
+                                        $keterangan = 'Peserta harap datang 30 menit lebih awal.';
+
+                                        $this->db('booking_registrasi')
+                                            ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
+                                            ->where('tanggal_periksa', $tanggal)
+                                            ->save([
+                                                'kd_pj' => $this->settings->get('jkn_mobile.kd_pj_bpjs') ?: ($existingBooking['kd_pj'] ?? 'BPJ'),
+                                                'waktu_kunjungan' => $tanggal . ' ' . $jamMulaiEst,
+                                                'limit_reg' => 1
+                                            ]);
+
+                                        $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
+                                        KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                                            'tanggal_periksa' => $tanggal,
+                                            'no_rkm_medis' => (string) $data_pasien['no_rkm_medis'],
+                                            'kodebooking' => $kodebooking,
+                                            'kd_poli' => (string) $kdPoliRsMatch,
+                                            'kd_dokter' => (string) $kdDokterRsMatch,
+                                            'sumber' => 'Mobile JKN',
+                                            'username' => 'mobile_jkn',
+                                            'nama_user' => 'Pasien (Mobile JKN)',
+                                        ]);
+                                        $sisaKuota = max(0, (int) $cek_kuota['sisa_kuota']); // Slot sudah terhitung sebelumnya
+                                        $totalKuota = (int) $cek_kuota['kuota'];
+                                        $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
+                                        $pasienbaru = ($data_pasien['tgl_daftar'] == $tanggal) ? 1 : 0;
+
+                                        $response = array(
+                                            'response' => array(
+                                                'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRsMatch, $no_reg, $kodepoli),
+                                                'angkaantrean' => (int) $no_reg,
+                                                'kodebooking' => $kodebooking,
+                                                'pasienbaru' => (int) $pasienbaru,
+                                                'norm' => (string) $data_pasien['no_rkm_medis'],
+                                                'namapoli' => (string) $cek_kuota['nm_poli'],
+                                                'namadokter' => (string) $namaDokter,
+                                                'estimasidilayani' => (int) $estimasi,
+                                                'sisakuotajkn' => $sisaKuota,
+                                                'kuotajkn' => $totalKuota,
+                                                'sisakuotanonjkn' => $sisaKuota,
+                                                'kuotanonjkn' => $totalKuota,
+                                                'keterangan' => $keterangan
+                                            ),
+                                            'metadata' => array(
+                                                'message' => 'Ok',
+                                                'code' => 200
+                                            )
+                                        );
+                                        $httpCode = 200;
+
+                                        if ($nomorreferensi !== '') {
+                                            $this->db('mlite_antrian_referensi')->save([
+                                                'tanggal_periksa' => $tanggal,
+                                                'no_rkm_medis' => $data_pasien['no_rkm_medis'],
+                                                'nomor_kartu' => $nomorkartu,
+                                                'nomor_referensi' => $nomorreferensi,
+                                                'kodebooking' => $kodebooking,
+                                                'jenis_kunjungan' => $jeniskunjungan,
+                                                'status_kirim' => 'Belum',
+                                                'keterangan' => ''
+                                            ]);
+                                        }
+                                    } else {
                                         $response = array(
                                             'metadata' => array(
                                                 'message' => 'Anda sudah terdaftar dalam antrian ditanggal ' . $tanggal . '. Silahkan pilih tanggal lain.',
@@ -544,169 +782,22 @@ class Site extends SiteModule
                                             )
                                         );
                                         $httpCode = 201;
-                                    } else {
-                                        $kdDokterRs = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
-                                        $kdPoliRs = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
-
-                                        $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
-
-                                        $no_urut_reg = max(1, intval(preg_replace('/\D/', '', (string)$no_reg)));
-                                        $estInfo = KuotaDokterService::hitungEstimasiDokter(
-                                            $this->db()->pdo(),
-                                            (string)$kdDokterRs,
-                                            (string)$kdPoliRs,
-                                            $tanggal,
-                                            (string)($cek_kuota['jam_mulai'] ?? '08:00:00'),
-                                            (string)($cek_kuota['jam_selesai'] ?? ''),
-                                            (int)($cek_kuota['kuota'] ?? 0),
-                                            $no_urut_reg,
-                                            true
-                                        );
-                                        $jamMulaiEst = $estInfo['jam_est'];
-                                        $estimasi = $estInfo['timestamp_ms'];
-                                        $keterangan = 'Pasien baru harap datang 30 menit lebih awal ke loket admisi membawa KTP & Kartu BPJS untuk pembuatan No. RM resmi.';
-
-                                        $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
-                                        $savedStaging = $this->db('mlite_jkn_booking_baru')->save([
-                                            'temp_norm' => $stagingPasien['temp_norm'],
-                                            'tanggal_booking' => date('Y-m-d'),
-                                            'jam_booking' => date('H:i:s'),
-                                            'tanggal_periksa' => $tanggal,
-                                            'kd_dokter' => $kdDokterRs,
-                                            'kd_poli' => $kdPoliRs,
-                                            'no_reg' => $no_reg,
-                                            'kd_pj' => $this->settings->get('jkn_mobile.kd_pj_bpjs') ?: 'BPJ',
-                                            'waktu_kunjungan' => $tanggal . ' ' . $jamMulaiEst,
-                                            'kodebooking' => $kodebooking,
-                                            'nomor_referensi' => $nomorreferensi,
-                                            'jenis_kunjungan' => (string)$jeniskunjungan,
-                                            'status' => 'Belum'
-                                        ]);
-
-                                        if ($savedStaging) {
-                                            KuotaDokterService::logPendaftaran($this->db()->pdo(), [
-                                                'tanggal_periksa' => $tanggal,
-                                                'no_rkm_medis'    => (string)$stagingPasien['temp_norm'],
-                                                'kodebooking'     => $kodebooking,
-                                                'kd_poli'         => (string)$kdPoliRs,
-                                                'kd_dokter'       => (string)$kdDokterRs,
-                                                'sumber'          => 'Mobile JKN (Pasien Baru)',
-                                                'username'        => 'mobile_jkn',
-                                                'nama_user'       => 'Pasien (Mobile JKN)',
-                                            ]);
-                                            $sisaKuota = max(0, (int)$cek_kuota['sisa_kuota'] - 1);
-                                            $totalKuota = (int)$cek_kuota['kuota'];
-                                            $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
-
-                                            $response = array(
-                                                'response' => array(
-                                                    'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRs ?? '', $no_reg, $kodepoli),
-                                                    'angkaantrean' => (int)$no_reg,
-                                                    'kodebooking' => $kodebooking,
-                                                    'pasienbaru' => 1,
-                                                    'norm' => (string)$stagingPasien['temp_norm'],
-                                                    'namapoli' => (string)$cek_kuota['nm_poli'],
-                                                    'namadokter' => (string)$namaDokter,
-                                                    'estimasidilayani' => (int)$estimasi,
-                                                    'sisakuotajkn' => $sisaKuota,
-                                                    'kuotajkn' => $totalKuota,
-                                                    'sisakuotanonjkn' => $sisaKuota,
-                                                    'kuotanonjkn' => $totalKuota,
-                                                    'keterangan' => $keterangan
-                                                ),
-                                                'metadata' => array(
-                                                    'message' => 'Ok',
-                                                    'code' => 200
-                                                )
-                                            );
-                                            $httpCode = 200;
-
-                                            if ($nomorreferensi !== '') {
-                                                $this->db('mlite_antrian_referensi')->save([
-                                                    'tanggal_periksa' => $tanggal,
-                                                    'no_rkm_medis' => $stagingPasien['temp_norm'],
-                                                    'nomor_kartu' => $nomorkartu,
-                                                    'nomor_referensi' => $nomorreferensi,
-                                                    'kodebooking' => $kodebooking,
-                                                    'jenis_kunjungan' => $jeniskunjungan,
-                                                    'status_kirim' => 'Belum',
-                                                    'keterangan' => 'STAGING_PASIEN_BARU'
-                                                ]);
-                                            }
-                                        } else {
-                                            $response = array(
-                                                'metadata' => array(
-                                                    'message' => 'Maaf Terjadi Kesalahan, Hubungi layanan pelanggan Rumah Sakit..',
-                                                    'code' => 201
-                                                )
-                                            );
-                                            $httpCode = 201;
-                                        }
                                     }
-                                }
-                            } else {
-                                $response = array(
-                                    'metadata' => array(
-                                        'message' => 'Data pasien ini tidak ditemukan',
-                                        'code' => 202
-                                    )
-                                );
-                                $httpCode = 202;
-                            }
-                        } else {
-                            // Cek apakah pasien sudah terdaftar di booking_registrasi pada tanggal yang sama
-                            $existingBooking = $this->db('booking_registrasi')
-                                ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
-                                ->where('tanggal_periksa', $tanggal)
-                                ->oneArray();
+                                } else {
+                                    $kdDokterRs = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
+                                    $kdPoliRs = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
 
-                            if (!empty($existingBooking) && ($existingBooking['status'] ?? '') === 'Batal') {
-                                $this->db('booking_registrasi')
-                                    ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
-                                    ->where('tanggal_periksa', $tanggal)
-                                    ->delete();
-                                $existingBooking = null;
-                            }
+                                    $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
 
-                            if (!empty($existingBooking)) {
-                                // Cek apakah booking di booking_registrasi berasal dari booking manual / Surat Kontrol SIMRS
-                                // yang belum terhubung ke mlite_antrian_referensi -> jika cocok poli & dokter, sambungkan otomatis ke Mobile JKN!
-                                $kdDokterRsMatch = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
-                                $kdPoliRsMatch = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
-
-                                $stLinked = $this->db()->pdo()->prepare(
-                                    "SELECT kodebooking FROM mlite_antrian_referensi
-                                     WHERE no_rkm_medis = ? AND tanggal_periksa = ?
-                                       AND (status_kirim IS NULL OR status_kirim != 'Batal')
-                                     LIMIT 1"
-                                );
-                                $stLinked->execute([$data_pasien['no_rkm_medis'], $tanggal]);
-                                $linkedKb = $stLinked->fetchColumn();
-                                if ($linkedKb) {
-                                    $isLinkedBatal = $this->db('mlite_antrian_referensi_batal')->where('kodebooking', $linkedKb)->oneArray();
-                                    if ($isLinkedBatal) {
-                                        $linkedKb = false;
-                                    }
-                                }
-
-                                $canAutoLinkSuratKontrol = (
-                                    !$linkedKb &&
-                                    ($existingBooking['status'] ?? '') === 'Belum' &&
-                                    ($existingBooking['kd_poli'] ?? '') === $kdPoliRsMatch &&
-                                    ($kodedokter === '' || ($existingBooking['kd_dokter'] ?? '') === $kdDokterRsMatch)
-                                );
-
-                                if ($canAutoLinkSuratKontrol) {
-                                    $no_reg = (string)$existingBooking['no_reg'];
-                                    $no_urut_reg = max(1, intval(preg_replace('/\D/', '', $no_reg)));
+                                    $no_urut_reg = max(1, intval(preg_replace('/\D/', '', (string) $no_reg)));
                                     $estInfo = KuotaDokterService::hitungEstimasiDokter(
                                         $this->db()->pdo(),
-                                        (string)$kdDokterRsMatch,
-                                        (string)$kdPoliRsMatch,
+                                        (string) $kdDokterRs,
+                                        (string) $kdPoliRs,
                                         $tanggal,
-                                        (string)($cek_kuota['jam_mulai'] ?? '08:00:00'),
-                                        (string)($cek_kuota['jam_selesai'] ?? ''),
-                                        (int)($cek_kuota['kuota'] ?? 0),
+                                        (string) ($cek_kuota['jam_mulai'] ?? '08:00:00'),
+                                        (string) ($cek_kuota['jam_selesai'] ?? ''),
+                                        (int) ($cek_kuota['kuota'] ?? 0),
                                         $no_urut_reg,
                                         true
                                     );
@@ -714,186 +805,95 @@ class Site extends SiteModule
                                     $estimasi = $estInfo['timestamp_ms'];
                                     $keterangan = 'Peserta harap datang 30 menit lebih awal.';
 
-                                    $this->db('booking_registrasi')
-                                        ->where('no_rkm_medis', $data_pasien['no_rkm_medis'])
-                                        ->where('tanggal_periksa', $tanggal)
-                                        ->save([
-                                            'kd_pj' => $this->settings->get('jkn_mobile.kd_pj_bpjs') ?: ($existingBooking['kd_pj'] ?? 'BPJ'),
-                                            'waktu_kunjungan' => $tanggal . ' ' . $jamMulaiEst,
-                                            'limit_reg' => 1
-                                        ]);
-
-                                    $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
-                                    KuotaDokterService::logPendaftaran($this->db()->pdo(), [
-                                        'tanggal_periksa' => $tanggal,
-                                        'no_rkm_medis'    => (string)$data_pasien['no_rkm_medis'],
-                                        'kodebooking'     => $kodebooking,
-                                        'kd_poli'         => (string)$kdPoliRsMatch,
-                                        'kd_dokter'       => (string)$kdDokterRsMatch,
-                                        'sumber'          => 'Mobile JKN',
-                                        'username'        => 'mobile_jkn',
-                                        'nama_user'       => 'Pasien (Mobile JKN)',
-                                    ]);
-                                    $sisaKuota = max(0, (int)$cek_kuota['sisa_kuota']); // Slot sudah terhitung sebelumnya
-                                    $totalKuota = (int)$cek_kuota['kuota'];
-                                    $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
                                     $pasienbaru = ($data_pasien['tgl_daftar'] == $tanggal) ? 1 : 0;
 
-                                    $response = array(
-                                        'response' => array(
-                                            'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRsMatch, $no_reg, $kodepoli),
-                                            'angkaantrean' => (int)$no_reg,
-                                            'kodebooking' => $kodebooking,
-                                            'pasienbaru' => (int)$pasienbaru,
-                                            'norm' => (string)$data_pasien['no_rkm_medis'],
-                                            'namapoli' => (string)$cek_kuota['nm_poli'],
-                                            'namadokter' => (string)$namaDokter,
-                                            'estimasidilayani' => (int)$estimasi,
-                                            'sisakuotajkn' => $sisaKuota,
-                                            'kuotajkn' => $totalKuota,
-                                            'sisakuotanonjkn' => $sisaKuota,
-                                            'kuotanonjkn' => $totalKuota,
-                                            'keterangan' => $keterangan
-                                        ),
-                                        'metadata' => array(
-                                            'message' => 'Ok',
-                                            'code' => 200
-                                        )
-                                    );
-                                    $httpCode = 200;
-
-                                    if ($nomorreferensi !== '') {
-                                        $this->db('mlite_antrian_referensi')->save([
-                                            'tanggal_periksa' => $tanggal,
-                                            'no_rkm_medis' => $data_pasien['no_rkm_medis'],
-                                            'nomor_kartu' => $nomorkartu,
-                                            'nomor_referensi' => $nomorreferensi,
-                                            'kodebooking' => $kodebooking,
-                                            'jenis_kunjungan' => $jeniskunjungan,
-                                            'status_kirim' => 'Belum',
-                                            'keterangan' => ''
-                                        ]);
-                                    }
-                                } else {
-                                    $response = array(
-                                        'metadata' => array(
-                                            'message' => 'Anda sudah terdaftar dalam antrian ditanggal ' . $tanggal . '. Silahkan pilih tanggal lain.',
-                                            'code' => 201
-                                        )
-                                    );
-                                    $httpCode = 201;
-                                }
-                            } else {
-                                $kdDokterRs = $cek_kuota['kd_dokter'] ?: ($jadwal['kd_dokter'] ?? $dokter['kd_dokter']);
-                                $kdPoliRs = $cek_kuota['kd_poli'] ?: ($jadwal['kd_poli'] ?? $poli['kd_poli_rs']);
-
-                                $no_reg = KuotaDokterService::nextNoRegTerpadu($this->db()->pdo(), $kdDokterRs, $kdPoliRs, $tanggal, true);
-
-                                $no_urut_reg = max(1, intval(preg_replace('/\D/', '', (string)$no_reg)));
-                                $estInfo = KuotaDokterService::hitungEstimasiDokter(
-                                    $this->db()->pdo(),
-                                    (string)$kdDokterRs,
-                                    (string)$kdPoliRs,
-                                    $tanggal,
-                                    (string)($cek_kuota['jam_mulai'] ?? '08:00:00'),
-                                    (string)($cek_kuota['jam_selesai'] ?? ''),
-                                    (int)($cek_kuota['kuota'] ?? 0),
-                                    $no_urut_reg,
-                                    true
-                                );
-                                $jamMulaiEst = $estInfo['jam_est'];
-                                $estimasi = $estInfo['timestamp_ms'];
-                                $keterangan = 'Peserta harap datang 30 menit lebih awal.';
-
-                                $pasienbaru = ($data_pasien['tgl_daftar'] == $tanggal) ? 1 : 0;
-
-                                $query = $this->db('booking_registrasi')->save([
-                                    'tanggal_booking' => date('Y-m-d'),
-                                    'jam_booking' => date('H:i:s'),
-                                    'no_rkm_medis' => $data_pasien['no_rkm_medis'],
-                                    'tanggal_periksa' => $tanggal,
-                                    'kd_dokter' => $kdDokterRs,
-                                    'kd_poli' => $kdPoliRs,
-                                    'no_reg' => $no_reg,
-                                    'kd_pj' => $this->settings->get('jkn_mobile.kd_pj_bpjs'),
-                                    'limit_reg' => 1,
-                                    'waktu_kunjungan' => $tanggal . ' ' . $jamMulaiEst,
-                                    'status' => 'Belum'
-                                ]);
-
-                                if ($query) {
-                                    $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
-                                    KuotaDokterService::logPendaftaran($this->db()->pdo(), [
+                                    $query = $this->db('booking_registrasi')->save([
+                                        'tanggal_booking' => date('Y-m-d'),
+                                        'jam_booking' => date('H:i:s'),
+                                        'no_rkm_medis' => $data_pasien['no_rkm_medis'],
                                         'tanggal_periksa' => $tanggal,
-                                        'no_rkm_medis'    => (string)$data_pasien['no_rkm_medis'],
-                                        'kodebooking'     => $kodebooking,
-                                        'kd_poli'         => (string)$kdPoliRs,
-                                        'kd_dokter'       => (string)$kdDokterRs,
-                                        'sumber'          => 'Mobile JKN',
-                                        'username'        => 'mobile_jkn',
-                                        'nama_user'       => 'Pasien (Mobile JKN)',
+                                        'kd_dokter' => $kdDokterRs,
+                                        'kd_poli' => $kdPoliRs,
+                                        'no_reg' => $no_reg,
+                                        'kd_pj' => $this->settings->get('jkn_mobile.kd_pj_bpjs'),
+                                        'limit_reg' => 1,
+                                        'waktu_kunjungan' => $tanggal . ' ' . $jamMulaiEst,
+                                        'status' => 'Belum'
                                     ]);
-                                    $sisaKuota = !empty($cek_kuota['own_reserved'])
-                                        ? max(0, (int)$cek_kuota['sisa_kuota'])
-                                        : max(0, (int)$cek_kuota['sisa_kuota'] - 1);
-                                    $totalKuota = (int)$cek_kuota['kuota'];
-                                    $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
 
-                                    $response = array(
-                                        'response' => array(
-                                            'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRs, $no_reg, $kodepoli),
-                                            'angkaantrean' => (int)$no_reg,
-                                            'kodebooking' => $kodebooking,
-                                            'pasienbaru' => (int)$pasienbaru,
-                                            'norm' => (string)$data_pasien['no_rkm_medis'],
-                                            'namapoli' => (string)$cek_kuota['nm_poli'],
-                                            'namadokter' => (string)$namaDokter,
-                                            'estimasidilayani' => (int)$estimasi,
-                                            'sisakuotajkn' => $sisaKuota,
-                                            'kuotajkn' => $totalKuota,
-                                            'sisakuotanonjkn' => $sisaKuota,
-                                            'kuotanonjkn' => $totalKuota,
-                                            'keterangan' => $keterangan
-                                        ),
-                                        'metadata' => array(
-                                            'message' => 'Ok',
-                                            'code' => 200
-                                        )
-                                    );
-                                    $httpCode = 200;
-
-                                    if ($nomorreferensi !== '') {
-                                        $this->db('mlite_antrian_referensi')->save([
+                                    if ($query) {
+                                        $kodebooking = $this->settings->get('settings.ppk_bpjs') . date('YmdHis') . $kodepoli . $no_reg . 'MJKN';
+                                        KuotaDokterService::logPendaftaran($this->db()->pdo(), [
                                             'tanggal_periksa' => $tanggal,
-                                            'no_rkm_medis' => $data_pasien['no_rkm_medis'],
-                                            'nomor_kartu' => $nomorkartu,
-                                            'nomor_referensi' => $nomorreferensi,
+                                            'no_rkm_medis' => (string) $data_pasien['no_rkm_medis'],
                                             'kodebooking' => $kodebooking,
-                                            'jenis_kunjungan' => $jeniskunjungan,
-                                            'status_kirim' => 'Belum',
-                                            'keterangan' => ''
+                                            'kd_poli' => (string) $kdPoliRs,
+                                            'kd_dokter' => (string) $kdDokterRs,
+                                            'sumber' => 'Mobile JKN',
+                                            'username' => 'mobile_jkn',
+                                            'nama_user' => 'Pasien (Mobile JKN)',
                                         ]);
+                                        $sisaKuota = !empty($cek_kuota['own_reserved'])
+                                            ? max(0, (int) $cek_kuota['sisa_kuota'])
+                                            : max(0, (int) $cek_kuota['sisa_kuota'] - 1);
+                                        $totalKuota = (int) $cek_kuota['kuota'];
+                                        $namaDokter = !empty($jadwal['nm_dokter_bpjs']) ? $jadwal['nm_dokter_bpjs'] : ($dokter['nm_dokter_bpjs'] ?? $cek_kuota['nm_dokter']);
+
+                                        $response = array(
+                                            'response' => array(
+                                                'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliRs, $no_reg, $kodepoli),
+                                                'angkaantrean' => (int) $no_reg,
+                                                'kodebooking' => $kodebooking,
+                                                'pasienbaru' => (int) $pasienbaru,
+                                                'norm' => (string) $data_pasien['no_rkm_medis'],
+                                                'namapoli' => (string) $cek_kuota['nm_poli'],
+                                                'namadokter' => (string) $namaDokter,
+                                                'estimasidilayani' => (int) $estimasi,
+                                                'sisakuotajkn' => $sisaKuota,
+                                                'kuotajkn' => $totalKuota,
+                                                'sisakuotanonjkn' => $sisaKuota,
+                                                'kuotanonjkn' => $totalKuota,
+                                                'keterangan' => $keterangan
+                                            ),
+                                            'metadata' => array(
+                                                'message' => 'Ok',
+                                                'code' => 200
+                                            )
+                                        );
+                                        $httpCode = 200;
+
+                                        if ($nomorreferensi !== '') {
+                                            $this->db('mlite_antrian_referensi')->save([
+                                                'tanggal_periksa' => $tanggal,
+                                                'no_rkm_medis' => $data_pasien['no_rkm_medis'],
+                                                'nomor_kartu' => $nomorkartu,
+                                                'nomor_referensi' => $nomorreferensi,
+                                                'kodebooking' => $kodebooking,
+                                                'jenis_kunjungan' => $jeniskunjungan,
+                                                'status_kirim' => 'Belum',
+                                                'keterangan' => ''
+                                            ]);
+                                        }
+                                    } else {
+                                        $response = array(
+                                            'metadata' => array(
+                                                'message' => 'Maaf Terjadi Kesalahan, Hubungi layanan pelanggan Rumah Sakit..',
+                                                'code' => 201
+                                            )
+                                        );
+                                        $httpCode = 201;
                                     }
-                                } else {
-                                    $response = array(
-                                        'metadata' => array(
-                                            'message' => 'Maaf Terjadi Kesalahan, Hubungi layanan pelanggan Rumah Sakit..',
-                                            'code' => 201
-                                        )
-                                    );
-                                    $httpCode = 201;
                                 }
                             }
+                        } else {
+                            $response = array(
+                                'metadata' => array(
+                                    'message' => 'Jadwal tidak tersedia atau kuota penuh! Silahkan pilih tanggal lain!',
+                                    'code' => 201
+                                )
+                            );
+                            $httpCode = 201;
                         }
-                    } else {
-                        $response = array(
-                            'metadata' => array(
-                                'message' => 'Jadwal tidak tersedia atau kuota penuh! Silahkan pilih tanggal lain!',
-                                'code' => 201
-                            )
-                        );
-                        $httpCode = 201;
-                    }
                     } finally {
                         KuotaDokterService::releaseLock($this->db()->pdo(), $lockKeyMjkn);
                     }
@@ -919,8 +919,8 @@ class Site extends SiteModule
         }
 
         $this->_jsonResponse($response, $httpCode);
-        if ($httpCode === 200 && !empty($tanggal) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$tanggal)) {
-            KuotaDokterService::refreshBpjsAntreanCacheAfterResponse($this->db()->pdo(), (string)$tanggal);
+        if ($httpCode === 200 && !empty($tanggal) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $tanggal)) {
+            KuotaDokterService::refreshBpjsAntreanCacheAfterResponse($this->db()->pdo(), (string) $tanggal);
         }
     }
 
@@ -956,10 +956,10 @@ class Site extends SiteModule
                     )
                 );
                 $httpCode = 201;
-            } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
-                $tanggalperiksa = trim((string)($decode['tanggalperiksa'] ?? ''));
-                $kodepoli = trim((string)($decode['kodepoli'] ?? ''));
-                $kodedokter = trim((string)($decode['kodedokter'] ?? ''));
+            } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
+                $tanggalperiksa = trim((string) ($decode['tanggalperiksa'] ?? ''));
+                $kodepoli = trim((string) ($decode['kodepoli'] ?? ''));
+                $kodedokter = trim((string) ($decode['kodedokter'] ?? ''));
 
                 $day = array(
                     'Sun' => 'AKHAD',
@@ -1029,7 +1029,7 @@ class Site extends SiteModule
                     } else {
                         $kdDokterRs = !empty($kddokter['kd_dokter']) ? $kddokter['kd_dokter'] : $jadwalRow['kd_dokter'];
                         $kdPoliRs = !empty($jadwalRow['kd_poli']) ? $jadwalRow['kd_poli'] : $kdpoli['kd_poli_rs'];
-                        $totalKuota = (int)($jadwalRow['kuota'] ?? 0);
+                        $totalKuota = (int) ($jadwalRow['kuota'] ?? 0);
 
                         $isToday = ($tanggalperiksa === date('Y-m-d'));
                         $table = $isToday ? 'reg_periksa' : 'booking_registrasi';
@@ -1041,10 +1041,10 @@ class Site extends SiteModule
 
                         if ($isToday) {
                             $q->where('stts', 'Belum')
-                              ->where('tgl_registrasi', $tanggalperiksa);
+                                ->where('tgl_registrasi', $tanggalperiksa);
                         } else {
                             $q->where('status', 'Belum')
-                              ->where('tanggal_periksa', $tanggalperiksa);
+                                ->where('tanggal_periksa', $tanggalperiksa);
                         }
 
                         $max_antrian = $q
@@ -1076,7 +1076,7 @@ class Site extends SiteModule
 
                         $totalTerdaftar = $this->_getTotalTerdaftarDokter($tanggalperiksa, $kdPoliRs, $kdDokterRs, $kodepoli);
                         $totalAntrean = $totalTerdaftar;
-                        $selesaiCount = (int)($data['total_antrean'] ?? 0) - (int)($data['sisa_antrean'] ?? 0);
+                        $selesaiCount = (int) ($data['total_antrean'] ?? 0) - (int) ($data['sisa_antrean'] ?? 0);
                         $sisaAntrean = max(0, $totalAntrean - max(0, $selesaiCount));
                         $sisaKuota = max(0, $totalKuota - $totalAntrean);
                         $namaPoli = !empty($data['nm_poli']) ? $data['nm_poli'] : ($kdpoli['nm_poli_bpjs'] ?? '');
@@ -1085,8 +1085,8 @@ class Site extends SiteModule
 
                         $response = array(
                             'response' => array(
-                                'namapoli' => (string)$namaPoli,
-                                'namadokter' => (string)$namaDokter,
+                                'namapoli' => (string) $namaPoli,
+                                'namadokter' => (string) $namaDokter,
                                 'totalantrean' => $totalAntrean,
                                 'sisaantrean' => $sisaAntrean,
                                 'antreanpanggil' => $antreanPanggil,
@@ -1125,8 +1125,8 @@ class Site extends SiteModule
         }
 
         $this->_jsonResponse($response, $httpCode);
-        if ($httpCode === 200 && !empty($tanggalperiksa) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$tanggalperiksa)) {
-            KuotaDokterService::refreshBpjsAntreanCacheAfterResponse($this->db()->pdo(), (string)$tanggalperiksa);
+        if ($httpCode === 200 && !empty($tanggalperiksa) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $tanggalperiksa)) {
+            KuotaDokterService::refreshBpjsAntreanCacheAfterResponse($this->db()->pdo(), (string) $tanggalperiksa);
         }
     }
 
@@ -1160,7 +1160,7 @@ class Site extends SiteModule
                 )
             );
             $httpCode = 201;
-        } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
+        } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
             if (empty($decode['kodebooking'])) {
                 $response = array(
                     'metadata' => array(
@@ -1237,7 +1237,7 @@ class Site extends SiteModule
                             $response = array(
                                 'response' => array(
                                     'jenisresep' => $jenis_resep,
-                                    'nomorantrean' => (int)($get_mlite_antrian_loket['noantrian'] ?? 0),
+                                    'nomorantrean' => (int) ($get_mlite_antrian_loket['noantrian'] ?? 0),
                                     'keterangan' => "Resep dibuat secara elektronik di poli"
                                 ),
                                 'metadata' => array(
@@ -1292,7 +1292,7 @@ class Site extends SiteModule
                 )
             );
             $httpCode = 201;
-        } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
+        } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
             if (empty($decode['kodebooking'])) {
                 $response = array(
                     'metadata' => array(
@@ -1377,8 +1377,8 @@ class Site extends SiteModule
                         } else {
                             $resep_racikan = $this->db('resep_dokter_racikan')->where('no_resep', $resep['no_resep'])->oneArray();
                             $jenis_resep = $resep_racikan ? 'Racikan' : 'Non Racikan';
-                            $totFarmasi = (int)($mlite_antrian_loket['count'] ?? 0);
-                            $sisaFarmasi = (int)($mlite_antrian_loket_sisaantrean['count'] ?? 0);
+                            $totFarmasi = (int) ($mlite_antrian_loket['count'] ?? 0);
+                            $sisaFarmasi = (int) ($mlite_antrian_loket_sisaantrean['count'] ?? 0);
                             $panggil = max(0, $totFarmasi - $sisaFarmasi);
                             $response = array(
                                 'response' => array(
@@ -1441,7 +1441,7 @@ class Site extends SiteModule
                     )
                 );
                 $httpCode = 201;
-            } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
+            } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
                 if (empty($decode['kodebooking'])) {
                     $response = array(
                         'metadata' => array(
@@ -1549,24 +1549,24 @@ class Site extends SiteModule
                             $data = $stmtSisa->fetch(\PDO::FETCH_ASSOC);
 
                             if (!empty($data['nm_poli'])) {
-                                $sisaAntrean = max(0, (int)($data['sisa_antrean'] ?? 0));
-                                $noRegSisa = (string)($noreg['no_reg'] ?? $booking_registrasi['no_reg']);
-                                $noRegPanggil = !empty($max_antrian['no_reg']) ? (string)$max_antrian['no_reg'] : '000';
-                                $kdPoliSisa = (string)($booking_registrasi['kd_poli'] ?? '');
+                                $sisaAntrean = max(0, (int) ($data['sisa_antrean'] ?? 0));
+                                $noRegSisa = (string) ($noreg['no_reg'] ?? $booking_registrasi['no_reg']);
+                                $noRegPanggil = !empty($max_antrian['no_reg']) ? (string) $max_antrian['no_reg'] : '000';
+                                $kdPoliSisa = (string) ($booking_registrasi['kd_poli'] ?? '');
                                 $slotMenitSisa = KuotaDokterService::hitungSlotMenitJadwal(
                                     $this->db()->pdo(),
-                                    (string)($booking_registrasi['kd_dokter'] ?? ''),
+                                    (string) ($booking_registrasi['kd_dokter'] ?? ''),
                                     $kdPoliSisa,
-                                    (string)($booking_registrasi['tanggal_periksa'] ?? date('Y-m-d'))
+                                    (string) ($booking_registrasi['tanggal_periksa'] ?? date('Y-m-d'))
                                 );
                                 $response = array(
                                     'response' => array(
                                         'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliSisa, $noRegSisa),
-                                        'namapoli' => (string)$data['nm_poli'],
-                                        'namadokter' => (string)$data['nm_dokter'],
+                                        'namapoli' => (string) $data['nm_poli'],
+                                        'namadokter' => (string) $data['nm_dokter'],
                                         'sisaantrean' => $sisaAntrean,
                                         'antreanpanggil' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $kdPoliSisa, $noRegPanggil),
-                                        'waktutunggu' => (int)($sisaAntrean * $slotMenitSisa * 60),
+                                        'waktutunggu' => (int) ($sisaAntrean * $slotMenitSisa * 60),
                                         'keterangan' => "Datanglah Minimal 30 Menit, jika no antrian anda terlewat, silakan konfirmasi ke layanan pelanggan, Terima Kasih .."
                                     ),
                                     'metadata' => array(
@@ -1640,7 +1640,7 @@ class Site extends SiteModule
                     )
                 );
                 $httpCode = 201;
-            } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
+            } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
                 if (empty($decode['kodebooking'])) {
                     $response = array(
                         'metadata' => array(
@@ -1728,8 +1728,8 @@ class Site extends SiteModule
                                 ]);
                                 $this->db('mlite_antrian_referensi')->where('kodebooking', $decode['kodebooking'])->delete();
                                 KuotaDokterService::removeFromBpjsAntreanCache(
-                                    (string)($stagingBooking['tanggal_periksa'] ?? ($referensi['tanggal_periksa'] ?? '')),
-                                    (string)$decode['kodebooking']
+                                    (string) ($stagingBooking['tanggal_periksa'] ?? ($referensi['tanggal_periksa'] ?? '')),
+                                    (string) $decode['kodebooking']
                                 );
                                 $response = array(
                                     'metadata' => array(
@@ -1782,8 +1782,8 @@ class Site extends SiteModule
                                 ]);
                                 $this->db('mlite_antrian_referensi')->where('kodebooking', $decode['kodebooking'])->delete();
                                 KuotaDokterService::removeFromBpjsAntreanCache(
-                                    (string)($referensi['tanggal_periksa'] ?? ($booking_registrasi['tanggal_periksa'] ?? '')),
-                                    (string)$decode['kodebooking']
+                                    (string) ($referensi['tanggal_periksa'] ?? ($booking_registrasi['tanggal_periksa'] ?? '')),
+                                    (string) $decode['kodebooking']
                                 );
                                 $httpCode = 200;
                             } else {
@@ -1851,10 +1851,10 @@ class Site extends SiteModule
                     )
                 );
                 $httpCode = 201;
-            } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
-                $autoPasienBaru = strtolower(trim((string)($this->settings->get('jkn_mobile.auto_pasien_baru') ?? 'ya')));
+            } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
+                $autoPasienBaru = strtolower(trim((string) ($this->settings->get('jkn_mobile.auto_pasien_baru') ?? 'ya')));
                 if ($autoPasienBaru === 'tidak') {
-                    $pesanTolak = trim((string)($this->settings->get('jkn_mobile.pesan_pasien_baru_nonaktif') ?? ''));
+                    $pesanTolak = trim((string) ($this->settings->get('jkn_mobile.pesan_pasien_baru_nonaktif') ?? ''));
                     if ($pesanTolak === '') {
                         $pesanTolak = 'Pasien baru harap mendaftar terlebih dahulu di loket admisi RS untuk pembuatan Nomor Rekam Medis.';
                     }
@@ -1919,9 +1919,9 @@ class Site extends SiteModule
                     $response = array('metadata' => array('message' => 'Kode Kelurahan tidak boleh kosong', 'code' => 201));
                 } else if (empty($decode['namakel'])) {
                     $response = array('metadata' => array('message' => 'Nama Kelurahan tidak boleh kosong', 'code' => 201));
-                } else if (!isset($decode['rw']) || trim((string)$decode['rw']) === '') {
+                } else if (!isset($decode['rw']) || trim((string) $decode['rw']) === '') {
                     $response = array('metadata' => array('message' => 'RW tidak boleh kosong', 'code' => 201));
-                } else if (!isset($decode['rt']) || trim((string)$decode['rt']) === '') {
+                } else if (!isset($decode['rt']) || trim((string) $decode['rt']) === '') {
                     $response = array('metadata' => array('message' => 'RT tidak boleh kosong', 'code' => 201));
                 } else {
                     $existingByNoka = $this->db('pasien')->where('no_peserta', $decode['nomorkartu'])->oneArray();
@@ -1947,7 +1947,7 @@ class Site extends SiteModule
                             $tempNorm = $existingStaging['temp_norm'];
                             $response = array(
                                 'response' => array(
-                                    'norm' => (string)$tempNorm
+                                    'norm' => (string) $tempNorm
                                 ),
                                 'metadata' => array(
                                     'message' => 'Data calon pasien baru diterima. Silahkan lanjutkan ke booking antrean dan lakukan verifikasi di loket admisi saat kedatangan.',
@@ -1967,22 +1967,22 @@ class Site extends SiteModule
                                 'tgl_lahir' => $decode['tanggallahir'],
                                 'no_tlp' => $decode['nohp'],
                                 'alamat' => $decode['alamat'],
-                                'kodeprop' => (string)($decode['kodeprop'] ?? ''),
-                                'namaprop' => (string)($decode['namaprop'] ?? ''),
-                                'kodedati2' => (string)($decode['kodedati2'] ?? ''),
-                                'namadati2' => (string)($decode['namadati2'] ?? ''),
-                                'kodekec' => (string)($decode['kodekec'] ?? ''),
-                                'namakec' => (string)($decode['namakec'] ?? ''),
-                                'kodekel' => (string)($decode['kodekel'] ?? ''),
-                                'namakel' => (string)($decode['namakel'] ?? ''),
-                                'rt' => (string)($decode['rt'] ?? ''),
-                                'rw' => (string)($decode['rw'] ?? ''),
+                                'kodeprop' => (string) ($decode['kodeprop'] ?? ''),
+                                'namaprop' => (string) ($decode['namaprop'] ?? ''),
+                                'kodedati2' => (string) ($decode['kodedati2'] ?? ''),
+                                'namadati2' => (string) ($decode['namadati2'] ?? ''),
+                                'kodekec' => (string) ($decode['kodekec'] ?? ''),
+                                'namakec' => (string) ($decode['namakec'] ?? ''),
+                                'kodekel' => (string) ($decode['kodekel'] ?? ''),
+                                'namakel' => (string) ($decode['namakel'] ?? ''),
+                                'rt' => (string) ($decode['rt'] ?? ''),
+                                'rw' => (string) ($decode['rw'] ?? ''),
                                 'status_verifikasi' => 'Menunggu'
                             ]);
                             if ($savedStaging) {
                                 $response = array(
                                     'response' => array(
-                                        'norm' => (string)$tempNorm
+                                        'norm' => (string) $tempNorm
                                     ),
                                     'metadata' => array(
                                         'message' => 'Data calon pasien baru diterima. Silahkan lanjutkan ke booking antrean dan lakukan verifikasi di loket admisi saat kedatangan.',
@@ -2049,7 +2049,7 @@ class Site extends SiteModule
                             $stmtSetRm->execute([$noRmBaru]);
                             $response = array(
                                 'response' => array(
-                                    'norm' => (string)$noRmBaru
+                                    'norm' => (string) $noRmBaru
                                 ),
                                 'metadata' => array(
                                     'message' => 'Pasien berhasil mendapatkan nomor RM, silahkan lanjutkan ke booking. Pasien tidak perlu ke admisi.',
@@ -2122,7 +2122,7 @@ class Site extends SiteModule
                     )
                 );
                 $httpCode = 201;
-            } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
+            } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
                 if (empty($decode['kodebooking'])) {
                     $response = array('metadata' => array('message' => 'Kode Booking tidak boleh kosong', 'code' => 201));
                 } else if (strpos($decode['kodebooking'], "'") !== false || strpos($decode['kodebooking'], "\\") !== false) {
@@ -2130,7 +2130,7 @@ class Site extends SiteModule
                 } else if (empty($decode['waktu']) || !is_numeric($decode['waktu'])) {
                     $response = array('metadata' => array('message' => 'Waktu tidak boleh kosong', 'code' => 201));
                 } else {
-                    $waktuSec = (int)floor(((float)$decode['waktu']) / 1000);
+                    $waktuSec = (int) floor(((float) $decode['waktu']) / 1000);
                     $tanggal = date("Y-m-d", $waktuSec);
                     $jam = date("H:i:s", $waktuSec);
 
@@ -2169,8 +2169,13 @@ class Site extends SiteModule
                             $response = array('metadata' => array('message' => 'Anda Sudah Checkin', 'code' => 201));
                         } else if ($booking_registrasi['status'] == 'Belum') {
                             $day = array(
-                                'Sun' => 'AKHAD', 'Mon' => 'SENIN', 'Tue' => 'SELASA',
-                                'Wed' => 'RABU', 'Thu' => 'KAMIS', 'Fri' => 'JUMAT', 'Sat' => 'SABTU'
+                                'Sun' => 'AKHAD',
+                                'Mon' => 'SENIN',
+                                'Tue' => 'SELASA',
+                                'Wed' => 'RABU',
+                                'Thu' => 'KAMIS',
+                                'Fri' => 'JUMAT',
+                                'Sat' => 'SABTU'
                             );
                             $hari = $day[date('D', strtotime($tanggal))] ?? '';
                             $cekjam = $this->db("jadwal")
@@ -2182,7 +2187,7 @@ class Site extends SiteModule
                             $stmtInt->execute([$booking_registrasi['tanggal_periksa'], $tanggal]);
                             $interval = $stmtInt->fetch(\PDO::FETCH_NUM);
 
-                            $isExpired = ($interval && (int)$interval[0] <= 0 && !empty($cekjam['jam_selesai']) && strtotime($jam) >= strtotime($cekjam['jam_selesai']));
+                            $isExpired = ($interval && (int) $interval[0] <= 0 && !empty($cekjam['jam_selesai']) && strtotime($jam) >= strtotime($cekjam['jam_selesai']));
                             if ($isExpired) {
                                 $response = array(
                                     'metadata' => array(
@@ -2213,13 +2218,13 @@ class Site extends SiteModule
                                     $todayObj = new \DateTime(date('Y-m-d'));
                                     $diff = $todayObj->diff($tglLahirObj);
                                     if ($diff->y > 0) {
-                                        $umur = (string)$diff->y;
+                                        $umur = (string) $diff->y;
                                         $sttsumur = "Th";
                                     } elseif ($diff->m > 0) {
-                                        $umur = (string)$diff->m;
+                                        $umur = (string) $diff->m;
                                         $sttsumur = "Bl";
                                     } else {
-                                        $umur = (string)$diff->d;
+                                        $umur = (string) $diff->d;
                                         $sttsumur = "Hr";
                                     }
                                 }
@@ -2267,7 +2272,7 @@ class Site extends SiteModule
                                 }
 
                                 if ($insert) {
-                                    if ($interval && (int)$interval[0] <= 0) {
+                                    if ($interval && (int) $interval[0] <= 0) {
                                         $reg_periksa = $this->db('reg_periksa')
                                             ->where('no_rkm_medis', $booking_registrasi['no_rkm_medis'])
                                             ->where('tgl_registrasi', $booking_registrasi['tanggal_periksa'])
@@ -2283,7 +2288,7 @@ class Site extends SiteModule
                                                 ->where('postdate', date('Y-m-d'))
                                                 ->desc('start_time')
                                                 ->oneArray();
-                                            $noantrian = !empty($result['noantrian']) ? (int)$result['noantrian'] : 0;
+                                            $noantrian = !empty($result['noantrian']) ? (int) $result['noantrian'] : 0;
                                             $next_antrian = $noantrian + 1;
                                             if (empty($mlite_antrian_loket['postdate'])) {
                                                 $this->db('mlite_antrian_loket')->save([
@@ -2382,9 +2387,9 @@ class Site extends SiteModule
                 )
             );
             $httpCode = 201;
-        } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
-            $tanggalawal = trim((string)($decode['tanggalawal'] ?? ''));
-            $tanggalakhir = trim((string)($decode['tanggalakhir'] ?? ''));
+        } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
+            $tanggalawal = trim((string) ($decode['tanggalawal'] ?? ''));
+            $tanggalakhir = trim((string) ($decode['tanggalakhir'] ?? ''));
             $errors = [];
 
             if (!preg_match("/^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[1-2][0-9]|3[0-1])$/", $tanggalawal)) {
@@ -2406,16 +2411,50 @@ class Site extends SiteModule
                 $httpCode = 201;
             } else {
                 $stmtOp = $this->db()->pdo()->prepare(
-                    "SELECT booking_operasi.no_rawat AS kodebooking, booking_operasi.tanggal AS tanggaloperasi, paket_operasi.nm_perawatan AS jenistindakan, maping_poli_bpjs.kd_poli_bpjs AS kodepoli, poliklinik.nm_poli AS namapoli, booking_operasi.status AS terlaksana, pasien.no_peserta AS nopeserta
-                    FROM pasien, booking_operasi, paket_operasi, reg_periksa, jadwal, poliklinik, maping_poli_bpjs
-                    WHERE booking_operasi.no_rawat = reg_periksa.no_rawat
-                    AND pasien.no_rkm_medis = reg_periksa.no_rkm_medis
-                    AND booking_operasi.kode_paket = paket_operasi.kode_paket
-                    AND booking_operasi.kd_dokter = jadwal.kd_dokter
-                    AND jadwal.kd_poli = poliklinik.kd_poli
-                    AND jadwal.kd_poli = maping_poli_bpjs.kd_poli_rs
-                    AND booking_operasi.tanggal BETWEEN :tglawal AND :tglakhir
-                    GROUP BY booking_operasi.no_rawat"
+                    "SELECT
+                        bo.no_rawat AS kodebooking,
+                        bo.tanggal AS tanggaloperasi,
+                        COALESCE(po.nm_perawatan, bo.kode_paket, '') AS jenistindakan,
+                        COALESCE(
+                            NULLIF(sep.kdpolitujuan, ''),
+                            NULLIF(mp_reg.kd_poli_bpjs, ''),
+                            NULLIF(mp_jdw.kd_poli_bpjs, ''),
+                            rp.kd_poli,
+                            ''
+                        ) AS kodepoli,
+                        COALESCE(
+                            NULLIF(sep.nmpolitujuan, ''),
+                            NULLIF(mp_reg.nm_poli_bpjs, ''),
+                            NULLIF(pol.nm_poli, ''),
+                            NULLIF(mp_jdw.nm_poli, ''),
+                            ''
+                        ) AS namapoli,
+                        bo.status AS terlaksana,
+                        COALESCE(p.no_peserta, '') AS nopeserta
+                    FROM booking_operasi bo
+                    JOIN reg_periksa rp ON rp.no_rawat = bo.no_rawat
+                    JOIN pasien p ON p.no_rkm_medis = rp.no_rkm_medis
+                    LEFT JOIN paket_operasi po ON po.kode_paket = bo.kode_paket
+                    LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli
+                    LEFT JOIN (
+                        SELECT no_rawat, MAX(kdpolitujuan) AS kdpolitujuan, MAX(nmpolitujuan) AS nmpolitujuan
+                        FROM bridging_sep
+                        GROUP BY no_rawat
+                    ) sep ON sep.no_rawat = bo.no_rawat
+                    LEFT JOIN (
+                        SELECT kd_poli_rs, MIN(kd_poli_bpjs) AS kd_poli_bpjs, MIN(nm_poli_bpjs) AS nm_poli_bpjs
+                        FROM maping_poli_bpjs
+                        GROUP BY kd_poli_rs
+                    ) mp_reg ON mp_reg.kd_poli_rs = rp.kd_poli
+                    LEFT JOIN (
+                        SELECT j.kd_dokter, MIN(m.kd_poli_bpjs) AS kd_poli_bpjs, MIN(pl.nm_poli) AS nm_poli
+                        FROM jadwal j
+                        JOIN maping_poli_bpjs m ON m.kd_poli_rs = j.kd_poli
+                        LEFT JOIN poliklinik pl ON pl.kd_poli = j.kd_poli
+                        GROUP BY j.kd_dokter
+                    ) mp_jdw ON mp_jdw.kd_dokter = bo.kd_dokter
+                    WHERE bo.tanggal BETWEEN :tglawal AND :tglakhir
+                    ORDER BY bo.tanggal ASC, bo.jam_mulai ASC"
                 );
                 $stmtOp->execute([':tglawal' => $tanggalawal, ':tglakhir' => $tanggalakhir]);
                 $rows = $stmtOp->fetchAll(\PDO::FETCH_ASSOC);
@@ -2424,14 +2463,14 @@ class Site extends SiteModule
                     $data_array = [];
                     foreach ($rows as $data) {
                         $data_array[] = array(
-                            'kodebooking' => (string)$data['kodebooking'],
-                            'tanggaloperasi' => (string)$data['tanggaloperasi'],
-                            'jenistindakan' => (string)$data['jenistindakan'],
-                            'kodepoli' => (string)$data['kodepoli'],
-                            'namapoli' => (string)$data['namapoli'],
+                            'kodebooking' => (string) $data['kodebooking'],
+                            'tanggaloperasi' => (string) $data['tanggaloperasi'],
+                            'jenistindakan' => (string) $data['jenistindakan'],
+                            'kodepoli' => (string) $data['kodepoli'],
+                            'namapoli' => (string) $data['namapoli'],
                             'terlaksana' => ($data['terlaksana'] == 'Menunggu') ? 0 : 1,
-                            'nopeserta' => (string)$data['nopeserta'],
-                            'lastupdate' => (int)(strtotime(date('Y-m-d H:i:s')) * 1000)
+                            'nopeserta' => (string) $data['nopeserta'],
+                            'lastupdate' => (int) (strtotime(date('Y-m-d H:i:s')) * 1000)
                         );
                     }
                     $response = array(
@@ -2491,8 +2530,8 @@ class Site extends SiteModule
                 )
             );
             $httpCode = 201;
-        } else if ((string)$reqToken === (string)$this->_getToken() && $reqUser !== null && (string)$reqUser === (string)$this->settings->get('jkn_mobile.x_username')) {
-            $nopeserta = trim((string)($decode['nopeserta'] ?? ''));
+        } else if ((string) $reqToken === (string) $this->_getToken() && $reqUser !== null && (string) $reqUser === (string) $this->settings->get('jkn_mobile.x_username')) {
+            $nopeserta = trim((string) ($decode['nopeserta'] ?? ''));
             $cek_nopeserta = ($nopeserta !== '') ? $this->db('pasien')->where('no_peserta', $nopeserta)->oneArray() : null;
             $errors = [];
 
@@ -2515,16 +2554,49 @@ class Site extends SiteModule
                 $httpCode = 201;
             } else {
                 $stmtOp = $this->db()->pdo()->prepare(
-                    "SELECT booking_operasi.no_rawat AS kodebooking, booking_operasi.tanggal AS tanggaloperasi, paket_operasi.nm_perawatan AS jenistindakan, maping_poli_bpjs.kd_poli_bpjs AS kodepoli, poliklinik.nm_poli AS namapoli, booking_operasi.status AS terlaksana
-                    FROM pasien, booking_operasi, paket_operasi, reg_periksa, jadwal, poliklinik, maping_poli_bpjs
-                    WHERE booking_operasi.no_rawat = reg_periksa.no_rawat
-                    AND pasien.no_rkm_medis = reg_periksa.no_rkm_medis
-                    AND booking_operasi.kode_paket = paket_operasi.kode_paket
-                    AND booking_operasi.kd_dokter = jadwal.kd_dokter
-                    AND jadwal.kd_poli = poliklinik.kd_poli
-                    AND jadwal.kd_poli = maping_poli_bpjs.kd_poli_rs
-                    AND pasien.no_peserta = :nopeserta
-                    GROUP BY booking_operasi.no_rawat"
+                    "SELECT
+                        bo.no_rawat AS kodebooking,
+                        bo.tanggal AS tanggaloperasi,
+                        COALESCE(po.nm_perawatan, bo.kode_paket, '') AS jenistindakan,
+                        COALESCE(
+                            NULLIF(sep.kdpolitujuan, ''),
+                            NULLIF(mp_reg.kd_poli_bpjs, ''),
+                            NULLIF(mp_jdw.kd_poli_bpjs, ''),
+                            rp.kd_poli,
+                            ''
+                        ) AS kodepoli,
+                        COALESCE(
+                            NULLIF(sep.nmpolitujuan, ''),
+                            NULLIF(mp_reg.nm_poli_bpjs, ''),
+                            NULLIF(pol.nm_poli, ''),
+                            NULLIF(mp_jdw.nm_poli, ''),
+                            ''
+                        ) AS namapoli,
+                        bo.status AS terlaksana
+                    FROM booking_operasi bo
+                    JOIN reg_periksa rp ON rp.no_rawat = bo.no_rawat
+                    JOIN pasien p ON p.no_rkm_medis = rp.no_rkm_medis
+                    LEFT JOIN paket_operasi po ON po.kode_paket = bo.kode_paket
+                    LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli
+                    LEFT JOIN (
+                        SELECT no_rawat, MAX(kdpolitujuan) AS kdpolitujuan, MAX(nmpolitujuan) AS nmpolitujuan
+                        FROM bridging_sep
+                        GROUP BY no_rawat
+                    ) sep ON sep.no_rawat = bo.no_rawat
+                    LEFT JOIN (
+                        SELECT kd_poli_rs, MIN(kd_poli_bpjs) AS kd_poli_bpjs, MIN(nm_poli_bpjs) AS nm_poli_bpjs
+                        FROM maping_poli_bpjs
+                        GROUP BY kd_poli_rs
+                    ) mp_reg ON mp_reg.kd_poli_rs = rp.kd_poli
+                    LEFT JOIN (
+                        SELECT j.kd_dokter, MIN(m.kd_poli_bpjs) AS kd_poli_bpjs, MIN(pl.nm_poli) AS nm_poli
+                        FROM jadwal j
+                        JOIN maping_poli_bpjs m ON m.kd_poli_rs = j.kd_poli
+                        LEFT JOIN poliklinik pl ON pl.kd_poli = j.kd_poli
+                        GROUP BY j.kd_dokter
+                    ) mp_jdw ON mp_jdw.kd_dokter = bo.kd_dokter
+                    WHERE p.no_peserta = :nopeserta
+                    ORDER BY bo.tanggal DESC, bo.jam_mulai DESC"
                 );
                 $stmtOp->execute([':nopeserta' => $nopeserta]);
                 $rows = $stmtOp->fetchAll(\PDO::FETCH_ASSOC);
@@ -2532,11 +2604,11 @@ class Site extends SiteModule
                 $data_array = [];
                 foreach ($rows as $data) {
                     $data_array[] = array(
-                        'kodebooking' => (string)$data['kodebooking'],
-                        'tanggaloperasi' => (string)$data['tanggaloperasi'],
-                        'jenistindakan' => (string)$data['jenistindakan'],
-                        'kodepoli' => (string)$data['kodepoli'],
-                        'namapoli' => (string)$data['namapoli'],
+                        'kodebooking' => (string) $data['kodebooking'],
+                        'tanggaloperasi' => (string) $data['tanggaloperasi'],
+                        'jenistindakan' => (string) $data['jenistindakan'],
+                        'kodepoli' => (string) $data['kodepoli'],
+                        'namapoli' => (string) $data['namapoli'],
                         'terlaksana' => ($data['terlaksana'] == 'Menunggu') ? 0 : 1
                     );
                 }
@@ -2562,28 +2634,28 @@ class Site extends SiteModule
     {
         date_default_timezone_set('UTC');
         $tStamp = strval(time() - strtotime("1970-01-01 00:00:00"));
-        $key = $this->consid.$this->secretkey.$tStamp;
+        $key = $this->consid . $this->secretkey . $tStamp;
         date_default_timezone_set($this->settings->get('settings.timezone'));
 
-        $url = $this->bpjsurl.'jadwaldokter/kodepoli/'.$kodepoli.'/tanggal/'.$tanggal;
+        $url = $this->bpjsurl . 'jadwaldokter/kodepoli/' . $kodepoli . '/tanggal/' . $tanggal;
         $output = BpjsService::get($url, NULL, $this->consid, $this->secretkey, $this->user_key, $tStamp);
         $json = json_decode($output, true);
         $code = $json['metadata']['code'];
         $message = $json['metadata']['message'];
         $stringDecrypt = stringDecrypt($key, $json['response']);
         $decompress = '""';
-        if(!empty($stringDecrypt)) {
-          $decompress = \LZCompressor\LZString::decompressFromEncodedURIComponent(($stringDecrypt));
+        if (!empty($stringDecrypt)) {
+            $decompress = \LZCompressor\LZString::decompressFromEncodedURIComponent(($stringDecrypt));
         }
-        if($json != null) {
-          echo '{
+        if ($json != null) {
+            echo '{
                   "metaData": {
-                      "code": "'.htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'",
-                      "message": "'.htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8').'"
+                      "code": "' . htmlspecialchars($code, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '",
+                      "message": "' . htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . '"
                   },
-                  "response": '.$decompress.'}';
+                  "response": ' . $decompress . '}';
         } else {
-          echo htmlspecialchars($json['metaData']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+            echo htmlspecialchars($json['metaData']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
         }
         exit();
     }
@@ -2595,41 +2667,41 @@ class Site extends SiteModule
             'kodesubspesialis' => '1',
             'kodedokter' => '123456',
             'jadwal' => [
-              array(
-                'hari' => '1',
-                'buka' => '08:00',
-                'tutup' => '12:00'
-              ),
-              array(
-                'hari' => '2',
-                'buka' => '08:00',
-                'tutup' => '12:00'
-              ),
-              array(
-                'hari' => '3',
-                'buka' => '08:00',
-                'tutup' => '12:00'
-              ),
-              array(
-                'hari' => '4',
-                'buka' => '08:00',
-                'tutup' => '12:00'
-              ),
-              array(
-                'hari' => '5',
-                'buka' => '08:00',
-                'tutup' => '12:00'
-              ),
-              array(
-                'hari' => '6',
-                'buka' => '08:00',
-                'tutup' => '12:00'
-              ),
+                array(
+                    'hari' => '1',
+                    'buka' => '08:00',
+                    'tutup' => '12:00'
+                ),
+                array(
+                    'hari' => '2',
+                    'buka' => '08:00',
+                    'tutup' => '12:00'
+                ),
+                array(
+                    'hari' => '3',
+                    'buka' => '08:00',
+                    'tutup' => '12:00'
+                ),
+                array(
+                    'hari' => '4',
+                    'buka' => '08:00',
+                    'tutup' => '12:00'
+                ),
+                array(
+                    'hari' => '5',
+                    'buka' => '08:00',
+                    'tutup' => '12:00'
+                ),
+                array(
+                    'hari' => '6',
+                    'buka' => '08:00',
+                    'tutup' => '12:00'
+                ),
             ]
         ];
 
         $data = json_encode($data);
-        $url = $this->bpjsurl.'updatejadwaldokter';
+        $url = $this->bpjsurl . 'updatejadwaldokter';
         $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
         $json = json_decode($output, true);
         echo json_encode(htmlspecialchars_array($json));
@@ -2651,305 +2723,305 @@ class Site extends SiteModule
         </form>
         ';
         $date = date('Y-m-d');
-      	$perpage = 10;
-        if(isset($_GET['tgl']) && $_GET['tgl'] !='') {
-          $date = $_GET['tgl'];
+        $perpage = 10;
+        if (isset($_GET['tgl']) && $_GET['tgl'] != '') {
+            $date = $_GET['tgl'];
         }
 
-        $exclude_taskid = str_replace(",","','", $this->settings->get('jkn_mobile.exclude_taskid'));
-        $checkAntrian = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('status_kirim','Belum')->limit(10)->toArray();
+        $exclude_taskid = str_replace(",", "','", $this->settings->get('jkn_mobile.exclude_taskid'));
+        $checkAntrian = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('status_kirim', 'Belum')->limit(10)->toArray();
         if (!$checkAntrian) {
-          echo 'Disini '.'<br>';
-          $exclude_taskid = str_replace(",","','", $this->settings->get('jkn_mobile.exclude_taskid'));
-          $sqlquere = "SELECT pasien.no_peserta,pasien.no_rkm_medis,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.kd_poli,reg_periksa.kd_pj
+            echo 'Disini ' . '<br>';
+            $exclude_taskid = str_replace(",", "','", $this->settings->get('jkn_mobile.exclude_taskid'));
+            $sqlquere = "SELECT pasien.no_peserta,pasien.no_rkm_medis,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.kd_poli,reg_periksa.kd_pj
             FROM reg_periksa INNER JOIN pasien ON reg_periksa.no_rkm_medis=pasien.no_rkm_medis INNER JOIN dokter ON reg_periksa.kd_dokter=dokter.kd_dokter INNER JOIN poliklinik ON reg_periksa.kd_poli=poliklinik.kd_poli WHERE reg_periksa.tgl_registrasi='$date' AND reg_periksa.kd_poli NOT IN ('$exclude_taskid') AND reg_periksa.stts NOT IN ('Batal','Dirujuk','Dirawat')
             ORDER BY concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg)";
-          $query = $this->db()->pdo()->prepare($sqlquere);
-          $query->execute();
-          $query = $query->fetchAll(\PDO::FETCH_ASSOC);
+            $query = $this->db()->pdo()->prepare($sqlquere);
+            $query->execute();
+            $query = $query->fetchAll(\PDO::FETCH_ASSOC);
 
-          foreach ($query as $q) {
-            echo 'Load Data '.$q['no_rkm_medis'].'<br>';
-            $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa',  $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
-            if(!$checkPJ) {
-              $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa',  $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
+            foreach ($query as $q) {
+                echo 'Load Data ' . $q['no_rkm_medis'] . '<br>';
+                $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
+                if (!$checkPJ) {
+                    $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
+                }
+                if (!$checkPJ) {
+                    echo $q['no_rkm_medis'] . ' ' . $q['no_peserta'] . ' Tidak Ada Data di mlite_antrian_ref di tanggal: ' . $date . '<br>';
+                    $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $q['kd_poli'])->oneArray();
+                    $jenispasien = 'NON JKN';
+                    $jeniskunjungan = 3;
+                    if ($q['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
+                        $jenispasien = 'JKN';
+                    }
+
+                    $nomorreferensi = convertNorawat($q['no_rawat']) . '' . $maping_poli_bpjs['kd_poli_bpjs'] . '' . $q['no_reg'];
+                    if ($jenispasien == 'JKN') {
+                        $bridging_sep = $this->db('bridging_sep')->where('no_rawat', $q['no_rawat'])->oneArray();
+                        $nomorreferensi = $bridging_sep['no_rujukan'];
+                    }
+
+                    $kode_ppk = $this->settings->get('settings.ppk_bpjs');
+                    $kodebooking = $kode_ppk . convertNorawat($q['no_rawat']) . '' . $maping_poli_bpjs['kd_poli_bpjs'] . '' . $q['no_reg'];
+
+                    echo 'code...<br>';
+
+                    $this->db('mlite_antrian_referensi')->save([
+                        'tanggal_periksa' => $q['tgl_registrasi'],
+                        'no_rkm_medis' => $q['no_rkm_medis'],
+                        'nomor_kartu' => $q['no_peserta'],
+                        'nomor_referensi' => $nomorreferensi,
+                        'kodebooking' => $kodebooking,
+                        'jenis_kunjungan' => $jeniskunjungan,
+                        'status_kirim' => 'Belum'
+                    ]);
+                    echo $nomorreferensi . ' <br>';
+
+                    $checkRM = $this->db('mlite_antrian_referensi')->where('no_rkm_medis', $q['no_rkm_medis'])->where('kodebooking', $kodebooking)->oneArray();
+                    if ($checkRM) {
+                        echo 'Berhasil Simpan ' . $q['no_rkm_medis'] . '<br>';
+                    }
+                }
+                echo '-----------------------------------------------------<br>';
+
             }
-            if(!$checkPJ) {
-              echo $q['no_rkm_medis'].' '.$q['no_peserta'].' Tidak Ada Data di mlite_antrian_ref di tanggal: '.$date.'<br>';
-              $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $q['kd_poli'])->oneArray();
-              $jenispasien = 'NON JKN';
-              $jeniskunjungan = 3;
-              if($q['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
-                $jenispasien = 'JKN';
-              }
-
-              $nomorreferensi = convertNorawat($q['no_rawat']).''.$maping_poli_bpjs['kd_poli_bpjs'].''.$q['no_reg'];
-              if($jenispasien == 'JKN') {
-                $bridging_sep = $this->db('bridging_sep')->where('no_rawat', $q['no_rawat'])->oneArray();
-                $nomorreferensi = $bridging_sep['no_rujukan'];
-              }
-
-              $kode_ppk  = $this->settings->get('settings.ppk_bpjs');
-              $kodebooking = $kode_ppk.convertNorawat($q['no_rawat']).''.$maping_poli_bpjs['kd_poli_bpjs'].''.$q['no_reg'];
-
-              echo 'code...<br>';
-
-              $this->db('mlite_antrian_referensi')->save([
-                'tanggal_periksa' => $q['tgl_registrasi'],
-                'no_rkm_medis' => $q['no_rkm_medis'],
-                'nomor_kartu' => $q['no_peserta'],
-                'nomor_referensi' => $nomorreferensi,
-                'kodebooking' => $kodebooking,
-                'jenis_kunjungan' => $jeniskunjungan,
-                'status_kirim' => 'Belum'
-              ]);
-              echo $nomorreferensi.' <br>';
-
-              $checkRM = $this->db('mlite_antrian_referensi')->where('no_rkm_medis', $q['no_rkm_medis'])->where('kodebooking', $kodebooking)->oneArray();
-              if ($checkRM) {
-                echo 'Berhasil Simpan '.$q['no_rkm_medis'].'<br>';
-              }
-            }
-            echo '-----------------------------------------------------<br>';
-
-          }
         }
 
         echo 'Menjalankan WS tambah antrian<br>';
         echo '-------------------------------------<br>';
 
-        $tentukan_hari=date('D',strtotime($date));
+        $tentukan_hari = date('D', strtotime($date));
         $day = array(
-          'Sun' => 'AKHAD',
-          'Mon' => 'SENIN',
-          'Tue' => 'SELASA',
-          'Wed' => 'RABU',
-          'Thu' => 'KAMIS',
-          'Fri' => 'JUMAT',
-          'Sat' => 'SABTU'
+            'Sun' => 'AKHAD',
+            'Mon' => 'SENIN',
+            'Tue' => 'SELASA',
+            'Wed' => 'RABU',
+            'Thu' => 'KAMIS',
+            'Fri' => 'JUMAT',
+            'Sat' => 'SABTU'
         );
-        $hari=$day[$tentukan_hari];
-        if($checkAntrian){
-          foreach ($checkAntrian as $q) {
-            $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
-            $pasien = $this->db('pasien')->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
-            $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $reg_periksa['kd_dokter'])->oneArray();
-            $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $reg_periksa['kd_poli'])->oneArray();
-            $jadwaldokter = $this->db('jadwal')->where('kd_dokter', $reg_periksa['kd_dokter'])->where('kd_poli', $reg_periksa['kd_poli'])->where('hari_kerja', $hari)->oneArray();
-            $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string)$reg_periksa['no_reg'], 0, 3))));
-            $estCron1 = KuotaDokterService::hitungEstimasiDokter(
-                $this->db()->pdo(),
-                (string)($reg_periksa['kd_dokter'] ?? ''),
-                (string)($reg_periksa['kd_poli'] ?? ''),
-                (string)($reg_periksa['tgl_registrasi'] ?? $date),
-                (string)($jadwaldokter['jam_mulai'] ?? '08:00:00'),
-                (string)($jadwaldokter['jam_selesai'] ?? ''),
-                (int)($jadwaldokter['kuota'] ?? 0),
-                $no_urut_reg,
-                false
-            );
-            $cek_kouta['jam_mulai'] = $estCron1['jam_est'];
-            $jenispasien = 'NON JKN';
-            if($reg_periksa['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
-              $jenispasien = 'JKN';
-            }
-            $pasienbaru = '1';
-            if($reg_periksa['stts_daftar'] == 'Lama') {
-              $pasienbaru = '0';
-            }
+        $hari = $day[$tentukan_hari];
+        if ($checkAntrian) {
+            foreach ($checkAntrian as $q) {
+                $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
+                $pasien = $this->db('pasien')->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
+                $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $reg_periksa['kd_dokter'])->oneArray();
+                $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $reg_periksa['kd_poli'])->oneArray();
+                $jadwaldokter = $this->db('jadwal')->where('kd_dokter', $reg_periksa['kd_dokter'])->where('kd_poli', $reg_periksa['kd_poli'])->where('hari_kerja', $hari)->oneArray();
+                $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string) $reg_periksa['no_reg'], 0, 3))));
+                $estCron1 = KuotaDokterService::hitungEstimasiDokter(
+                    $this->db()->pdo(),
+                    (string) ($reg_periksa['kd_dokter'] ?? ''),
+                    (string) ($reg_periksa['kd_poli'] ?? ''),
+                    (string) ($reg_periksa['tgl_registrasi'] ?? $date),
+                    (string) ($jadwaldokter['jam_mulai'] ?? '08:00:00'),
+                    (string) ($jadwaldokter['jam_selesai'] ?? ''),
+                    (int) ($jadwaldokter['kuota'] ?? 0),
+                    $no_urut_reg,
+                    false
+                );
+                $cek_kouta['jam_mulai'] = $estCron1['jam_est'];
+                $jenispasien = 'NON JKN';
+                if ($reg_periksa['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
+                    $jenispasien = 'JKN';
+                }
+                $pasienbaru = '1';
+                if ($reg_periksa['stts_daftar'] == 'Lama') {
+                    $pasienbaru = '0';
+                }
 
-            $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
-            if($jenispasien == 'NON JKN') {
-              $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_rkm_medis'])->oneArray();
-            }
+                $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
+                if ($jenispasien == 'NON JKN') {
+                    $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_rkm_medis'])->oneArray();
+                }
 
-            $nomorkartu = $q['nomor_kartu'];
-            if($jenispasien == 'NON JKN') {
-              $nomorkartu = '';
-            }
+                $nomorkartu = $q['nomor_kartu'];
+                if ($jenispasien == 'NON JKN') {
+                    $nomorkartu = '';
+                }
 
-            $nik = $pasien['no_ktp'];
-            if($jenispasien == 'NON JKN') {
-              $nik = '';
-            }
+                $nik = $pasien['no_ktp'];
+                if ($jenispasien == 'NON JKN') {
+                    $nik = '';
+                }
 
-            $nohp = $pasien['no_tlp'];
-            if(empty($pasien['no_tlp'])) {
-              $nohp = '0000000000';
-            }
-            if($jenispasien == 'NON JKN') {
-              $nohp = '';
-            }
+                $nohp = $pasien['no_tlp'];
+                if (empty($pasien['no_tlp'])) {
+                    $nohp = '0000000000';
+                }
+                if ($jenispasien == 'NON JKN') {
+                    $nohp = '';
+                }
 
-            $kode_ppk  = $this->settings->get('settings.ppk_bpjs');
-            $kodebooking = $kode_ppk.convertNorawat($q['no_rawat']).''.$reg_periksa['no_reg'];
-            $nomorreferensi = '';
+                $kode_ppk = $this->settings->get('settings.ppk_bpjs');
+                $kodebooking = $kode_ppk . convertNorawat($q['no_rawat']) . '' . $reg_periksa['no_reg'];
+                $nomorreferensi = '';
 
-            $cekKuotaCron = KuotaDokterService::cek($this->db()->pdo(), [
-              'kd_dokter'      => $reg_periksa['kd_dokter'],
-              'kd_poli'        => $reg_periksa['kd_poli'],
-              'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
-              'kd_poli_bpjs'   => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
-              'tanggal'        => $reg_periksa['tgl_registrasi'],
-              'per_dokter'     => true,
-            ]);
-            $sisaKuotaCron = !empty($cekKuotaCron['dibatasi'])
-              ? (int)$cekKuotaCron['sisa']
-              : max(0, intval($jadwaldokter['kuota']) - intval(ltrim($reg_periksa['no_reg'], '0')));
-
-            $data = [
-              'kodebooking' => $q['kodebooking'],
-              'jenispasien' => $jenispasien,
-              'nomorkartu' => $nomorkartu,
-              'nik' => $nik,
-              'nohp' => $nohp,
-              'kodepoli' => $maping_poli_bpjs['kd_poli_bpjs'],
-              'namapoli' => $maping_poli_bpjs['nm_poli_bpjs'],
-              'pasienbaru' => $pasienbaru,
-              'norm' => $q['no_rkm_medis'],
-              'tanggalperiksa' => $reg_periksa['tgl_registrasi'],
-              'kodedokter' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
-              'namadokter' => $maping_dokter_dpjpvclaim['nm_dokter_bpjs'],
-              'jampraktek' => substr($jadwaldokter['jam_mulai'],0,5).'-'.substr($jadwaldokter['jam_selesai'],0,5),
-              'jeniskunjungan' => $q['jenis_kunjungan'],
-              'nomorreferensi' => $q['nomor_referensi'],
-              'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$reg_periksa['kd_poli'], (string)$reg_periksa['no_reg'], $maping_poli_bpjs['kd_poli_bpjs']),
-              'angkaantrean' => intval(preg_replace('/\D/', '', (string)$reg_periksa['no_reg'])),
-              'estimasidilayani' => strtotime($reg_periksa['tgl_registrasi'].' '.$cek_kouta['jam_mulai']) * 1000,
-              'sisakuotajkn' => $sisaKuotaCron,
-              'kuotajkn' => intval($jadwaldokter['kuota']),
-              'sisakuotanonjkn' => $sisaKuotaCron,
-              'kuotanonjkn' => intval($jadwaldokter['kuota']),
-              'keterangan' => 'Peserta harap 30 menit lebih awal guna pencatatan administrasi.'
-            ];
-            echo 'Request:<br>';
-            echo "<pre>".print_r($data,true)."</pre>";
-            $data = json_encode($data);
-            $url = $this->bpjsurl.'antrean/add';
-            $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
-            $data = json_decode($output, true);
-            echo 'Response:<br>';
-            echo json_encode(htmlspecialchars_array($data))." ";
-            echo $data['metadata']['code'];
-            if($data['metadata']['code'] == 200 || $data['metadata']['code'] == 208){
-
-              $resep_obat = $this->db('resep_obat')
-              ->where('tgl_peresepan', $q['tgl_registrasi'])
-              ->where('no_rawat', $q['no_rawat'])
-              ->where('status', 'ralan')
-              ->oneArray();
-
-              $jenisresep = 'Non Racikan';
-
-              $resep_dokter_racikan = $this->db('resep_dokter_racikan')->where('no_resep', $resep_obat['no_resep'])->oneArray();
-              if(!empty($resep_dokter_racikan)) {
-                $jenisresep = 'Racikan';
-              }
-
-              $mlite_antrian_loket = $this->db('mlite_antrian_loket')
-                ->where('type', 'Apotek')
-                ->where('postdate', $q['tgl_registrasi'])
-                ->where('no_rkm_medis', $q['no_rkm_medis'])
-                ->where('end_time', '<>', '00:00:00')
-                ->oneArray();
-
-              $data_antrian_farmasi = [
-                'kodebooking' => $q['kodebooking'],
-                'jenisresep' => $jenisresep,
-                'nomorantrean' => $mlite_antrian_loket['noantrian'],
-                'keterangan' => 'Resep dibuat secara elektronik di poli.'
-              ];
-
-              echo 'Request:<br>';
-              echo "<pre>".print_r($data_antrian_farmasi,true)."</pre>";
-              $data_antrian_farmasi = json_encode($data_antrian_farmasi);
-              $url = $this->bpjsurl.'antrean/farmasi/add';
-              $output_farmasi = BpjsService::post($url, $data_antrian_farmasi, $this->consid, $this->secretkey, $this->user_key, NULL);
-              $data_farmasi = json_decode($output_farmasi, true);
-              echo 'Response:<br>';
-              if(isset($data_farmasi['metadata']['code']) == 200 || isset($data_farmasi['metadata']['code']) == 208){
-                echo 'Sukses kirim antrian farmasi';
-              } else {
-                echo 'Gagal kirim antrian farmasi. '.$data_farmasi['metadata']['code'].': '.$data_farmasi['metadata']['message'];
-              }
-
-              if($jenispasien == 'JKN') {
-                if(!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('nomor_kartu', $nomorkartu)->oneArray()) {
-                $this->db('mlite_antrian_referensi')->save([
-                  'tanggal_periksa' => $q['tgl_registrasi'],
-                  'nomor_kartu' => $q['no_peserta'],
-                  'nomor_referensi' => $nomorreferensi,
-                  'kodebooking' => $kodebooking,
-                  'jenis_kunjungan' => $jeniskunjungan,
-                  'status_kirim' => 'Sudah',
-                  'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                $cekKuotaCron = KuotaDokterService::cek($this->db()->pdo(), [
+                    'kd_dokter' => $reg_periksa['kd_dokter'],
+                    'kd_poli' => $reg_periksa['kd_poli'],
+                    'kd_dokter_bpjs' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'] ?? '',
+                    'kd_poli_bpjs' => $maping_poli_bpjs['kd_poli_bpjs'] ?? '',
+                    'tanggal' => $reg_periksa['tgl_registrasi'],
+                    'per_dokter' => true,
                 ]);
-                } else {
-                  $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                  'status_kirim' => 'Sudah',
-                  'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                  ]);
+                $sisaKuotaCron = !empty($cekKuotaCron['dibatasi'])
+                    ? (int) $cekKuotaCron['sisa']
+                    : max(0, intval($jadwaldokter['kuota']) - intval(ltrim($reg_periksa['no_reg'], '0')));
+
+                $data = [
+                    'kodebooking' => $q['kodebooking'],
+                    'jenispasien' => $jenispasien,
+                    'nomorkartu' => $nomorkartu,
+                    'nik' => $nik,
+                    'nohp' => $nohp,
+                    'kodepoli' => $maping_poli_bpjs['kd_poli_bpjs'],
+                    'namapoli' => $maping_poli_bpjs['nm_poli_bpjs'],
+                    'pasienbaru' => $pasienbaru,
+                    'norm' => $q['no_rkm_medis'],
+                    'tanggalperiksa' => $reg_periksa['tgl_registrasi'],
+                    'kodedokter' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
+                    'namadokter' => $maping_dokter_dpjpvclaim['nm_dokter_bpjs'],
+                    'jampraktek' => substr($jadwaldokter['jam_mulai'], 0, 5) . '-' . substr($jadwaldokter['jam_selesai'], 0, 5),
+                    'jeniskunjungan' => $q['jenis_kunjungan'],
+                    'nomorreferensi' => $q['nomor_referensi'],
+                    'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string) $reg_periksa['kd_poli'], (string) $reg_periksa['no_reg'], $maping_poli_bpjs['kd_poli_bpjs']),
+                    'angkaantrean' => intval(preg_replace('/\D/', '', (string) $reg_periksa['no_reg'])),
+                    'estimasidilayani' => strtotime($reg_periksa['tgl_registrasi'] . ' ' . $cek_kouta['jam_mulai']) * 1000,
+                    'sisakuotajkn' => $sisaKuotaCron,
+                    'kuotajkn' => intval($jadwaldokter['kuota']),
+                    'sisakuotanonjkn' => $sisaKuotaCron,
+                    'kuotanonjkn' => intval($jadwaldokter['kuota']),
+                    'keterangan' => 'Peserta harap 30 menit lebih awal guna pencatatan administrasi.'
+                ];
+                echo 'Request:<br>';
+                echo "<pre>" . print_r($data, true) . "</pre>";
+                $data = json_encode($data);
+                $url = $this->bpjsurl . 'antrean/add';
+                $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
+                $data = json_decode($output, true);
+                echo 'Response:<br>';
+                echo json_encode(htmlspecialchars_array($data)) . " ";
+                echo $data['metadata']['code'];
+                if ($data['metadata']['code'] == 200 || $data['metadata']['code'] == 208) {
+
+                    $resep_obat = $this->db('resep_obat')
+                        ->where('tgl_peresepan', $q['tgl_registrasi'])
+                        ->where('no_rawat', $q['no_rawat'])
+                        ->where('status', 'ralan')
+                        ->oneArray();
+
+                    $jenisresep = 'Non Racikan';
+
+                    $resep_dokter_racikan = $this->db('resep_dokter_racikan')->where('no_resep', $resep_obat['no_resep'])->oneArray();
+                    if (!empty($resep_dokter_racikan)) {
+                        $jenisresep = 'Racikan';
+                    }
+
+                    $mlite_antrian_loket = $this->db('mlite_antrian_loket')
+                        ->where('type', 'Apotek')
+                        ->where('postdate', $q['tgl_registrasi'])
+                        ->where('no_rkm_medis', $q['no_rkm_medis'])
+                        ->where('end_time', '<>', '00:00:00')
+                        ->oneArray();
+
+                    $data_antrian_farmasi = [
+                        'kodebooking' => $q['kodebooking'],
+                        'jenisresep' => $jenisresep,
+                        'nomorantrean' => $mlite_antrian_loket['noantrian'],
+                        'keterangan' => 'Resep dibuat secara elektronik di poli.'
+                    ];
+
+                    echo 'Request:<br>';
+                    echo "<pre>" . print_r($data_antrian_farmasi, true) . "</pre>";
+                    $data_antrian_farmasi = json_encode($data_antrian_farmasi);
+                    $url = $this->bpjsurl . 'antrean/farmasi/add';
+                    $output_farmasi = BpjsService::post($url, $data_antrian_farmasi, $this->consid, $this->secretkey, $this->user_key, NULL);
+                    $data_farmasi = json_decode($output_farmasi, true);
+                    echo 'Response:<br>';
+                    if (isset($data_farmasi['metadata']['code']) == 200 || isset($data_farmasi['metadata']['code']) == 208) {
+                        echo 'Sukses kirim antrian farmasi';
+                    } else {
+                        echo 'Gagal kirim antrian farmasi. ' . $data_farmasi['metadata']['code'] . ': ' . $data_farmasi['metadata']['message'];
+                    }
+
+                    if ($jenispasien == 'JKN') {
+                        if (!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('nomor_kartu', $nomorkartu)->oneArray()) {
+                            $this->db('mlite_antrian_referensi')->save([
+                                'tanggal_periksa' => $q['tgl_registrasi'],
+                                'nomor_kartu' => $q['no_peserta'],
+                                'nomor_referensi' => $nomorreferensi,
+                                'kodebooking' => $kodebooking,
+                                'jenis_kunjungan' => $jeniskunjungan,
+                                'status_kirim' => 'Sudah',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        } else {
+                            $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                                'status_kirim' => 'Sudah',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        }
+                    }
+                    if ($jenispasien == 'NON JKN') {
+                        if (!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray()) {
+                            $this->db('mlite_antrian_referensi')->save([
+                                'tanggal_periksa' => $q['tgl_registrasi'],
+                                'nomor_kartu' => $q['no_rkm_medis'],
+                                'nomor_referensi' => convertNorawat($q['no_rawat']) . '' . $maping_poli_bpjs['kd_poli_bpjs'] . '' . $reg_periksa['no_reg'],
+                                'kodebooking' => $kodebooking,
+                                'jenis_kunjungan' => $jeniskunjungan,
+                                'status_kirim' => 'Sudah',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        } else {
+                            $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                                'status_kirim' => 'Sudah',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        }
+                    }
                 }
-              }
-              if($jenispasien == 'NON JKN') {
-                if(!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray()) {
-                $this->db('mlite_antrian_referensi')->save([
-                  'tanggal_periksa' => $q['tgl_registrasi'],
-                  'nomor_kartu' => $q['no_rkm_medis'],
-                  'nomor_referensi' => convertNorawat($q['no_rawat']).''.$maping_poli_bpjs['kd_poli_bpjs'].''.$reg_periksa['no_reg'],
-                  'kodebooking' => $kodebooking,
-                  'jenis_kunjungan' => $jeniskunjungan,
-                  'status_kirim' => 'Sudah',
-                  'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                ]);
-                } else {
-                  $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                    'status_kirim' => 'Sudah',
-                    'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                  ]);
+                if ($data['metadata']['code'] == 201) {
+                    if ($jenispasien == 'JKN') {
+                        if (!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('nomor_kartu', $nomorkartu)->oneArray()) {
+                            $this->db('mlite_antrian_referensi')->save([
+                                'tanggal_periksa' => $q['tgl_registrasi'],
+                                'nomor_kartu' => $q['no_peserta'],
+                                'nomor_referensi' => $nomorreferensi,
+                                'kodebooking' => $kodebooking,
+                                'jenis_kunjungan' => $jeniskunjungan,
+                                'status_kirim' => 'Gagal',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        } else {
+                            $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                                'status_kirim' => 'Gagal',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        }
+                    }
+                    if ($jenispasien == 'NON JKN') {
+                        if (!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray()) {
+                            $this->db('mlite_antrian_referensi')->save([
+                                'tanggal_periksa' => $q['tgl_registrasi'],
+                                'nomor_kartu' => $q['no_rkm_medis'],
+                                'nomor_referensi' => $q['nomor_referensi'],
+                                'kodebooking' => $kodebooking,
+                                'jenis_kunjungan' => $jeniskunjungan,
+                                'status_kirim' => 'Gagal',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        } else {
+                            $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                                'status_kirim' => 'Gagal',
+                                'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
+                        }
+                    }
                 }
-              }
+                echo '<br>-------------------------------------<br><br>';
             }
-            if($data['metadata']['code'] == 201){
-              if($jenispasien == 'JKN') {
-                if(!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('nomor_kartu', $nomorkartu)->oneArray()) {
-                  $this->db('mlite_antrian_referensi')->save([
-                    'tanggal_periksa' => $q['tgl_registrasi'],
-                    'nomor_kartu' => $q['no_peserta'],
-                    'nomor_referensi' => $nomorreferensi,
-                    'kodebooking' => $kodebooking,
-                    'jenis_kunjungan' => $jeniskunjungan,
-                    'status_kirim' => 'Gagal',
-                    'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                  ]);
-                } else {
-                  $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                    'status_kirim' => 'Gagal',
-                    'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                  ]);
-                }
-              }
-              if($jenispasien == 'NON JKN') {
-                if(!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $reg_periksa['tgl_registrasi'])->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray()) {
-                  $this->db('mlite_antrian_referensi')->save([
-                    'tanggal_periksa' => $q['tgl_registrasi'],
-                    'nomor_kartu' => $q['no_rkm_medis'],
-                    'nomor_referensi' => $q['nomor_referensi'],
-                    'kodebooking' => $kodebooking,
-                    'jenis_kunjungan' => $jeniskunjungan,
-                    'status_kirim' => 'Gagal',
-                    'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                  ]);
-                } else {
-                  $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                    'status_kirim' => 'Gagal',
-                    'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                  ]);
-                }
-              }
-            }
-            echo '<br>-------------------------------------<br><br>';
-          }
         }
         echo '
         </body>
@@ -2964,54 +3036,54 @@ class Site extends SiteModule
         $date = date('Y-m-d');
         $page = 0;
         $offset = 1;
-      	$perpage = 10;
-        if(!empty($slug['3'])) {
-          $page = $slug['3'];
-          $offset = ($page - 1) * $perpage;
+        $perpage = 10;
+        if (!empty($slug['3'])) {
+            $page = $slug['3'];
+            $offset = ($page - 1) * $perpage;
         }
-        if(isset($_GET['tgl']) && $_GET['tgl'] !='') {
-          $date = $_GET['tgl'];
+        if (isset($_GET['tgl']) && $_GET['tgl'] != '') {
+            $date = $_GET['tgl'];
         }
-      
-      	$checkAntrian = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('status_kirim','Belum')->limit(10)->toArray();
+
+        $checkAntrian = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('status_kirim', 'Belum')->limit(10)->toArray();
         if (!$checkAntrian) {
-          	echo 'Disini '.'<br>';
+            echo 'Disini ' . '<br>';
             # code...
-            $exclude_taskid = str_replace(",","','", $this->settings->get('jkn_mobile.exclude_taskid'));
-          	$sqlquere = "SELECT pasien.no_peserta,pasien.no_rkm_medis,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.kd_poli,reg_periksa.kd_pj
+            $exclude_taskid = str_replace(",", "','", $this->settings->get('jkn_mobile.exclude_taskid'));
+            $sqlquere = "SELECT pasien.no_peserta,pasien.no_rkm_medis,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.kd_poli,reg_periksa.kd_pj
             FROM reg_periksa INNER JOIN pasien ON reg_periksa.no_rkm_medis=pasien.no_rkm_medis INNER JOIN dokter ON reg_periksa.kd_dokter=dokter.kd_dokter INNER JOIN poliklinik ON reg_periksa.kd_poli=poliklinik.kd_poli WHERE reg_periksa.tgl_registrasi='$date' AND reg_periksa.kd_poli NOT IN ('$exclude_taskid') AND reg_periksa.stts NOT IN ('Batal','Dirujuk','Dirawat')
             ORDER BY concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg)";
             $query = $this->db()->pdo()->prepare($sqlquere);
             $query->execute();
-        	$query = $query->fetchAll(\PDO::FETCH_ASSOC);
-          	foreach ($query as $q) {
-              echo 'Load Data '.$q['no_rkm_medis'].'<br>';
-              $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa',  $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
-              if(!$checkPJ) {
-                $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa',  $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
-              }
-              if(!$checkPJ) {
-                  echo $q['no_rkm_medis'].' '.$q['no_peserta'].' Tidak Ada Data di mlite_antrian_ref di tanggal: '.$date.'<br>';
-                  $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $q['kd_poli'])->oneArray();
-                  $jenispasien = 'NON JKN';
-                  $jeniskunjungan = 3;
-                  if($q['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
-                    $jenispasien = 'JKN';
-                  }
+            $query = $query->fetchAll(\PDO::FETCH_ASSOC);
+            foreach ($query as $q) {
+                echo 'Load Data ' . $q['no_rkm_medis'] . '<br>';
+                $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
+                if (!$checkPJ) {
+                    $checkPJ = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
+                }
+                if (!$checkPJ) {
+                    echo $q['no_rkm_medis'] . ' ' . $q['no_peserta'] . ' Tidak Ada Data di mlite_antrian_ref di tanggal: ' . $date . '<br>';
+                    $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $q['kd_poli'])->oneArray();
+                    $jenispasien = 'NON JKN';
+                    $jeniskunjungan = 3;
+                    if ($q['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
+                        $jenispasien = 'JKN';
+                    }
 
-                  $nomorreferensi = convertNorawat($q['no_rawat']).''.$maping_poli_bpjs['kd_poli_bpjs'].''.$q['no_reg'];
-                  if($jenispasien == 'JKN') {
-                      $bridging_sep = $this->db('bridging_sep')->where('no_rawat', $q['no_rawat'])->oneArray();
-                      $nomorreferensi = $bridging_sep['no_rujukan'];
-                  }
-                
-                  $q['no_reg'] = str_replace('OP','',$q['no_reg']);
-                  $kode_ppk  = $this->settings->get('settings.ppk_bpjs');
-              	  $kodebooking = $kode_ppk.convertNorawat($q['no_rawat']).''.$maping_poli_bpjs['kd_poli_bpjs'].''.$q['no_reg'];
+                    $nomorreferensi = convertNorawat($q['no_rawat']) . '' . $maping_poli_bpjs['kd_poli_bpjs'] . '' . $q['no_reg'];
+                    if ($jenispasien == 'JKN') {
+                        $bridging_sep = $this->db('bridging_sep')->where('no_rawat', $q['no_rawat'])->oneArray();
+                        $nomorreferensi = $bridging_sep['no_rujukan'];
+                    }
 
-                    
+                    $q['no_reg'] = str_replace('OP', '', $q['no_reg']);
+                    $kode_ppk = $this->settings->get('settings.ppk_bpjs');
+                    $kodebooking = $kode_ppk . convertNorawat($q['no_rawat']) . '' . $maping_poli_bpjs['kd_poli_bpjs'] . '' . $q['no_reg'];
+
+
                     echo 'code...<br>';
-                    
+
                     $this->db('mlite_antrian_referensi')->save([
                         'tanggal_periksa' => $q['tgl_registrasi'],
                         'no_rkm_medis' => $q['no_rkm_medis'],
@@ -3021,86 +3093,86 @@ class Site extends SiteModule
                         'jenis_kunjungan' => $jeniskunjungan,
                         'status_kirim' => 'Belum'
                     ]);
-                    echo $nomorreferensi.' <br>';
-                
-                  
-                  $checkRM = $this->db('mlite_antrian_referensi')->where('no_rkm_medis', $q['no_rkm_medis'])->where('kodebooking', $kodebooking)->oneArray();
-                  if ($checkRM) {
-                      echo 'Berhasil Simpan '.$q['no_rkm_medis'].'<br>';
-                  }
-              }
-                        	echo '-----------------------------------------------------<br>';
-	        }
+                    echo $nomorreferensi . ' <br>';
+
+
+                    $checkRM = $this->db('mlite_antrian_referensi')->where('no_rkm_medis', $q['no_rkm_medis'])->where('kodebooking', $kodebooking)->oneArray();
+                    if ($checkRM) {
+                        echo 'Berhasil Simpan ' . $q['no_rkm_medis'] . '<br>';
+                    }
+                }
+                echo '-----------------------------------------------------<br>';
+            }
 
         }
-        echo 'Menjalankan WS tambah antrian tanggal '.$date.'<br>';
+        echo 'Menjalankan WS tambah antrian tanggal ' . $date . '<br>';
         echo '-------------------------------------<br>';
 
-        $tentukan_hari=date('D',strtotime($date));
+        $tentukan_hari = date('D', strtotime($date));
         $day = array(
-          'Sun' => 'AKHAD',
-          'Mon' => 'SENIN',
-          'Tue' => 'SELASA',
-          'Wed' => 'RABU',
-          'Thu' => 'KAMIS',
-          'Fri' => 'JUMAT',
-          'Sat' => 'SABTU'
+            'Sun' => 'AKHAD',
+            'Mon' => 'SENIN',
+            'Tue' => 'SELASA',
+            'Wed' => 'RABU',
+            'Thu' => 'KAMIS',
+            'Fri' => 'JUMAT',
+            'Sat' => 'SABTU'
         );
-        $hari=$day[$tentukan_hari];
-		if($checkAntrian){
-        foreach ($checkAntrian as $q) {
-            //if(!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray() || !$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_rkm_medis'])->oneArray()) {
-              $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
-              $pasien = $this->db('pasien')->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
-              $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $reg_periksa['kd_dokter'])->oneArray();
-              $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $reg_periksa['kd_poli'])->oneArray();
-              $jadwaldokter = $this->db('jadwal')->where('kd_dokter', $reg_periksa['kd_dokter'])->where('kd_poli', $reg_periksa['kd_poli'])->where('hari_kerja', $hari)->oneArray();
-              $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string)$reg_periksa['no_reg'], 0, 3))));
-              $estCron2 = KuotaDokterService::hitungEstimasiDokter(
-                  $this->db()->pdo(),
-                  (string)($reg_periksa['kd_dokter'] ?? ''),
-                  (string)($reg_periksa['kd_poli'] ?? ''),
-                  (string)($reg_periksa['tgl_registrasi'] ?? $date),
-                  (string)($jadwaldokter['jam_mulai'] ?? '08:00:00'),
-                  (string)($jadwaldokter['jam_selesai'] ?? ''),
-                  (int)($jadwaldokter['kuota'] ?? 0),
-                  $no_urut_reg,
-                  false
-              );
-              $cek_kouta['jam_mulai'] = $estCron2['jam_est'];
-              $jenispasien = 'NON JKN';
-              if($reg_periksa['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
-                $jenispasien = 'JKN';
-              }
-              $pasienbaru = '1';
-              if($reg_periksa['stts_daftar'] == 'Lama') {
-                $pasienbaru = '0';
-              }
+        $hari = $day[$tentukan_hari];
+        if ($checkAntrian) {
+            foreach ($checkAntrian as $q) {
+                //if(!$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray() || !$this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_rkm_medis'])->oneArray()) {
+                $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
+                $pasien = $this->db('pasien')->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
+                $maping_dokter_dpjpvclaim = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter', $reg_periksa['kd_dokter'])->oneArray();
+                $maping_poli_bpjs = $this->db('maping_poli_bpjs')->where('kd_poli_rs', $reg_periksa['kd_poli'])->oneArray();
+                $jadwaldokter = $this->db('jadwal')->where('kd_dokter', $reg_periksa['kd_dokter'])->where('kd_poli', $reg_periksa['kd_poli'])->where('hari_kerja', $hari)->oneArray();
+                $no_urut_reg = max(1, intval(preg_replace('/\D/', '', substr((string) $reg_periksa['no_reg'], 0, 3))));
+                $estCron2 = KuotaDokterService::hitungEstimasiDokter(
+                    $this->db()->pdo(),
+                    (string) ($reg_periksa['kd_dokter'] ?? ''),
+                    (string) ($reg_periksa['kd_poli'] ?? ''),
+                    (string) ($reg_periksa['tgl_registrasi'] ?? $date),
+                    (string) ($jadwaldokter['jam_mulai'] ?? '08:00:00'),
+                    (string) ($jadwaldokter['jam_selesai'] ?? ''),
+                    (int) ($jadwaldokter['kuota'] ?? 0),
+                    $no_urut_reg,
+                    false
+                );
+                $cek_kouta['jam_mulai'] = $estCron2['jam_est'];
+                $jenispasien = 'NON JKN';
+                if ($reg_periksa['kd_pj'] == $this->settings->get('jkn_mobile.kd_pj_bpjs')) {
+                    $jenispasien = 'JKN';
+                }
+                $pasienbaru = '1';
+                if ($reg_periksa['stts_daftar'] == 'Lama') {
+                    $pasienbaru = '0';
+                }
 
-              $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
-              if($jenispasien == 'NON JKN') {
-                $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_rkm_medis'])->oneArray();
-              }
+                $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_peserta'])->oneArray();
+                if ($jenispasien == 'NON JKN') {
+                    $referensi = $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_kartu', $q['no_rkm_medis'])->oneArray();
+                }
 
-              $nomorkartu = $q['nomor_kartu'];
-              if($jenispasien == 'NON JKN') {
-                $nomorkartu = '';
-              }
+                $nomorkartu = $q['nomor_kartu'];
+                if ($jenispasien == 'NON JKN') {
+                    $nomorkartu = '';
+                }
 
-              $nik = $pasien['no_ktp'];
-              if($jenispasien == 'NON JKN') {
-                $nik = '';
-              }
+                $nik = $pasien['no_ktp'];
+                if ($jenispasien == 'NON JKN') {
+                    $nik = '';
+                }
 
-              $nohp = $pasien['no_tlp'];
-              if(empty($pasien['no_tlp'])) {
-                $nohp = '0000000000';
-              }
-              if($jenispasien == 'NON JKN') {
-                $nohp = '';
-              }
+                $nohp = $pasien['no_tlp'];
+                if (empty($pasien['no_tlp'])) {
+                    $nohp = '0000000000';
+                }
+                if ($jenispasien == 'NON JKN') {
+                    $nohp = '';
+                }
 
-              $reg_periksa['no_reg'] = str_replace('OP','',$reg_periksa['no_reg']);
+                $reg_periksa['no_reg'] = str_replace('OP', '', $reg_periksa['no_reg']);
                 $data = [
                     'kodebooking' => $q['kodebooking'],
                     'jenispasien' => $jenispasien,
@@ -3114,68 +3186,69 @@ class Site extends SiteModule
                     'tanggalperiksa' => $reg_periksa['tgl_registrasi'],
                     'kodedokter' => $maping_dokter_dpjpvclaim['kd_dokter_bpjs'],
                     'namadokter' => $maping_dokter_dpjpvclaim['nm_dokter_bpjs'],
-                    'jampraktek' => substr($jadwaldokter['jam_mulai'],0,5).'-'.substr($jadwaldokter['jam_selesai'],0,5),
+                    'jampraktek' => substr($jadwaldokter['jam_mulai'], 0, 5) . '-' . substr($jadwaldokter['jam_selesai'], 0, 5),
                     'jeniskunjungan' => $q['jenis_kunjungan'],
                     'nomorreferensi' => $q['nomor_referensi'],
-                    'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$reg_periksa['kd_poli'], (string)$reg_periksa['no_reg'], $maping_poli_bpjs['kd_poli_bpjs']),
-                    'angkaantrean' => intval(preg_replace('/\D/', '', (string)$reg_periksa['no_reg'])),
-                    'estimasidilayani' => strtotime($reg_periksa['tgl_registrasi'].' '.$cek_kouta['jam_mulai']) * 1000,
-                    'sisakuotajkn' => $jadwaldokter['kuota']-ltrim($reg_periksa['no_reg'],'0'),
+                    'nomorantrean' => KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string) $reg_periksa['kd_poli'], (string) $reg_periksa['no_reg'], $maping_poli_bpjs['kd_poli_bpjs']),
+                    'angkaantrean' => intval(preg_replace('/\D/', '', (string) $reg_periksa['no_reg'])),
+                    'estimasidilayani' => strtotime($reg_periksa['tgl_registrasi'] . ' ' . $cek_kouta['jam_mulai']) * 1000,
+                    'sisakuotajkn' => $jadwaldokter['kuota'] - ltrim($reg_periksa['no_reg'], '0'),
                     'kuotajkn' => intval($jadwaldokter['kuota']),
-                    'sisakuotanonjkn' => $jadwaldokter['kuota']-ltrim($reg_periksa['no_reg'],'0'),
+                    'sisakuotanonjkn' => $jadwaldokter['kuota'] - ltrim($reg_periksa['no_reg'], '0'),
                     'kuotanonjkn' => intval($jadwaldokter['kuota']),
                     'keterangan' => 'Peserta harap 30 menit lebih awal guna pencatatan administrasi.'
                 ];
                 echo 'Request:<br>';
-                echo "<pre>".print_r($data,true)."</pre>";
+                echo "<pre>" . print_r($data, true) . "</pre>";
                 $data = json_encode($data);
-                $url = $this->bpjsurl.'antrean/add';
+                $url = $this->bpjsurl . 'antrean/add';
                 $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                 $data = json_decode($output, true);
                 echo 'Response:<br>';
-                echo json_encode(htmlspecialchars_array($data))." ";
+                echo json_encode(htmlspecialchars_array($data)) . " ";
                 echo $data['metadata']['code'];
-                if($data['metadata']['code'] == 200 || $data['metadata']['code'] == 208){
-                  if($jenispasien == 'JKN') {
-                    
-                      $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                          'status_kirim' => 'Sudah',
-                          'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                      ]);
-                    
-                  }
-                  if($jenispasien == 'NON JKN') {
-                    
-                      $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                          'status_kirim' => 'Sudah',
-                          'keterangan' => $data['metadata']['message']
-                      ]);
-                    
-                  }
+                if ($data['metadata']['code'] == 200 || $data['metadata']['code'] == 208) {
+                    if ($jenispasien == 'JKN') {
+
+                        $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                            'status_kirim' => 'Sudah',
+                            'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                        ]);
+
+                    }
+                    if ($jenispasien == 'NON JKN') {
+
+                        $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                            'status_kirim' => 'Sudah',
+                            'keterangan' => $data['metadata']['message']
+                        ]);
+
+                    }
                 }
-              	if($data['metadata']['code'] == 201){
-                  if($jenispasien == 'JKN') {
-                    
-                      $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                          'status_kirim' => 'Gagal',
-                          'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                      ]);
-                    
-                  }
-                  if($jenispasien == 'NON JKN') {
-                    
-                      $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
-                          'status_kirim' => 'Gagal',
-                          'keterangan' => $data['metadata']['message']
-                      ]);
-                    
-                  }
+                if ($data['metadata']['code'] == 201) {
+                    if ($jenispasien == 'JKN') {
+
+                        $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                            'status_kirim' => 'Gagal',
+                            'keterangan' => htmlspecialchars($data['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                        ]);
+
+                    }
+                    if ($jenispasien == 'NON JKN') {
+
+                        $this->db('mlite_antrian_referensi')->where('nomor_referensi', $q['nomor_referensi'])->save([
+                            'status_kirim' => 'Gagal',
+                            'keterangan' => $data['metadata']['message']
+                        ]);
+
+                    }
                 }
                 echo '<br>-------------------------------------<br><br>';
-        }}
-      	$_page = $page + 1;
-      	$page_ = $page - 1;
-        
+            }
+        }
+        $_page = $page + 1;
+        $page_ = $page - 1;
+
         exit();
     }
 
@@ -3195,13 +3268,13 @@ class Site extends SiteModule
         ';
 
         $date = date('Y-m-d');
-        if(isset($_GET['tgl']) && $_GET['tgl'] !='') {
-          $date = $_GET['tgl'];
+        if (isset($_GET['tgl']) && $_GET['tgl'] != '') {
+            $date = $_GET['tgl'];
         }
 
         $query = $this->db('mlite_antrian_referensi_batal')
-          ->where('tanggal_batal', $date)
-          ->toArray();
+            ->where('tanggal_batal', $date)
+            ->toArray();
 
         echo 'Menjalankan WS batal antrian Mobile JKN BPJS<br>';
         echo '-------------------------------------<br>';
@@ -3216,7 +3289,7 @@ class Site extends SiteModule
             echo $data;
 
             echo '<br>';
-            $url = $this->bpjsurl.'antrean/batal';
+            $url = $this->bpjsurl . 'antrean/batal';
             $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
             $json = json_decode($output, true);
             echo 'Response:<br>';
@@ -3241,8 +3314,8 @@ class Site extends SiteModule
         }
         $format = strtolower(trim($_GET['format'] ?? 'html'));
         $versi = strtolower(trim($_GET['versi'] ?? 'v3'));
-        $limit = isset($_GET['limit']) ? max(1, min(100, (int)$_GET['limit'])) : 25;
-        $refresh = isset($_GET['refresh']) ? max(10, (int)$_GET['refresh']) : 180; // default auto-refresh 3 menit
+        $limit = isset($_GET['limit']) ? max(1, min(100, (int) $_GET['limit'])) : 25;
+        $refresh = isset($_GET['refresh']) ? max(10, (int) $_GET['refresh']) : 180; // default auto-refresh 3 menit
 
         $admin = new \Plugins\JKN_Mobile\Admin($this->core);
         $admin->init();
@@ -3269,8 +3342,10 @@ class Site extends SiteModule
 
         foreach ($bookings as $b) {
             $kb = $b['kodebooking'] ?: $b['nomor_referensi'];
-            if (empty($kb)) continue;
-            if (stripos($b['status'] ?? '', 'Batal') !== false) continue;
+            if (empty($kb))
+                continue;
+            if (stripos($b['status'] ?? '', 'Batal') !== false)
+                continue;
 
             // Cek apakah antrean ini masih butuh sync
             $pending_count = $this->db('mlite_antrian_referensi_taskid')
@@ -3317,7 +3392,7 @@ class Site extends SiteModule
         $all_tasks_stmt->execute([$date]);
         $stats = ['Sudah' => 0, 'Belum' => 0, 'Gagal' => 0];
         while ($st = $all_tasks_stmt->fetch(\PDO::FETCH_ASSOC)) {
-            $stats[$st['status']] = (int)$st['jml'];
+            $stats[$st['status']] = (int) $st['jml'];
         }
 
         $now_str = date('Y-m-d H:i:s');
@@ -3496,23 +3571,23 @@ class Site extends SiteModule
         exit();
     }
 
-        public function _getAntreanUpdateWaktuAusy()
+    public function _getAntreanUpdateWaktuAusy()
     {
         //header("Refresh:55");
         $date = date('Y-m-d');
-        if(isset($_GET['tgl']) && $_GET['tgl'] !='') {
-          $date = $_GET['tgl'];
+        if (isset($_GET['tgl']) && $_GET['tgl'] != '') {
+            $date = $_GET['tgl'];
         }
 
         $slug = parseURL();
         $page = '';
         $offset = 1;
-      	$perpage = 10;
-        if(!empty($slug['3'])) {
-          $page = $slug['3'];
-          $offset = ($page - 1) * $perpage;
+        $perpage = 10;
+        if (!empty($slug['3'])) {
+            $page = $slug['3'];
+            $offset = ($page - 1) * $perpage;
         }
-        $query = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa',$date)->where('nomor_referensi','!=','')->where('status','Belum')->where('keterangan','')->limit(5)->toArray();
+        $query = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', '!=', '')->where('status', 'Belum')->where('keterangan', '')->limit(5)->toArray();
         if (!$query) {
             # code...
             $sql = "SELECT * FROM mlite_antrian_referensi WHERE status_kirim = 'Sudah' AND tanggal_periksa = '$date' AND updatewaktu IS NULL LIMIT $perpage";
@@ -3524,27 +3599,27 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                if(!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status','Sudah')->where('taskid', 1)->oneArray()) {
+                if (!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status', 'Sudah')->where('taskid', 1)->oneArray()) {
                     $pasien = $this->db('pasien')->where('no_peserta', $q['nomor_kartu'])->oneArray();
                     $q['no_rkm_medis'] = $q['no_rkm_medis'];
-                    if($pasien) {
+                    if ($pasien) {
                         $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
                     }
                     $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
                     $mlite_antrian_loket = $this->db('mlite_antrian_loket')->where('no_rkm_medis', $reg_periksa['no_rkm_medis'])->where('postdate', $date)->oneArray();
-                    if($mlite_antrian_loket){
+                    if ($mlite_antrian_loket) {
                         date_default_timezone_set($this->settings->get('settings.timezone'));
-                            $this->db('mlite_antrian_referensi_taskid')
-                        ->save([
-                            'tanggal_periksa' => $date,
-                            'nomor_referensi' => $q['kodebooking'],
-                            'taskid' => 1,
-                            'waktu' => strtotime($mlite_antrian_loket['postdate'].' '.$mlite_antrian_loket['start_time']) * 1000,
-                            'status' => 'Belum'
-                        ]);
-                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa' , $date)->where('taskid' , 1)->oneArray();
+                        $this->db('mlite_antrian_referensi_taskid')
+                            ->save([
+                                'tanggal_periksa' => $date,
+                                'nomor_referensi' => $q['kodebooking'],
+                                'taskid' => 1,
+                                'waktu' => strtotime($mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['start_time']) * 1000,
+                                'status' => 'Belum'
+                            ]);
+                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa', $date)->where('taskid', 1)->oneArray();
                         if ($checkSimpan) {
-                            echo 'Berhasil Simpan Task Id 1 dengan Kode Booking '.$q['kodebooking'].' dan Waktu '.$checkSimpan['waktu'];
+                            echo 'Berhasil Simpan Task Id 1 dengan Kode Booking ' . $q['kodebooking'] . ' dan Waktu ' . $checkSimpan['waktu'];
                         }
                         echo '<br>-------------------------------------<br><br>';
                     }
@@ -3555,27 +3630,27 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                if(!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status','Sudah')->where('taskid', 2)->oneArray()) {
+                if (!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status', 'Sudah')->where('taskid', 2)->oneArray()) {
                     $pasien = $this->db('pasien')->where('no_peserta', $q['nomor_kartu'])->oneArray();
                     $q['no_rkm_medis'] = $q['no_rkm_medis'];
-                    if($pasien) {
-                    $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
+                    if ($pasien) {
+                        $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
                     }
                     $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
                     $mlite_antrian_loket = $this->db('mlite_antrian_loket')->where('no_rkm_medis', $reg_periksa['no_rkm_medis'])->where('postdate', $date)->oneArray();
-                    if($mlite_antrian_loket){
-                            date_default_timezone_set($this->settings->get('settings.timezone'));
-                            $this->db('mlite_antrian_referensi_taskid')
-                        ->save([
-                            'tanggal_periksa' => $date,
-                            'nomor_referensi' => $q['kodebooking'],
-                            'taskid' => 2,
-                            'waktu' => strtotime($mlite_antrian_loket['postdate'].' '.$mlite_antrian_loket['end_time']) * 1000,
-                            'status' => 'Belum'
-                        ]);
-                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa' , $date)->where('taskid' , 2)->oneArray();
+                    if ($mlite_antrian_loket) {
+                        date_default_timezone_set($this->settings->get('settings.timezone'));
+                        $this->db('mlite_antrian_referensi_taskid')
+                            ->save([
+                                'tanggal_periksa' => $date,
+                                'nomor_referensi' => $q['kodebooking'],
+                                'taskid' => 2,
+                                'waktu' => strtotime($mlite_antrian_loket['postdate'] . ' ' . $mlite_antrian_loket['end_time']) * 1000,
+                                'status' => 'Belum'
+                            ]);
+                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa', $date)->where('taskid', 2)->oneArray();
                         if ($checkSimpan) {
-                            echo 'Berhasil Simpan Task Id 2 dengan Kode Booking '.$q['kodebooking'].' dan Waktu '.$checkSimpan['waktu'];
+                            echo 'Berhasil Simpan Task Id 2 dengan Kode Booking ' . $q['kodebooking'] . ' dan Waktu ' . $checkSimpan['waktu'];
                         }
                         echo '<br>-------------------------------------<br><br>';
                     }
@@ -3586,29 +3661,29 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                if(!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('taskid', 3)->oneArray()) {
+                if (!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('taskid', 3)->oneArray()) {
                     $pasien = $this->db('pasien')->where('no_peserta', $q['nomor_kartu'])->oneArray();
                     $q['no_rkm_medis'] = $q['no_rkm_medis'];
-                    if($pasien) {
-                    $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
+                    if ($pasien) {
+                        $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
                     }
                     $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
-                  	echo $q['no_rkm_medis'].'<br>';
+                    echo $q['no_rkm_medis'] . '<br>';
                     $mutasi_berkas = $this->db('mutasi_berkas')->select('dikirim')->where('no_rawat', $reg_periksa['no_rawat'])->where('dikirim', '>', '1970-01-01 00:00:00')->oneArray();
-                    if($mutasi_berkas){
-                            echo 'A ';
-                            date_default_timezone_set($this->settings->get('settings.timezone'));
-                            $this->db('mlite_antrian_referensi_taskid')
-                        ->save([
-                            'tanggal_periksa' => $date,
-                            'nomor_referensi' => $q['kodebooking'],
-                            'taskid' => 3,
-                            'waktu' => strtotime($mutasi_berkas['dikirim']) * 1000,
-                            'status' => 'Belum'
-                        ]);
-                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa' , $date)->where('taskid' , 3)->oneArray();
+                    if ($mutasi_berkas) {
+                        echo 'A ';
+                        date_default_timezone_set($this->settings->get('settings.timezone'));
+                        $this->db('mlite_antrian_referensi_taskid')
+                            ->save([
+                                'tanggal_periksa' => $date,
+                                'nomor_referensi' => $q['kodebooking'],
+                                'taskid' => 3,
+                                'waktu' => strtotime($mutasi_berkas['dikirim']) * 1000,
+                                'status' => 'Belum'
+                            ]);
+                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa', $date)->where('taskid', 3)->oneArray();
                         if ($checkSimpan) {
-                            echo 'Berhasil Simpan Task Id 3 dengan Kode Booking '.$q['kodebooking'].' dan Waktu Kirim '.$checkSimpan['waktu'];
+                            echo 'Berhasil Simpan Task Id 3 dengan Kode Booking ' . $q['kodebooking'] . ' dan Waktu Kirim ' . $checkSimpan['waktu'];
                         }
                         echo '<br>-------------------------------------<br><br>';
                     }
@@ -3619,27 +3694,27 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                if(!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status','Sudah')->where('taskid', 4)->oneArray()) {
+                if (!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status', 'Sudah')->where('taskid', 4)->oneArray()) {
                     $pasien = $this->db('pasien')->where('no_peserta', $q['nomor_kartu'])->oneArray();
                     $q['no_rkm_medis'] = $q['no_rkm_medis'];
-                    if($pasien) {
-                    $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
+                    if ($pasien) {
+                        $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
                     }
                     $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
                     $mutasi_berkas = $this->db('mutasi_berkas')->select('diterima')->where('no_rawat', $reg_periksa['no_rawat'])->where('diterima', '>', '1970-01-01 00:00:00')->oneArray();
-                    if($mutasi_berkas){
-                            date_default_timezone_set($this->settings->get('settings.timezone'));
-                            $this->db('mlite_antrian_referensi_taskid')
-                        ->save([
-                            'tanggal_periksa' => $date,
-                            'nomor_referensi' => $q['kodebooking'],
-                            'taskid' => 4,
-                            'waktu' => strtotime($mutasi_berkas['diterima']) * 1000,
-                            'status' => 'Belum'
-                        ]);
-                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa' , $date)->where('taskid' , 4)->oneArray();
+                    if ($mutasi_berkas) {
+                        date_default_timezone_set($this->settings->get('settings.timezone'));
+                        $this->db('mlite_antrian_referensi_taskid')
+                            ->save([
+                                'tanggal_periksa' => $date,
+                                'nomor_referensi' => $q['kodebooking'],
+                                'taskid' => 4,
+                                'waktu' => strtotime($mutasi_berkas['diterima']) * 1000,
+                                'status' => 'Belum'
+                            ]);
+                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa', $date)->where('taskid', 4)->oneArray();
                         if ($checkSimpan) {
-                            echo 'Berhasil Simpan Task Id 4 dengan Kode Booking '.$q['kodebooking'].' dan Waktu Terima'.$checkSimpan['waktu'];
+                            echo 'Berhasil Simpan Task Id 4 dengan Kode Booking ' . $q['kodebooking'] . ' dan Waktu Terima' . $checkSimpan['waktu'];
                         }
                         echo '<br>-------------------------------------<br><br>';
                     }
@@ -3650,28 +3725,28 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                if(!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status','Sudah')->where('taskid', 5)->oneArray()) {
+                if (!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status', 'Sudah')->where('taskid', 5)->oneArray()) {
                     $pasien = $this->db('pasien')->where('no_peserta', $q['nomor_kartu'])->oneArray();
                     $q['no_rkm_medis'] = $q['no_rkm_medis'];
-                    if($pasien) {
-                    $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
+                    if ($pasien) {
+                        $q['no_rkm_medis'] = $pasien['no_rkm_medis'];
                     }
                     $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
                     $pemeriksaan_ralan = $this->db('pemeriksaan_ralan')->select(['datajam' => 'concat(tgl_perawatan," ",jam_rawat)'])->where('no_rawat', $reg_periksa['no_rawat'])->oneArray();
-                    if($pemeriksaan_ralan){
+                    if ($pemeriksaan_ralan) {
                         echo 'A';
-                            date_default_timezone_set($this->settings->get('settings.timezone'));
-                            $this->db('mlite_antrian_referensi_taskid')
-                        ->save([
-                            'tanggal_periksa' => $date,
-                            'nomor_referensi' => $q['kodebooking'],
-                            'taskid' => 5,
-                            'waktu' => strtotime($pemeriksaan_ralan['datajam']) * 1000,
-                            'status' => 'Belum'
-                        ]);
-                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa' , $date)->where('taskid' , 5)->oneArray();
+                        date_default_timezone_set($this->settings->get('settings.timezone'));
+                        $this->db('mlite_antrian_referensi_taskid')
+                            ->save([
+                                'tanggal_periksa' => $date,
+                                'nomor_referensi' => $q['kodebooking'],
+                                'taskid' => 5,
+                                'waktu' => strtotime($pemeriksaan_ralan['datajam']) * 1000,
+                                'status' => 'Belum'
+                            ]);
+                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa', $date)->where('taskid', 5)->oneArray();
                         if ($checkSimpan) {
-                            echo 'Berhasil Simpan Task Id 5 dengan Kode Booking '.$q['kodebooking'].' dan Waktu '.$checkSimpan['waktu'];
+                            echo 'Berhasil Simpan Task Id 5 dengan Kode Booking ' . $q['kodebooking'] . ' dan Waktu ' . $checkSimpan['waktu'];
                         }
                         echo '<br>-------------------------------------<br><br>';
                     }
@@ -3682,23 +3757,23 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                if(!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status','Sudah')->where('taskid', 6)->oneArray()) {
+                if (!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status', 'Sudah')->where('taskid', 6)->oneArray()) {
                     $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
                     $resep_obat = $this->db('resep_obat')->select(['datajam' => 'concat(tgl_peresepan," ",jam_peresepan)'])->where('no_rawat', $reg_periksa['no_rawat'])->oneArray();
 
-                    if($resep_obat){
-                            date_default_timezone_set($this->settings->get('settings.timezone'));
-                            $this->db('mlite_antrian_referensi_taskid')
-                        ->save([
-                            'tanggal_periksa' => $date,
-                            'nomor_referensi' => $q['kodebooking'],
-                            'taskid' => 6,
-                            'waktu' => strtotime($resep_obat['datajam']) * 1000,
-                            'status' => 'Belum'
-                        ]);
-                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa' , $date)->where('taskid' , 6)->oneArray();
+                    if ($resep_obat) {
+                        date_default_timezone_set($this->settings->get('settings.timezone'));
+                        $this->db('mlite_antrian_referensi_taskid')
+                            ->save([
+                                'tanggal_periksa' => $date,
+                                'nomor_referensi' => $q['kodebooking'],
+                                'taskid' => 6,
+                                'waktu' => strtotime($resep_obat['datajam']) * 1000,
+                                'status' => 'Belum'
+                            ]);
+                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa', $date)->where('taskid', 6)->oneArray();
                         if ($checkSimpan) {
-                            echo 'Berhasil Simpan Task Id 6 dengan Kode Booking '.$q['kodebooking'].' dan Waktu '.$checkSimpan['waktu'];
+                            echo 'Berhasil Simpan Task Id 6 dengan Kode Booking ' . $q['kodebooking'] . ' dan Waktu ' . $checkSimpan['waktu'];
                         }
                         echo '<br>-------------------------------------<br><br>';
                     }
@@ -3709,29 +3784,29 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                if(!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status','Sudah')->where('taskid', 7)->oneArray()) {
+                if (!$this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['kodebooking'])->where('status', 'Sudah')->where('taskid', 7)->oneArray()) {
                     $reg_periksa = $this->db('reg_periksa')->where('tgl_registrasi', $date)->where('no_rkm_medis', $q['no_rkm_medis'])->oneArray();
                     $resep_obat = $this->db('resep_obat')->select(['datajam' => 'concat(tgl_perawatan," ",jam)'])->where('no_rawat', $reg_periksa['no_rawat'])->where('concat(tgl_perawatan," ",jam)', '<>', 'concat(tgl_peresepan," ",jam_peresepan)')->oneArray();
-                    if($resep_obat){
-                            date_default_timezone_set($this->settings->get('settings.timezone'));
-                            $this->db('mlite_antrian_referensi_taskid')
-                        ->save([
-                            'tanggal_periksa' => $date,
-                            'nomor_referensi' => $q['kodebooking'],
-                            'taskid' => 7,
-                            'waktu' => strtotime($resep_obat['datajam']) * 1000,
-                            'status' => 'Belum'
-                        ]);
-                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa' , $date)->where('taskid' , 7)->oneArray();
+                    if ($resep_obat) {
+                        date_default_timezone_set($this->settings->get('settings.timezone'));
+                        $this->db('mlite_antrian_referensi_taskid')
+                            ->save([
+                                'tanggal_periksa' => $date,
+                                'nomor_referensi' => $q['kodebooking'],
+                                'taskid' => 7,
+                                'waktu' => strtotime($resep_obat['datajam']) * 1000,
+                                'status' => 'Belum'
+                            ]);
+                        $checkSimpan = $this->db('mlite_antrian_referensi_taskid')->where('nomor_referensi', $q['kodebooking'])->where('tanggal_periksa', $date)->where('taskid', 7)->oneArray();
                         if ($checkSimpan) {
-                            echo 'Berhasil Simpan Task Id 7 dengan Kode Booking '.$q['kodebooking'].' dan Waktu '.$checkSimpan['waktu'];
+                            echo 'Berhasil Simpan Task Id 7 dengan Kode Booking ' . $q['kodebooking'] . ' dan Waktu ' . $checkSimpan['waktu'];
                         }
                         echo '<br>-------------------------------------<br><br>';
                     }
                 }
             }
-          	foreach ($query as $q) {
-                $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('nomor_kartu', $q['nomor_kartu'])->save('updatewaktu','Ya');
+            foreach ($query as $q) {
+                $this->db('mlite_antrian_referensi')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('nomor_kartu', $q['nomor_kartu'])->save('updatewaktu', 'Ya');
             }
 
         } else { // Ketika Gagal Kirim , Kirim Lagi *****************************************************************
@@ -3740,8 +3815,8 @@ class Site extends SiteModule
 
             foreach ($query as $q) {
 
-                $mlite_antrian_loket = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status','Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 1)->oneArray();
-                if($mlite_antrian_loket){
+                $mlite_antrian_loket = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status', 'Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 1)->oneArray();
+                if ($mlite_antrian_loket) {
 
                     $data = [
                         'kodebooking' => $q['nomor_referensi'],
@@ -3753,23 +3828,23 @@ class Site extends SiteModule
                     echo $data;
 
                     echo '<br>';
-                    $url = $this->bpjsurl.'antrean/updatewaktu';
+                    $url = $this->bpjsurl . 'antrean/updatewaktu';
                     $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                     $json = json_decode($output, true);
                     echo 'Response:<br>';
                     echo json_encode(htmlspecialchars_array($json));
-                    if($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208){
+                    if ($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208) {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 1)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Sudah',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     } else {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 1)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Gagal',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     }
                     echo '<br>-------------------------------------<br><br>';
                 }
@@ -3781,8 +3856,8 @@ class Site extends SiteModule
 
             foreach ($query as $q) {
 
-                $mlite_antrian_loket = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status','Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 2)->oneArray();
-                if($mlite_antrian_loket){
+                $mlite_antrian_loket = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status', 'Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 2)->oneArray();
+                if ($mlite_antrian_loket) {
                     $data = [
                         'kodebooking' => $q['nomor_referensi'],
                         'taskid' => 2,
@@ -3793,23 +3868,23 @@ class Site extends SiteModule
                     echo $data;
 
                     echo '<br>';
-                    $url = $this->bpjsurl.'antrean/updatewaktu';
+                    $url = $this->bpjsurl . 'antrean/updatewaktu';
                     $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                     $json = json_decode($output, true);
                     echo 'Response:<br>';
                     echo json_encode(htmlspecialchars_array($json));
-                    if($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208){
+                    if ($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208) {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 2)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Sudah',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     } else {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 2)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Gagal',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     }
                     echo '<br>-------------------------------------<br><br>';
                 }
@@ -3821,8 +3896,8 @@ class Site extends SiteModule
 
             foreach ($query as $q) {
 
-                $mutasi_berkas = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status','Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 3)->oneArray();
-                if($mutasi_berkas){
+                $mutasi_berkas = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status', 'Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 3)->oneArray();
+                if ($mutasi_berkas) {
                     $data = [
                         'kodebooking' => $mutasi_berkas['nomor_referensi'],
                         'taskid' => 3,
@@ -3833,23 +3908,23 @@ class Site extends SiteModule
                     echo $data;
 
                     echo '<br>';
-                    $url = $this->bpjsurl.'antrean/updatewaktu';
+                    $url = $this->bpjsurl . 'antrean/updatewaktu';
                     $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                     $json = json_decode($output, true);
                     echo 'Response:<br>';
                     echo json_encode(htmlspecialchars_array($json));
-                    if($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208){
+                    if ($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208) {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 3)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Sudah',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     } else {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 3)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Gagal',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     }
                     echo '<br>-------------------------------------<br><br>';
                 }
@@ -3861,8 +3936,8 @@ class Site extends SiteModule
 
             foreach ($query as $q) {
 
-                $mutasi_berkas = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status','Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 4)->oneArray();
-                if($mutasi_berkas){
+                $mutasi_berkas = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status', 'Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 4)->oneArray();
+                if ($mutasi_berkas) {
                     $data = [
                         'kodebooking' => $mutasi_berkas['nomor_referensi'],
                         'taskid' => 4,
@@ -3873,23 +3948,23 @@ class Site extends SiteModule
                     echo $data;
 
                     echo '<br>';
-                    $url = $this->bpjsurl.'antrean/updatewaktu';
+                    $url = $this->bpjsurl . 'antrean/updatewaktu';
                     $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                     $json = json_decode($output, true);
                     echo 'Response:<br>';
                     echo json_encode(htmlspecialchars_array($json));
-                    if($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208){
+                    if ($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208) {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 4)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Sudah',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     } else {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 4)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Gagal',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     }
                     echo '<br>-------------------------------------<br><br>';
                 }
@@ -3900,8 +3975,8 @@ class Site extends SiteModule
 
             foreach ($query as $q) {
 
-                $pemeriksaan_ralan = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status','Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 5)->oneArray();
-                if($pemeriksaan_ralan){
+                $pemeriksaan_ralan = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status', 'Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 5)->oneArray();
+                if ($pemeriksaan_ralan) {
                     $data = [
                         'kodebooking' => $pemeriksaan_ralan['nomor_referensi'],
                         'taskid' => 5,
@@ -3912,23 +3987,23 @@ class Site extends SiteModule
                     echo $data;
 
                     echo '<br>';
-                    $url = $this->bpjsurl.'antrean/updatewaktu';
+                    $url = $this->bpjsurl . 'antrean/updatewaktu';
                     $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                     $json = json_decode($output, true);
                     echo 'Response:<br>';
                     echo json_encode(htmlspecialchars_array($json));
-                    if($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208){
+                    if ($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208) {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 5)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Sudah',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     } else {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 5)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Gagal',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     }
                     echo '<br>-------------------------------------<br><br>';
                 }
@@ -3939,9 +4014,9 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                $resep_obat = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status','Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 6)->oneArray();
+                $resep_obat = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status', 'Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 6)->oneArray();
 
-                if($resep_obat){
+                if ($resep_obat) {
                     $data = [
                         'kodebooking' => $q['nomor_referensi'],
                         'taskid' => 6,
@@ -3952,23 +4027,23 @@ class Site extends SiteModule
                     echo $data;
 
                     echo '<br>';
-                    $url = $this->bpjsurl.'antrean/updatewaktu';
+                    $url = $this->bpjsurl . 'antrean/updatewaktu';
                     $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                     $json = json_decode($output, true);
                     echo 'Response:<br>';
                     echo json_encode(htmlspecialchars_array($json));
-                    if($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208){
+                    if ($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208) {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 6)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Sudah',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     } else {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 6)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Gagal',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     }
                     echo '<br>-------------------------------------<br><br>';
                 }
@@ -3978,8 +4053,8 @@ class Site extends SiteModule
             echo '-------------------------------------<br>';
 
             foreach ($query as $q) {
-                $resep_obat = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status','Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 7)->oneArray();
-                if($resep_obat){
+                $resep_obat = $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('status', 'Belum')->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 7)->oneArray();
+                if ($resep_obat) {
                     $data = [
                         'kodebooking' => $q['nomor_referensi'],
                         'taskid' => 7,
@@ -3990,23 +4065,23 @@ class Site extends SiteModule
                     echo $data;
 
                     echo '<br>';
-                    $url = $this->bpjsurl.'antrean/updatewaktu';
+                    $url = $this->bpjsurl . 'antrean/updatewaktu';
                     $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
                     $json = json_decode($output, true);
                     echo 'Response:<br>';
                     echo json_encode(htmlspecialchars_array($json));
-                    if($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208){
+                    if ($json['metadata']['code'] == 200 || $json['metadata']['code'] == 208) {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 7)
-                    ->save([
-                        'status' => 'Sudah',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Sudah',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     } else {
                         $this->db('mlite_antrian_referensi_taskid')->where('tanggal_periksa', $date)->where('nomor_referensi', $q['nomor_referensi'])->where('taskid', 7)
-                    ->save([
-                        'status' => 'Gagal',
-                        'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    ]);
+                            ->save([
+                                'status' => 'Gagal',
+                                'keterangan' => htmlspecialchars($json['metadata']['message'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
+                            ]);
                     }
                     echo '<br>-------------------------------------<br><br>';
                 }
@@ -4025,28 +4100,28 @@ class Site extends SiteModule
         ];
 
         $data = json_encode($data);
-        $url = $this->bpjsurl.'antrean/getlisttask';
+        $url = $this->bpjsurl . 'antrean/getlisttask';
         $output = BpjsService::post($url, $data, $this->consid, $this->secretkey, $this->user_key, NULL);
         $json = json_decode($output, true);
         $decompress = '""';
         if ($json['metadata']['code'] == 200) {
             date_default_timezone_set('UTC');
             $tStamp = strval(time() - strtotime("1970-01-01 00:00:00"));
-            $key = $this->consid.$this->secretkey.$tStamp;
+            $key = $this->consid . $this->secretkey . $tStamp;
             # code...
             $stringDecrypt = stringDecrypt($key, $json['response']);
-            if(!empty($stringDecrypt)) {
+            if (!empty($stringDecrypt)) {
                 $decompress = \LZCompressor\LZString::decompressFromEncodedURIComponent(($stringDecrypt));
             }
         }
-        echo json_decode(json_encode($decompress,JSON_PRETTY_PRINT));
+        echo json_decode(json_encode($decompress, JSON_PRETTY_PRINT));
         exit();
     }
 
     public function _getAntreanWaktuTunggu()
     {
         $slug = parseURL();
-        $url = $this->bpjsurl.'dashboard/waktutunggu/bulan/'.$slug[3].'/tahun/'.$slug[4].'/waktu/'.$slug[5];
+        $url = $this->bpjsurl . 'dashboard/waktutunggu/bulan/' . $slug[3] . '/tahun/' . $slug[4] . '/waktu/' . $slug[5];
         $output = BpjsService::get($url, NULL, $this->consid, $this->secretkey, $this->user_key, NULL);
         $json = json_decode($output, true);
         echo json_encode(htmlspecialchars_array($json));
@@ -4056,19 +4131,20 @@ class Site extends SiteModule
     public function _getAntreanWaktuTungguTanggal()
     {
         $slug = parseURL();
-        $url = $this->bpjsurl.'dashboard/waktutunggu/tanggal/'.$slug[3].'/waktu/'.$slug[4];
+        $url = $this->bpjsurl . 'dashboard/waktutunggu/tanggal/' . $slug[3] . '/waktu/' . $slug[4];
         $output = BpjsService::get($url, NULL, $this->consid, $this->secretkey, $this->user_key, NULL);
         $json = json_decode($output, true);
         echo json_encode(htmlspecialchars_array($json));
         exit();
     }
 
-    function getListAntrol($tanggal) {
+    function getListAntrol($tanggal)
+    {
         date_default_timezone_set('UTC');
         $tStamp = strval(time() - strtotime("1970-01-01 00:00:00"));
-        $key = $this->consid.$this->secretkey.$tStamp;
+        $key = $this->consid . $this->secretkey . $tStamp;
         date_default_timezone_set($this->settings->get('settings.timezone'));
-        $url = $this->bpjsurl.'antrean/pendaftaran/tanggal/'.$tanggal;
+        $url = $this->bpjsurl . 'antrean/pendaftaran/tanggal/' . $tanggal;
         $output = BpjsService::get($url, NULL, $this->consid, $this->secretkey, $this->user_key, $tStamp);
         $json = json_decode($output, true);
         $code = $json['metadata']['code'];
@@ -4077,19 +4153,19 @@ class Site extends SiteModule
         if ($code == 200) {
             # code...
             $stringDecrypt = stringDecrypt($key, $json['response']);
-            if(!empty($stringDecrypt)) {
-              $decompress = decompress($stringDecrypt);
+            if (!empty($stringDecrypt)) {
+                $decompress = decompress($stringDecrypt);
             }
         }
-        if($json != null) {
-          echo '{
+        if ($json != null) {
+            echo '{
                   "metaData": {
-                      "code": "'.$code.'",
-                      "message": "'.$message.'"
+                      "code": "' . $code . '",
+                      "message": "' . $message . '"
                   },
-                  "response": '.$decompress.'}';
+                  "response": ' . $decompress . '}';
         } else {
-          echo '{
+            echo '{
                   "metaData": {
                       "code": "5000",
                       "message": "ERROR"
@@ -4108,12 +4184,13 @@ class Site extends SiteModule
     public function getAplicare()
     {
         $slug = parseURL();
-        echo $this->_resultBed($slug[2],isset_or($slug[3],''));
+        echo $this->_resultBed($slug[2], isset_or($slug[3], ''));
         //slug[2] => kelas BPJS , slug[3] => kode ruang / kode bangsal
         exit();
     }
 
-    private function checkBed($kelas,$bangsal = ''){
+    private function checkBed($kelas, $bangsal = '')
+    {
         $bed = array();
         $sql = "SELECT bangsal.nm_bangsal ,kamar.kd_bangsal, COUNT(kamar.kd_kamar) as jml , SUM(IF(kamar.status = 'ISI',1,0)) as isi , SUM(IF(kamar.status = 'KOSONG',1,0)) as kosong  FROM kamar JOIN bangsal ON kamar.kd_bangsal = bangsal.kd_bangsal WHERE kamar.statusdata = '1'";
         $sql .= " AND kamar.kelas = 'Kelas $kelas' AND kamar.kd_bangsal LIKE '%$bangsal%'";
@@ -4157,26 +4234,26 @@ class Site extends SiteModule
         return $bed;
     }
 
-    private function _resultBed($slug,$slug2 = '')
+    private function _resultBed($slug, $slug2 = '')
     {
         date_default_timezone_set('UTC');
         $tStamp = strval(time() - strtotime("1970-01-01 00:00:00"));
-        $kode_ppk  = $this->settings->get('settings.ppk_bpjs');
+        $kode_ppk = $this->settings->get('settings.ppk_bpjs');
         $BpjsApiUrl = parse_url($this->settings->get('settings.BpjsApiUrl'));
-        $url = $BpjsApiUrl['scheme'].'://'.$BpjsApiUrl['host'];
+        $url = $BpjsApiUrl['scheme'] . '://' . $BpjsApiUrl['host'];
         if ($slug == 'listkamar') {
-            $url .= "/aplicaresws/rest/bed/read/".$kode_ppk."/1/100";
+            $url .= "/aplicaresws/rest/bed/read/" . $kode_ppk . "/1/100";
             $output = BpjsService::get($url, NULL, $this->consid, $this->secretkey, $this->user_key, $tStamp);
             echo $output;
         }
         if ($slug == 'delkamar') {
             $whatIWant = substr($slug2, strpos($slug2, "-") + 1);
             $first = strtok($slug2, '-');
-            $url .= "/aplicaresws/rest/bed/delete/".$kode_ppk;
-            $beds = array('kodekelas'=>$first,'koderuang'=>$whatIWant);
+            $url .= "/aplicaresws/rest/bed/delete/" . $kode_ppk;
+            $beds = array('kodekelas' => $first, 'koderuang' => $whatIWant);
             $data = array(
-                'kodekelas'=>$beds['kodekelas'],
-                'koderuang'=>$beds['koderuang']
+                'kodekelas' => $beds['kodekelas'],
+                'koderuang' => $beds['koderuang']
             );
             $postdata = json_encode($data);
             $output = BpjsService::postAplicare($url, $postdata, $this->consid, $this->secretkey, $this->user_key, $tStamp);
@@ -4186,18 +4263,18 @@ class Site extends SiteModule
         if ($slug == 'addkamar') {
             $whatIWant = substr($slug2, strpos($slug2, "-") + 1);
             $first = strtok($slug2, '-');
-            $bed = $this->checkBed($first,$whatIWant);
-            $url .= "/aplicaresws/rest/bed/create/".$kode_ppk;
+            $bed = $this->checkBed($first, $whatIWant);
+            $url .= "/aplicaresws/rest/bed/create/" . $kode_ppk;
             foreach ($bed as $value) {
                 $data = array(
-                    'kodekelas'=>$value['kelas'],
-                    'koderuang'=>$value['kd_bangsal'],
-                    'namaruang'=>$value['nm_bangsal'],
-                    'kapasitas'=>$value['jml'],
-                    'tersedia'=>$value['kosong'],
-                    'tersediapria'=>"0",
-                    'tersediawanita'=>"0",
-                    'tersediapriawanita'=>$value['kosong']
+                    'kodekelas' => $value['kelas'],
+                    'koderuang' => $value['kd_bangsal'],
+                    'namaruang' => $value['nm_bangsal'],
+                    'kapasitas' => $value['jml'],
+                    'tersedia' => $value['kosong'],
+                    'tersediapria' => "0",
+                    'tersediawanita' => "0",
+                    'tersediapriawanita' => $value['kosong']
                 );
                 $postdata = json_encode($data);
                 $output = BpjsService::postAplicare($url, $postdata, $this->consid, $this->secretkey, $this->user_key, $tStamp);
@@ -4206,17 +4283,17 @@ class Site extends SiteModule
         }
         if ($slug != 'listkamar') {
             $bed = $this->checkBed($slug);
-            $url .= "/aplicaresws/rest/bed/update/".$kode_ppk;
+            $url .= "/aplicaresws/rest/bed/update/" . $kode_ppk;
             foreach ($bed as $value) {
                 $data = array(
-                    'kodekelas'=>$value['kelas'],
-                    'koderuang'=>$value['kd_bangsal'],
-                    'namaruang'=>$value['nm_bangsal'],
-                    'kapasitas'=>$value['jml'],
-                    'tersedia'=>$value['kosong'],
-                    'tersediapria'=>"0",
-                    'tersediawanita'=>"0",
-                    'tersediapriawanita'=>$value['kosong']
+                    'kodekelas' => $value['kelas'],
+                    'koderuang' => $value['kd_bangsal'],
+                    'namaruang' => $value['nm_bangsal'],
+                    'kapasitas' => $value['jml'],
+                    'tersedia' => $value['kosong'],
+                    'tersediapria' => "0",
+                    'tersediawanita' => "0",
+                    'tersediapriawanita' => $value['kosong']
                 );
                 $postdata = json_encode($data);
                 $output = BpjsService::postAplicare($url, $postdata, $this->consid, $this->secretkey, $this->user_key, $tStamp);
@@ -4252,7 +4329,8 @@ class Site extends SiteModule
         return $umur;
     }
 
-    private function is_jwt_valid($jwt, $secret = 'abC123!') {
+    private function is_jwt_valid($jwt, $secret = 'abC123!')
+    {
         // split the jwt
         $tokenParts = explode('.', $jwt);
         $header = base64_decode($tokenParts[0]);
@@ -4266,7 +4344,7 @@ class Site extends SiteModule
         // build a signature based on the header and payload using the secret
         $base64_url_header = str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($header));
         $base64_url_payload = str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($payload));
-        $signature = hash_hmac('sha256', $base64_url_header . "." . $base64_url_payload, $secret , true);
+        $signature = hash_hmac('sha256', $base64_url_header . "." . $base64_url_payload, $secret, true);
         $base64_url_signature = str_replace(['+', '/', '='], ['-', '_', ''], base64_encode($signature));
 
         // verify it matches the signature provided in the jwt
@@ -4352,7 +4430,7 @@ class Site extends SiteModule
     private function _generateTempNoRM()
     {
         $this->_ensureStagingTables();
-        $maxId = (int)$this->db()->pdo()->query("SELECT COALESCE(MAX(id), 0) FROM mlite_jkn_pasien_baru")->fetchColumn();
+        $maxId = (int) $this->db()->pdo()->query("SELECT COALESCE(MAX(id), 0) FROM mlite_jkn_pasien_baru")->fetchColumn();
         $next = $maxId + 1;
         do {
             $candidate = sprintf('TMP%05d', $next);
@@ -4390,7 +4468,7 @@ class Site extends SiteModule
         $sql = "SELECT COUNT(*) FROM mlite_jkn_booking_baru WHERE tanggal_periksa = :tgl AND kd_poli = :kdpoli AND kd_dokter = :kddokter AND status = 'Belum'";
         $stmt = $this->db()->pdo()->prepare($sql);
         $stmt->execute([':tgl' => $tanggal, ':kdpoli' => $kdPoli, ':kddokter' => $kdDokter]);
-        return (int)$stmt->fetchColumn();
+        return (int) $stmt->fetchColumn();
     }
 
     private function _bumpNoRegWithStaging($noReg, $tanggal, $kdPoli, $kdDokter)
@@ -4401,8 +4479,8 @@ class Site extends SiteModule
              WHERE tanggal_periksa = :tgl AND kd_poli = :kdpoli AND kd_dokter = :kddokter AND status = 'Belum'"
         );
         $stmt->execute([':tgl' => $tanggal, ':kdpoli' => $kdPoli, ':kddokter' => $kdDokter]);
-        $maxStaging = (int)$stmt->fetchColumn();
-        $currentNum = (int)$noReg;
+        $maxStaging = (int) $stmt->fetchColumn();
+        $currentNum = (int) $noReg;
         if ($maxStaging >= $currentNum) {
             return sprintf('%03d', $maxStaging + 1);
         }
@@ -4413,13 +4491,13 @@ class Site extends SiteModule
     {
         $this->_ensureStagingTables();
         $ctx = KuotaDokterService::resolveMapping($this->db()->pdo(), [
-            'kd_dokter'    => $kdDokterRs,
-            'kd_poli'      => $kdPoliRs,
+            'kd_dokter' => $kdDokterRs,
+            'kd_poli' => $kdPoliRs,
             'kd_poli_bpjs' => $kodepoliBpjs,
         ]);
-        $collected = KuotaDokterService::collectTerpakai($this->db()->pdo(), $ctx, (string)$tanggal, true);
-        $total = (int)($collected['total'] ?? 0);
-        $total += KuotaDokterService::countBpjsAntreanExtraSlots($this->db()->pdo(), $ctx, (string)$tanggal, $collected, true, true);
+        $collected = KuotaDokterService::collectTerpakai($this->db()->pdo(), $ctx, (string) $tanggal, true);
+        $total = (int) ($collected['total'] ?? 0);
+        $total += KuotaDokterService::countBpjsAntreanExtraSlots($this->db()->pdo(), $ctx, (string) $tanggal, $collected, true, true);
         return $total;
     }
 }

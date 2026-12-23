@@ -325,26 +325,39 @@ class Admin extends AdminModule
 
     public function anyPasien()
     {
-      $cari = htmlspecialchars($_POST['cari'] ?? '', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+      $cari = trim((string) ($_POST['cari'] ?? ''));
       $pasien = [];
-      if(!empty($cari)) {
+      if ($cari !== '') {
+        $like = '%' . $cari . '%';
         $sql = "SELECT
             reg_periksa.no_rkm_medis,
             reg_periksa.no_rawat,
-            pasien.nm_pasien
-          FROM
-            reg_periksa,
-            pasien
-          WHERE
-            reg_periksa.no_rkm_medis=pasien.no_rkm_medis
-          AND
-            reg_periksa.no_rawat = ?
-          LIMIT 10";
+            reg_periksa.tgl_registrasi,
+            reg_periksa.jam_reg,
+            reg_periksa.kd_dokter,
+            pasien.nm_pasien,
+            pasien.no_peserta,
+            COALESCE(poliklinik.nm_poli, '') AS nm_poli,
+            COALESCE(dokter.nm_dokter, '') AS nm_dokter,
+            COALESCE(penjab.png_jawab, '') AS png_jawab
+          FROM reg_periksa
+          JOIN pasien ON reg_periksa.no_rkm_medis = pasien.no_rkm_medis
+          LEFT JOIN poliklinik ON poliklinik.kd_poli = reg_periksa.kd_poli
+          LEFT JOIN dokter ON dokter.kd_dokter = reg_periksa.kd_dokter
+          LEFT JOIN penjab ON penjab.kd_pj = reg_periksa.kd_pj
+          WHERE reg_periksa.stts != 'Batal'
+          AND (
+            reg_periksa.no_rawat LIKE ?
+            OR reg_periksa.no_rkm_medis LIKE ?
+            OR pasien.nm_pasien LIKE ?
+            OR pasien.no_peserta LIKE ?
+          )
+          ORDER BY reg_periksa.tgl_registrasi DESC, reg_periksa.jam_reg DESC
+          LIMIT 15";
 
         $stmt = $this->db()->pdo()->prepare($sql);
-        $stmt->execute([$cari]);
-        $pasien = $stmt->fetchAll();
-
+        $stmt->execute([$like, $like, $like, $like]);
+        $pasien = $stmt->fetchAll(\PDO::FETCH_ASSOC);
       }
       echo $this->draw('pasien.html', ['pasien' => htmlspecialchars_array($pasien)]);
       exit();
@@ -418,47 +431,261 @@ class Admin extends AdminModule
       $this->core->addCSS(url('assets/css/bootstrap-datetimepicker.css'));
       $this->core->addJS(url('assets/jscripts/moment-with-locales.js'));
       $this->core->addJS(url('assets/jscripts/bootstrap-datetimepicker.js'));
-      $status = $this->core->getEnum('booking_operasi','status');
-      $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+      $status = $this->core->getEnum('booking_operasi', 'status');
+      if (empty($status)) {
+        $status = ['Menunggu', 'Proses Operasi', 'Selesai'];
+      }
+      $dokter = $this->db('dokter')->where('status', '1')->asc('nm_dokter')->toArray();
       $ruang_ok = $this->db('ruang_ok')->toArray();
-      $paket_operasi = $this->db('paket_operasi')->toArray();
-      $rows = $this->db('booking_operasi')->join('ruang_ok', 'ruang_ok.kd_ruang_ok=booking_operasi.kd_ruang_ok')->toArray();
+      $paket_operasi = $this->db('paket_operasi')->where('status', '1')->asc('nm_perawatan')->toArray();
+      if (empty($paket_operasi)) {
+        $paket_operasi = $this->db('paket_operasi')->asc('nm_perawatan')->toArray();
+      }
+
+      $tgl_awal = isset($_GET['tgl_awal']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['tgl_awal']) ? $_GET['tgl_awal'] : '';
+      $tgl_akhir = isset($_GET['tgl_akhir']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $_GET['tgl_akhir']) ? $_GET['tgl_akhir'] : '';
+
+      $pdo = $this->db()->pdo();
+      $sql = "SELECT
+          bo.no_rawat,
+          bo.kode_paket,
+          bo.tanggal,
+          bo.jam_mulai,
+          bo.jam_selesai,
+          bo.status,
+          bo.kd_dokter,
+          bo.kd_ruang_ok,
+          COALESCE(ro.nm_ruang_ok, bo.kd_ruang_ok) AS nm_ruang_ok,
+          COALESCE(po.nm_perawatan, bo.kode_paket) AS nm_perawatan,
+          COALESCE(d.nm_dokter, bo.kd_dokter) AS nm_dokter,
+          COALESCE(rp.no_rkm_medis, '') AS no_rkm_medis,
+          COALESCE(rp.kd_poli, '') AS kd_poli,
+          COALESCE(rp.kd_pj, '') AS kd_pj,
+          COALESCE(p.nm_pasien, '') AS nm_pasien,
+          COALESCE(p.no_peserta, '') AS no_peserta,
+          COALESCE(pol.nm_poli, '') AS nm_poli,
+          COALESCE(pj.png_jawab, '') AS png_jawab,
+          COALESCE(
+            NULLIF(sep.kdpolitujuan, ''),
+            NULLIF(mp_reg.kd_poli_bpjs, ''),
+            NULLIF(mp_jdw.kd_poli_bpjs, ''),
+            ''
+          ) AS kd_poli_bpjs
+        FROM booking_operasi bo
+        LEFT JOIN ruang_ok ro ON ro.kd_ruang_ok = bo.kd_ruang_ok
+        LEFT JOIN paket_operasi po ON po.kode_paket = bo.kode_paket
+        LEFT JOIN dokter d ON d.kd_dokter = bo.kd_dokter
+        LEFT JOIN reg_periksa rp ON rp.no_rawat = bo.no_rawat
+        LEFT JOIN pasien p ON p.no_rkm_medis = rp.no_rkm_medis
+        LEFT JOIN poliklinik pol ON pol.kd_poli = rp.kd_poli
+        LEFT JOIN penjab pj ON pj.kd_pj = rp.kd_pj
+        LEFT JOIN (
+          SELECT no_rawat, MAX(kdpolitujuan) AS kdpolitujuan
+          FROM bridging_sep
+          GROUP BY no_rawat
+        ) sep ON sep.no_rawat = bo.no_rawat
+        LEFT JOIN (
+          SELECT kd_poli_rs, MIN(kd_poli_bpjs) AS kd_poli_bpjs
+          FROM maping_poli_bpjs
+          GROUP BY kd_poli_rs
+        ) mp_reg ON mp_reg.kd_poli_rs = rp.kd_poli
+        LEFT JOIN (
+          SELECT j.kd_dokter, MIN(m.kd_poli_bpjs) AS kd_poli_bpjs
+          FROM jadwal j
+          JOIN maping_poli_bpjs m ON m.kd_poli_rs = j.kd_poli
+          GROUP BY j.kd_dokter
+        ) mp_jdw ON mp_jdw.kd_dokter = bo.kd_dokter
+        WHERE 1=1";
+      $params = [];
+      if ($tgl_awal !== '' && $tgl_akhir !== '') {
+        $sql .= " AND bo.tanggal BETWEEN ? AND ?";
+        $params[] = $tgl_awal;
+        $params[] = $tgl_akhir;
+      } elseif ($tgl_awal !== '') {
+        $sql .= " AND bo.tanggal >= ?";
+        $params[] = $tgl_awal;
+      } elseif ($tgl_akhir !== '') {
+        $sql .= " AND bo.tanggal <= ?";
+        $params[] = $tgl_akhir;
+      }
+      $sql .= " ORDER BY bo.tanggal DESC, bo.jam_mulai DESC";
+
+      $rows = [];
+      try {
+        $stmt = $pdo->prepare($sql);
+        $stmt->execute($params);
+        $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+      } catch (\Throwable $e) {
+        $rows = [];
+      }
+
+      $stats = [
+        'total' => 0,
+        'menunggu' => 0,
+        'proses' => 0,
+        'selesai' => 0,
+        'bpjs_total' => 0,
+        'bpjs_siap' => 0,
+      ];
       $booking_operasi = [];
       foreach ($rows as $row) {
-        $row['nm_dokter'] = $this->core->getDokterInfo('nm_dokter', $row['kd_dokter']);
-        $row['no_rkm_medis'] = $this->core->getRegPeriksaInfo('no_rkm_medis', $row['no_rawat']);
-        $row['nm_pasien'] = $this->core->getPasienInfo('nm_pasien', $this->core->getRegPeriksaInfo('no_rkm_medis', $row['no_rawat']));
+        $stats['total']++;
+        $st = (string) ($row['status'] ?? '');
+        if ($st === 'Menunggu') {
+          $stats['menunggu']++;
+        } elseif ($st === 'Proses Operasi') {
+          $stats['proses']++;
+        } elseif ($st === 'Selesai') {
+          $stats['selesai']++;
+        }
+
+        $isBpjs = (stripos((string) ($row['png_jawab'] ?? ''), 'bpjs') !== false)
+          || (stripos((string) ($row['png_jawab'] ?? ''), 'jkn') !== false)
+          || (strtoupper((string) ($row['kd_pj'] ?? '')) === 'BPJ');
+        $noPeserta = preg_replace('/\D+/', '', (string) ($row['no_peserta'] ?? ''));
+        $kdPoliBpjs = trim((string) ($row['kd_poli_bpjs'] ?? ''));
+
+        $row['is_bpjs'] = $isBpjs ? '1' : '0';
+        if ($isBpjs) {
+          $stats['bpjs_total']++;
+          if (strlen($noPeserta) >= 13 && $kdPoliBpjs !== '') {
+            $row['bpjs_status'] = 'siap';
+            $row['bpjs_note'] = 'Siap ditarik WS BPJS (Poli ' . $kdPoliBpjs . ')';
+            $stats['bpjs_siap']++;
+          } elseif (strlen($noPeserta) < 13) {
+            $row['bpjs_status'] = 'warn';
+            $row['bpjs_note'] = 'No. kartu BPJS belum 13 digit';
+          } else {
+            $row['bpjs_status'] = 'warn';
+            $row['bpjs_note'] = 'Poli belum mapping BPJS';
+          }
+        } else {
+          $row['bpjs_status'] = 'umum';
+          $row['bpjs_note'] = !empty($row['png_jawab']) ? $row['png_jawab'] : 'Non-BPJS';
+        }
+
         $booking_operasi[] = $row;
       }
-      return $this->draw('bookingoperasi.html', ['bookingoperasi' => $booking_operasi, 'status' => $status, 'dokter' => htmlspecialchars_array($dokter), 'ruang_ok' => $ruang_ok, 'paket_operasi' => $paket_operasi]);
+
+      $role = (string) $this->core->getUserInfo('role');
+      $can_edit = in_array($role, ['admin', 'rekammedis', 'paramedis', 'medis', 'operasi'], true) ? '1' : '0';
+
+      return $this->draw('bookingoperasi.html', [
+        'bookingoperasi' => htmlspecialchars_array($booking_operasi),
+        'status' => $status,
+        'dokter' => htmlspecialchars_array($dokter),
+        'ruang_ok' => htmlspecialchars_array($ruang_ok),
+        'paket_operasi' => htmlspecialchars_array($paket_operasi),
+        'stats' => $stats,
+        'tgl_awal' => $tgl_awal,
+        'tgl_akhir' => $tgl_akhir,
+        'today' => date('Y-m-d'),
+        'can_edit' => $can_edit,
+      ]);
     }
 
     public function postSaveBookingOperasi()
     {
-      if($_POST['simpan']) {
-        unset($_POST['simpan']);
-        unset($_POST['no_rkm_medis']);
-        unset($_POST['pasien']);
-        unset($_POST['nm_pasien']);
-        $this->db('booking_operasi')->save($_POST);
-        $this->notify('success', 'Booking operasi telah disimpan');
-      } else if ($_POST['update']) {
-        $no_rawat = $_POST['no_rawat'];
-        unset($_POST['update']);
-        unset($_POST['no_rawat']);
-        unset($_POST['no_rkm_medis']);
-        unset($_POST['pasien']);
-        unset($_POST['nm_pasien']);
-        $this->db('booking_operasi')
-          ->where('no_rawat', $no_rawat)
-          ->save($_POST);
-        $this->notify('failure', 'Booking operasi telah diubah');
-      } else if ($_POST['hapus']) {
-        $this->db('booking_operasi')
-          ->where('no_rawat', $_POST['no_rawat'])
-          ->delete();
-        $this->notify('failure', 'Booking operasi telah dihapus');
+      $role = (string) $this->core->getUserInfo('role');
+      if (!in_array($role, ['admin', 'rekammedis', 'paramedis', 'medis', 'operasi'], true)) {
+        $this->notify('failure', 'Anda tidak memiliki hak akses untuk mengubah jadwal operasi.');
+        redirect(url([ADMIN, 'operasi', 'bookingoperasi']));
       }
+
+      $no_rawat = trim((string) ($_POST['no_rawat'] ?? ''));
+      $kode_paket = trim((string) ($_POST['kode_paket'] ?? ''));
+      $tanggal = trim((string) ($_POST['tanggal'] ?? ''));
+      $jam_mulai = trim((string) ($_POST['jam_mulai'] ?? ''));
+      $jam_selesai = trim((string) ($_POST['jam_selesai'] ?? ''));
+      $status = trim((string) ($_POST['status'] ?? 'Menunggu'));
+      $kd_dokter = trim((string) ($_POST['kd_dokter'] ?? ''));
+      $kd_ruang_ok = trim((string) ($_POST['kd_ruang_ok'] ?? ''));
+
+      $orig_kode_paket = trim((string) ($_POST['orig_kode_paket'] ?? ''));
+      $orig_tanggal = trim((string) ($_POST['orig_tanggal'] ?? ''));
+
+      $normalizeTime = function ($t, $fallback) {
+        if (preg_match('/^\d{2}:\d{2}:\d{2}$/', $t)) {
+          return $t;
+        }
+        if (preg_match('/^\d{2}:\d{2}$/', $t)) {
+          return $t . ':00';
+        }
+        return $fallback;
+      };
+
+      try {
+        if (isset($_POST['hapus'])) {
+          if ($no_rawat === '') {
+            $this->notify('failure', 'Pilih data jadwal operasi yang ingin dihapus terlebih dahulu.');
+          } else {
+            $q = $this->db('booking_operasi')->where('no_rawat', $no_rawat);
+            if ($orig_tanggal !== '' && $orig_kode_paket !== '') {
+              $q->where('tanggal', $orig_tanggal)->where('kode_paket', $orig_kode_paket);
+            }
+            $q->delete();
+            $this->notify('success', 'Jadwal booking operasi berhasil dihapus.');
+          }
+        } elseif (isset($_POST['simpan']) || isset($_POST['update'])) {
+          if ($no_rawat === '') {
+            $this->notify('failure', 'Pasien / Nomor Rawat wajib dipilih.');
+            redirect(url([ADMIN, 'operasi', 'bookingoperasi']));
+          }
+          if (!$this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray()) {
+            $this->notify('failure', 'Nomor Rawat tidak ditemukan di data registrasi pasien.');
+            redirect(url([ADMIN, 'operasi', 'bookingoperasi']));
+          }
+          if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            $this->notify('failure', 'Tanggal operasi wajib diisi dengan format YYYY-MM-DD.');
+            redirect(url([ADMIN, 'operasi', 'bookingoperasi']));
+          }
+          if ($kode_paket === '' || $kd_dokter === '' || $kd_ruang_ok === '') {
+            $this->notify('failure', 'Dokter, Ruang OK, dan Paket Operasi wajib dipilih.');
+            redirect(url([ADMIN, 'operasi', 'bookingoperasi']));
+          }
+
+          $payload = [
+            'kode_paket' => $kode_paket,
+            'tanggal' => $tanggal,
+            'jam_mulai' => $normalizeTime($jam_mulai, '08:00:00'),
+            'jam_selesai' => $normalizeTime($jam_selesai, '09:00:00'),
+            'status' => in_array($status, ['Menunggu', 'Proses Operasi', 'Selesai'], true) ? $status : 'Menunggu',
+            'kd_dokter' => $kd_dokter,
+            'kd_ruang_ok' => $kd_ruang_ok,
+          ];
+
+          if (isset($_POST['update'])) {
+            $q = $this->db('booking_operasi')->where('no_rawat', $no_rawat);
+            if ($orig_tanggal !== '' && $orig_kode_paket !== '') {
+              $q->where('tanggal', $orig_tanggal)->where('kode_paket', $orig_kode_paket);
+            }
+            $q->save($payload);
+            $this->notify('success', 'Jadwal booking operasi berhasil diperbarui.');
+          } else {
+            $exists = $this->db('booking_operasi')
+              ->where('no_rawat', $no_rawat)
+              ->where('tanggal', $tanggal)
+              ->where('kode_paket', $kode_paket)
+              ->oneArray();
+            if ($exists) {
+              $this->db('booking_operasi')
+                ->where('no_rawat', $no_rawat)
+                ->where('tanggal', $tanggal)
+                ->where('kode_paket', $kode_paket)
+                ->save($payload);
+              $this->notify('success', 'Jadwal booking operasi yang sudah ada berhasil diperbarui.');
+            } else {
+              $payload['no_rawat'] = $no_rawat;
+              $this->db('booking_operasi')->save($payload);
+              $this->notify('success', 'Jadwal booking operasi berhasil disimpan.');
+            }
+          }
+        }
+      } catch (\Throwable $e) {
+        $this->notify('failure', 'Gagal memproses booking operasi: ' . $e->getMessage());
+      }
+
       redirect(url([ADMIN, 'operasi', 'bookingoperasi']));
     }
 
