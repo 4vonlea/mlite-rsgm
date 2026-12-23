@@ -423,6 +423,56 @@ class KuotaDokterService
     }
 
     /**
+     * Cuti/libur dokter yang aktif pada tanggal tertentu (tanpa dokter pengganti).
+     * Dipakai untuk menolak pendaftaran pasien pada tanggal cuti, termasuk pasien umum,
+     * sehingga tidak ada "kebocoran praktek" saat dokter tidak praktek.
+     *
+     * Catatan: cuti disimpan per kode BPJS, karena itu kode dokter/poli BPJS dari
+     * resolveMapping() yang dicocokkan. Jika tabel cuti belum ada, dianggap tidak cuti.
+     */
+    public static function getCutiAktif(\PDO $pdo, array $ctx, string $tanggal): ?array
+    {
+        $kdDokter = trim((string)($ctx['kd_dokter'] ?? ''));
+        $dokterBpjs = array_values(array_filter(array_map('trim', (array)($ctx['dokter_bpjs_list'] ?? []))));
+        if ($kdDokter === '' || empty($dokterBpjs) || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            return null;
+        }
+        $poliBpjs = array_values(array_filter(array_map('trim', (array)($ctx['poli_bpjs_list'] ?? []))));
+        $cacheKey = $kdDokter . '|' . implode(',', $dokterBpjs) . '|' . implode(',', $poliBpjs) . '|' . $tanggal;
+        if (array_key_exists($cacheKey, self::$cutiAktifCache)) {
+            return self::$cutiAktifCache[$cacheKey];
+        }
+
+        $row = null;
+        try {
+            $inDokter = implode(',', array_fill(0, count($dokterBpjs), '?'));
+            $sql = "SELECT id, kd_dokter_bpjs, kd_poli_bpjs, alasan, tgl_mulai, tgl_selesai
+                    FROM mlite_bridging_hfis_cuti
+                    WHERE status = 'aktif' AND ada_pengganti = '0'
+                      AND tgl_mulai <= ? AND tgl_selesai >= ?
+                      AND kd_dokter_bpjs IN ($inDokter)";
+            $params = array_merge([$tanggal, $tanggal], $dokterBpjs);
+            if (!empty($poliBpjs)) {
+                $inPoli = implode(',', array_fill(0, count($poliBpjs), '?'));
+                $sql .= " AND kd_poli_bpjs IN ($inPoli)";
+                $params = array_merge($params, $poliBpjs);
+            }
+            $sql .= " ORDER BY id DESC LIMIT 1";
+            $stmt = $pdo->prepare($sql);
+            $stmt->execute($params);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC) ?: null;
+        } catch (\Throwable $e) {
+            // Tabel cuti belum pernah dibuat / bukan instalasi bridging HFIS.
+            $row = null;
+        }
+        self::$cutiAktifCache[$cacheKey] = $row;
+        return $row;
+    }
+
+    /** Cache per-request hasil pengecekan cuti dokter */
+    private static array $cutiAktifCache = [];
+
+    /**
      * Ambil status jadwal & kuota dokter/poli pada tanggal tertentu.
      * Membedakan antara unit non-jadwal (mis. IGD / Poli Integrasi / unit tanpa entri jadwal) vs
      * dokter/poli yang memakai jadwal HFIS tetapi tidak praktek hari itu atau kuota = 0.
@@ -1085,7 +1135,10 @@ class KuotaDokterService
         $kdPj = trim((string)($params['kd_pj'] ?? ''));
         $isNonBpjs = ($kdPj !== '' && empty($params['no_sep']) && !self::isPasienBpjs($pdo, $kdPj));
         $isIntegrasi = self::isPoliIntegrasi($pdo, $ctx['kd_poli'], $ctx['nm_poli']);
-        $jadwalStatus = ($isNonBpjs || $isIntegrasi)
+        // Pasien umum tetap mengikuti JADWAL dokter (supaya tidak ada praktek saat dokter
+        // tidak praktek), tetapi tidak dibatasi kuota BPJS. Unit tanpa jadwal (IGD /
+        // Poli Integrasi) tetap "unconfigured" dan tidak dibatasi.
+        $jadwalStatus = $isIntegrasi
             ? ['status' => 'unconfigured', 'kuota' => null]
             : self::getJadwalStatus($pdo, $ctx['kd_dokter'], $ctx['kd_poli'], $tanggal, $perDokter);
         $kuota = $jadwalStatus['kuota'];
@@ -1110,6 +1163,41 @@ class KuotaDokterService
             isset($collected['tracked_rms'][$noRm])
             || ($noRmNorm !== '' && isset($collected['tracked_norms'][$noRmNorm]))
         ));
+
+        // CUTI/LIBUR: tolak pendaftaran baru pada tanggal cuti (BPJS maupun umum).
+        // Pasien yang sudah terdaftar sebelumnya tetap boleh diproses ulang.
+        $cutiAktif = self::getCutiAktif($pdo, $ctx, $tanggal);
+        if ($cutiAktif !== null && !$pasienPunyaSlot) {
+            $alasanCuti = trim((string)($cutiAktif['alasan'] ?? ''));
+            $pesanCuti = sprintf(
+                '%s sedang CUTI/LIBUR%s pada %s (%s). Pendaftaran pasien ditutup agar tidak terjadi pelayanan tanpa dokter. Silakan pilih tanggal atau dokter lain.',
+                $ctx['nm_dokter'],
+                $alasanCuti !== '' ? ' (' . $alasanCuti . ')' : '',
+                $tanggal,
+                $hari
+            );
+            return [
+                'dibatasi'          => true,
+                'boleh'             => false,
+                'pasien_punya_slot' => false,
+                'kuota'             => 0,
+                'terpakai'          => $terpakai,
+                'sisa'              => 0,
+                'kd_dokter'         => $ctx['kd_dokter'],
+                'kd_poli'           => $ctx['kd_poli'],
+                'nm_dokter'         => $ctx['nm_dokter'],
+                'nm_poli'           => $ctx['nm_poli'],
+                'hari'              => $hari,
+                'tanggal'           => $tanggal,
+                'cuti'              => [
+                    'id'         => (int)($cutiAktif['id'] ?? 0),
+                    'alasan'     => $alasanCuti,
+                    'tgl_mulai'  => (string)($cutiAktif['tgl_mulai'] ?? ''),
+                    'tgl_selesai' => (string)($cutiAktif['tgl_selesai'] ?? ''),
+                ],
+                'pesan'             => $pesanCuti,
+            ];
+        }
 
         if ($jadwalStatus['status'] === 'unconfigured') {
             return [
@@ -1144,9 +1232,13 @@ class KuotaDokterService
             $boleh = $pasienPunyaSlot;
             $pesan = '';
             if (!$boleh) {
-                $pesan = ($jadwalStatus['status'] === 'closed')
-                    ? sprintf('Kuota %s pada %s (%s) bernilai 0 / sedang ditutup. Silakan pilih tanggal atau dokter lain.', $labelDokter, $tanggal, $hari)
-                    : sprintf('%s tidak memiliki jadwal praktik aktif di %s pada %s (%s) sesuai tabel jadwal / HFIS. Silakan pilih tanggal atau dokter lain.', $ctx['nm_dokter'], $ctx['nm_poli'], $tanggal, $hari);
+                if ($jadwalStatus['status'] === 'closed') {
+                    $pesan = $isNonBpjs
+                        ? sprintf('Jadwal %s pada %s (%s) sedang ditutup. Pasien umum mengikuti jadwal dokter; silakan pilih tanggal atau dokter lain.', $labelDokter, $tanggal, $hari)
+                        : sprintf('Kuota %s pada %s (%s) bernilai 0 / sedang ditutup. Silakan pilih tanggal atau dokter lain.', $labelDokter, $tanggal, $hari);
+                } else {
+                    $pesan = sprintf('%s tidak memiliki jadwal praktik aktif di %s pada %s (%s) sesuai tabel jadwal / HFIS. Silakan pilih tanggal atau dokter lain.', $ctx['nm_dokter'], $ctx['nm_poli'], $tanggal, $hari);
+                }
             }
             return [
                 'dibatasi'          => true,
@@ -1162,6 +1254,27 @@ class KuotaDokterService
                 'hari'              => $hari,
                 'tanggal'           => $tanggal,
                 'pesan'             => $pesan,
+            ];
+        }
+
+        if ($isNonBpjs) {
+            // Pasien umum: jadwal sudah dipastikan terbuka di atas, tetapi kuota BPJS
+            // tidak membatasi. Bentuk respons dipertahankan seperti sebelumnya
+            // (unconfigured) agar tampilan modul pendaftaran tidak berubah.
+            return [
+                'dibatasi'          => false,
+                'boleh'             => true,
+                'pasien_punya_slot' => $pasienPunyaSlot,
+                'kuota'             => null,
+                'terpakai'          => $terpakai,
+                'sisa'              => 0,
+                'kd_dokter'         => $ctx['kd_dokter'],
+                'kd_poli'           => $ctx['kd_poli'],
+                'nm_dokter'         => $ctx['nm_dokter'],
+                'nm_poli'           => $ctx['nm_poli'],
+                'hari'              => $hari,
+                'tanggal'           => $tanggal,
+                'pesan'             => '',
             ];
         }
 
@@ -2062,11 +2175,12 @@ class KuotaDokterService
         $kdDokter = trim($fallbackKdDokter);
         $kdPoli = '';
         $noRm = trim($noRkmMedis);
+        $kdPj = '';
 
         $noRawat = trim($noRawat);
         if ($noRawat !== '') {
             try {
-                $stmt = $pdo->prepare("SELECT kd_dokter, kd_poli, no_rkm_medis FROM reg_periksa WHERE no_rawat = ? LIMIT 1");
+                $stmt = $pdo->prepare("SELECT kd_dokter, kd_poli, no_rkm_medis, kd_pj FROM reg_periksa WHERE no_rawat = ? LIMIT 1");
                 $stmt->execute([$noRawat]);
                 $reg = $stmt->fetch(\PDO::FETCH_ASSOC);
                 if ($reg) {
@@ -2079,6 +2193,10 @@ class KuotaDokterService
                     if ($noRm === '' && !empty($reg['no_rkm_medis'])) {
                         $noRm = trim((string)$reg['no_rkm_medis']);
                     }
+                    if (!empty($reg['kd_pj'])) {
+                        // Dipakai agar pasien umum mengikuti JADWAL dokter tanpa dibatasi kuota BPJS.
+                        $kdPj = trim((string)$reg['kd_pj']);
+                    }
                 }
             } catch (\Throwable $e) {
             }
@@ -2089,6 +2207,7 @@ class KuotaDokterService
             'kd_poli'      => $kdPoli,
             'tanggal'      => $tanggal,
             'no_rkm_medis' => $noRm,
+            'kd_pj'        => $kdPj,
             'per_dokter'   => true,
         ]);
     }

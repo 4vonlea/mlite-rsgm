@@ -1375,6 +1375,51 @@ class Admin extends AdminModule
           $noRmPost = trim((string)($_POST['no_rkm_medis'] ?? ''));
           $noRawatPost = trim((string)($_POST['no_rawat'] ?? ''));
 
+          // GUARD CUTI/LIBUR: pendaftaran (BPJS maupun umum) pada tanggal cuti dokter
+          // harus ditolak agar tidak terjadi pelayanan tanpa dokter. Di loket ini hanya
+          // blokir cuti yang ditegakkan (pemeriksaan kuota penuh menyusul Paket 2);
+          // sengaja memakai getCutiAktif langsung agar tidak memicu panggilan BPJS.
+          // Pasien yang sudah terdaftar / sedang diedit tetap boleh diproses.
+          $sudahTerdaftarHariItu = false;
+          if ($noRawatPost !== '') {
+            $sudahTerdaftarHariItu = true;
+          } elseif ($noRmPost !== '' && $noRmPost !== '-') {
+            try {
+              $stRegCek = $pdo->prepare("SELECT 1 FROM reg_periksa WHERE no_rkm_medis = ? AND tgl_registrasi = ? AND stts != 'Batal' LIMIT 1");
+              $stRegCek->execute([$noRmPost, $tglReg]);
+              $sudahTerdaftarHariItu = (bool) $stRegCek->fetchColumn();
+            } catch (\Throwable $e) {
+              $sudahTerdaftarHariItu = false;
+            }
+          }
+          if (!$sudahTerdaftarHariItu) {
+            $guardCtx = KuotaDokterService::resolveMapping($pdo, [
+              'kd_dokter' => $kdDokterPost,
+              'kd_poli'   => $kdPoliPost,
+            ]);
+            $guardCuti = KuotaDokterService::getCutiAktif($pdo, $guardCtx, $tglReg);
+            if ($guardCuti !== null) {
+              if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+              }
+              KuotaDokterService::releaseLock($pdo, $lockKey);
+              $alasanCuti = trim((string)($guardCuti['alasan'] ?? ''));
+              $nmDokterCuti = $guardCtx['nm_dokter'] !== '' ? $guardCtx['nm_dokter'] : $kdDokterPost;
+              header('Content-Type: application/json');
+              echo json_encode([
+                'status' => 'error',
+                'code'   => 'DOKTER_CUTI',
+                'msg'    => sprintf(
+                  '%s sedang CUTI/LIBUR%s pada %s. Pendaftaran pasien ditolak agar tidak terjadi pelayanan tanpa dokter. Silakan pilih tanggal atau dokter lain.',
+                  $nmDokterCuti,
+                  $alasanCuti !== '' ? ' (' . $alasanCuti . ')' : '',
+                  $tglReg
+                ),
+              ]);
+              exit();
+            }
+          }
+
           $isFutureBooking = ($tglReg > date('Y-m-d'));
           $existingReg = $isFutureBooking ? null : $this->db('reg_periksa')->where('no_rawat', $noRawatPost)->oneArray();
           $pendingOverride = null;

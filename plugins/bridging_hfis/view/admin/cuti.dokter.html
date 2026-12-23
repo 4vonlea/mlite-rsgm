@@ -27,14 +27,14 @@
                             <b><i class="fa fa-info-circle"></i> 1. Kepatuhan Layanan & Waktu Tunggu BPJS:</b>
                             <ul style="margin: 4px 0 0 16px; padding-left: 0;">
                                 <li>Dokter DPJP yang berhalangan praktek (cuti tahunan, sakit, seminar, dll.) <b>wajib dicatatkan</b> agar faskes terhindar dari pelanggaran komitmen mutu layanan dan penalti Waktu Tunggu Layanan (WTL) BPJS.</li>
-                                <li>Pasien pengguna aplikasi <b>Mobile JKN</b> tidak akan dapat mendaftar antrean pada jadwal dokter yang sedang berstatus cuti.</li>
+                                <li>Pendaftaran pasien di <b>SIMRS</b> pada tanggal cuti otomatis <b>ditolak</b> (BPJS maupun umum). Untuk menghentikan pendaftaran <b>Mobile JKN</b>, atur juga <i>Libur Dokter</i> di portal HFIS.</li>
                             </ul>
                         </div>
                         <div class="col-md-6">
                             <b><i class="fa fa-user-md"></i> 2. Kebijakan Dokter Pengganti (Substitusi DPJP):</b>
                             <ul style="margin: 4px 0 0 16px; padding-left: 0;">
                                 <li>Jika poliklinik <b>tetap buka</b> dan dilayani dokter pengganti, pilih opsi <u>Ada Dokter Pengganti</u> agar kuota antrean dapat dialihkan tanpa menolak pasien.</li>
-                                <li>Jika <b>tanpa dokter pengganti</b> dan cuti mencakup hari ini, sistem akan <b>otomatis menonaktifkan slot jadwal hari ini di BPJS HFIS</b>.</li>
+                                <li>Jika <b>tanpa dokter pengganti</b>, menu ini otomatis <b>menolak pendaftaran pasien di SIMRS</b> pada seluruh tanggal cuti. Template jadwal mingguan BPJS <b>tidak diubah</b>; untuk menghentikan pendaftaran <b>Mobile JKN</b> pada tanggal cuti, atur <i>Libur Dokter</i> di portal HFIS.</li>
                             </ul>
                         </div>
                     </div>
@@ -257,7 +257,7 @@
             </div>
             <div class="modal-body" style="padding:20px; font-size:13px; line-height:1.6;">
                 <div class="alert alert-danger" style="margin-bottom:15px; font-size:12px; border-radius:6px; padding:10px 14px;">
-                    <i class="fa fa-warning"></i> <b>PERHATIAN PENTING:</b> Data cuti ini akan langsung berdampak pada ketersediaan jadwal dokter dan pendaftaran pasien via <b>Mobile JKN BPJS</b>. Pastikan data di bawah sudah benar!
+                    <i class="fa fa-warning"></i> <b>PERHATIAN PENTING:</b> Data cuti ini akan <b>menolak pendaftaran pasien di SIMRS</b> pada seluruh tanggal cuti. Template jadwal mingguan BPJS tidak diubah; untuk menutup pendaftaran <b>Mobile JKN</b> pada tanggal cuti, atur <i>Libur Dokter</i> di portal HFIS. Pastikan data di bawah sudah benar!
                 </div>
 
                 <div class="panel panel-default" style="border:1px solid #e2e8f0; border-radius:6px; margin-bottom:15px;">
@@ -295,7 +295,7 @@
                     <label style="cursor:pointer; display:flex; align-items:flex-start; margin-bottom:0; font-weight:normal; color:#9a3412;">
                         <input type="checkbox" id="chkSetujuCuti" onchange="toggleBtnEksekusiCuti()" style="width:18px; height:18px; margin-top:1px; margin-right:8px; cursor:pointer;">
                         <span>
-                            <b>Saya telah memverifikasi seluruh data di atas dengan benar.</b> Saya memahami bahwa perubahan jadwal ini akan disinkronkan ke server BPJS HFIS dan aplikasi Mobile JKN pasien.
+                            <b>Saya telah memverifikasi seluruh data di atas dengan benar.</b> Saya memahami bahwa pendaftaran pasien di SIMRS pada tanggal cuti akan ditolak, dan saya perlu mengatur <i>Libur Dokter</i> di portal HFIS agar Mobile JKN juga berhenti menerima pendaftaran.
                         </span>
                     </label>
                 </div>
@@ -305,7 +305,7 @@
                     <i class="fa fa-times"></i> Batal / Periksa Kembali
                 </button>
                 <button type="button" class="btn btn-warning" id="btnEksekusiCuti" onclick="eksekusiSimpanCutiDokter()" disabled style="font-weight:bold;">
-                    <i class="fa fa-calendar-check-o"></i> YA, SIMPAN CUTI & SYNC BPJS
+                    <i class="fa fa-calendar-check-o"></i> YA, SIMPAN CUTI (BLOKIR PENDAFTARAN)
                 </button>
             </div>
         </div>
@@ -453,10 +453,10 @@ function bukaModalKonfirmasiCuti() {
     } else {
         if (isIncludeToday) {
             dampak.className = 'alert alert-danger';
-            dampak.innerHTML = '<i class="fa fa-exclamation-triangle"></i> <b>Dampak BPJS HFIS:</b> Karena cuti mencakup hari ini (' + todayStr + ') dan <u>tanpa dokter pengganti</u>, sistem akan <b>otomatis menonaktifkan slot jadwal hari ini di server BPJS HFIS</b>.';
+            dampak.innerHTML = '<i class="fa fa-exclamation-triangle"></i> <b>Dampak layanan:</b> Karena cuti mencakup hari ini (' + todayStr + ') dan <u>tanpa dokter pengganti</u>, <b>pendaftaran pasien di SIMRS otomatis ditolak</b> untuk tanggal cuti. Template jadwal mingguan BPJS tidak diubah; atur <i>Libur Dokter</i> di portal HFIS agar Mobile JKN juga berhenti.';
         } else {
             dampak.className = 'alert alert-warning';
-            dampak.innerHTML = '<i class="fa fa-calendar-times-o"></i> <b>Dampak Layanan:</b> Jadwal cuti tersimpan di sistem SIMRS. Pada tanggal cuti tersebut, pendaftaran Mobile JKN untuk dokter ini tidak akan dilayani.';
+            dampak.innerHTML = '<i class="fa fa-calendar-times-o"></i> <b>Dampak layanan:</b> Jadwal cuti tersimpan di SIMRS dan <b>pendaftaran pasien pada tanggal cuti ditolak otomatis</b>. Template jadwal mingguan BPJS tidak diubah; atur <i>Libur Dokter</i> di portal HFIS agar Mobile JKN juga berhenti.';
         }
     }
 
@@ -491,7 +491,7 @@ function eksekusiSimpanCutiDokter() {
     var kd_pengganti = document.getElementById('cuti_kd_dokter_pengganti').value;
 
     btn.disabled = true;
-    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Menyimpan & Mengupdate BPJS...';
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> Menyimpan cuti & memblokir pendaftaran...';
 
     var params = 'kd_dokter=' + encodeURIComponent(kd_dokter) +
         '&kd_poli=' + encodeURIComponent(kd_poli) +
@@ -508,7 +508,7 @@ function eksekusiSimpanCutiDokter() {
     http.onload = function () {
         $('#modalKonfirmasiCuti').modal('hide');
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa fa-calendar-check-o"></i> YA, SIMPAN CUTI & SYNC BPJS';
+        btn.innerHTML = '<i class="fa fa-calendar-check-o"></i> YA, SIMPAN CUTI (BLOKIR PENDAFTARAN)';
 
         try {
             var res = JSON.parse(this.responseText);
@@ -549,7 +549,7 @@ function eksekusiSimpanCutiDokter() {
     http.onerror = function() {
         $('#modalKonfirmasiCuti').modal('hide');
         btn.disabled = false;
-        btn.innerHTML = '<i class="fa fa-calendar-check-o"></i> YA, SIMPAN CUTI & SYNC BPJS';
+        btn.innerHTML = '<i class="fa fa-calendar-check-o"></i> YA, SIMPAN CUTI (BLOKIR PENDAFTARAN)';
         alert("Gagal menghubungi server SIMRS. Silakan periksa jaringan.");
     };
 

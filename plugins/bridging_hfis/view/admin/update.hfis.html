@@ -54,588 +54,548 @@
                         left: 50% !important;
                         transform: translate(-50%, -50%) !important;
                     }
+
+                    .hfs-stepbar {
+                        display: flex;
+                        gap: 6px;
+                        flex-wrap: wrap;
+                        margin-bottom: 16px;
+                    }
+
+                    .hfs-step {
+                        flex: 1 1 150px;
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        background: #fff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 8px;
+                        padding: 8px 10px;
+                        font-size: 11.5px;
+                        color: #475569;
+                    }
+
+                    .hfs-step b {
+                        display: inline-flex;
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 50%;
+                        background: #0284c7;
+                        color: #fff;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 11px;
+                        flex: none;
+                    }
+
+                    .hfs-card {
+                        background: #fff;
+                        border: 1px solid #e2e8f0;
+                        border-radius: 8px;
+                        padding: 14px 16px;
+                        margin-bottom: 16px;
+                        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+                    }
+
+                    .hfs-card-title {
+                        display: flex;
+                        align-items: center;
+                        gap: 8px;
+                        flex-wrap: wrap;
+                        font-size: 14px;
+                        font-weight: 700;
+                        color: #1e293b;
+                        margin: 0 0 12px 0;
+                    }
+
+                    .hfs-num {
+                        display: inline-flex;
+                        width: 22px;
+                        height: 22px;
+                        border-radius: 50%;
+                        background: #0284c7;
+                        color: #fff;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 12px;
+                        flex: none;
+                    }
+
+                    .hfs-sub {
+                        font-size: 11.5px;
+                        font-weight: normal;
+                        color: #64748b;
+                    }
+
+                    .hfs-note {
+                        font-size: 11.5px;
+                        color: #475569;
+                        background: #f8fafc;
+                        border: 1px dashed #cbd5e1;
+                        border-radius: 6px;
+                        padding: 8px 10px;
+                        margin-top: 10px;
+                    }
+
+                    .hfs-actions {
+                        display: flex;
+                        align-items: center;
+                        gap: 6px;
+                        flex-wrap: wrap;
+                        margin-top: 10px;
+                        padding-top: 10px;
+                        border-top: 1px dashed #e2e8f0;
+                    }
+
+                    .hfs-table {
+                        font-size: 12px;
+                        margin-bottom: 0;
+                    }
+
+                    .hfs-table th {
+                        background: #f8fafc;
+                        font-size: 11px;
+                        text-transform: uppercase;
+                        letter-spacing: .02em;
+                        color: #64748b;
+                        vertical-align: middle !important;
+                    }
+
+                    .hfs-table td {
+                        vertical-align: middle !important;
+                    }
+
+                    .hfs-table .form-control {
+                        height: 30px;
+                        padding: 4px 8px;
+                        font-size: 12px;
+                    }
+
+                    .hfs-danger {
+                        border: 1px solid #fecaca;
+                        background: #fff7f7;
+                        border-radius: 8px;
+                        padding: 10px 14px;
+                    }
                 </style>
                 <div id="notif" style="margin-bottom:15px;"></div>
 
-                <!-- KOTAK PANDUAN & ALUR HFIS BPJS -->
+                <!-- STEP BAR -->
+                <div class="hfs-stepbar">
+                    <div class="hfs-step"><b>1</b><span>Pilih dokter &amp; poliklinik</span></div>
+                    <div class="hfs-step"><b>2</b><span>Periksa kesiapan</span></div>
+                    <div class="hfs-step"><b>3</b><span>Atur hari &amp; jam</span></div>
+                    <div class="hfs-step"><b>4</b><span>Kirim ke BPJS</span></div>
+                </div>
+
                 <div class="alert alert-info"
-                    style="border-left: 4px solid #0284c7; background: #f0f9ff; color: #0c4a6e; border-radius: 6px; padding: 14px 18px; margin-bottom: 20px;">
-                    <h4 style="margin-top: 0; color: #0369a1; font-weight: bold; font-size: 15px;">
-                        <i class="fa fa-info-circle"></i> Petunjuk & Alur Kerja Bridging HFIS BPJS:
-                    </h4>
-                    <div class="row" style="font-size: 12px; line-height: 1.6;">
-                        <div class="col-md-6" style="border-right: 1px dashed #bae6fd;">
-                            <b style="color: #0369a1;"><i class="fa fa-refresh"></i> 1. Alur Sinkronisasi Jadwal
-                                Dokter:</b>
+                    style="border-left: 4px solid #16a34a; background: #f0fdf4; color: #14532d; border-radius: 6px; padding: 12px 16px; margin-bottom: 16px; font-size: 12.5px;">
+                    <i class="fa fa-lock text-success"></i>
+                    <b>Membuka halaman ini TIDAK mengirim dan TIDAK menutup apa pun ke server BPJS.</b>
+                    Halaman hanya <b>membaca</b> jadwal BPJS. Data baru dikirim ke BPJS <b>hanya</b> saat Anda menekan
+                    tombol kirim dan menyetujui konfirmasi.
+                    <div style="margin-top:6px;">
+                        <i class="fa fa-database text-primary"></i> Yang berubah otomatis saat memuat hanyalah
+                        <b>database SIMRS</b>, dan hanya bila: jadwal BPJS terbaca lengkap, tidak ada hari libur/tidak
+                        terbaca, serta <b>dokter tidak sedang cuti hari ini</b>. Perilaku ini bisa dimatikan lewat
+                        centang <b>Sinkron otomatis SIMRS</b> di langkah 1. Jadwal dokter yang sedang cuti
+                        <b>tidak akan dibuka otomatis</b>.
+                    </div>
+                </div>
+
+                <details
+                    style="margin-bottom: 16px; background: #fff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 14px;">
+                    <summary style="cursor: pointer; font-weight: 700; color: #0369a1; font-size: 12.5px;">
+                        <i class="fa fa-book"></i> Panduan lengkap &amp; penanganan cuti/libur (klik untuk buka)
+                    </summary>
+                    <div class="row" style="font-size: 12px; line-height: 1.6; margin-top: 12px;">
+                        <div class="col-md-6" style="border-right: 1px dashed #e2e8f0;">
+                            <b style="color: #0369a1;"><i class="fa fa-refresh"></i> Alur sinkronisasi</b>
                             <ul style="margin: 4px 0 0 16px; padding-left: 0;">
-                                <li>Pilih <b>Dokter DPJP BPJS</b> dan <b>Poliklinik BPJS</b>. Sistem akan otomatis
-                                    memuat jadwal praktek yang saat ini aktif tersimpan di database SIMRS.</li>
-                                <li>Centang hari-hari praktek yang dibuka, lalu tentukan <b>Kuota Pasien</b>, <b>Jam
-                                        Buka</b>, dan <b>Jam Tutup</b>.</li>
-                                <li>Klik tombol <b class="text-primary"><i class="fa fa-upload"></i> Kirim & Simpan
-                                        Jadwal ke BPJS HFIS</b>. Jadwal akan dikirim ke server BPJS dan langsung sinkron
-                                    ke aplikasi <b>Mobile JKN</b> pasien.</li>
+                                <li>Pilih <b>Dokter DPJP BPJS</b> dan <b>Poliklinik BPJS</b>. Sistem menarik jadwal
+                                    resmi BPJS, <b>menyamakan database SIMRS</b> bila data BPJS lengkap, lalu mengisi
+                                    form dari data BPJS (patokan utama).</li>
+                                <li>Panel <b>Kesiapan Jadwal</b> menunjukkan pengiriman <b>Diizinkan</b> atau
+                                    <b>Diblokir</b>. Bila diblokir, jadwal BPJS maupun SIMRS tidak diubah.</li>
+                                <li>Klik <b>Kirim &amp; Simpan</b> di langkah 4. Sistem membaca ulang BPJS lalu
+                                    <b>menggabungkan</b>: hanya menambah/memperbarui, <u>tidak menutup</u> hari yang sudah
+                                    ada.</li>
                             </ul>
                         </div>
                         <div class="col-md-6">
-                            <b style="color: #b45309;"><i class="fa fa-calendar-times-o"></i> 2. Panduan Cara "Tutup
-                                HFIS / Dokter Libur":</b>
+                            <b style="color: #b45309;"><i class="fa fa-calendar-times-o"></i> Cuti / libur &amp; banyak
+                                dokter</b>
                             <ul style="margin: 4px 0 0 16px; padding-left: 0;">
-                                <li><b>Tutup Hari Tertentu Permanen/Rutin (Misal Hari Sabtu Libur):</b> Cukup
-                                    <u>hilangkan centang (uncheck)</u> pada hari tersebut, lalu klik tombol kirim.
-                                    Server BPJS akan menimpa data dan otomatis menutup hari yang tidak dicentang di
-                                    Mobile JKN.
-                                </li>
-                                <li><b>Dokter Cuti / Izin Sementara pada Tanggal Tertentu:</b> Dianjurkan mengatur di
-                                    portal web resmi BPJS HFIS (<code>hfis.bpjs-kesehatan.go.id</code> menu <i>Libur
-                                        Dokter</i>) agar jadwal mingguan tidak terhapus. Atau hilangkan centang hari
-                                    tersebut di sini selama cuti, lalu centang kembali setelah dokter masuk.</li>
-                                <li><b>Tutup Karena Kuota Penuh:</b> Berjalan 100% otomatis ketika pendaftar Mobile JKN
-                                    telah mencapai batas kuota yang diatur.</li>
+                                <li>Halaman ini <b>tidak menutup hari</b> karena centang dihilangkan. Hari yang tidak
+                                    dicentang hanya tidak ikut dikirim.</li>
+                                <li><b>Cuti / izin tanggal tertentu:</b> atur di portal HFIS menu <i>Libur Dokter</i>
+                                    atau menu <b>Kelola Cuti Dokter</b>.</li>
+                                <li><b>Banyak dokter sekaligus:</b> pakai panel <b>Status Semua Dokter</b> di langkah 2 →
+                                    <i>Periksa Semua Dokter</i>. <i>Samakan yang Aman</i> hanya memproses dokter yang
+                                    jadwal BPJS-nya terbaca lengkap; yang libur/gagal dibaca selalu ditahan.</li>
+                                <li><b>Kuota penuh</b> ditutup otomatis oleh sistem antrean Mobile JKN.</li>
                             </ul>
                         </div>
                     </div>
-                </div>
+                </details>
 
-                <div class="row"
-                    style="background:#f9fafb; padding:15px; border-radius:6px; margin:0 0 20px 0; border:1px solid #eef2f6;">
-                    <div class="col-md-4">
-                        <div class="form-group" style="margin-bottom:0;">
-                            <label for="kd_dokter"><strong>Pilih Dokter DPJP BPJS:</strong></label>
-                            <input type="hidden" name="t" id="t" value="{?=$_SESSION['token']?}">
-                            <div class="input-group input-group-sm" style="margin-bottom: 5px;">
-                                <span class="input-group-addon" style="background:#e2e8f0; color:#475569;"><i class="fa fa-search"></i></span>
-                                <input type="text" id="cari_dokter" class="form-control" placeholder="Cari nama dokter cepat..." oninput="filterDropdownDokter(this.value)">
-                            </div>
-                            <select name="kd_dokter" id="kd_dokter" class="form-control" style="width:100%; font-weight:600;" onchange="onDokterPoliChange()">
-                                <option value="">-- Pilih Dokter DPJP --</option>
-                                {loop: $dokter}
-                                <option value="{?=isset_or($value.kd_dokter_bpjs)?}">
-                                    {?=isset_or($value.nm_dokter_bpjs)?} ({?=isset_or($value.kd_dokter_bpjs)?})
-                                </option>
-                                {/loop}
-                            </select>
-                        </div>
+                <!-- STEP 1: PILIH DOKTER & POLI -->
+                <div class="hfs-card">
+                    <div class="hfs-card-title">
+                        <span class="hfs-num">1</span> Pilih Dokter &amp; Poliklinik
+                        <span class="hfs-sub">Jadwal BPJS otomatis dibaca setelah keduanya dipilih</span>
                     </div>
-                    <div class="col-md-4">
-                        <div class="form-group" style="margin-bottom:0;">
-                            <label for="kd_poli"><strong>Pilih Poliklinik BPJS:</strong></label>
-                            <div class="input-group input-group-sm" style="margin-bottom: 5px;">
-                                <span class="input-group-addon" style="background:#e2e8f0; color:#475569;"><i class="fa fa-hospital-o"></i></span>
-                                <input type="text" id="cari_poli" class="form-control" placeholder="Cari poliklinik..." oninput="filterDropdownPoli(this.value)">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="kd_dokter"><strong>Pilih Dokter DPJP BPJS:</strong></label>
+                                <input type="hidden" name="t" id="t" value="{?=$_SESSION['token']?}">
+                                <div class="input-group input-group-sm" style="margin-bottom: 5px;">
+                                    <span class="input-group-addon" style="background:#e2e8f0; color:#475569;"><i class="fa fa-search"></i></span>
+                                    <input type="text" id="cari_dokter" class="form-control" placeholder="Cari nama dokter cepat..." oninput="filterDropdownDokter(this.value)">
+                                </div>
+                                <select name="kd_dokter" id="kd_dokter" class="form-control" style="width:100%; font-weight:600;" onchange="onDokterPoliChange()">
+                                    <option value="">-- Pilih Dokter DPJP --</option>
+                                    {loop: $dokter}
+                                    <option value="{?=isset_or($value.kd_dokter_bpjs)?}">
+                                        {?=isset_or($value.nm_dokter_bpjs)?} ({?=isset_or($value.kd_dokter_bpjs)?})
+                                    </option>
+                                    {/loop}
+                                </select>
                             </div>
-                            <select name="kd_poli" id="kd_poli" class="form-control" style="width:100%; font-weight:600;" onchange="onDokterPoliChange()">
-                                <option value="">-- Pilih Poliklinik BPJS --</option>
-                                {loop: $poli}
-                                <option value="{?=isset_or($value.kd_poli_bpjs)?}">
-                                    {?=isset_or($value.kd_poli_bpjs)?} - {?=isset_or($value.nm_poli_bpjs)?}
-                                </option>
-                                {/loop}
-                            </select>
                         </div>
-                    </div>
-                    <div class="col-md-4">
-                        <label>&nbsp;</label>
-                        <div>
-                            <button type="button" class="btn btn-primary btn-block" id="btnUbahHfis"
-                                onclick="ubahhfis()">
-                                <i class="fa fa-upload"></i> Kirim & Simpan Jadwal ke BPJS HFIS
+                        <div class="col-md-4">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label for="kd_poli"><strong>Pilih Poliklinik BPJS:</strong></label>
+                                <div class="input-group input-group-sm" style="margin-bottom: 5px;">
+                                    <span class="input-group-addon" style="background:#e2e8f0; color:#475569;"><i class="fa fa-hospital-o"></i></span>
+                                    <input type="text" id="cari_poli" class="form-control" placeholder="Cari poliklinik..." oninput="filterDropdownPoli(this.value)">
+                                </div>
+                                <select name="kd_poli" id="kd_poli" class="form-control" style="width:100%; font-weight:600;" onchange="onDokterPoliChange()">
+                                    <option value="">-- Pilih Poliklinik BPJS --</option>
+                                    {loop: $poli}
+                                    <option value="{?=isset_or($value.kd_poli_bpjs)?}">
+                                        {?=isset_or($value.kd_poli_bpjs)?} - {?=isset_or($value.nm_poli_bpjs)?}
+                                    </option>
+                                    {/loop}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-4">
+                            <label>&nbsp;</label>
+                            <button type="button" class="btn btn-default btn-block" onclick="muatJadwalGabungan(true, false)"
+                                title="Baca ulang jadwal BPJS tanpa menyamakan database SIMRS">
+                                <i class="fa fa-refresh text-primary"></i> Muat Ulang dari BPJS
                             </button>
+                            <div style="font-size:11px; color:#64748b; margin-top:5px; text-align:center;">
+                                Hanya membaca, tidak mengirim.
+                            </div>
                         </div>
                     </div>
 
-                    <!-- Tombol Aksi Tambahan & Preview Jadwal Saat Ini -->
-                    <div class="col-md-12" style="margin-top: 14px; border-top: 1px dashed #cbd5e1; padding-top: 10px;">
-                        <div
-                            style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-                            <div>
-                                <button type="button" class="btn btn-warning btn-xs" id="btnTarikBpjs"
-                                    onclick="tarikJadwalLangsungBpjs(true)">
-                                    <i class="fa fa-cloud-download"></i> <b>Tarik Jadwal Resmi dari BPJS HFIS</b>
-                                </button>
-                                <button type="button" class="btn btn-info btn-xs" id="btnMuatJadwal"
-                                    onclick="muatJadwalAktif(true)">
-                                    <i class="fa fa-database"></i> Muat dari Database SIMRS
-                                </button>
-                                <button type="button" class="btn btn-default btn-xs" onclick="kosongkanForm()">
-                                    <i class="fa fa-eraser"></i> Kosongkan Pilihan
-                                </button>
-                                <span id="statusMuatJadwal"
-                                    style="margin-left: 8px; font-size: 12px; font-weight: bold;"></span>
-                            </div>
-                            <div>
-                                <a href="{?=url([ADMIN, 'bridging_hfis', 'lihathfis'])?}" target="_blank"
-                                    class="btn btn-xs btn-default" style="font-weight: 600;">
-                                    <i class="fa fa-search text-success"></i> Verifikasi Jadwal di Server BPJS (Lihat
-                                    HFIS) <i class="fa fa-external-link"></i>
-                                </a>
-                            </div>
-                        </div>
-
-                        <!-- Baris Aksi Khusus: Darurat Tutup Hari Ini & Pulihkan Jadwal -->
-                        <div
-                            style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed #cbd5e1;">
-                            <div style="display: flex; align-items: center; flex-wrap: wrap; gap: 6px;">
-                                <span
-                                    style="font-size: 11px; font-weight: bold; color: #64748b; text-transform: uppercase; margin-right: 4px;">
-                                    <i class="fa fa-bolt text-warning"></i> Operasional Cepat:
-                                </span>
-                                <button type="button" class="btn btn-danger btn-xs" id="btnTutupHariIni"
-                                    onclick="konfirmasiTutupHariIni()"
-                                    style="font-weight: bold; box-shadow: 0 1px 2px rgba(220, 38, 38, 0.2);">
-                                    <i class="fa fa-ban"></i> ⛔ Tutup Pelayanan Hari Ini (Dokter Berhalangan / Sakit)
-                                </button>
-                                <button type="button" class="btn btn-success btn-xs" id="btnPulihkanJadwal"
-                                    onclick="konfirmasiPulihkanJadwal()" style="font-weight: bold;">
-                                    <i class="fa fa-refresh"></i> 🔄 Pulihkan Jadwal Normal SIMRS
-                                </button>
-                                <a href="{?=url([ADMIN, 'bridging_hfis', 'cutidokter'])?}"
-                                    class="btn btn-warning btn-xs" style="font-weight: bold; color: #78350f;">
-                                    <i class="fa fa-calendar-times-o"></i> 📅 Kelola Cuti Dokter & DPJP Pengganti
-                                </a>
-                            </div>
-                        </div>
-
-                        <div id="previewJadwalAktif"
-                            style="display: none; margin-top: 10px; padding: 10px 14px; background: #e0f2fe; border: 1px solid #bae6fd; border-radius: 6px; font-size: 12px; color: #0369a1;">
-                        </div>
-                    </div>
-                </div>
-
-                <!-- ============================================================== -->
-                <!-- TEMPLATE ATUR CEPAT (PRESET OTOMATIS HEMAT WAKTU PETUGAS)      -->
-                <!-- ============================================================== -->
-                <div class="panel panel-info" style="border-radius: 6px; border: 1px solid #38bdf8; background: #f0f9ff; margin-bottom: 20px; box-shadow: 0 1px 3px rgba(14,165,233,0.1);">
-                    <div class="panel-heading" style="background: #e0f2fe; color: #0369a1; font-weight: bold; font-size: 13px; padding: 10px 15px; border-bottom: 1px solid #bae6fd; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
-                        <span><i class="fa fa-magic text-primary"></i> <b>Template Atur Cepat (Preset Otomatis Jam & Kuota):</b></span>
-                        <span class="text-muted" style="font-size: 11.5px; font-weight: normal; color: #0284c7;">
-                            <i class="fa fa-lightbulb-o"></i> Atur sekali jam & kuota di sini, lalu klik tombol terapkan untuk mengisi hari kerja dalam 1 detik tanpa ketik manual.
+                    <div style="margin-top:12px; padding:10px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; display:flex; align-items:flex-start; gap:10px; flex-wrap:wrap;">
+                        <label style="margin:0; font-weight:600; font-size:12px; color:#334155; cursor:pointer; display:flex; align-items:center; gap:6px;">
+                            <input type="checkbox" id="chkAutoSyncSimrs" onclick="simpanPilihanAutoSync()"
+                                style="width:16px; height:16px; margin:0; cursor:pointer;">
+                            Sinkron otomatis database SIMRS saat memuat
+                        </label>
+                        <span style="font-size:11.5px; color:#64748b;">
+                            Bila dicentang, SIMRS disamakan dengan BPJS hanya ketika BPJS terbaca lengkap, tanpa hari
+                            libur, dan dokter tidak cuti hari ini. Bila dimatikan, halaman hanya membaca (tidak menulis
+                            apa pun). Aturan pengiriman ke BPJS <b>tidak berubah</b>.
                         </span>
                     </div>
-                    <div class="panel-body" style="padding: 12px 15px;">
-                        <div class="row" style="display: flex; align-items: flex-end; flex-wrap: wrap; gap: 10px;">
-                            <div style="flex: 1; min-width: 120px;">
-                                <label style="font-size: 11px; margin-bottom: 3px; color: #0369a1; font-weight: bold;"><i class="fa fa-clock-o"></i> Jam Buka:</label>
-                                <input type="time" id="tpl_jam_buka" class="form-control input-sm" value="08:30" style="font-weight: bold;">
-                            </div>
-                            <div style="flex: 1; min-width: 120px;">
-                                <label style="font-size: 11px; margin-bottom: 3px; color: #0369a1; font-weight: bold;"><i class="fa fa-clock-o"></i> Jam Tutup:</label>
-                                <input type="time" id="tpl_jam_tutup" class="form-control input-sm" value="12:00" style="font-weight: bold;">
-                            </div>
-                            <div style="flex: 1; min-width: 120px;">
-                                <label style="font-size: 11px; margin-bottom: 3px; color: #0369a1; font-weight: bold;"><i class="fa fa-users"></i> Kuota Pasien:</label>
-                                <input type="number" id="tpl_kuota" class="form-control input-sm" value="14" min="1" max="200" placeholder="Misal: 14" style="font-weight: bold;">
-                            </div>
-                            <div style="flex: 3; min-width: 330px; display: flex; gap: 6px; flex-wrap: wrap;">
-                                <button type="button" class="btn btn-sm btn-primary" onclick="terapkanTemplate('senin-jumat')" title="Otomatis centang Senin s/d Jumat dan isi dengan jam & kuota ini">
-                                    <i class="fa fa-calendar-check-o"></i> Terapkan Senin - Jumat
-                                </button>
-                                <button type="button" class="btn btn-sm btn-info" onclick="terapkanTemplate('senin-sabtu')" title="Otomatis centang Senin s/d Sabtu dan isi dengan jam & kuota ini">
-                                    <i class="fa fa-calendar-check-o"></i> Terapkan Senin - Sabtu
-                                </button>
-                                <button type="button" class="btn btn-sm btn-success" onclick="terapkanTemplate('tercentang')" title="Isi jam & kuota ini ke semua hari yang sedang dicentang saja">
-                                    <i class="fa fa-check-square-o"></i> Terapkan ke Hari Dicentang
-                                </button>
-                                <button type="button" class="btn btn-sm btn-default" onclick="aturSemuaHari(false)" title="Tutup / batalkan centang semua hari">
-                                    <i class="fa fa-times text-danger"></i> Tutup Semua
-                                </button>
-                            </div>
-                        </div>
+
+                    <div class="hfs-actions">
+                        <button type="button" class="btn btn-warning btn-xs" id="btnTarikBpjs"
+                            onclick="tarikJadwalLangsungBpjs(true)"
+                            title="Membaca jadwal BPJS lalu menyamakan database SIMRS. Tidak mengirim apa pun ke BPJS.">
+                            <i class="fa fa-cloud-download"></i> Tarik BPJS → Samakan SIMRS
+                        </button>
+                        <button type="button" class="btn btn-info btn-xs" id="btnMuatJadwal"
+                            onclick="muatJadwalAktif(true)">
+                            <i class="fa fa-database"></i> Tampilkan Database SIMRS
+                        </button>
+                        <button type="button" class="btn btn-success btn-xs" id="btnValidasiMapping"
+                            onclick="validasiMappingDokter()"
+                            title="Bandingkan kode dokter BPJS di mapping SIMRS dengan referensi dokter HFIS">
+                            <i class="fa fa-user-md"></i> Validasi Mapping Dokter
+                        </button>
+                        <button type="button" class="btn btn-default btn-xs" onclick="kosongkanForm()">
+                            <i class="fa fa-eraser"></i> Kosongkan Pilihan
+                        </button>
+                        <a href="{?=url([ADMIN, 'bridging_hfis', 'lihathfis'])?}" target="_blank"
+                            class="btn btn-xs btn-default" style="font-weight: 600;">
+                            <i class="fa fa-external-link text-success"></i> Lihat di Server BPJS
+                        </a>
+                        <span id="statusMuatJadwal" style="margin-left: 8px; font-size: 12px; font-weight: bold;"></span>
                     </div>
                 </div>
 
-                <h4
-                    style="margin-top:10px; margin-bottom:15px; border-bottom:2px solid #337ab7; padding-bottom:8px; color:#333;">
-                    <i class="fa fa-sun-o text-warning"></i> Jadwal Praktek Reguler / Pagi
-                </h4>
+                <!-- STEP 2: PERIKSA KESIAPAN -->
+                <div class="hfs-card">
+                    <div class="hfs-card-title">
+                        <span class="hfs-num">2</span> Periksa Kesiapan
+                        <span class="hfs-sub">Pastikan status <b>Diizinkan</b> sebelum mengubah hari</span>
+                    </div>
+                    <div id="panelKesiapanJadwal" style="display: none;"></div>
+                    <div id="previewJadwalAktif"
+                        style="display: none; margin-top: 10px; padding: 10px 14px; background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 6px; font-size: 12px; color: #0c4a6e;">
+                    </div>
+                    <div id="hasilValidasiMapping" style="margin-top: 10px;"></div>
 
-                <div class="row">
-                    <!-- Senin Pagi -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_senin"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="senin" type="checkbox" value="1|pagi"
-                                        onchange="onCheckboxDayChange('senin')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Senin</b></span>
-                                <span id="badge_senin" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotasenin"
-                                    oninput="onInputDayChange('senin')">
+                    <details style="margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e2e8f0;">
+                        <summary style="cursor: pointer; font-size: 12px; font-weight: 700; color: #0369a1;">
+                            <i class="fa fa-users"></i> Status semua dokter di poliklinik ini (opsional)
+                        </summary>
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap; margin: 10px 0 8px 0;">
+                            <button type="button" class="btn btn-xs btn-default" id="btnPeriksaSemuaDokter"
+                                onclick="cekStatusSemuaDokter(true)" style="font-weight: 600;">
+                                <i class="fa fa-search"></i> Periksa Semua Dokter
+                            </button>
+                            <button type="button" class="btn btn-xs btn-success"
+                                onclick="samakanSemuaYangAman()" style="font-weight: 600;"
+                                title="Samakan hanya dokter yang jadwal BPJS-nya terbaca lengkap dan tidak ada hari libur">
+                                <i class="fa fa-refresh"></i> Samakan yang Aman
+                            </button>
+                        </div>
+                        <div id="boxStatusSemuaDokter" style="font-size: 12px; color: #64748b;">
+                            Hanya dokter yang sudah punya jadwal di SIMRS pada poli ini yang diperiksa. Dokter yang
+                            jadwal BPJS-nya gagal dibaca, ada hari libur, atau <b>cuti hari ini</b> akan
+                            <b>ditahan</b>.
+                        </div>
+                    </details>
+                </div>
+
+                <!-- STEP 3: ATUR HARI & JAM -->
+                <div class="hfs-card">
+                    <div class="hfs-card-title">
+                        <span class="hfs-num">3</span> Atur Hari &amp; Jam Praktek
+                        <span class="hfs-sub">Centang hari yang dibuka. Hari yang tidak dicentang tidak dikirim dan
+                            tidak ditutup.</span>
+                    </div>
+
+                    <div
+                        style="background:#f0f9ff; border:1px solid #bae6fd; border-radius:6px; padding:10px 12px; margin-bottom:14px;">
+                        <div style="font-size:12px; font-weight:700; color:#0369a1; margin-bottom:8px;">
+                            <i class="fa fa-magic"></i> Isi Cepat (Preset)
+                        </div>
+                        <div class="row" style="display:flex; align-items:flex-end; flex-wrap:wrap; gap:10px; margin:0;">
+                            <div style="flex:1; min-width:110px;">
+                                <label style="font-size:11px; margin-bottom:3px; color:#0369a1; font-weight:bold;"><i class="fa fa-clock-o"></i> Jam Buka:</label>
+                                <input type="time" id="tpl_jam_buka" class="form-control input-sm" value="08:30" style="font-weight:bold;">
                             </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari1" class="form-control" id="dari1|pagi"
-                                    oninput="onInputDayChange('senin')">
+                            <div style="flex:1; min-width:110px;">
+                                <label style="font-size:11px; margin-bottom:3px; color:#0369a1; font-weight:bold;"><i class="fa fa-clock-o"></i> Jam Tutup:</label>
+                                <input type="time" id="tpl_jam_tutup" class="form-control input-sm" value="12:00" style="font-weight:bold;">
                             </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai1" class="form-control" id="sampai1|pagi"
-                                    oninput="onInputDayChange('senin')">
+                            <div style="flex:1; min-width:110px;">
+                                <label style="font-size:11px; margin-bottom:3px; color:#0369a1; font-weight:bold;"><i class="fa fa-users"></i> Kuota:</label>
+                                <input type="number" id="tpl_kuota" class="form-control input-sm" value="14" min="1" max="200" style="font-weight:bold;">
+                            </div>
+                            <div style="flex:3; min-width:300px; display:flex; gap:6px; flex-wrap:wrap;">
+                                <button type="button" class="btn btn-sm btn-primary" onclick="terapkanTemplate('senin-jumat')" title="Isi otomatis Senin s/d Jumat">
+                                    <i class="fa fa-calendar-check-o"></i> Senin - Jumat
+                                </button>
+                                <button type="button" class="btn btn-sm btn-info" onclick="terapkanTemplate('senin-sabtu')" title="Isi otomatis Senin s/d Sabtu">
+                                    <i class="fa fa-calendar-check-o"></i> Senin - Sabtu
+                                </button>
+                                <button type="button" class="btn btn-sm btn-success" onclick="terapkanTemplate('tercentang')" title="Isi jam & kuota ke hari yang sedang dicentang saja">
+                                    <i class="fa fa-check-square-o"></i> Yang Dicentang
+                                </button>
+                                <button type="button" class="btn btn-sm btn-default" onclick="aturSemuaHari(false)" title="Hilangkan centang semua hari (tidak menutup jadwal BPJS)">
+                                    <i class="fa fa-square-o text-muted"></i> Kosongkan Centang
+                                </button>
                             </div>
                         </div>
                     </div>
 
-                    <!-- Selasa Pagi -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_selasa"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="selasa" type="checkbox" value="2|pagi"
-                                        onchange="onCheckboxDayChange('selasa')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Selasa</b></span>
-                                <span id="badge_selasa" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotaselasa"
-                                    oninput="onInputDayChange('selasa')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari2" class="form-control" id="dari2|pagi"
-                                    oninput="onInputDayChange('selasa')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai2" class="form-control" id="sampai2|pagi"
-                                    oninput="onInputDayChange('selasa')">
-                            </div>
-                        </div>
+                    <h5 style="font-weight:700; color:#334155; margin:16px 0 8px 0; font-size:13px;">
+                        <i class="fa fa-sun-o text-warning"></i> Sesi Pagi / Reguler
+                    </h5>
+                    <div class="table-responsive">
+                        <table class="table table-bordered hfs-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:140px;">Hari</th>
+                                    <th style="width:90px;">Status</th>
+                                    <th>Jam Buka</th>
+                                    <th>Jam Tutup</th>
+                                    <th style="width:110px;">Kuota</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr id="card_senin" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="senin" type="checkbox" value="1|pagi" onchange="onCheckboxDayChange('senin')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Senin</label></td>
+                                    <td><span id="badge_senin" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari1" class="form-control" id="dari1|pagi" oninput="onInputDayChange('senin')"></td>
+                                    <td><input type="time" name="sampai1" class="form-control" id="sampai1|pagi" oninput="onInputDayChange('senin')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotasenin" oninput="onInputDayChange('senin')"></td>
+                                </tr>
+                                <tr id="card_selasa" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="selasa" type="checkbox" value="2|pagi" onchange="onCheckboxDayChange('selasa')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Selasa</label></td>
+                                    <td><span id="badge_selasa" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari2" class="form-control" id="dari2|pagi" oninput="onInputDayChange('selasa')"></td>
+                                    <td><input type="time" name="sampai2" class="form-control" id="sampai2|pagi" oninput="onInputDayChange('selasa')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotaselasa" oninput="onInputDayChange('selasa')"></td>
+                                </tr>
+                                <tr id="card_rabu" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="rabu" type="checkbox" value="3|pagi" onchange="onCheckboxDayChange('rabu')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Rabu</label></td>
+                                    <td><span id="badge_rabu" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari3" class="form-control" id="dari3|pagi" oninput="onInputDayChange('rabu')"></td>
+                                    <td><input type="time" name="sampai3" class="form-control" id="sampai3|pagi" oninput="onInputDayChange('rabu')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotarabu" oninput="onInputDayChange('rabu')"></td>
+                                </tr>
+                                <tr id="card_kamis" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="kamis" type="checkbox" value="4|pagi" onchange="onCheckboxDayChange('kamis')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Kamis</label></td>
+                                    <td><span id="badge_kamis" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari4" class="form-control" id="dari4|pagi" oninput="onInputDayChange('kamis')"></td>
+                                    <td><input type="time" name="sampai4" class="form-control" id="sampai4|pagi" oninput="onInputDayChange('kamis')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotakamis" oninput="onInputDayChange('kamis')"></td>
+                                </tr>
+                                <tr id="card_jumat" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="jumat" type="checkbox" value="5|pagi" onchange="onCheckboxDayChange('jumat')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Jumat</label></td>
+                                    <td><span id="badge_jumat" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari5" class="form-control" id="dari5|pagi" oninput="onInputDayChange('jumat')"></td>
+                                    <td><input type="time" name="sampai5" class="form-control" id="sampai5|pagi" oninput="onInputDayChange('jumat')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotajumat" oninput="onInputDayChange('jumat')"></td>
+                                </tr>
+                                <tr id="card_sabtu" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="sabtu" type="checkbox" value="6|pagi" onchange="onCheckboxDayChange('sabtu')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Sabtu</label></td>
+                                    <td><span id="badge_sabtu" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari6" class="form-control" id="dari6|pagi" oninput="onInputDayChange('sabtu')"></td>
+                                    <td><input type="time" name="sampai6" class="form-control" id="sampai6|pagi" oninput="onInputDayChange('sabtu')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotasabtu" oninput="onInputDayChange('sabtu')"></td>
+                                </tr>
+                                <tr id="card_minggu" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="minggu" type="checkbox" value="7|pagi" onchange="onCheckboxDayChange('minggu')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Minggu</label></td>
+                                    <td><span id="badge_minggu" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari7" class="form-control" id="dari7|pagi" oninput="onInputDayChange('minggu')"></td>
+                                    <td><input type="time" name="sampai7" class="form-control" id="sampai7|pagi" oninput="onInputDayChange('minggu')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotaminggu" oninput="onInputDayChange('minggu')"></td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
 
-                    <!-- Rabu Pagi -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_rabu"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="rabu" type="checkbox" value="3|pagi"
-                                        onchange="onCheckboxDayChange('rabu')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Rabu</b></span>
-                                <span id="badge_rabu" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotarabu"
-                                    oninput="onInputDayChange('rabu')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari3" class="form-control" id="dari3|pagi"
-                                    oninput="onInputDayChange('rabu')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai3" class="form-control" id="sampai3|pagi"
-                                    oninput="onInputDayChange('rabu')">
-                            </div>
-                        </div>
+                    <h5 style="font-weight:700; color:#334155; margin:16px 0 8px 0; font-size:13px;">
+                        <i class="fa fa-moon-o text-primary"></i> Sesi Sore / Eksekutif
+                    </h5>
+                    <div class="table-responsive">
+                        <table class="table table-bordered hfs-table">
+                            <thead>
+                                <tr>
+                                    <th style="width:140px;">Hari</th>
+                                    <th style="width:90px;">Status</th>
+                                    <th>Jam Buka</th>
+                                    <th>Jam Tutup</th>
+                                    <th style="width:110px;">Kuota</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr id="card_seninsore" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="seninsore" type="checkbox" value="1|sore" onchange="onCheckboxDayChange('seninsore')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Senin</label></td>
+                                    <td><span id="badge_seninsore" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari1sore" class="form-control" id="darisore1|sore" oninput="onInputDayChange('seninsore')"></td>
+                                    <td><input type="time" name="sampai1sore" class="form-control" id="sampaisore1|sore" oninput="onInputDayChange('seninsore')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotaseninsore" oninput="onInputDayChange('seninsore')"></td>
+                                </tr>
+                                <tr id="card_selasasore" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="selasasore" type="checkbox" value="2|sore" onchange="onCheckboxDayChange('selasasore')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Selasa</label></td>
+                                    <td><span id="badge_selasasore" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari2sore" class="form-control" id="darisore2|sore" oninput="onInputDayChange('selasasore')"></td>
+                                    <td><input type="time" name="sampai2sore" class="form-control" id="sampaisore2|sore" oninput="onInputDayChange('selasasore')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotaselasasore" oninput="onInputDayChange('selasasore')"></td>
+                                </tr>
+                                <tr id="card_rabusore" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="rabusore" type="checkbox" value="3|sore" onchange="onCheckboxDayChange('rabusore')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Rabu</label></td>
+                                    <td><span id="badge_rabusore" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari3sore" class="form-control" id="darisore3|sore" oninput="onInputDayChange('rabusore')"></td>
+                                    <td><input type="time" name="sampai3sore" class="form-control" id="sampaisore3|sore" oninput="onInputDayChange('rabusore')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotarabusore" oninput="onInputDayChange('rabusore')"></td>
+                                </tr>
+                                <tr id="card_kamissore" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="kamissore" type="checkbox" value="4|sore" onchange="onCheckboxDayChange('kamissore')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Kamis</label></td>
+                                    <td><span id="badge_kamissore" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari4sore" class="form-control" id="darisore4|sore" oninput="onInputDayChange('kamissore')"></td>
+                                    <td><input type="time" name="sampai4sore" class="form-control" id="sampaisore4|sore" oninput="onInputDayChange('kamissore')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotakamissore" oninput="onInputDayChange('kamissore')"></td>
+                                </tr>
+                                <tr id="card_jumatsore" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="jumatsore" type="checkbox" value="5|sore" onchange="onCheckboxDayChange('jumatsore')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Jumat</label></td>
+                                    <td><span id="badge_jumatsore" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari5sore" class="form-control" id="darisore5|sore" oninput="onInputDayChange('jumatsore')"></td>
+                                    <td><input type="time" name="sampai5sore" class="form-control" id="sampaisore5|sore" oninput="onInputDayChange('jumatsore')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotajumatsore" oninput="onInputDayChange('jumatsore')"></td>
+                                </tr>
+                                <tr id="card_sabtusore" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="sabtusore" type="checkbox" value="6|sore" onchange="onCheckboxDayChange('sabtusore')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Sabtu</label></td>
+                                    <td><span id="badge_sabtusore" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari6sore" class="form-control" id="darisore6|sore" oninput="onInputDayChange('sabtusore')"></td>
+                                    <td><input type="time" name="sampai6sore" class="form-control" id="sampaisore6|sore" oninput="onInputDayChange('sabtusore')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotasabtusore" oninput="onInputDayChange('sabtusore')"></td>
+                                </tr>
+                                <tr id="card_minggusore" class="day-card" style="background:#f8fafc;">
+                                    <td><label style="margin:0; cursor:pointer; font-weight:600;"><input id="minggusore" type="checkbox" value="7|sore" onchange="onCheckboxDayChange('minggusore')" style="width:16px;height:16px;vertical-align:-3px;margin-right:5px;"> Minggu</label></td>
+                                    <td><span id="badge_minggusore" class="label label-default" style="font-size:10px;padding:3px 6px;">TUTUP</span></td>
+                                    <td><input type="time" name="dari7sore" class="form-control" id="darisore7|sore" oninput="onInputDayChange('minggusore')"></td>
+                                    <td><input type="time" name="sampai7sore" class="form-control" id="sampaisore7|sore" oninput="onInputDayChange('minggusore')"></td>
+                                    <td><input type="number" class="form-control" placeholder="30" id="kuotaminggusore" oninput="onInputDayChange('minggusore')"></td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
 
-                    <!-- Kamis Pagi -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_kamis"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="kamis" type="checkbox" value="4|pagi"
-                                        onchange="onCheckboxDayChange('kamis')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Kamis</b></span>
-                                <span id="badge_kamis" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotakamis"
-                                    oninput="onInputDayChange('kamis')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari4" class="form-control" id="dari4|pagi"
-                                    oninput="onInputDayChange('kamis')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai4" class="form-control" id="sampai4|pagi"
-                                    oninput="onInputDayChange('kamis')">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Jumat Pagi -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_jumat"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="jumat" type="checkbox" value="5|pagi"
-                                        onchange="onCheckboxDayChange('jumat')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Jumat</b></span>
-                                <span id="badge_jumat" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotajumat"
-                                    oninput="onInputDayChange('jumat')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari5" class="form-control" id="dari5|pagi"
-                                    oninput="onInputDayChange('jumat')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai5" class="form-control" id="sampai5|pagi"
-                                    oninput="onInputDayChange('jumat')">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Sabtu Pagi -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_sabtu"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="sabtu" type="checkbox" value="6|pagi"
-                                        onchange="onCheckboxDayChange('sabtu')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Sabtu</b></span>
-                                <span id="badge_sabtu" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotasabtu"
-                                    oninput="onInputDayChange('sabtu')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari6" class="form-control" id="dari6|pagi"
-                                    oninput="onInputDayChange('sabtu')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai6" class="form-control" id="sampai6|pagi"
-                                    oninput="onInputDayChange('sabtu')">
-                            </div>
-                        </div>
+                    <div class="hfs-note">
+                        <i class="fa fa-info-circle text-primary"></i>
+                        <b>Kuota di sini mengatur kapasitas SIMRS.</b> API BPJS <code>updatejadwaldokter</code> tidak
+                        menerima nilai kuota, jadi kapasitas resmi di HFIS tetap diatur dari portal HFIS. Panel
+                        <b>Kesiapan Jadwal</b> akan memperingatkan bila kuota SIMRS lebih besar dari kapasitas BPJS.
                     </div>
                 </div>
 
-                <h4
-                    style="margin-top:20px; margin-bottom:15px; border-bottom:2px solid #f0ad4e; padding-bottom:8px; color:#333;">
-                    <i class="fa fa-moon-o text-primary"></i> Jadwal Praktek Sore / Eksekutif
-                </h4>
-
-                <div class="row">
-                    <!-- Senin Sore -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_seninsore"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="seninsore" type="checkbox" value="1|sore"
-                                        onchange="onCheckboxDayChange('seninsore')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Senin
-                                        Sore</b></span>
-                                <span id="badge_seninsore" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotaseninsore"
-                                    oninput="onInputDayChange('seninsore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari1sore" class="form-control" id="darisore1|sore"
-                                    oninput="onInputDayChange('seninsore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai1sore" class="form-control" id="sampaisore1|sore"
-                                    oninput="onInputDayChange('seninsore')">
-                            </div>
-                        </div>
+                <!-- STEP 4: KIRIM -->
+                <div class="hfs-card" style="border-color:#bae6fd; background:#f8fcff;">
+                    <div class="hfs-card-title">
+                        <span class="hfs-num">4</span> Kirim ke BPJS HFIS
+                        <span class="hfs-sub">Ada konfirmasi sebelum data dikirim</span>
                     </div>
-
-                    <!-- Selasa Sore -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_selasasore"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="selasasore" type="checkbox" value="2|sore"
-                                        onchange="onCheckboxDayChange('selasasore')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Selasa
-                                        Sore</b></span>
-                                <span id="badge_selasasore" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotaselasasore"
-                                    oninput="onInputDayChange('selasasore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari2sore" class="form-control" id="darisore2|sore"
-                                    oninput="onInputDayChange('selasasore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai2sore" class="form-control" id="sampaisore2|sore"
-                                    oninput="onInputDayChange('selasasore')">
-                            </div>
-                        </div>
+                    <div style="font-size:12px; color:#334155; margin-bottom:12px;">
+                        <i class="fa fa-shield text-primary"></i> Pengiriman hanya <b>menambah/memperbarui</b> hari yang
+                        dicentang. Hari yang tidak dicentang <b>tidak ditutup</b> di BPJS. Pastikan panel
+                        <b>Kesiapan Jadwal</b> berstatus <b>Diizinkan</b>.
                     </div>
-
-                    <!-- Rabu Sore -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_rabusore"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="rabusore" type="checkbox" value="3|sore"
-                                        onchange="onCheckboxDayChange('rabusore')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Rabu
-                                        Sore</b></span>
-                                <span id="badge_rabusore" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotarabusore"
-                                    oninput="onInputDayChange('rabusore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari3sore" class="form-control" id="darisore3|sore"
-                                    oninput="onInputDayChange('rabusore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai3sore" class="form-control" id="sampaisore3|sore"
-                                    oninput="onInputDayChange('rabusore')">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Kamis Sore -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_kamissore"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="kamissore" type="checkbox" value="4|sore"
-                                        onchange="onCheckboxDayChange('kamissore')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Kamis
-                                        Sore</b></span>
-                                <span id="badge_kamissore" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotakamissore"
-                                    oninput="onInputDayChange('kamissore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari4sore" class="form-control" id="darisore4|sore"
-                                    oninput="onInputDayChange('kamissore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai4sore" class="form-control" id="sampaisore4|sore"
-                                    oninput="onInputDayChange('kamissore')">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Jumat Sore -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_jumatsore"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="jumatsore" type="checkbox" value="5|sore"
-                                        onchange="onCheckboxDayChange('jumatsore')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Jumat
-                                        Sore</b></span>
-                                <span id="badge_jumatsore" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotajumatsore"
-                                    oninput="onInputDayChange('jumatsore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari5sore" class="form-control" id="darisore5|sore"
-                                    oninput="onInputDayChange('jumatsore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai5sore" class="form-control" id="sampaisore5|sore"
-                                    oninput="onInputDayChange('jumatsore')">
-                            </div>
-                        </div>
-                    </div>
-
-                    <!-- Sabtu Sore -->
-                    <div class="col-md-2 col-sm-4 col-xs-6">
-                        <div class="well well-sm day-card" id="card_sabtusore"
-                            style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; transition: all 0.2s;">
-                            <label
-                                style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; cursor:pointer;">
-                                <span><input id="sabtusore" type="checkbox" value="6|sore"
-                                        onchange="onCheckboxDayChange('sabtusore')"
-                                        style="width:17px; height:17px; vertical-align:middle; cursor:pointer;"> <b
-                                        style="font-size:13px; margin-left:3px; vertical-align:middle;">Sabtu
-                                        Sore</b></span>
-                                <span id="badge_sabtusore" class="label label-default"
-                                    style="font-size:10px; padding:3px 6px;">TUTUP</span>
-                            </label>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Kuota Pasien:</label>
-                                <input type="number" class="form-control" placeholder="Contoh: 30" id="kuotasabtusore"
-                                    oninput="onInputDayChange('sabtusore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:5px;">
-                                <label style="font-size:11px;">Buka:</label>
-                                <input type="time" name="dari6sore" class="form-control" id="darisore6|sore"
-                                    oninput="onInputDayChange('sabtusore')">
-                            </div>
-                            <div class="form-group form-group-sm" style="margin-bottom:0;">
-                                <label style="font-size:11px;">Tutup:</label>
-                                <input type="time" name="sampai6sore" class="form-control" id="sampaisore6|sore"
-                                    oninput="onInputDayChange('sabtusore')">
-                            </div>
-                        </div>
-                    </div>
+                    <button type="button" class="btn btn-primary btn-lg" id="btnUbahHfis" onclick="ubahhfis()"
+                        style="font-weight:700;">
+                        <i class="fa fa-upload"></i> Kirim &amp; Simpan Jadwal ke BPJS HFIS
+                    </button>
                 </div>
 
+                <!-- TINDAKAN DARURAT -->
+                <details class="hfs-danger" style="margin-bottom:16px;">
+                    <summary style="cursor:pointer; font-weight:700; color:#991b1b; font-size:12.5px;">
+                        <i class="fa fa-exclamation-triangle"></i> Tindakan darurat — <b>mengirim</b> perubahan ke BPJS
+                        (klik untuk buka)
+                    </summary>
+                    <div style="font-size:11.5px; color:#7f1d1d; margin:10px 0;">
+                        Tombol di bawah ini <b>langsung mengubah jadwal di server BPJS</b> (dengan konfirmasi). Jangan
+                        dipakai untuk rutinitas harian.
+                    </div>
+                    <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                        <button type="button" class="btn btn-danger btn-xs" id="btnTutupHariIni"
+                            onclick="konfirmasiTutupHariIni()" style="font-weight:bold;">
+                            <i class="fa fa-ban"></i> Tutup Pelayanan Hari Ini (Dokter Berhalangan / Sakit)
+                        </button>
+                        <button type="button" class="btn btn-success btn-xs" id="btnPulihkanJadwal"
+                            onclick="konfirmasiPulihkanJadwal()" style="font-weight:bold;">
+                            <i class="fa fa-refresh"></i> Pulihkan Jadwal Normal SIMRS
+                        </button>
+                        <a href="{?=url([ADMIN, 'bridging_hfis', 'cutidokter'])?}"
+                            class="btn btn-warning btn-xs" style="font-weight:bold; color:#78350f;">
+                            <i class="fa fa-calendar-times-o"></i> Kelola Cuti Dokter &amp; DPJP Pengganti
+                        </a>
+                    </div>
+                </details>
             </div>
         </div>
     </div>
@@ -661,7 +621,8 @@
                 <div class="alert alert-info"
                     style="font-size:12px; border-radius:6px; padding:10px 14px; margin-bottom:15px;">
                     <i class="fa fa-info-circle"></i> Periksa ringkasan hari praktek di bawah ini sebelum mengirim ke
-                    BPJS. <b>Hari yang tidak dicentang otomatis menjadi TUTUP di BPJS HFIS dan Mobile JKN.</b>
+                    BPJS. <b>Hari yang tidak dicentang hanya tidak ikut dikirim; jadwal BPJS yang sudah ada TIDAK
+                        ditutup.</b> Pengiriman hanya menambah atau memperbarui hari yang dicentang.
                 </div>
 
                 <div class="panel panel-default"
@@ -682,7 +643,7 @@
 
                 <div style="margin-bottom:12px;">
                     <label style="color:#166534; font-size:12px; margin-bottom:4px; display:block;">
-                        <i class="fa fa-check-circle"></i> <b>Hari yang DIBUKA di BPJS HFIS (<span
+                        <i class="fa fa-check-circle"></i> <b>Hari yang DIBUKA / DIPERBARUI di BPJS HFIS (<span
                                 id="modalJumlahHariBuka">0</span> Hari):</b>
                     </label>
                     <div id="modalListHariBuka"
@@ -692,14 +653,17 @@
                 </div>
 
                 <div style="margin-bottom:15px;">
-                    <label style="color:#991b1b; font-size:12px; margin-bottom:4px; display:block;">
-                        <i class="fa fa-times-circle"></i> <b>Hari yang DITUTUP / LIBUR di BPJS HFIS:</b>
+                    <label style="color:#475569; font-size:12px; margin-bottom:4px; display:block;">
+                        <i class="fa fa-hand-paper-o"></i> <b>Hari yang tidak dikirim (dibiarkan apa adanya, tidak
+                            ditutup):</b>
                     </label>
                     <div id="modalListHariTutup"
-                        style="background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:8px 10px; font-size:11px; color:#991b1b;">
+                        style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:6px; padding:8px 10px; font-size:11px; color:#475569;">
                         <!-- Diisi via JS -->
                     </div>
                 </div>
+
+                <div id="modalCekBookingHariTutup" style="margin-bottom:12px;"></div>
 
                 <div class="well well-sm"
                     style="background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:12px; margin-bottom:0;">

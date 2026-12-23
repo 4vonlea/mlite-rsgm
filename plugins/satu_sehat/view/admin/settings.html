@@ -148,6 +148,26 @@
                             <p class="help-block">Kunjungan dalam rentang hari terakhir yang diperiksa ulang, termasuk hasil lab/radiologi/penyerahan obat yang menyusul.</p>
                         </div>
                         <div class="form-group">
+                            <label>Lookback Backfill (hari)</label>
+                            <input type="number" min="2" name="satu_sehat[auto_backfill_lookback]" class="form-control" value="{?=isset_or($satu_sehat.auto_backfill_lookback)?}" placeholder="92" />
+                            <p class="help-block">Sekali sehari cron memakai rentang ini untuk mengirim kunjungan lama (default 92 hari &asymp; 3 bulan). Kosongkan untuk default.</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Jam Mulai Backfill</label>
+                            <input type="text" name="satu_sehat[auto_backfill_at]" class="form-control" value="{?=isset_or($satu_sehat.auto_backfill_at)?}" placeholder="01:00" />
+                            <p class="help-block">Format HH:MM. Backfill hanya berjalan di dalam jendela jam ini sampai jam selesai di bawah. Kosongkan untuk default 01:00.</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Jam Selesai Backfill</label>
+                            <input type="text" name="satu_sehat[auto_backfill_until]" class="form-control" value="{?=isset_or($satu_sehat.auto_backfill_until)?}" placeholder="05:00" />
+                            <p class="help-block">Format HH:MM. Backfill berhenti sebelum jam ini supaya tidak mengganggu jam pelayanan; sisa kunjungan dilanjutkan malam berikutnya. Kosongkan untuk default 05:00.</p>
+                        </div>
+                        <div class="form-group">
+                            <label>Max Kunjungan Backfill</label>
+                            <input type="number" min="1" name="satu_sehat[auto_backfill_max]" class="form-control" value="{?=isset_or($satu_sehat.auto_backfill_max)?}" placeholder="300" />
+                            <p class="help-block">Batas kunjungan per run backfill (default 300). Run berikutnya melanjutkan lewat offset terpisah, jadi aman untuk bertahap.</p>
+                        </div>
+                        <div class="form-group">
                             <label>Base URL Aplikasi</label>
                             <button type="button" id="btnUseCurrentUrl" class="btn btn-xs btn-default pull-right" style="margin-bottom: 4px;">Gunakan URL Saat Ini</button>
                             <input type="text" name="satu_sehat[auto_baseurl]" id="auto_baseurl" class="form-control" value="{?=isset_or($satu_sehat.auto_baseurl)?}" placeholder="http://localhost/mlite-rsgm" />

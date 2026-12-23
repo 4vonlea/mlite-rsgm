@@ -9,13 +9,21 @@
  * Karena itu cron ini memakai HTTP GET ke base URL aplikasi.
  *
  * Penggunaan CLI:
- *   php cron_satusehat.php [--force] [--dry-run] [--max=50] [--trigger=manual]
+ *   php cron_satusehat.php [--force] [--dry-run] [--max=50] [--trigger=manual] [--backfill]
  *
  * Keterangan:
  *   --force    : tetap jalan meski setting auto_send = 0
  *   --dry-run  : hanya tampilkan rencana, tidak mengirim
  *   --max=N    : batasi jumlah kunjungan yang diproses (default 200)
  *   --trigger=S: label pemicu pada log monitoring (default: cron)
+ *   --backfill : paksa mode backfill (lookback besar) sekarang, tanpa menunggu jadwal
+ *   --lookback=N : override jumlah hari lookback (menonaktifkan backfill otomatis)
+ *
+ * Backfill otomatis (sekali sehari):
+ *   Diatur lewat Pengaturan Satu Sehat -> "Lookback Backfill (hari)",
+ *   "Jam Backfill", dan "Max Kunjungan Backfill". Pada tick cron pertama
+ *   setelah jam tersebut, cron memakai lookback besar dengan offset sendiri,
+ *   lalu kembali normal (lookback harian) sampai hari berikutnya.
  *
  * Penjadwalan:
  *   Windows : jalankan run_satusehat_sync.bat via Task Scheduler
@@ -59,22 +67,61 @@ class SatuSehatCliMain extends \Systems\Main
     }
 }
 
+/**
+ * Normalisasi batas bulan: menerima YYYY-MM atau YYYY-MM-DD.
+ * Mengembalikan Y-m-d, atau null jika tidak valid.
+ */
+function satusehat_month_bound($val, $endOfMonth = false)
+{
+    $val = trim((string) $val);
+    if (preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $val, $m)) {
+        $y = (int) $m[1];
+        $mo = (int) $m[2];
+        $d = (int) $m[3];
+        if ($y < 2000 || $y > 2100 || $mo < 1 || $mo > 12 || $d < 1 || $d > 31) {
+            return null;
+        }
+        return $val;
+    }
+    if (preg_match('/^(\d{4})-(\d{2})$/', $val, $m)) {
+        $y = (int) $m[1];
+        $mo = (int) $m[2];
+        if ($y < 2000 || $y > 2100 || $mo < 1 || $mo > 12) {
+            return null;
+        }
+        $first = sprintf('%04d-%02d-01', $y, $mo);
+        return $endOfMonth ? date('Y-m-t', strtotime($first)) : $first;
+    }
+    return null;
+}
+
 $argvList = array_slice($argv, 1);
 $force = in_array('--force', $argvList, true);
 $dryRun = in_array('--dry-run', $argvList, true);
 $max = 200;
+$maxOverride = false;
 $lookbackOverride = null;
 $trigger = 'cron';
+$triggerOverride = false;
+$forceBackfill = in_array('--backfill', $argvList, true);
+$rangeFromArg = null;
+$rangeToArg = null;
 foreach ($argvList as $arg) {
     if (strpos($arg, '--max=') === 0) {
         $max = max(1, (int) substr($arg, 6));
+        $maxOverride = true;
     } elseif (strpos($arg, '--lookback=') === 0) {
         $lookbackOverride = max(1, (int) substr($arg, 11));
+    } elseif (strpos($arg, '--from=') === 0) {
+        $rangeFromArg = satusehat_month_bound(substr($arg, 7), false);
+    } elseif (strpos($arg, '--to=') === 0) {
+        $rangeToArg = satusehat_month_bound(substr($arg, 5), true);
     } elseif (strpos($arg, '--trigger=') === 0) {
         $trigger = preg_replace('/[^a-zA-Z0-9_-]/', '', substr($arg, 10));
         if ($trigger === '') {
             $trigger = 'cron';
         }
+        $triggerOverride = true;
     }
 }
 
@@ -91,8 +138,51 @@ echo "  Waktu Eksekusi : {$now}\n";
 echo "  Mode           : " . ($dryRun ? 'DRY-RUN' : 'KIRIM') . ($force ? ' (force)' : '') . "\n";
 echo "====================================================================\n\n";
 
+// Job rentang bulan (dibuat dari halaman Monitoring Auto-Send).
+$rangeJob = \Plugins\Satu_Sehat\Admin::readAutoSendRangeJob();
+$rangeJobActive = \Plugins\Satu_Sehat\Admin::autoSendRangeJobActive($rangeJob);
+
+$rangeMode = false;
+$rangeManual = false;
+$rangeFrom = null;
+$rangeTo = null;
+$rangeTotal = 0;
+$rangeTotalKnown = false;
+$rangeOffsetStart = 0;
+$rangeCancelled = false;
+$rangeDays = 0;
+
+if (($rangeFromArg === null) !== ($rangeToArg === null)) {
+    echo "[GAGAL] --from dan --to harus dipakai bersamaan.\n";
+    exit(1);
+}
+if ($rangeFromArg !== null && $rangeToArg !== null) {
+    if ($rangeFromArg > $rangeToArg) {
+        echo "[GAGAL] --from tidak boleh lebih besar dari --to.\n";
+        exit(1);
+    }
+    $rangeMode = true;
+    $rangeManual = true;
+    $rangeFrom = $rangeFromArg;
+    $rangeTo = $rangeToArg;
+} elseif ($rangeJobActive && is_array($rangeJob)) {
+    $jFrom = satusehat_month_bound(isset($rangeJob['from']) ? $rangeJob['from'] : '', false);
+    $jTo = satusehat_month_bound(isset($rangeJob['to']) ? $rangeJob['to'] : '', true);
+    if ($jFrom !== null && $jTo !== null && $jFrom <= $jTo) {
+        $rangeMode = true;
+        $rangeFrom = $jFrom;
+        $rangeTo = $jTo;
+        $rangeTotal = max(0, (int) (isset($rangeJob['total']) ? $rangeJob['total'] : 0));
+        $rangeTotalKnown = true;
+        $rangeOffsetStart = max(0, (int) (isset($rangeJob['offset']) ? $rangeJob['offset'] : 0));
+    }
+}
+if ($rangeMode) {
+    $rangeDays = (int) floor((strtotime($rangeTo) - strtotime($rangeFrom)) / 86400) + 1;
+}
+
 $enabled = (string) $core->settings->get('satu_sehat.auto_send');
-if ($enabled !== '1' && !$force) {
+if ($enabled !== '1' && !$force && !$rangeMode) {
     echo "Auto-send nonaktif (satu_sehat.auto_send != 1). Gunakan --force untuk memaksa.\n";
     exit(0);
 }
@@ -101,9 +191,54 @@ $lookback = (int) $core->settings->get('satu_sehat.auto_lookback');
 if ($lookback < 1) {
     $lookback = 7;
 }
-if ($lookbackOverride !== null) {
+if ($lookbackOverride !== null && !$rangeMode) {
     $lookback = $lookbackOverride;
 }
+
+// Backfill otomatis: sekali sehari memakai lookback besar (default 3 bulan).
+$dailyLookback = $lookback;
+$backfillLookback = (int) $core->settings->get('satu_sehat.auto_backfill_lookback');
+if ($backfillLookback < 2) {
+    $backfillLookback = 92;
+}
+$backfillMax = (int) $core->settings->get('satu_sehat.auto_backfill_max');
+if ($backfillMax < 1) {
+    $backfillMax = 300;
+}
+$backfillAt = trim((string) $core->settings->get('satu_sehat.auto_backfill_at'));
+if (!preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $backfillAt)) {
+    $backfillAt = '01:00';
+}
+$backfillUntil = trim((string) $core->settings->get('satu_sehat.auto_backfill_until'));
+if (!preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $backfillUntil)) {
+    $backfillUntil = '05:00';
+}
+$windowStart = strtotime(date('Y-m-d') . ' ' . $backfillAt);
+$windowEnd = strtotime(date('Y-m-d') . ' ' . $backfillUntil);
+// Jendela terbalik (selesai <= mulai) tidak didukung: pakai default 01:00-05:00
+// supaya backfill tidak diam-diam tidak pernah berjalan.
+if ($windowStart === false || $windowEnd === false || $windowEnd <= $windowStart) {
+    $backfillAt = '01:00';
+    $backfillUntil = '05:00';
+    $windowStart = strtotime(date('Y-m-d') . ' 01:00');
+    $windowEnd = strtotime(date('Y-m-d') . ' 05:00');
+}
+$windowSeconds = $windowEnd - $windowStart;
+$inWindow = time() >= $windowStart && time() < $windowEnd;
+
+$backfillMode = false;
+$backfillDeadline = 0;
+$backfillStoppedEarly = false;
+
+// Job rentang hanya jalan di jendela malam. Di luar jendela, tick 5 menit
+// tetap menjalankan mode normal supaya kunjungan baru tidak tertunda.
+if ($rangeMode && !$rangeManual && !$inWindow) {
+    echo "Rentang        : job menunggu jendela {$backfillAt}-{$backfillUntil} ({$rangeFrom} s/d {$rangeTo}, "
+        . ($rangeTotalKnown ? $rangeTotal : '?') . " kunjungan, progres {$rangeOffsetStart})\n";
+    echo "               : mode normal dilanjutkan untuk tick ini.\n";
+    $rangeMode = false;
+}
+
 $baseUrl = trim((string) $core->settings->get('satu_sehat.auto_baseurl'));
 $baseUrl = rtrim($baseUrl, '/');
 
@@ -124,6 +259,72 @@ if ($lockHandle === false || !flock($lockHandle, LOCK_EX | LOCK_NB)) {
     exit(0);
 }
 
+// Tentukan mode backfill setelah lock didapat, supaya penanda harian tidak
+// terpakai oleh tick cron yang kalah balapan dengan proses lain.
+if (!$rangeMode && $lookbackOverride === null && $backfillLookback > $dailyLookback) {
+    $backfillMarker = $lockDir . '/satusehat_auto.backfill.last';
+    $today = date('Y-m-d');
+
+    if ($forceBackfill) {
+        $backfillMode = true;
+        // Run manual tetap dibatasi durasi yang sama dengan jadwal.
+        $backfillDeadline = time() + max(3600, $windowSeconds);
+    } else {
+        $lastBackfill = is_file($backfillMarker) ? trim((string) @file_get_contents($backfillMarker)) : '';
+        // Hanya jalan di dalam jendela (default 01:00-05:00), tidak mengejar siang hari.
+        if ($inWindow && $lastBackfill !== $today) {
+            $backfillMode = true;
+            $backfillDeadline = $windowEnd;
+        }
+    }
+    if ($backfillMode) {
+        $lookback = $backfillLookback;
+        // --max pada cron 5 menit (mis. --max=20) TIDAK boleh mengecilkan backfill.
+        // Angka --max hanya dihormati bila user memakai flag --backfill eksplisit.
+        if (!$maxOverride || !$forceBackfill) {
+            $max = $backfillMax;
+        }
+        if (!$triggerOverride || !$forceBackfill) {
+            $trigger = 'backfill';
+        }
+        if (!$dryRun) {
+            @file_put_contents($backfillMarker, $today);
+        }
+    }
+}
+
+// Mode rentang bulan: menang atas backfill harian, punya offset sendiri.
+if ($rangeMode) {
+    if (!$maxOverride || !$rangeManual) {
+        $max = $backfillMax;
+    }
+    if (!$triggerOverride || !$rangeManual) {
+        $trigger = 'range';
+    }
+    $backfillDeadline = $rangeManual ? (time() + max(3600, $windowSeconds)) : $windowEnd;
+
+    if (!$rangeManual && !$dryRun && is_array($rangeJob)) {
+        $rangeJob['status'] = 'running';
+        if (empty($rangeJob['started_at'])) {
+            $rangeJob['started_at'] = date('Y-m-d H:i:s');
+        }
+        $rangeJob['last_run_at'] = date('Y-m-d H:i:s');
+        \Plugins\Satu_Sehat\Admin::writeAutoSendRangeJob($rangeJob);
+    }
+}
+
+if ($rangeMode) {
+    echo "Rentang        : {$rangeFrom} s/d {$rangeTo} ({$rangeDays} hari, max {$max})\n";
+    echo "Progres        : {$rangeOffsetStart}" . ($rangeTotalKnown ? " / {$rangeTotal}" : '') . " kunjungan\n";
+} else {
+    echo "Backfill       : " . ($backfillMode
+        ? "aktif (lookback {$lookback} hari, max {$max}, jendela {$backfillAt}-{$backfillUntil})"
+        : ($lookbackOverride !== null
+            ? "nonaktif (override --lookback={$lookbackOverride})"
+            : "standby (jendela {$backfillAt}-{$backfillUntil})")) . "\n";
+}
+
+$logLookback = $rangeMode ? $rangeDays : $lookback;
 $logId = 0;
 $logVisits = [];
 $logFailures = [];
@@ -164,7 +365,7 @@ try {
              (`started_at`, `mode`, `triggered_by`, `lookback`, `max_visits`, `status`)
              VALUES (?, ?, ?, ?, ?, 'running')"
         );
-        $logStmt->execute([$now, $dryRun ? 'dry-run' : 'run', $trigger, $lookback, $max]);
+        $logStmt->execute([$now, $dryRun ? 'dry-run' : 'run', $trigger, $logLookback, $max]);
         $logId = (int) $logPdo->lastInsertId();
     } catch (\Throwable $e) {
         $logId = 0;
@@ -175,11 +376,18 @@ try {
     // Offset bergilir agar kunjungan baru tidak terhalang limit ketika jumlah
     // kandidat dalam lookback lebih banyak dari --max.
     // Query kandidat terpusat di Admin::getAutoSendCandidates() (exclude Batal & auto-wrap offset).
-    $offsetFile = $lockDir . '/satusehat_auto.offset';
     $offset = 0;
-    $rows = $admin->getAutoSendCandidates($lookback, $max, $offset);
-
-    echo "Lookback       : {$lookback} hari (sejak {$cutoff})\n";
+    if ($rangeMode) {
+        // Offset job rentang disimpan di file JSON job (stabil, tidak bergilir).
+        $rows = $admin->getAutoSendCandidates($rangeDays, $max, $offset, null, $rangeFrom, $rangeTo, $rangeOffsetStart);
+    } else {
+        // Offset backfill dipisah agar tidak menggeser rotasi normal 7 hari,
+        // dan sebaliknya. Override manual juga memakai offset sendiri.
+        $useBackfillOffset = $backfillMode || $lookbackOverride !== null;
+        $offsetFile = $lockDir . ($useBackfillOffset ? '/satusehat_auto.backfill.offset' : '/satusehat_auto.offset');
+        $rows = $admin->getAutoSendCandidates($lookback, $max, $offset, $offsetFile);
+        echo "Lookback       : {$lookback} hari (sejak {$cutoff})\n";
+    }
     echo "Offset         : {$offset}\n";
     echo "Kandidat       : " . count($rows) . " kunjungan\n";
     echo "Base URL       : {$baseUrl}\n\n";
@@ -237,6 +445,30 @@ try {
     $flushAutoLog('running', 'Memindai ' . count($rows) . ' kandidat...');
 
     foreach ($rows as $reg) {
+        // Job rentang bisa dibatalkan dari halaman monitoring kapan saja.
+        if ($rangeMode && !$rangeManual && !$dryRun) {
+            $rangeCheck = \Plugins\Satu_Sehat\Admin::readAutoSendRangeJob();
+            if (!\Plugins\Satu_Sehat\Admin::autoSendRangeJobActive($rangeCheck) || !empty($rangeCheck['cancel_requested'])) {
+                $rangeCancelled = true;
+                echo "    ! STOP rentang: dibatalkan dari halaman monitoring.\n";
+                break;
+            }
+        }
+
+        // Batas jam: berhenti sebelum mulai kunjungan baru, supaya tidak ada
+        // kunjungan yang setengah jalan lalu terlewat oleh offset.
+        if (($backfillMode || $rangeMode) && $backfillDeadline > 0 && time() >= $backfillDeadline) {
+            $backfillStoppedEarly = true;
+            if ($rangeMode && $rangeManual) {
+                echo "    ! STOP rentang: batas durasi manual tercapai. Sisa kunjungan tidak dilanjutkan (mode manual).\n";
+            } elseif ($rangeMode) {
+                echo "    ! STOP rentang: batas jam {$backfillUntil} tercapai. Sisa kunjungan dilanjutkan malam berikutnya.\n";
+            } else {
+                echo "    ! STOP backfill: batas jam {$backfillUntil} tercapai. Sisa kunjungan dilanjutkan besok.\n";
+            }
+            break;
+        }
+
         $noRawat = isset($reg['no_rawat']) ? $reg['no_rawat'] : '';
         if ($noRawat === '') {
             continue;
@@ -415,10 +647,43 @@ try {
     }
 
     if (!$dryRun) {
-        $nextOffset = count($rows) < $max ? 0 : $offset + count($rows);
-        @file_put_contents($offsetFile, (string) $nextOffset);
-        if ($nextOffset > 0) {
-            echo "Offset berikutnya: {$nextOffset}\n";
+        if ($rangeMode) {
+            $rangeCompleted = (!$backfillStoppedEarly && !$rangeCancelled && count($rows) < $max);
+            $consumed = $rangeOffsetStart + $scannedCount;
+            if (!$rangeManual && is_array($rangeJob)) {
+                $rangeJob['last_run_at'] = date('Y-m-d H:i:s');
+                if ($rangeCancelled) {
+                    $rangeJob['status'] = 'cancelled';
+                    $rangeJob['finished_at'] = date('Y-m-d H:i:s');
+                    $rangeJob['offset'] = 0;
+                    $rangeJob['processed'] = $consumed;
+                } elseif ($rangeCompleted) {
+                    $rangeJob['status'] = 'done';
+                    $rangeJob['finished_at'] = date('Y-m-d H:i:s');
+                    $rangeJob['offset'] = 0;
+                    $rangeJob['processed'] = $rangeTotalKnown ? $rangeTotal : $consumed;
+                } else {
+                    $rangeJob['status'] = 'running';
+                    $rangeJob['offset'] = $consumed;
+                    $rangeJob['processed'] = $consumed;
+                }
+                \Plugins\Satu_Sehat\Admin::writeAutoSendRangeJob($rangeJob);
+            }
+            echo "Progres rentang: {$consumed}" . ($rangeTotalKnown ? " / {$rangeTotal}" : '')
+                . ($rangeCompleted ? ' (selesai)' : '') . "\n";
+        } else {
+            if ($backfillStoppedEarly) {
+                // Lanjutkan dari kunjungan yang belum sempat diproses.
+                $nextOffset = $offset + $scannedCount;
+            } elseif (count($rows) < $max) {
+                $nextOffset = 0;
+            } else {
+                $nextOffset = $offset + count($rows);
+            }
+            @file_put_contents($offsetFile, (string) $nextOffset);
+            if ($nextOffset > 0) {
+                echo "Offset berikutnya: {$nextOffset}\n";
+            }
         }
     }
 
@@ -426,6 +691,20 @@ try {
     echo "  Laporan Akhir (" . date('Y-m-d H:i:s') . ")\n";
     echo "  Kunjungan belum closing : {$notClosed}\n";
     echo "  Kunjungan diproses      : {$totalVisits}\n";
+    if ($rangeMode) {
+        echo "  Rentang                 : {$rangeFrom} s/d {$rangeTo}\n";
+    }
+    if ($backfillStoppedEarly) {
+        if ($rangeMode && $rangeManual) {
+            echo "  Rentang berhenti        : batas durasi manual (tidak dilanjutkan)\n";
+        } else {
+            echo "  " . ($rangeMode ? 'Rentang berhenti        ' : 'Backfill berhenti       ')
+                . ": batas jam {$backfillUntil} (lanjut " . ($rangeMode ? 'malam berikutnya' : 'besok') . ")\n";
+        }
+    }
+    if ($rangeCancelled) {
+        echo "  Rentang dibatalkan      : dari halaman monitoring\n";
+    }
     echo "  Langkah dikirim         : {$totalSteps}\n";
     echo "  Berhasil                : {$totalOk}\n";
     echo "  Gagal                   : {$totalFail}\n";
@@ -436,6 +715,9 @@ try {
         $logSummary = "Kunjungan diproses: {$totalVisits}, langkah: {$totalSteps}, berhasil: {$totalOk}, gagal: {$totalFail}";
         if ($notClosed > 0) {
             $logSummary .= ", belum closing: {$notClosed}";
+        }
+        if ($rangeMode) {
+            $logSummary .= ", rentang {$rangeFrom} s/d {$rangeTo}";
         }
         $flushAutoLog($logStatus, $logSummary, true);
     }

@@ -303,6 +303,61 @@
         </div>
     </div>
 
+    {if: ($auto_is_admin == '1')}
+    <div class="am-panel">
+        <div class="am-panel-head">
+            <i class="fa fa-calendar"></i> Kirim Rentang Bulan (Terjadwal Malam)
+        </div>
+        <div class="am-panel-body">
+            <p style="font-size: 12px; margin-bottom: 10px;">
+                Pilih bulan awal dan akhir. Job berjalan otomatis pada jendela
+                <strong>{$auto_settings.auto_backfill_at}</strong>&ndash;<strong>{$auto_settings.auto_backfill_until}</strong>,
+                maksimal <strong>{$auto_settings.auto_backfill_max}</strong> kunjungan per malam, sampai seluruh rentang selesai.
+                Data yang sudah terkirim tidak dikirim ulang.
+            </p>
+            <div class="row">
+                <div class="col-sm-3">
+                    <label style="font-size: 12px;">Dari Bulan</label>
+                    <select id="amRangeFrom" class="form-control input-sm">{?=$auto_range_from_options?}</select>
+                </div>
+                <div class="col-sm-3">
+                    <label style="font-size: 12px;">Sampai Bulan</label>
+                    <select id="amRangeTo" class="form-control input-sm">{?=$auto_range_to_options?}</select>
+                </div>
+                <div class="col-sm-6" style="padding-top: 22px;">
+                    <button type="button" id="btnAmRangePreview" class="btn btn-default btn-sm">
+                        <i class="fa fa-calculator"></i> Hitung Kunjungan
+                    </button>
+                    <button type="button" id="btnAmRangeStart" class="btn btn-primary btn-sm">
+                        <i class="fa fa-calendar-check-o"></i> Jadwalkan Kirim
+                    </button>
+                </div>
+            </div>
+            <div id="amRangeInfo" class="text-muted" style="font-size: 12px; margin-top: 8px;"></div>
+
+            {if: !empty($auto_range_job)}
+            <div class="alert alert-{$auto_range_job.status_class}" style="margin-top: 10px; margin-bottom: 0; font-size: 12px;">
+                <strong>Job terakhir:</strong>
+                {$auto_range_job.from_label} &ndash; {$auto_range_job.to_label}
+                &middot; Status: <strong>{$auto_range_job.status_label}</strong>
+                &middot; Progres: <strong>{$auto_range_job.processed}</strong> / {$auto_range_job.total} kunjungan
+                {if: ($auto_range_job.status == 'queued')}
+                <br><span class="text-muted">Menunggu jendela {$auto_settings.auto_backfill_at}&ndash;{$auto_settings.auto_backfill_until} berikutnya.</span>
+                {/if}
+                {if: ($auto_range_job.status == 'running')}
+                <br><span class="text-muted">Terakhir jalan: {$auto_range_job.last_run_at}. Lanjut otomatis malam berikutnya.</span>
+                {/if}
+                {if: ($auto_range_job.active == '1')}
+                <button type="button" id="btnAmRangeCancel" class="btn btn-warning btn-xs" style="margin-left: 8px;">
+                    <i class="fa fa-times"></i> Batalkan
+                </button>
+                {/if}
+            </div>
+            {/if}
+        </div>
+    </div>
+    {/if}
+
     <div id="amAjaxPreviewPanel" class="am-panel" style="display: none;">
         <div class="am-panel-head">
             Hasil Simulasi Antrean &amp; Blocker (Tidak Mengirim Data)
@@ -381,6 +436,13 @@
                 <li>Tempel perintah di bawah ke <strong>Script Content</strong> lalu simpan &amp; klik <strong>Execute</strong> sekali untuk memverifikasi:</li>
             </ol>
             <div class="am-code-box" id="amCronCmdText">{$auto_cron_command|e}</div>
+            <p style="font-size: 12px; margin-top: 8px;">
+                Backfill otomatis tidak butuh cron tambahan: hanya berjalan di jendela
+                <strong>{$auto_settings.auto_backfill_at}</strong> sampai <strong>{$auto_settings.auto_backfill_until}</strong>,
+                memakai lookback <strong>{$auto_settings.auto_backfill_lookback}</strong> hari dengan maksimal
+                <strong>{$auto_settings.auto_backfill_max}</strong> kunjungan. Sisa kunjungan dilanjutkan malam berikutnya.
+                Atur di Pengaturan Satu Sehat.
+            </p>
             <div style="margin-top: 8px;">
                 <button type="button" class="btn btn-default btn-xs" id="btnCopyCronCmd">
                     <i class="fa fa-copy"></i> Salin Perintah Cron SLEMP
@@ -651,6 +713,9 @@
         resetOffset: "{?=url([ADMIN, 'satu_sehat', 'autosendresetoffset'])?}",
         tailLog: "{?=url([ADMIN, 'satu_sehat', 'autosendtaillog'])?}",
         runDetail: "{?=url([ADMIN, 'satu_sehat', 'autosendrundetail'])?}",
+        rangePreview: "{?=url([ADMIN, 'satu_sehat', 'autosendrangepreview'])?}",
+        rangeStart: "{?=url([ADMIN, 'satu_sehat', 'autosendrangestart'])?}",
+        rangeCancel: "{?=url([ADMIN, 'satu_sehat', 'autosendrangecancel'])?}",
         dataResponse: "{?=url([ADMIN, 'satu_sehat', 'response'])?}"
     };
 
@@ -960,6 +1025,62 @@
         }, 'json').fail(function(xhr) {
             setBusy(false);
             alert('Gagal mereset offset (HTTP ' + xhr.status + ').');
+        });
+    });
+
+    function amRangeError(xhr, fallback) {
+        if (xhr && xhr.responseJSON && xhr.responseJSON.message) {
+            return xhr.responseJSON.message;
+        }
+        return fallback + ' (HTTP ' + ((xhr && xhr.status) || '?') + ')';
+    }
+
+    $('#btnAmRangePreview').on('click', function() {
+        var from = $('#amRangeFrom').val();
+        var to = $('#amRangeTo').val();
+        $('#amRangeInfo').text('Menghitung...');
+        $.post(urls.rangePreview, { from: from, to: to }, function(res) {
+            if (res.status === 'ok') {
+                $('#amRangeInfo').html(
+                    '<strong>' + res.total + '</strong> kunjungan pada ' +
+                    res.from_label + ' &ndash; ' + res.to_label +
+                    ' (' + res.days + ' hari) &middot; perkiraan <strong>' +
+                    (res.nights || 0) + ' malam</strong> dengan maks ' +
+                    res.max + ' kunjungan/malam.'
+                );
+            } else {
+                $('#amRangeInfo').text(res.message || 'Gagal menghitung.');
+            }
+        }, 'json').fail(function(xhr) {
+            $('#amRangeInfo').text('Gagal: ' + amRangeError(xhr, 'Gagal menghitung'));
+        });
+    });
+
+    $('#btnAmRangeStart').on('click', function() {
+        var from = $('#amRangeFrom').val();
+        var to = $('#amRangeTo').val();
+        if (!confirm('Jadwalkan kirim data ' + from + ' sampai ' + to + '? Job berjalan otomatis pada jendela malam.')) {
+            return;
+        }
+        var btn = $(this).prop('disabled', true);
+        $.post(urls.rangeStart, { from: from, to: to }, function(res) {
+            alert(res.message || 'Job dijadwalkan.');
+            window.location.reload();
+        }, 'json').fail(function(xhr) {
+            alert('Gagal: ' + amRangeError(xhr, 'Gagal menjadwalkan'));
+            btn.prop('disabled', false);
+        });
+    });
+
+    $('#btnAmRangeCancel').on('click', function() {
+        if (!confirm('Batalkan job rentang ini?')) {
+            return;
+        }
+        $.post(urls.rangeCancel, {}, function(res) {
+            alert(res.message || 'Job dibatalkan.');
+            window.location.reload();
+        }, 'json').fail(function(xhr) {
+            alert('Gagal: ' + amRangeError(xhr, 'Gagal membatalkan'));
         });
     });
 

@@ -8884,14 +8884,41 @@ class Admin extends AdminModule
         $this->notify('failure', 'Anda tidak memiliki hak akses untuk halaman ini.');
         redirect(url([ADMIN, 'satu_sehat', 'praktisi']));
     }
+    $normBackfillAt = null;
+    $normBackfillUntil = null;
     foreach ($_POST['satu_sehat'] as $key => $val) {
       if ($key === 'auto_baseurl') {
         $val = rtrim(trim((string) $val), '/');
       } elseif ($key === 'auto_interval' || $key === 'auto_lookback') {
         $num = (int) $val;
         $val = (string) ($num >= 1 ? $num : ($key === 'auto_interval' ? 15 : 7));
+      } elseif ($key === 'auto_backfill_lookback' || $key === 'auto_backfill_max') {
+        $num = (int) $val;
+        $default = $key === 'auto_backfill_lookback' ? 92 : 300;
+        $val = (string) ($num >= 1 ? $num : $default);
+      } elseif ($key === 'auto_backfill_at' || $key === 'auto_backfill_until') {
+        $val = trim((string) $val);
+        $default = $key === 'auto_backfill_until' ? '05:00' : '01:00';
+        if (!preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $val)) {
+          $val = $default;
+        } else {
+          $parts = explode(':', $val);
+          $val = str_pad($parts[0], 2, '0', STR_PAD_LEFT) . ':' . $parts[1];
+        }
+        if ($key === 'auto_backfill_at') {
+          $normBackfillAt = $val;
+        } else {
+          $normBackfillUntil = $val;
+        }
       }
       $this->settings('satu_sehat', $key, $val);
+    }
+
+    // Jendela terbalik membuat backfill tidak pernah berjalan; kembalikan ke default.
+    if ($normBackfillAt !== null && $normBackfillUntil !== null && $normBackfillUntil <= $normBackfillAt) {
+      $this->settings('satu_sehat', 'auto_backfill_at', '01:00');
+      $this->settings('satu_sehat', 'auto_backfill_until', '05:00');
+      $this->notify('failure', 'Jam selesai backfill harus setelah jam mulai. Dikembalikan ke 01:00-05:00.');
     }
 
     $this->notify('success', 'Pengaturan telah disimpan');
@@ -9543,6 +9570,10 @@ class Admin extends AdminModule
       'auto_send' => (string) $this->settings('satu_sehat.auto_send'),
       'auto_interval' => (string) $this->settings('satu_sehat.auto_interval'),
       'auto_lookback' => (string) $this->settings('satu_sehat.auto_lookback'),
+      'auto_backfill_lookback' => (string) $this->settings('satu_sehat.auto_backfill_lookback'),
+      'auto_backfill_max' => (string) $this->settings('satu_sehat.auto_backfill_max'),
+      'auto_backfill_at' => (string) $this->settings('satu_sehat.auto_backfill_at'),
+      'auto_backfill_until' => (string) $this->settings('satu_sehat.auto_backfill_until'),
       'auto_baseurl' => (string) $this->settings('satu_sehat.auto_baseurl'),
     ];
     if ($auto['auto_interval'] === '' || (int) $auto['auto_interval'] < 1) {
@@ -9550,6 +9581,18 @@ class Admin extends AdminModule
     }
     if ($auto['auto_lookback'] === '' || (int) $auto['auto_lookback'] < 1) {
       $auto['auto_lookback'] = '7';
+    }
+    if ($auto['auto_backfill_lookback'] === '' || (int) $auto['auto_backfill_lookback'] < 2) {
+      $auto['auto_backfill_lookback'] = '92';
+    }
+    if ($auto['auto_backfill_max'] === '' || (int) $auto['auto_backfill_max'] < 1) {
+      $auto['auto_backfill_max'] = '300';
+    }
+    if (!preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $auto['auto_backfill_at'])) {
+      $auto['auto_backfill_at'] = '01:00';
+    }
+    if (!preg_match('/^([01]?\d|2[0-3]):[0-5]\d$/', $auto['auto_backfill_until'])) {
+      $auto['auto_backfill_until'] = '05:00';
     }
 
     $runs = [];
@@ -9576,6 +9619,10 @@ class Admin extends AdminModule
           $runs[$i]['mode_label'] = (isset($run['mode']) && $run['mode'] === 'dry-run') ? 'Dry-Run' : 'Kirim';
           if ($trig === 'cron') {
             $runs[$i]['trigger_label'] = 'Cron';
+          } elseif ($trig === 'backfill') {
+            $runs[$i]['trigger_label'] = 'Backfill';
+          } elseif ($trig === 'range') {
+            $runs[$i]['trigger_label'] = 'Rentang';
           } elseif ($trig === 'web-manual') {
             $runs[$i]['trigger_label'] = 'Web Live';
           } else {
@@ -9709,6 +9756,7 @@ class Admin extends AdminModule
     $cronCommand = $phpDisplay . ' ' . $scriptPath . ' >> ' . $logPath . ' 2>&1';
 
     $diag = $this->_buildAutoSendDiagnostics($auto, $tableReady, $runs, $cronRun, $isStale, $php !== '');
+    $rangeView = $this->_buildAutoSendRangeView();
 
     return $this->draw('monitoring.auto.send.html', [
       'auto_settings' => $auto,
@@ -9729,6 +9777,9 @@ class Admin extends AdminModule
       'auto_detected_url' => rtrim((string) url(), '/'),
       'auto_response_url' => url([ADMIN, 'satu_sehat', 'response']),
       'auto_diag' => $diag,
+      'auto_range_job' => $rangeView['job'],
+      'auto_range_from_options' => $rangeView['from_options'],
+      'auto_range_to_options' => $rangeView['to_options'],
     ]);
   }
 
@@ -10225,10 +10276,127 @@ class Admin extends AdminModule
       @mkdir($tmpDir, 0775, true);
     }
     $ok = @file_put_contents($tmpDir . DIRECTORY_SEPARATOR . 'satusehat_auto.offset', '0') !== false;
+
+    // Job rentang bulan menyimpan offset di file JSON; ikut direset agar tombol
+    // "Reset Offset" benar-benar mengulang dari kunjungan terbaru.
+    $rangeJob = self::readAutoSendRangeJob();
+    if (is_array($rangeJob) && self::autoSendRangeJobActive($rangeJob)) {
+      $rangeJob['offset'] = 0;
+      $rangeJob['processed'] = 0;
+      $rangeJob['status'] = 'queued';
+      $rangeJob['cancel_requested'] = false;
+      self::writeAutoSendRangeJob($rangeJob);
+    }
+
     $this->_jsonResponse([
       'status' => $ok ? 'ok' : 'error',
       'offset' => 0,
       'message' => $ok ? 'Offset antrean direset ke 0 (kunjungan terbaru).' : 'Gagal menulis file tmp/satusehat_auto.offset (cek izin folder tmp/).',
+    ], $ok ? 200 : 500);
+  }
+
+  /**
+   * Perkiraan jumlah kunjungan pada rentang bulan (tanpa mengirim).
+   */
+  public function postAutoSendRangePreview()
+  {
+    $this->_requireAdminJson();
+
+    $from = $this->_autoSendParseMonth(isset($_POST['from']) ? $_POST['from'] : '', false);
+    $to = $this->_autoSendParseMonth(isset($_POST['to']) ? $_POST['to'] : '', true);
+    if ($from === null || $to === null || $from > $to) {
+      $this->_jsonResponse(['status' => 'error', 'message' => 'Rentang bulan tidak valid (bulan awal harus <= bulan akhir).'], 400);
+    }
+
+    $days = (int) floor((strtotime($to) - strtotime($from)) / 86400) + 1;
+    $total = $this->countAutoSendCandidates($days, $from, $to);
+    $maxPerNight = (int) $this->settings('satu_sehat.auto_backfill_max');
+    if ($maxPerNight < 1) {
+      $maxPerNight = 300;
+    }
+    $nights = $total > 0 ? (int) ceil($total / $maxPerNight) : 0;
+    $this->_jsonResponse([
+      'status' => 'ok',
+      'from' => $from,
+      'to' => $to,
+      'from_label' => $this->_autoSendMonthLabel(substr($from, 0, 7)),
+      'to_label' => $this->_autoSendMonthLabel(substr($to, 0, 7)),
+      'days' => $days,
+      'total' => $total,
+      'max' => $maxPerNight,
+      'nights' => $nights,
+      'message' => $total . ' kunjungan pada rentang ini.',
+    ]);
+  }
+
+  /**
+   * Buat job kirim rentang bulan. Job dijalankan cron pada jendela backfill.
+   */
+  public function postAutoSendRangeStart()
+  {
+    $this->_requireAdminJson();
+
+    $from = $this->_autoSendParseMonth(isset($_POST['from']) ? $_POST['from'] : '', false);
+    $to = $this->_autoSendParseMonth(isset($_POST['to']) ? $_POST['to'] : '', true);
+    if ($from === null || $to === null || $from > $to) {
+      $this->_jsonResponse(['status' => 'error', 'message' => 'Rentang bulan tidak valid (bulan awal harus <= bulan akhir).'], 400);
+    }
+
+    $current = self::readAutoSendRangeJob();
+    if (is_array($current) && (string) (isset($current['status']) ? $current['status'] : '') === 'running') {
+      $this->_jsonResponse([
+        'status' => 'error',
+        'message' => 'Job rentang masih berjalan. Batalkan dulu sebelum membuat job baru.',
+      ], 409);
+    }
+
+    $days = (int) floor((strtotime($to) - strtotime($from)) / 86400) + 1;
+    $total = $this->countAutoSendCandidates($days, $from, $to);
+    $job = [
+      'from' => $from,
+      'to' => $to,
+      'label' => $this->_autoSendMonthLabel(substr($from, 0, 7)) . ' - ' . $this->_autoSendMonthLabel(substr($to, 0, 7)),
+      'total' => $total,
+      'processed' => 0,
+      'offset' => 0,
+      'status' => 'queued',
+      'cancel_requested' => false,
+      'requested_at' => date('Y-m-d H:i:s'),
+      'started_at' => null,
+      'last_run_at' => null,
+      'finished_at' => null,
+    ];
+    $ok = self::writeAutoSendRangeJob($job);
+    $this->_jsonResponse([
+      'status' => $ok ? 'ok' : 'error',
+      'job' => $job,
+      'message' => $ok
+        ? 'Job rentang dijadwalkan: ' . $job['label'] . ' (' . $total . ' kunjungan). Menunggu jendela cron malam.'
+        : 'Gagal menulis job ke tmp/satusehat_auto.range.json (cek izin folder tmp/).',
+    ], $ok ? 200 : 500);
+  }
+
+  /**
+   * Batalkan job rentang. Jika sedang berjalan, cron berhenti di kunjungan berikutnya.
+   */
+  public function postAutoSendRangeCancel()
+  {
+    $this->_requireAdminJson();
+
+    $job = self::readAutoSendRangeJob();
+    if (!is_array($job)) {
+      $this->_jsonResponse(['status' => 'error', 'message' => 'Tidak ada job rentang untuk dibatalkan.'], 404);
+    }
+
+    $job['cancel_requested'] = true;
+    if ((string) (isset($job['status']) ? $job['status'] : '') === 'queued') {
+      $job['status'] = 'cancelled';
+      $job['finished_at'] = date('Y-m-d H:i:s');
+    }
+    $ok = self::writeAutoSendRangeJob($job);
+    $this->_jsonResponse([
+      'status' => $ok ? 'ok' : 'error',
+      'message' => $ok ? 'Job rentang dibatalkan.' : 'Gagal menulis job ke tmp/satusehat_auto.range.json.',
     ], $ok ? 200 : 500);
   }
 
@@ -10404,33 +10572,46 @@ class Admin extends AdminModule
     }
   }
 
-  private function _autoSendCandidatesUnionSql()
+  private function _autoSendCandidatesUnionSql($until = null)
   {
+    $until = $until !== null ? trim((string) $until) : '';
+    $u1 = $until !== '' ? " AND r.`tgl_registrasi` <= :until1" : '';
+    $u2 = $until !== '' ? " AND r.`tgl_registrasi` <= :until2" : '';
+    $u3 = $until !== '' ? " AND r.`tgl_registrasi` <= :until3" : '';
     return "(SELECT DISTINCT r.`no_rawat`, r.`tgl_registrasi` FROM `reg_periksa` r
               JOIN `mlite_billing` b ON b.`no_rawat` = r.`no_rawat`
               WHERE r.`tgl_registrasi` >= :cutoff1 AND r.`stts` != 'Batal'
-                AND b.`tgl_billing` IS NOT NULL AND b.`tgl_billing` != '0000-00-00')
+                AND b.`tgl_billing` IS NOT NULL AND b.`tgl_billing` != '0000-00-00'{$u1})
             UNION
             (SELECT DISTINCT r.`no_rawat`, r.`tgl_registrasi` FROM `reg_periksa` r
               JOIN `kamar_inap` ki ON ki.`no_rawat` = r.`no_rawat`
               WHERE r.`tgl_registrasi` >= :cutoff2 AND r.`stts` != 'Batal'
-                AND ki.`tgl_keluar` IS NOT NULL AND ki.`tgl_keluar` != '0000-00-00')
+                AND ki.`tgl_keluar` IS NOT NULL AND ki.`tgl_keluar` != '0000-00-00'{$u2})
             UNION
             (SELECT DISTINCT r.`no_rawat`, r.`tgl_registrasi` FROM `reg_periksa` r
               JOIN `pemeriksaan_ralan` pr ON pr.`no_rawat` = r.`no_rawat`
               WHERE r.`tgl_registrasi` >= :cutoff3 AND r.`stts` != 'Batal'
                 AND r.`status_lanjut` = 'Ralan'
-                AND pr.`tgl_perawatan` IS NOT NULL AND pr.`tgl_perawatan` != '0000-00-00')";
+                AND pr.`tgl_perawatan` IS NOT NULL AND pr.`tgl_perawatan` != '0000-00-00'{$u3})";
   }
 
-  public function countAutoSendCandidates($lookback)
+  public function countAutoSendCandidates($lookback, $from = null, $to = null)
   {
     $lookback = max(1, (int) $lookback);
-    $cutoff = date('Y-m-d', strtotime('-' . ($lookback - 1) . ' days'));
+    $cutoff = ($from !== null && $from !== '')
+      ? (string) $from
+      : date('Y-m-d', strtotime('-' . ($lookback - 1) . ' days'));
+    $until = ($to !== null && $to !== '') ? (string) $to : null;
     try {
-      $sql = "SELECT COUNT(*) FROM (" . $this->_autoSendCandidatesUnionSql() . ") AS u";
+      $sql = "SELECT COUNT(*) FROM (" . $this->_autoSendCandidatesUnionSql($until) . ") AS u";
       $stmt = $this->core->db()->pdo()->prepare($sql);
-      $stmt->execute([':cutoff1' => $cutoff, ':cutoff2' => $cutoff, ':cutoff3' => $cutoff]);
+      $params = [':cutoff1' => $cutoff, ':cutoff2' => $cutoff, ':cutoff3' => $cutoff];
+      if ($until !== null) {
+        $params[':until1'] = $until;
+        $params[':until2'] = $until;
+        $params[':until3'] = $until;
+      }
+      $stmt->execute($params);
       return (int) $stmt->fetchColumn();
     } catch (\Throwable $e) {
       return 0;
@@ -10457,34 +10638,58 @@ class Admin extends AdminModule
    * Ambil daftar kandidat no_rawat yang sudah punya sinyal closing dalam rentang lookback.
    * Dipakai bersama oleh cron CLI dan Dry-Run di halaman monitoring agar urut & filternya seragam.
    *
+   * @param int $lookback Jumlah hari ke belakang.
+   * @param int $max Jumlah kunjungan maksimum per panggilan.
+   * @param int $offsetUsed Offset yang benar-benar dipakai (by-ref).
+   * @param string|null $offsetFile Path file offset; null = offset normal.
+   * @param string|null $from Tanggal awal (Y-m-d) untuk mode rentang.
+   * @param string|null $to Tanggal akhir (Y-m-d) untuk mode rentang.
+   * @param int|null $offsetStart Offset eksplisit (dipakai job rentang bulan).
    * @return array<int, array<string, mixed>>
    */
-  public function getAutoSendCandidates($lookback, $max, &$offsetUsed = 0)
+  public function getAutoSendCandidates($lookback, $max, &$offsetUsed = 0, $offsetFile = null, $from = null, $to = null, $offsetStart = null)
   {
     $lookback = max(1, (int) $lookback);
     $max = max(1, (int) $max);
-    $cutoff = date('Y-m-d', strtotime('-' . ($lookback - 1) . ' days'));
+    $cutoff = ($from !== null && $from !== '')
+      ? (string) $from
+      : date('Y-m-d', strtotime('-' . ($lookback - 1) . ' days'));
+    $until = ($to !== null && $to !== '') ? (string) $to : null;
 
     $offset = 0;
-    $offsetFile = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'satusehat_auto.offset';
-    if (is_file($offsetFile)) {
-      $offset = max(0, (int) @file_get_contents($offsetFile));
+    if ($offsetStart !== null) {
+      $offset = max(0, (int) $offsetStart);
+    } else {
+      if ($offsetFile === null || $offsetFile === '') {
+        $offsetFile = BASE_DIR . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'satusehat_auto.offset';
+      }
+      if (is_file($offsetFile)) {
+        $offset = max(0, (int) @file_get_contents($offsetFile));
+      }
     }
 
-    $unionSql = $this->_autoSendCandidatesUnionSql();
-    $runQuery = function ($queryOffset) use ($cutoff, $max, $unionSql) {
+    $unionSql = $this->_autoSendCandidatesUnionSql($until);
+    $runQuery = function ($queryOffset) use ($cutoff, $until, $max, $unionSql) {
       $sql = "SELECT u.`no_rawat`, u.`tgl_registrasi` FROM (" . $unionSql . ") AS u
               ORDER BY u.`tgl_registrasi` DESC, u.`no_rawat` DESC
               LIMIT " . (int) $queryOffset . ", " . $max;
 
       $stmt = $this->core->db()->pdo()->prepare($sql);
-      $stmt->execute([':cutoff1' => $cutoff, ':cutoff2' => $cutoff, ':cutoff3' => $cutoff]);
+      $params = [':cutoff1' => $cutoff, ':cutoff2' => $cutoff, ':cutoff3' => $cutoff];
+      if ($until !== null) {
+        $params[':until1'] = $until;
+        $params[':until2'] = $until;
+        $params[':until3'] = $until;
+      }
+      $stmt->execute($params);
       $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
       return is_array($rows) ? $rows : [];
     };
 
     $rows = $runQuery($offset);
-    if (count($rows) === 0 && $offset > 0) {
+    // Mode rentang punya offset stabil: jangan berputar balik ke awal saat
+    // offset melewati ujung (itu tanda rentang selesai, bukan perlu ulang).
+    if (count($rows) === 0 && $offset > 0 && $offsetStart === null) {
       $offset = 0;
       $rows = $runQuery(0);
     }
@@ -10496,6 +10701,174 @@ class Admin extends AdminModule
   {
     $offsetUsed = 0;
     return $this->getAutoSendCandidates($lookback, $max, $offsetUsed);
+  }
+
+  public static function autoSendRangeJobFile()
+  {
+    return BASE_DIR . DIRECTORY_SEPARATOR . 'tmp' . DIRECTORY_SEPARATOR . 'satusehat_auto.range.json';
+  }
+
+  public static function readAutoSendRangeJob()
+  {
+    $file = self::autoSendRangeJobFile();
+    if (!is_file($file)) {
+      return null;
+    }
+    $raw = @file_get_contents($file);
+    if (!is_string($raw) || trim($raw) === '') {
+      return null;
+    }
+    // Toleransi file yang ditulis dengan BOM UTF-8 (mis. dari editor Windows).
+    $raw = preg_replace('/^\xEF\xBB\xBF/', '', $raw);
+    $job = json_decode($raw, true);
+    return is_array($job) ? $job : null;
+  }
+
+  public static function writeAutoSendRangeJob($job)
+  {
+    if (!is_array($job)) {
+      return false;
+    }
+    $file = self::autoSendRangeJobFile();
+    $dir = dirname($file);
+    if (!is_dir($dir)) {
+      @mkdir($dir, 0775, true);
+    }
+    $json = json_encode($job, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+    if (!is_string($json)) {
+      return false;
+    }
+    return @file_put_contents($file, $json, LOCK_EX) !== false;
+  }
+
+  public static function autoSendRangeJobActive($job)
+  {
+    return is_array($job)
+      && in_array((string) (isset($job['status']) ? $job['status'] : ''), ['queued', 'running'], true);
+  }
+
+  private function _autoSendParseMonth($val, $endOfMonth = false)
+  {
+    $val = trim((string) $val);
+    if (!preg_match('/^(\d{4})-(\d{2})$/', $val, $m)) {
+      return null;
+    }
+    $y = (int) $m[1];
+    $mo = (int) $m[2];
+    if ($y < 2000 || $y > 2100 || $mo < 1 || $mo > 12) {
+      return null;
+    }
+    $first = sprintf('%04d-%02d-01', $y, $mo);
+    return $endOfMonth ? date('Y-m-t', strtotime($first)) : $first;
+  }
+
+  private function _autoSendMonthLabel($ym)
+  {
+    $names = [
+      1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+      'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+    ];
+    $ym = trim((string) $ym);
+    if (!preg_match('/^(\d{4})-(\d{2})$/', $ym, $m)) {
+      return $ym;
+    }
+    $mo = (int) $m[2];
+    return (isset($names[$mo]) ? $names[$mo] : $mo) . ' ' . $m[1];
+  }
+
+  /**
+   * Data panel "Kirim Rentang Bulan": job aktif + daftar pilihan bulan.
+   */
+  private function _buildAutoSendRangeView()
+  {
+    $job = self::readAutoSendRangeJob();
+    $view = [];
+    if (is_array($job)) {
+      $status = (string) (isset($job['status']) ? $job['status'] : '');
+      $labels = [
+        'queued' => 'Menunggu jendela',
+        'running' => 'Berjalan',
+        'done' => 'Selesai',
+        'cancelled' => 'Dibatalkan',
+      ];
+      $classes = [
+        'queued' => 'info',
+        'running' => 'info',
+        'done' => 'success',
+        'cancelled' => 'warning',
+      ];
+      $total = max(0, (int) (isset($job['total']) ? $job['total'] : 0));
+      $processed = max(0, (int) (isset($job['processed']) ? $job['processed'] : 0));
+      if ($status === 'done' && $total > 0) {
+        $processed = $total;
+      }
+      $view = [
+        'from' => (string) (isset($job['from']) ? $job['from'] : ''),
+        'to' => (string) (isset($job['to']) ? $job['to'] : ''),
+        'from_label' => $this->_autoSendMonthLabel(substr((string) (isset($job['from']) ? $job['from'] : ''), 0, 7)),
+        'to_label' => $this->_autoSendMonthLabel(substr((string) (isset($job['to']) ? $job['to'] : ''), 0, 7)),
+        'status' => $status,
+        'status_label' => isset($labels[$status]) ? $labels[$status] : $status,
+        'status_class' => isset($classes[$status]) ? $classes[$status] : 'default',
+        'total' => $total,
+        'processed' => $processed,
+        'percent' => $total > 0 ? min(100, (int) round($processed / $total * 100)) : 0,
+        'requested_at' => (string) (isset($job['requested_at']) ? $job['requested_at'] : ''),
+        'last_run_at' => (string) (isset($job['last_run_at']) ? $job['last_run_at'] : ''),
+        'finished_at' => (string) (isset($job['finished_at']) ? $job['finished_at'] : ''),
+        'active' => self::autoSendRangeJobActive($job) ? '1' : '0',
+      ];
+    }
+
+    $minYm = date('Y-m');
+    try {
+      $min = $this->core->db()->pdo()->query("SELECT MIN(`tgl_registrasi`) FROM `reg_periksa`")->fetchColumn();
+      if ($min && $min !== '0000-00-00') {
+        $minYm = substr((string) $min, 0, 7);
+      }
+    } catch (\Throwable $e) {
+    }
+    $floorYm = date('Y-m', strtotime('-35 months'));
+    if ($minYm < $floorYm) {
+      $minYm = $floorYm;
+    }
+    if ($minYm > date('Y-m')) {
+      $minYm = date('Y-m');
+    }
+
+    $defaultTo = date('Y-m');
+    $defaultFrom = date('Y-m', strtotime('-2 months'));
+    if ($defaultFrom < $minYm) {
+      $defaultFrom = $minYm;
+    }
+    $selectedFrom = !empty($view['from']) ? substr($view['from'], 0, 7) : $defaultFrom;
+    $selectedTo = !empty($view['to']) ? substr($view['to'], 0, 7) : $defaultTo;
+
+    $renderOptions = function ($selected) use ($minYm) {
+      $out = '';
+      $y = (int) date('Y');
+      $m = (int) date('n');
+      for ($i = 0; $i < 36; $i++) {
+        $ym = sprintf('%04d-%02d', $y, $m);
+        if ($ym < $minYm) {
+          break;
+        }
+        $sel = ($ym === $selected) ? ' selected' : '';
+        $out .= '<option value="' . $ym . '"' . $sel . '>' . $this->_autoSendMonthLabel($ym) . '</option>';
+        $m--;
+        if ($m < 1) {
+          $m = 12;
+          $y--;
+        }
+      }
+      return $out;
+    };
+
+    return [
+      'job' => $view,
+      'from_options' => $renderOptions($selectedFrom),
+      'to_options' => $renderOptions($selectedTo),
+    ];
   }
 
   private function _isAutoSendLockActive()
