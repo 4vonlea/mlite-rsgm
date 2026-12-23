@@ -1148,16 +1148,14 @@ class Admin extends AdminModule
       }
     }
 
+    $instansiRad = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
     if ($signature) {
-        $qrUrl = $signature['signature_hash'];
-        $qr = QRCode::getMinimumQRCode($qrUrl, QR_ERROR_CORRECT_LEVEL_L);
+        $qrPayloadRad = \Systems\Lib\TteQrHelper::buildMetadataPayload($signature, $instansiRad);
     } else {
-        $qr = QRCode::getMinimumQRCode($pj_radiologi['nm_dokter'] ?? 'Dokter Radiologi', QR_ERROR_CORRECT_LEVEL_L);
+        $qrPayloadRad = $pj_radiologi['nm_dokter'] ?? 'Dokter Radiologi';
     }
-    $im = $qr->createImage(4, 4);
     $qrPath = BASE_DIR . '/' . ADMIN . '/tmp/qrcode.png';
-    imagepng($im, $qrPath);
-    imagedestroy($im);
+    \Systems\Lib\TteQrHelper::buildQrPngFile($qrPayloadRad, $qrPath, 4, 4);
 
     $qrCode = url() . '/' . ADMIN . '/tmp/qrcode.png?t=' . time();
 
@@ -2022,6 +2020,10 @@ class Admin extends AdminModule
         ->like('ref_id', $ref_id_all . '%')
         ->desc('id')
         ->oneArray();
+      if (is_array($signature_all) && !empty($signature_all['signature_hash'])) {
+        $instansiRadAll = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+        $signature_all['qr_payload'] = \Systems\Lib\TteQrHelper::buildMetadataPayload($signature_all, $instansiRadAll);
+      }
     } catch (\Throwable $e) {
       $signature_all = null;
     }

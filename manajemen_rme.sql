@@ -260,3 +260,60 @@ INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `route_manag
 ('RJ_JATUH_ANAK', 'Lampiran - Asesmen Risiko Jatuh & Nyeri Anak', 'Rajal', 'jatuhanakmanage', 'jatuhanakform', 'jatuhanakcetak', 'rj_asesmen_jatuh_nyeri_anak', '1', 'paramedis', 78),
 ('PENGANTAR_RANAP', 'Lampiran - Surat Pengantar Rawat Inap (Admisi)', 'Ranap', 'pengantarranapmanage', 'pengantarranapform', 'pengantarranapcetak', 'surat_pengantar_ranap', '1', 'medis', 79),
 ('JAMINAN_BIAYA', 'Lampiran - Surat Pernyataan Jaminan Pembiayaan', 'Ranap', 'jaminanbiayamanage', 'jaminanbiayaform', 'jaminanbiayacetak', 'surat_pernyataan_jaminan_biaya', '1', 'pasien,medis', 80);
+
+
+-- ============================================================
+-- Katalog Master & Mapping Unit 8 Formulir Baru (Merge form-rme 15 Des 2026)
+-- ============================================================
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'L_BIAYA_RANAP', 'Lampiran - Lembar Penjelasan Perkiraan Biaya dan Hak Kelas Rawat Inap', 'Ranap', 'pasien,medis,paramedis,rekammedis', 'penjelasanbiayamanage', 'penjelasanbiayaform', 'penjelasanbiayacetak', 'rm_lampiran_penjelasan_perkiraan_biaya', 'Lembar penjelasan perkiraan biaya dan hak kelas rawat inap', '1', 85
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'L_BIAYA_RANAP');
+
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'ICU_MASUK', 'Formulir Penilaian Kriteria Masuk Ruang Rawat Intensif (ICU)', 'Ranap', 'medis', 'icumasukmanage', 'icumasukform', 'icumasukcetak', 'rm_icu_kriteria_masuk', 'Penilaian kriteria masuk ICU dengan NEWS2 dan Red Flag klinis', '1', 86
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'ICU_MASUK');
+
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'ICU_KELUAR', 'Lembar Penilaian Kriteria Keluar ICU / Transfer ke Rawat Inap', 'Ranap', 'medis,paramedis', 'icukeluarmanage', 'icukeluarform', 'icukeluarcetak', 'rm_icu_kriteria_keluar', 'Evaluasi kriteria keluar ICU dan rencana transfer ke rawat inap', '1', 87
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'ICU_KELUAR');
+
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'ISO_MASUK', 'Formulir Penilaian Kriteria Masuk Ruang Isolasi', 'Ranap', 'medis,paramedis', 'isolasimasukmanage', 'isolasimasukform', 'isolasimasukcetak', 'rm_kriteria_masuk_isolasi', 'Penilaian klinis dan transmisi PPI untuk masuk ruang isolasi', '1', 88
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'ISO_MASUK');
+
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'ISO_KELUAR', 'Lembar Penilaian Kriteria Keluar Ruang Isolasi', 'Ranap', 'medis,paramedis', 'isolasikeluarmanage', 'isolasikeluarform', 'isolasikeluarcetak', 'rm_kriteria_keluar_isolasi', 'Evaluasi klinis dan checklist PPI keluar ruang isolasi', '1', 89
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'ISO_KELUAR');
+
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'RI05B', 'RM.RI 05B - Intervensi dan Pengkajian Ulang Nyeri', 'Ranap', 'paramedis,medis', 'ri05bmanage', 'ri05bform', 'ri05bcetak', 'rm_ri05b_intervensi_nyeri', 'Catatan serial intervensi farmakologi/non-farmakologi dan kaji ulang nyeri', '1', 90
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'RI05B');
+
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'DPJP_PELAYANAN', 'Form Dokter Penanggung Jawab Pelayanan (DPJP)', 'Ranap', 'medis', 'formdpjpmanage', 'formdpjpform', 'formdpjpcetak', 'rm_form_dpjp_pelayanan', 'Penetapan DPJP utama, tim dokter ruangan, rawat bersama, dan peralihan DPJP', '1', 91
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'DPJP_PELAYANAN');
+
+INSERT INTO `mlite_rme_form` (`kode_form`, `nama_form`, `kategori`, `target_aktor`, `route_manage`, `route_form`, `route_cetak`, `nama_tabel`, `deskripsi`, `status`, `urutan`)
+SELECT 'OBS_ICU', 'Form Lembar Observasi Intensive Care Unit (ICU)', 'Ranap', 'paramedis,medis', 'observasiicumanage', 'observasiicuform', 'observasiicucetak', 'rm_lembar_observasi_icu', 'Lembar observasi ICU 24 jam (hemodinamik, respirasi, balance, APACHE II, BPS, CCPOT)', '1', 92
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `mlite_rme_form` WHERE `kode_form` = 'OBS_ICU');
+
+-- Mapping unit default (RANAP & HCU untuk seluruh 8 form; UGD juga untuk Kriteria Masuk ICU & Isolasi)
+INSERT INTO `mlite_rme_unit_form` (`kd_poli`, `form_id`, `status`)
+SELECT u.kd_poli, f.id, '1'
+FROM `mlite_rme_form` f
+JOIN (
+    SELECT 'RANAP' AS kd_poli
+    UNION ALL SELECT 'HCU'
+) u
+WHERE f.kode_form IN ('L_BIAYA_RANAP','ICU_MASUK','ICU_KELUAR','ISO_MASUK','ISO_KELUAR','RI05B','DPJP_PELAYANAN','OBS_ICU')
+  AND NOT EXISTS (
+    SELECT 1 FROM `mlite_rme_unit_form` x WHERE x.kd_poli = u.kd_poli AND x.form_id = f.id
+  );
+
+INSERT INTO `mlite_rme_unit_form` (`kd_poli`, `form_id`, `status`)
+SELECT 'UGD', f.id, '1'
+FROM `mlite_rme_form` f
+WHERE f.kode_form IN ('ICU_MASUK','ISO_MASUK')
+  AND NOT EXISTS (
+    SELECT 1 FROM `mlite_rme_unit_form` x WHERE x.kd_poli = 'UGD' AND x.form_id = f.id
+  );

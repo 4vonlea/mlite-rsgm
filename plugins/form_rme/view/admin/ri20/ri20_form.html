@@ -425,7 +425,7 @@ $(document).ready(function() {
     if ($('.terapi-row').length > 1) {
       $(this).closest('tr').remove();
     } else {
-      alert('Minimal 1 baris terapi obat pulang.');
+      window.rmeNotify('Minimal 1 baris terapi obat pulang.', 'error');
     }
   });
 

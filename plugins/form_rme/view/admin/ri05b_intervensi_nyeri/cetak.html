@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <title>RM.RI 05B - INTERVENSI DAN PENGKAJIAN ULANG NYERI - {$data.no_rawat}</title>
+    <style>
+        @page {
+            size: A4 portrait;
+            margin: 6mm 8mm 8mm 8mm;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 7.6pt;
+            line-height: 1.2;
+            color: #000;
+            margin: 0;
+            padding: 0;
+        }
+        {if: empty($is_mpdf)}
+        @media screen {
+            body {
+                background-color: #f4f6f9 !important;
+                padding: 15px 0 !important;
+            }
+            .page {
+                background: #fff !important;
+                width: 196mm;
+                margin: 0 auto 20px auto !important;
+                padding: 6mm 8mm !important;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.15) !important;
+            }
+        }
+        {/if}
+        .no-print-toolbar {
+            width: 100%;
+            max-width: 196mm;
+            margin: 0 auto 12px auto;
+            padding: 8px 14px;
+            background: #2c3e50;
+            color: #fff;
+            border-radius: 4px;
+        }
+        .btn-toolbar {
+            padding: 5px 12px;
+            border-radius: 3px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 11px;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-print { background: #27ae60; color: #fff; }
+        .btn-pdf { background: #e74c3c; color: #fff; margin-left: 5px; }
+        .btn-close { background: #7f8c8d; color: #fff; margin-left: 5px; }
+        @media print {
+            .no-print-toolbar { display: none !important; }
+            body { background: transparent !important; padding: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .page { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; }
+        }
+
+        .tbl-top {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .rm-boxes {
+            border-collapse: collapse;
+            display: inline-table;
+            vertical-align: middle;
+        }
+        .rm-boxes td.digit {
+            border: 1.2px solid #000;
+            width: 15px;
+            height: 16px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 8.5pt;
+            padding: 0;
+        }
+        .rm-boxes td.dash {
+            width: 6px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 8.5pt;
+            border: none;
+            padding: 0;
+        }
+        .tbl-guide {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .tbl-records {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        .tbl-records th {
+            border: 1px solid #000;
+            padding: 2.5px 2px;
+            font-size: 7.2pt;
+            font-weight: bold;
+            text-align: center;
+            vertical-align: middle;
+            background-color: #ffffff;
+        }
+        .tbl-records td {
+            border: 1px solid #000;
+            padding: 2px 3px;
+            font-size: 7.1pt;
+            text-align: center;
+            vertical-align: middle;
+            height: 22px;
+        }
+    </style>
+</head>
+<body>
+
+    {if: empty($is_mpdf)}
+    <div class="no-print-toolbar">
+        <button onclick="window.print()" class="btn-toolbar btn-print">Cetak Dokumen</button>
+        <a href="{?=url([ADMIN, 'form_rme', 'ri05bcetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf">Export PDF</a>
+        <button onclick="window.close()" class="btn-toolbar btn-close">Tutup</button>
+    </div>
+    {/if}
+
+    <div class="page">
+        <!-- 1. HEADER KOP + NO RM + RM RI 05B -->
+        <table class="tbl-top">
+            <tr>
+                <td rowspan="2" width="54%" style="border: 1.2px solid #000; padding: 4px 6px; vertical-align: middle;">
+                    <img src="{if: !empty($kop_img)}{$kop_img}{else}{?=url('assets/img/KOP-SURAT.png')?}{/if}" alt="Kop RSGM" style="width: 100%; max-height: 58px; object-fit: contain; display: block;">
+                </td>
+                <td rowspan="2" width="38%" style="border: 1.2px solid #000; padding: 4px 6px; vertical-align: middle;">
+                    <table style="width: 100%; border-collapse: collapse; font-size: 7.6pt;">
+                        <tr>
+                            <td width="30%" style="padding: 1px 0;">No RM</td>
+                            <td width="4%">:</td>
+                            <td width="66%" style="padding: 1px 0;">
+                                <table class="rm-boxes">
+                                    <tr>
+                                        <td class="digit">{$rm.rm0}</td>
+                                        <td class="digit">{$rm.rm1}</td>
+                                        <td class="dash">-</td>
+                                        <td class="digit">{$rm.rm2}</td>
+                                        <td class="digit">{$rm.rm3}</td>
+                                        <td class="dash">-</td>
+                                        <td class="digit">{$rm.rm4}</td>
+                                        <td class="digit">{$rm.rm5}</td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 3px 0 1px 0;">Nama Pasien</td>
+                            <td>:</td>
+                            <td style="padding: 3px 0 1px 0;">
+                                <table style="width: 100%; border-collapse: collapse;">
+                                    <tr>
+                                        <td style="border-bottom: 1px dotted #000; font-size: 7.6pt;">{if: !empty($data.nama_pasien)}<strong>{$data.nama_pasien}</strong>{else}&nbsp;{/if}</td>
+                                        <td width="24" align="right" style="font-size: 7.5pt;">{if: $data.jk == 'L'}<strong>L</strong>/P{elseif: $data.jk == 'P'}L/<strong>P</strong>{else}L/P{/if}</td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 3px 0 1px 0;">Tanggal Lahir</td>
+                            <td>:</td>
+                            <td style="padding: 3px 0 1px 0; border-bottom: 1px dotted #000;">{if: !empty($data.tgl_lahir_fmt)}{$data.tgl_lahir_fmt}{else}&nbsp;{/if}</td>
+                        </tr>
+                    </table>
+                </td>
+                <td width="8%" style="border: 1.2px solid #000; background-color: #8db654; text-align: center; vertical-align: middle; padding: 3px 2px; font-size: 10pt; font-weight: bold; line-height: 1.15;">
+                    RM<br>RI
+                </td>
+            </tr>
+            <tr>
+                <td width="8%" style="border: 1.2px solid #000; background-color: #ffffff; text-align: center; vertical-align: middle; padding: 4px 2px; font-size: 10pt; font-weight: bold;">
+                    05B
+                </td>
+            </tr>
+        </table>
+
+        <!-- 2. PERHATIAN -->
+        <table class="tbl-top">
+            <tr>
+                <td style="border-left: 1.2px solid #000; border-right: 1.2px solid #000; border-bottom: 1.2px solid #000; padding: 2px 6px; font-size: 6.5pt; line-height: 1.2;">
+                    Perhatian :<br>
+                    * Harap semua penulisan dilakukan dengan keterbacaan yang jelas, benar dan lengkap.<br>
+                    * Isilah kolom sesuai keterangan yang telah ditentukan
+                </td>
+            </tr>
+        </table>
+
+        <!-- 3. BANNER JUDUL BIRU MUDA -->
+        <table class="tbl-top">
+            <tr>
+                <td style="border-left: 1.2px solid #000; border-right: 1.2px solid #000; border-bottom: 1.2px solid #000; background-color: #c6d9f1; text-align: center; font-weight: bold; font-size: 9.5pt; padding: 3px 6px;">
+                    INTERVENSI DAN PENGKAJIAN ULANG NYERI
+                </td>
+            </tr>
+        </table>
+
+        <!-- 4. INSTALASI / UNIT / RUANGAN (DI LUAR BINGKAI ANTARA HEADER & TABEL UTAMA) -->
+        <div style="margin: 6px 0 4px 4px; font-size: 7.8pt;">
+            Instalasi/Unit/Ruangan: {if: !empty($data.instalasi_unit)}<span style="border-bottom: 1px dotted #000; padding: 0 6px;"><strong>{$data.instalasi_unit}</strong></span>{else}...........................................................{/if}
+        </div>
+
+        <!-- 5. KOTAK PEDOMAN 3 KOLOM -->
+        <table class="tbl-guide">
+            <tr>
+                <!-- KOLOM 1: ASESMEN NYERI -->
+                <td width="35%" style="border: 1.2px solid #000; padding: 3px 5px; vertical-align: top;">
+                    <div style="font-weight: bold; font-size: 7.5pt; margin-bottom: 2px;">ASESMEN NYERI</div>
+                    <table style="width: 96%; margin: 0 auto; border-collapse: collapse; font-size: 6.2pt; text-align: center;">
+                        <tr>
+                            <td width="10%">Tidak<br>Nyeri</td>
+                            <td width="27%">Nyeri<br>Ringan</td>
+                            <td width="27%">Nyeri<br>Sedang</td>
+                            <td width="36%">Nyeri<br>Berat</td>
+                        </tr>
+                        <tr>
+                            <td style="padding: 1px 2px 0 2px;"><div style="border-top: 1px solid #000; border-left: 1px solid #000; border-right: 1px solid #000; height: 6px;">&nbsp;</div></td>
+                            <td style="padding: 1px 2px 0 2px;"><div style="border-top: 1px solid #000; border-left: 1px solid #000; border-right: 1px solid #000; height: 6px;">&nbsp;</div></td>
+                            <td style="padding: 1px 2px 0 2px;"><div style="border-top: 1px solid #000; border-left: 1px solid #000; border-right: 1px solid #000; height: 6px;">&nbsp;</div></td>
+                            <td style="padding: 1px 2px 0 2px;"><div style="border-top: 1px solid #000; border-left: 1px solid #000; border-right: 1px solid #000; height: 6px;">&nbsp;</div></td>
+                        </tr>
+                    </table>
+
+                    <!-- Baris Angka 0 - 10 Gradasi -->
+                    <table style="width: 96%; margin: 1px auto 3px auto; border-collapse: collapse; font-size: 6.5pt; font-weight: bold; text-align: center;">
+                        <tr>
+                            <td style="border: 1px solid #555; background-color: #ffffff; width: 9.09%; padding: 1px 0;">0</td>
+                            <td style="border: 1px solid #555; background-color: #f0f0f0; width: 9.09%; padding: 1px 0;">1</td>
+                            <td style="border: 1px solid #555; background-color: #e0e0e0; width: 9.09%; padding: 1px 0;">2</td>
+                            <td style="border: 1px solid #555; background-color: #cccccc; width: 9.09%; padding: 1px 0;">3</td>
+                            <td style="border: 1px solid #555; background-color: #aaaaaa; width: 9.09%; padding: 1px 0;">4</td>
+                            <td style="border: 1px solid #555; background-color: #888888; color: #fff; width: 9.09%; padding: 1px 0;">5</td>
+                            <td style="border: 1px solid #555; background-color: #666666; color: #fff; width: 9.09%; padding: 1px 0;">6</td>
+                            <td style="border: 1px solid #555; background-color: #4d4d4d; color: #fff; width: 9.09%; padding: 1px 0;">7</td>
+                            <td style="border: 1px solid #555; background-color: #333333; color: #fff; width: 9.09%; padding: 1px 0;">8</td>
+                            <td style="border: 1px solid #555; background-color: #1f1f1f; color: #fff; width: 9.09%; padding: 1px 0;">9</td>
+                            <td style="border: 1px solid #555; background-color: #000000; color: #fff; width: 9.09%; padding: 1px 0;">10</td>
+                        </tr>
+                    </table>
+
+                    <!-- 6 Wajah Wong-Baker -->
+                    <table style="width: 96%; margin: 0 auto 3px auto; border-collapse: collapse; text-align: center;">
+                        <tr>
+                            <td width="16.66%"><svg width="21" height="21" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#000" stroke-width="4.5"/><circle cx="35" cy="38" r="5" fill="#000"/><circle cx="65" cy="38" r="5" fill="#000"/><path d="M 28 58 Q 50 82 72 58" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg></td>
+                            <td width="16.66%"><svg width="21" height="21" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#000" stroke-width="4.5"/><circle cx="35" cy="38" r="5" fill="#000"/><circle cx="65" cy="38" r="5" fill="#000"/><path d="M 32 62 Q 50 73 68 62" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg></td>
+                            <td width="16.66%"><svg width="21" height="21" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#000" stroke-width="4.5"/><circle cx="35" cy="38" r="5" fill="#000"/><circle cx="65" cy="38" r="5" fill="#000"/><line x1="32" y1="65" x2="68" y2="65" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg></td>
+                            <td width="16.66%"><svg width="21" height="21" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#000" stroke-width="4.5"/><circle cx="35" cy="40" r="5" fill="#000"/><circle cx="65" cy="40" r="5" fill="#000"/><path d="M 32 70 Q 50 58 68 70" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg></td>
+                            <td width="16.66%"><svg width="21" height="21" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#000" stroke-width="4.5"/><path d="M 26 30 L 42 35" stroke="#000" stroke-width="4"/><path d="M 74 30 L 58 35" stroke="#000" stroke-width="4"/><circle cx="35" cy="43" r="5" fill="#000"/><circle cx="65" cy="43" r="5" fill="#000"/><path d="M 28 74 Q 50 52 72 74" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg></td>
+                            <td width="16.66%"><svg width="21" height="21" viewBox="0 0 100 100"><circle cx="50" cy="50" r="45" fill="#fff" stroke="#000" stroke-width="4.5"/><path d="M 24 28 L 42 36" stroke="#000" stroke-width="4.5"/><path d="M 76 28 L 58 36" stroke="#000" stroke-width="4.5"/><circle cx="35" cy="44" r="5" fill="#000"/><circle cx="65" cy="44" r="5" fill="#000"/><path d="M 28 50 Q 24 59 28 65 Q 32 59 28 50 Z" fill="#555"/><path d="M 72 50 Q 68 59 72 65 Q 76 59 72 50 Z" fill="#555"/><path d="M 30 76 Q 50 56 70 76" fill="none" stroke="#000" stroke-width="5" stroke-linecap="round"/></svg></td>
+                        </tr>
+                    </table>
+
+                    <div style="font-size: 6.6pt; font-style: italic; margin-bottom: 4px;">
+                        *Untuk pasien anak &lt;6 tahun menggunakan skala FLACC
+                    </div>
+
+                    <table style="width: 100%; border-collapse: collapse; font-size: 6.7pt;">
+                        <tr>
+                            <td width="15%" style="vertical-align: top;">Ket</td>
+                            <td width="42%">0 : Tidak Nyeri<br>1-3 : Nyeri Ringan</td>
+                            <td width="43%">4-5 &nbsp; : Nyeri Sedang<br>7-10 : Nyeri berat</td>
+                        </tr>
+                    </table>
+                </td>
+
+                <!-- KOLOM 2: INTERVENSI NON FARMAKOLOGI -->
+                <td width="38%" style="border: 1.2px solid #000; padding: 3px 6px; vertical-align: top;">
+                    <div style="font-weight: bold; font-size: 7.5pt; margin-bottom: 3px;">INTERVENSI NON FARMAKOLOGI</div>
+                    <table style="width: 100%; border-collapse: collapse; font-size: 7.3pt; line-height: 1.32;">
+                        <tr><td width="16">1.</td><td>Dingin</td></tr>
+                        <tr><td>2.</td><td>Panas</td></tr>
+                        <tr><td>3.</td><td>Posisi</td></tr>
+                        <tr><td>4.</td><td>Pijat</td></tr>
+                        <tr><td>5.</td><td>Musik</td></tr>
+                        <tr><td>6.</td><td>TENS</td></tr>
+                        <tr><td>7.</td><td>Relaksasi dan Pernapasan</td></tr>
+                    </table>
+                </td>
+
+                <!-- KOLOM 3: PENGKAJIAN ULANG -->
+                <td width="27%" style="border: 1.2px solid #000; padding: 3px 6px; vertical-align: top;">
+                    <div style="font-weight: bold; font-size: 7.5pt; margin-bottom: 3px;">PENGKAJIAN ULANG</div>
+                    <table style="width: 100%; border-collapse: collapse; font-size: 7.1pt; line-height: 1.26;">
+                        <tr><td width="9" style="vertical-align: top;">&bull;</td><td>Sebelum pasien pulang pada pasien rawat jalan</td></tr>
+                        <tr><td style="vertical-align: top;">&bull;</td><td>15 menit setelah intervensi obat injeksi</td></tr>
+                        <tr><td style="vertical-align: top;">&bull;</td><td>1 jam setelah intervensi obat oral/lainnya</td></tr>
+                        <tr><td style="vertical-align: top;">&bull;</td><td>1x/shift, jika skor nyeri 1-3</td></tr>
+                        <tr><td style="vertical-align: top;">&bull;</td><td>Setiap 3 jam, jika skor nyeri 4-6</td></tr>
+                        <tr><td style="vertical-align: top;">&bull;</td><td>Setiap 1 jam, jika skor nyeri 7-10</td></tr>
+                        <tr><td style="vertical-align: top;">&bull;</td><td>Dihentikan, jika skor nyeri 0</td></tr>
+                    </table>
+                </td>
+            </tr>
+        </table>
+
+        <!-- 6. TABEL MONITORING 13 KOLOM -->
+        <table class="tbl-records">
+            <tr>
+                <th rowspan="2" width="6%" style="border-left: 1.2px solid #000;">Tgl/<br>Jam</th>
+                <th rowspan="2" width="6%">Skor<br>Nyeri</th>
+                <th rowspan="2" width="6%">TD</th>
+                <th rowspan="2" width="5%">Nadi</th>
+                <th rowspan="2" width="6%">Napas</th>
+                <th rowspan="2" width="5%">Suhu</th>
+                <th colspan="3" width="27%">Intervensi Farmakologi</th>
+                <th rowspan="2" width="12%">Intervensi<br>Non<br>Farmakologi</th>
+                <th colspan="2" width="19%">Perawat/Perawat Gigi</th>
+                <th rowspan="2" width="8%" style="border-right: 1.2px solid #000;">Waktu<br>Kaji<br>Ulang</th>
+            </tr>
+            <tr>
+                <th width="11%">Nama Obat</th>
+                <th width="10%">Dosis &amp;<br>Frekuensi</th>
+                <th width="6%">Rute</th>
+                <th width="12%">Nama</th>
+                <th width="7%">Paraf</th>
+            </tr>
+            {loop: $paddedRows}
+            <tr>
+                <td style="border-left: 1.2px solid #000; font-size: 6.7pt;">{if: !empty($value.tgl_jam)}{$value.tgl_jam}{else}&nbsp;{/if}</td>
+                <td>{if: $value.skor_nyeri !== ''}<strong>{$value.skor_nyeri}</strong>{else}&nbsp;{/if}</td>
+                <td>{$value.td}</td>
+                <td>{$value.nadi}</td>
+                <td>{$value.napas}</td>
+                <td>{$value.suhu}</td>
+                <td style="text-align: left;">{$value.nama_obat}</td>
+                <td>{$value.dosis_frekuensi}</td>
+                <td>{$value.rute}</td>
+                <td style="text-align: left; font-size: 6.7pt;">{$value.non_farmakologi}</td>
+                <td style="text-align: left; font-size: 6.7pt;">{$value.perawat_nama}</td>
+                <td>
+                    {if: !empty($value.has_data) && !empty($qr_perawat)}
+                        <img src="{$qr_perawat}" style="width: 18px; height: 18px;" alt="QR TTE">
+                    {elseif: !empty($value.has_data) && !empty($data.ttd_perawat)}
+                        {if: strlen($data.ttd_perawat) == 64}
+                            <barcode code="{?=url(['esignature', 'verify', $data.ttd_perawat])?}" type="QR" class="barcode" size="0.35" error="M" disableborder="1" />
+                        {else}
+                            <img src="{$data.ttd_perawat}" style="max-height: 16px; max-width: 42px;" alt="Paraf">
+                        {/if}
+                    {else}
+                        {$value.perawat_paraf}
+                    {/if}
+                </td>
+                <td style="border-right: 1.2px solid #000;">{$value.waktu_kaji_ulang}</td>
+            </tr>
+            {/loop}
+        </table>
+
+        <!-- FOOTER LUAR BINGKAI -->
+        <div style="text-align: right; font-size: 7.2pt; font-style: italic; margin-top: 3px;">
+            Terima kasih atas kerjasamanya telah mengisi formulir ini dengan benar dan jelas
+        </div>
+        <div style="text-align: left; font-size: 6.8pt; font-weight: bold; margin-top: 4px;">
+            RSGM/Ed-Rev/01/2020
+        </div>
+    </div>
+
+</body>
+</html>

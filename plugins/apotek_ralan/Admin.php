@@ -2,6 +2,7 @@
 namespace Plugins\Apotek_Ralan;
 
 use Systems\AdminModule;
+use Systems\Lib\ApsService;
 
 class Admin extends AdminModule
 {
@@ -62,7 +63,8 @@ class Admin extends AdminModule
   public function navigation()
   {
     return [
-      'Kelola' => 'manage',
+      'Kelola'     => 'manage',
+      'APS Apotek' => 'aps',
     ];
   }
 
@@ -3063,7 +3065,7 @@ class Admin extends AdminModule
   }
 
   /**
-   * postPanggilPasien — Panggil pasien ke loket Apotek Rawat Jalan
+   * postPanggilPasien - Panggil pasien ke loket Apotek Rawat Jalan
    *
    * Dipanggil via AJAX dari display.html apotek_ralan saat petugas klik tombol Panggil.
    * Fungsi:
@@ -3205,5 +3207,273 @@ class Admin extends AdminModule
     ]);
     exit();
   }
+
+    /* =========================================================================
+     * MENU APS APOTEK (ATAS PERMINTAAN SENDIRI - TANPA NOMOR RM)
+     * ========================================================================= */
+
+    public function anyAps()
+    {
+        $pdo = $this->db()->pdo();
+        ApsService::ensureSchema($pdo);
+        $this->_addHeaderFiles();
+
+        $stmtLayanan = $pdo->prepare("
+            SELECT kd_jenis_prw, nm_perawatan, total_byrpr, total_byrdrpr, total_byrdr
+            FROM jns_perawatan
+            WHERE kd_kategori = '14C' AND status = '1'
+            ORDER BY kd_jenis_prw ASC
+        ");
+        $stmtLayanan->execute();
+        $layananFarmasi = $stmtLayanan->fetchAll(\PDO::FETCH_ASSOC);
+        foreach ($layananFarmasi as &$lf) {
+            $tarif = (float)$lf['total_byrpr'];
+            if ($tarif <= 0) $tarif = (float)$lf['total_byrdrpr'];
+            if ($tarif <= 0) $tarif = (float)$lf['total_byrdr'];
+            $lf['tarif'] = $tarif;
+            $lf['nm_perawatan'] = trim((string)$lf['nm_perawatan']);
+        }
+        unset($lf);
+
+        $aturanPakaiList = [];
+        try {
+            $stmtAturan = $pdo->query("SELECT aturan FROM master_aturan_pakai ORDER BY aturan ASC");
+            $aturanPakaiList = $stmtAturan ? $stmtAturan->fetchAll(\PDO::FETCH_ASSOC) : [];
+        } catch (\Throwable $e) {
+            $aturanPakaiList = [];
+        }
+
+        return $this->draw('aps.html', [
+            'tgl_hari_ini' => date('Y-m-d'),
+            'depo_ralan' => htmlspecialchars((string)$this->settings->get('farmasi.deporalan'), ENT_QUOTES, 'UTF-8'),
+            'default_embalase' => (float)$this->settings->get('farmasi.embalase'),
+            'default_tuslah' => (float)$this->settings->get('farmasi.tuslah'),
+            'layanan_farmasi' => htmlspecialchars_array($layananFarmasi),
+            'aturan_pakai_list' => htmlspecialchars_array($aturanPakaiList),
+        ]);
+    }
+
+    public function getApsData()
+    {
+        header('Content-Type: application/json');
+        try {
+            $rows = ApsService::listTransaksi($this->db()->pdo(), [
+                'unit' => 'apotek',
+                'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-d'))),
+                'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+                'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+                'q' => trim((string)($_GET['q'] ?? '')),
+            ]);
+            echo json_encode(['status' => 'success', 'data' => $rows]);
+        } catch (\Throwable $e) {
+            error_log('[apotek_ralan:apsData] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat data APS Apotek.']);
+        }
+        exit();
+    }
+
+    public function getApsDetail($no_aps = '')
+    {
+        header('Content-Type: application/json');
+        try {
+            $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+            $trx = ApsService::getTransaksi($this->db()->pdo(), $noAps);
+            if (!$trx || $trx['unit'] !== 'apotek') {
+                echo json_encode(['status' => 'error', 'message' => 'Transaksi APS Apotek tidak ditemukan.']);
+                exit();
+            }
+            $items = ApsService::getApotekDetails($this->db()->pdo(), $noAps);
+            echo json_encode(['status' => 'success', 'trx' => $trx, 'items' => $items]);
+        } catch (\Throwable $e) {
+            error_log('[apotek_ralan:apsDetail] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat rincian transaksi.']);
+        }
+        exit();
+    }
+
+    public function getApsSearchObat()
+    {
+        header('Content-Type: application/json');
+        try {
+            $q = trim((string)($_GET['q'] ?? ''));
+            $depo = (string)$this->settings->get('farmasi.deporalan');
+            $pdo = $this->db()->pdo();
+            $stmt = $pdo->prepare("
+                SELECT d.kode_brng, d.nama_brng, d.kode_sat, d.dasar AS harga, g.stok
+                FROM databarang d
+                INNER JOIN gudangbarang g ON g.kode_brng = d.kode_brng
+                WHERE d.status = '1'
+                  AND g.kd_bangsal = ?
+                  AND g.stok > 0
+                  AND (d.nama_brng LIKE ? OR d.kode_brng LIKE ?)
+                ORDER BY d.nama_brng ASC
+                LIMIT 25
+            ");
+            $like = '%' . $q . '%';
+            $stmt->execute([$depo, $like, $like]);
+            echo json_encode(['status' => 'success', 'data' => $stmt->fetchAll(\PDO::FETCH_ASSOC)]);
+        } catch (\Throwable $e) {
+            error_log('[apotek_ralan:apsSearchObat] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal mencari obat.']);
+        }
+        exit();
+    }
+
+    public function postApsCreate()
+    {
+        header('Content-Type: application/json');
+        try {
+            $petugas = (string)$this->core->getUserInfo('fullname', null, true);
+            $trx = ApsService::createTransaksi($this->db()->pdo(), [
+                'unit' => 'apotek',
+                'nama_pasien' => $_POST['nama_pasien'] ?? '',
+                'jk' => $_POST['jk'] ?? 'L',
+                'tgl_lahir' => $_POST['tgl_lahir'] ?? '',
+                'umur_tahun' => $_POST['umur_tahun'] ?? 0,
+                'no_tlp' => $_POST['no_tlp'] ?? '',
+                'alamat' => $_POST['alamat'] ?? '',
+                'nik' => $_POST['nik'] ?? '',
+                'dokter_pengirim' => $_POST['dokter_pengirim'] ?? '',
+                'catatan' => $_POST['catatan'] ?? '',
+                'petugas_unit' => $petugas,
+            ]);
+            echo json_encode(['status' => 'success', 'message' => 'Transaksi APS Apotek berhasil dibuat.', 'trx' => $trx]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function postApsAddObat()
+    {
+        header('Content-Type: application/json');
+        try {
+            $noAps = trim((string)($_POST['no_aps'] ?? ''));
+            $kodeBrng = trim((string)($_POST['kode_brng'] ?? ''));
+            $qty = (float)str_replace(',', '.', (string)($_POST['qty'] ?? '1'));
+            $embalase = (float)str_replace(',', '.', (string)($_POST['embalase'] ?? $this->settings->get('farmasi.embalase')));
+            $tuslah = (float)str_replace(',', '.', (string)($_POST['tuslah'] ?? $this->settings->get('farmasi.tuslah')));
+            $aturan = trim((string)($_POST['aturan_pakai'] ?? ''));
+            $depo = (string)$this->settings->get('farmasi.deporalan');
+            $petugas = (string)$this->core->getUserInfo('fullname', null, true);
+
+            $res = ApsService::addApotekObat($this->db()->pdo(), $noAps, $kodeBrng, $qty, $depo, $petugas, $embalase, $tuslah, $aturan);
+            echo json_encode(['status' => 'success', 'message' => 'Obat ditambahkan & stok terpotong.', 'result' => $res]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function postApsAddLayanan()
+    {
+        header('Content-Type: application/json');
+        try {
+            $noAps = trim((string)($_POST['no_aps'] ?? ''));
+            $kdJenisPrw = trim((string)($_POST['kd_jenis_prw'] ?? ''));
+            $qty = (float)str_replace(',', '.', (string)($_POST['qty'] ?? '1'));
+
+            $res = ApsService::addApotekLayanan($this->db()->pdo(), $noAps, $kdJenisPrw, $qty);
+            echo json_encode(['status' => 'success', 'message' => 'Layanan farmasi ditambahkan.', 'result' => $res]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function anyApsRekap()
+    {
+        ApsService::ensureSchema($this->db()->pdo());
+        $this->_addHeaderFiles();
+
+        return $this->draw(MODULES . '/kasir_rawat_jalan/view/admin/aps.rekap.html', [
+            'rekap_title' => 'Rekapitulasi APS Apotek',
+            'tgl_awal' => date('Y-m-01'),
+            'tgl_akhir' => date('Y-m-d'),
+            'locked_unit' => 'apotek',
+            'selected_unit' => 'apotek',
+            'url_data' => url([ADMIN, 'apotek_ralan', 'apsrekapdata']),
+            'url_export' => url([ADMIN, 'apotek_ralan', 'apsrekapexport']),
+            'url_back' => url([ADMIN, 'apotek_ralan', 'aps']),
+            'url_kuitansi' => url([ADMIN, 'apotek_ralan', 'apscetakkuitansi']),
+        ]);
+    }
+
+    public function getApsRekapData()
+    {
+        header('Content-Type: application/json');
+        try {
+            $report = ApsService::buildRekapReport($this->db()->pdo(), [
+                'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+                'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+                'unit' => 'apotek',
+                'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+            ]);
+            echo json_encode(['status' => 'success', 'report' => $report]);
+        } catch (\Throwable $e) {
+            error_log('[apotek_ralan:apsRekapData] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat laporan rekap APS Apotek.']);
+        }
+        exit();
+    }
+
+    public function getApsRekapExport()
+    {
+        $report = ApsService::buildRekapReport($this->db()->pdo(), [
+            'tgl_awal' => trim((string)($_GET['tgl_awal'] ?? date('Y-m-01'))),
+            'tgl_akhir' => trim((string)($_GET['tgl_akhir'] ?? date('Y-m-d'))),
+            'unit' => 'apotek',
+            'status_bayar' => trim((string)($_GET['status_bayar'] ?? '')),
+        ]);
+        $filename = 'rekap_aps_apotek_' . date('Ymd_His') . '.csv';
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        echo ApsService::renderRekapCsv($report);
+        exit();
+    }
+
+    public function postApsDeleteItem()
+    {
+        header('Content-Type: application/json');
+        try {
+            $id = (int)($_POST['id'] ?? 0);
+            $petugas = (string)$this->core->getUserInfo('fullname', null, true);
+            $total = ApsService::deleteApotekDetail($this->db()->pdo(), $id, $petugas);
+            echo json_encode(['status' => 'success', 'message' => 'Item berhasil dihapus.', 'total_bayar' => $total]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function postApsCancel()
+    {
+        header('Content-Type: application/json');
+        try {
+            $noAps = trim((string)($_POST['no_aps'] ?? ''));
+            $petugas = (string)$this->core->getUserInfo('fullname', null, true);
+            ApsService::cancelTransaksi($this->db()->pdo(), $noAps, $petugas);
+            echo json_encode(['status' => 'success', 'message' => 'Transaksi APS berhasil dibatalkan & stok dikembalikan.']);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit();
+    }
+
+    public function getApsCetakKuitansi($no_aps = '')
+    {
+        $noAps = trim((string)($no_aps ?: ($_GET['no_aps'] ?? '')));
+        $kotaRs = trim((string)$this->settings->get('settings.kota')) ?: 'Banjarmasin';
+        $payload = ApsService::buildKuitansiPayload($this->db()->pdo(), $noAps, $kotaRs);
+        if (!$payload || ($payload['trx']['unit'] ?? '') !== 'apotek') {
+            echo "<div style='text-align:center;padding:40px;font-family:sans-serif;'><h3>Data kuitansi APS Apotek tidak ditemukan.</h3></div>";
+            exit();
+        }
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        echo $this->draw(MODULES . '/kasir_rawat_jalan/view/admin/cetak.kuitansi.aps.html', htmlspecialchars_array($payload));
+        exit();
+    }
 
 }

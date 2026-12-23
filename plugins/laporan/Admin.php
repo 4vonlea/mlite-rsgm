@@ -1471,21 +1471,24 @@ class Admin extends AdminModule
         ];
 
         // Base Query using raw SQL for efficiency
-        // Separate 'OD' from regular poli because reg_periksa.kd_poli is overwritten for OD patients
+        // Separate 'OD' and 'ODI' (OD Integrasi / Coass) from regular poli
         $has_od = in_array('OD', $req_poli_array);
-        $regular_poli = array_values(array_diff($req_poli_array, ['OD']));
+        $has_odi = in_array('ODI', $req_poli_array);
+        $regular_poli = array_values(array_diff($req_poli_array, ['OD', 'ODI']));
         $where = "WHERE reg_periksa.tgl_registrasi >= '$startDate' AND reg_periksa.tgl_registrasi <= '$endDate' AND reg_periksa.stts <> 'Batal'";
-        if (!empty($regular_poli) && $has_od) {
-            // Both OD and regular poli selected: include regular poli patients AND OD patients
+        $poliOrParts = [];
+        if (!empty($regular_poli)) {
             $in_poli = "'" . implode("','", array_map('addslashes', $regular_poli)) . "'";
-            $where .= " AND (reg_periksa.kd_poli IN ($in_poli) OR EXISTS (SELECT 1 FROM mlite_pendaftaran_oral_diagnostic od WHERE od.no_rawat = reg_periksa.no_rawat))";
-        } elseif (!empty($regular_poli)) {
-            // Only regular poli selected
-            $in_poli = "'" . implode("','", array_map('addslashes', $regular_poli)) . "'";
-            $where .= " AND reg_periksa.kd_poli IN ($in_poli)";
-        } elseif ($has_od) {
-            // Only OD selected: only include patients that went through OD
-            $where .= " AND EXISTS (SELECT 1 FROM mlite_pendaftaran_oral_diagnostic od WHERE od.no_rawat = reg_periksa.no_rawat)";
+            $poliOrParts[] = "reg_periksa.kd_poli IN ($in_poli)";
+        }
+        if ($has_od) {
+            $poliOrParts[] = "EXISTS (SELECT 1 FROM mlite_pendaftaran_oral_diagnostic od WHERE od.no_rawat = reg_periksa.no_rawat AND (od.kd_poli = 'OD' OR od.kd_poli = '' OR od.kd_poli IS NULL))";
+        }
+        if ($has_odi) {
+            $poliOrParts[] = "EXISTS (SELECT 1 FROM mlite_pendaftaran_oral_diagnostic od WHERE od.no_rawat = reg_periksa.no_rawat AND od.kd_poli = 'ODI')";
+        }
+        if (!empty($poliOrParts)) {
+            $where .= " AND (" . implode(" OR ", $poliOrParts) . ")";
         }
 
         $pdo = \Systems\Lib\QueryWrapper::pdo();
@@ -1592,7 +1595,8 @@ class Admin extends AdminModule
         $stats['dokter'] = $q_dokter;
 
         // 7. Kunjungan per Unit
-        $q_unit = $pdo->query("SELECT IF(od.no_rawat IS NOT NULL, 'OD (Oral Diagnosa)', p.nm_poli) as nm_poli, reg_periksa.stts_daftar, COUNT(*) as jml FROM reg_periksa JOIN poliklinik p ON p.kd_poli = reg_periksa.kd_poli LEFT JOIN mlite_pendaftaran_oral_diagnostic od ON od.no_rawat = reg_periksa.no_rawat $where GROUP BY IF(od.no_rawat IS NOT NULL, 'OD (Oral Diagnosa)', p.nm_poli), reg_periksa.stts_daftar")->fetchAll(\PDO::FETCH_ASSOC);
+        $od_unit_case = "CASE WHEN od.kd_poli = 'ODI' THEN 'ODI (OD Integrasi / Coass)' WHEN od.no_rawat IS NOT NULL THEN 'OD (Oral Diagnosa)' ELSE p.nm_poli END";
+        $q_unit = $pdo->query("SELECT $od_unit_case as nm_poli, reg_periksa.stts_daftar, COUNT(*) as jml FROM reg_periksa JOIN poliklinik p ON p.kd_poli = reg_periksa.kd_poli LEFT JOIN mlite_pendaftaran_oral_diagnostic od ON od.no_rawat = reg_periksa.no_rawat $where GROUP BY $od_unit_case, reg_periksa.stts_daftar")->fetchAll(\PDO::FETCH_ASSOC);
         $kunjungan_unit = [];
         $total_unit = ['Lama' => 0, 'Baru' => 0, 'Total' => 0];
         foreach ($q_unit as $row) {
@@ -1623,7 +1627,7 @@ class Admin extends AdminModule
         $stats['total_unit'] = $total_unit;
 
         // 8. Diagnosa per Unit
-        $od_poli_expr = "IF(od.no_rawat IS NOT NULL, 'OD (Oral Diagnosa)', p.nm_poli)";
+        $od_poli_expr = "CASE WHEN od.kd_poli = 'ODI' THEN 'ODI (OD Integrasi / Coass)' WHEN od.no_rawat IS NOT NULL THEN 'OD (Oral Diagnosa)' ELSE p.nm_poli END";
         $q_diagnosa = $pdo->query("
             SELECT $od_poli_expr as nm_poli, py.kd_penyakit, py.nm_penyakit, COUNT(*) as jml 
             FROM reg_periksa 
@@ -1663,7 +1667,7 @@ class Admin extends AdminModule
         $stats['diagnosa_per_poli'] = $diagnosa_per_poli;
 
         // 9. Tindakan per Unit
-        $od_poli_expr_t = "IF(od.no_rawat IS NOT NULL, 'OD (Oral Diagnosa)', p.nm_poli)";
+        $od_poli_expr_t = "CASE WHEN od.kd_poli = 'ODI' THEN 'ODI (OD Integrasi / Coass)' WHEN od.no_rawat IS NOT NULL THEN 'OD (Oral Diagnosa)' ELSE p.nm_poli END";
         $q_tindakan = $pdo->query("
             SELECT poli, kd_jenis_prw, nm_perawatan, SUM(jml) as jml FROM (
                 SELECT $od_poli_expr_t as poli, jp.kd_jenis_prw, jp.nm_perawatan, COUNT(*) as jml 
@@ -1777,7 +1781,7 @@ class Admin extends AdminModule
                 pasien.tgl_lahir,
                 pasien.jk,
                 pasien.alamat,
-                IF(od.no_rawat IS NOT NULL, 'OD (Oral Diagnosa)', p.nm_poli) as nm_poli,
+                CASE WHEN od.kd_poli = 'ODI' THEN 'ODI (OD Integrasi / Coass)' WHEN od.no_rawat IS NOT NULL THEN 'OD (Oral Diagnosa)' ELSE p.nm_poli END as nm_poli,
                 reg_periksa.stts_daftar,
                 reg_periksa.status_poli,
                 d.nm_dokter,

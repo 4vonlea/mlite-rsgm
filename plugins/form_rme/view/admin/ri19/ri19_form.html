@@ -392,7 +392,7 @@ $(document).ready(function() {
     if ($('.pengobatan-row').length > 1) {
       $(this).closest('tr').remove();
     } else {
-      alert('Minimal 1 baris obat pulang.');
+      window.rmeNotify('Minimal 1 baris obat pulang.', 'error');
     }
   });
 

@@ -1,0 +1,572 @@
+<div id="form_soap" class="rsgm-reg-form clearfix">
+    <form action="{?=url([ADMIN, 'form_rme', 'icukeluarsave'])?}" method="POST" id="frm_icu_keluar" class="form-horizontal">
+        <input type="hidden" name="id" value="{$data.id}">
+
+        <div class="rsgm-soap-flex-row clearfix">
+            <!-- KOLOM KIRI (3): SIDEBAR IDENTITAS PASIEN -->
+            <div class="col-md-3">
+                <div class="rsgm-reg-shell rsgm-patient-side-shell">
+                    <div class="rsgm-reg-header">
+                        <h4 class="rsgm-reg-title">
+                            <span class="rsgm-reg-icon"><i class="fa fa-id-card-o text-primary"></i></span>
+                            <span>Data Pasien</span>
+                        </h4>
+                        <span class="rsgm-reg-badge-hint hidden-xs">Identitas</span>
+                    </div>
+
+                    <div class="rsgm-reg-body">
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="no_rawat" class="rsgm-compact-label"><i class="fa fa-hashtag text-muted"></i> No. Rawat <span class="text-danger">*</span></label>
+                            {if: !empty($data.no_rawat)}
+                            <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" readonly style="background-color: #f8fafc; font-weight: 700; color: #1d4ed8; border-radius: 6px; height: 34px;">
+                            {else}
+                            <div class="input-group">
+                                <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" placeholder="No. Rawat / No. RM" required autocomplete="off" style="font-weight: 700; color: #1d4ed8;">
+                                <span class="input-group-btn">
+                                    <button type="button" class="btn btn-default" id="btn_cari_pasien" title="Cari / Muat Data Pasien" style="border: 1px solid #cbd5e1; border-left: 0; border-radius: 0 6px 6px 0; height: 34px;">
+                                        <i class="fa fa-search text-primary"></i>
+                                    </button>
+                                </span>
+                            </div>
+                            {/if}
+                        </div>
+                        <div id="rsgm_patient_lookup_msg" style="display:none; font-size:11px; margin-bottom:8px; padding:6px 8px; border-radius:5px;"></div>
+
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="no_rkm_medis" class="rsgm-compact-label"><i class="fa fa-address-card-o text-muted"></i> Nomor Rekam Medis</label>
+                            <input type="text" name="no_rkm_medis" id="no_rkm_medis" class="form-control" placeholder="Nomor RM" value="{$data.no_rkm_medis}" readonly style="background-color: #f8fafc; font-weight: 700;">
+                        </div>
+
+                        <div class="form-group" style="margin-bottom: 10px;">
+                            <label for="nama_pasien" class="rsgm-compact-label"><i class="fa fa-user-o text-muted"></i> Nama Pasien <span class="text-danger">*</span></label>
+                            <input type="text" name="nama_pasien" id="nama_pasien" class="form-control" placeholder="Nama lengkap pasien" value="{$data.nama_pasien}" required readonly style="background-color: #f8fafc; font-weight: 700; color: #0f172a;">
+                        </div>
+                        <div class="row" style="margin-left: -4px; margin-right: -4px;">
+                            <div class="col-xs-6" style="padding-left: 4px; padding-right: 4px;">
+                                <div class="form-group" style="margin-bottom: 10px;">
+                                    <label class="rsgm-compact-label"><i class="fa fa-venus-mars text-muted"></i> Gender</label>
+                                    <input type="text" name="jk" id="jk" class="form-control" value="{$data.jk}" readonly style="background-color: #f8fafc; font-weight: 600;">
+                                </div>
+                            </div>
+                            <div class="col-xs-6" style="padding-left: 4px; padding-right: 4px;">
+                                <div class="form-group" style="margin-bottom: 10px;">
+                                    <label class="rsgm-compact-label"><i class="fa fa-calendar text-muted"></i> Tgl Lahir</label>
+                                    <input type="text" name="tgl_lahir" id="tgl_lahir" class="form-control" value="{$data.tgl_lahir}" readonly style="background-color: #f8fafc; font-weight: 600;">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="alert alert-info" style="font-size: 11px; padding: 10px; margin-bottom: 0; line-height: 1.45; border-radius: 6px;">
+                            <i class="fa fa-info-circle text-primary"></i> Evaluasi kesiapan pasien keluar dari ruang rawat intensif (ICU) menuju ruang rawat inap reguler beserta rencana pemantauan.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- KOLOM KANAN (9): WORKSTATION FORMULIR -->
+            <div class="col-md-9">
+                <div class="rsgm-reg-shell">
+                    <div class="rsgm-reg-header">
+                        <h4 class="rsgm-reg-title">
+                            <span class="rsgm-reg-icon"><i class="fa fa-sign-out text-success"></i></span>
+                            <span>Lembar Penilaian Kriteria Keluar ICU / Transfer Ranap</span>
+                        </h4>
+                        <div style="display: flex; align-items: center; gap: 8px;">
+                            <span class="rsgm-reg-badge-hint hidden-xs"><i class="fa fa-hospital-o"></i> Transfer ICU</span>
+                        </div>
+                    </div>
+
+                    <div class="rsgm-reg-body">
+<datalist id="list_dokter">
+                        {loop: $dokter}
+                        <option value="{$value.nm_dokter}"></option>
+                        {/loop}
+                    </datalist>
+                    <datalist id="list_petugas">
+                        {loop: $petugas}
+                        <option value="{$value.nama}"></option>
+                        {/loop}
+                    </datalist>
+
+                    <!-- DATA PASIEN & EVALUASI -->
+                    <div class="panel panel-info">
+                        <div class="panel-heading"><strong>DATA PASIEN &amp; EVALUASI TRANSFER</strong></div>
+                        <div class="panel-body">
+                            
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Tgl/Jam Evaluasi</label>
+                                <div class="col-sm-2"><input type="text" name="tgl_jam_evaluasi" class="form-control" value="{$data.tgl_jam_evaluasi}" placeholder="dd-mm-yyyy HH:mm"></div>
+                                <label class="col-sm-2 control-label">Lama Rawat ICU</label>
+                                <div class="col-sm-2"><input type="text" name="lama_perawatan_icu" class="form-control" value="{$data.lama_perawatan_icu}" placeholder="Contoh: 2 Hari (48 Jam)"></div>
+                                <label class="col-sm-2 control-label">Tujuan Transfer</label>
+                                <div class="col-sm-2"><input type="text" name="tujuan_transfer" class="form-control" value="{$data.tujuan_transfer}" placeholder="Ruang Rawat Inap"></div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Diagnosis / Masalah Aktif</label>
+                                <div class="col-sm-10"><input type="text" name="diagnosis_masalah_aktif" class="form-control" value="{$data.diagnosis_masalah_aktif}"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN F: KRITERIA KELUAR ICU -->
+                    <div class="panel panel-default">
+                        <div class="panel-heading"><strong>F. KRITERIA KELUAR ICU (NILAI SETIAP KOMPONEN)</strong></div>
+                        <div class="panel-body">
+                            <table class="table table-bordered table-condensed">
+                                <thead>
+                                    <tr class="active">
+                                        <th width="45%">Kriteria Klinis</th>
+                                        <th width="7%" class="text-center">Ya</th>
+                                        <th width="7%" class="text-center">Tidak</th>
+                                        <th width="41%">Catatan / Hasil Objektif</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr><td>1. Kondisi penyebab masuk ICU membaik / teratasi</td><td class="text-center"><input type="radio" name="f1_status" value="Ya" {if: $data.f1_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f1_status" value="Tidak" {if: $data.f1_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f1_catatan" class="form-control input-sm" value="{$data.f1_catatan}"></td></tr>
+                                    <tr><td>2. Hemodinamik stabil; tidak memerlukan titrasi vasopresor atau resusitasi intensif</td><td class="text-center"><input type="radio" name="f2_status" value="Ya" {if: $data.f2_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f2_status" value="Tidak" {if: $data.f2_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f2_catatan" class="form-control input-sm" value="{$data.f2_catatan}" placeholder="TD .... / ....; MAP ....; HR ...."></td></tr>
+                                    <tr><td>3. Jalan napas aman, tidak ada ancaman obstruksi akut</td><td class="text-center"><input type="radio" name="f3_status" value="Ya" {if: $data.f3_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f3_status" value="Tidak" {if: $data.f3_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f3_catatan" class="form-control input-sm" value="{$data.f3_catatan}"></td></tr>
+                                    <tr><td>4. Tidak memerlukan ventilasi mekanik invasif atau dukungan napas setingkat ICU</td><td class="text-center"><input type="radio" name="f4_status" value="Ya" {if: $data.f4_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f4_status" value="Tidak" {if: $data.f4_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f4_catatan" class="form-control input-sm" value="{$data.f4_catatan}" placeholder="O2 ....; RR ....; SpO2 ...."></td></tr>
+                                    <tr><td>5. Kesadaran / status neurologis stabil atau sesuai kondisi dasar</td><td class="text-center"><input type="radio" name="f5_status" value="Ya" {if: $data.f5_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f5_status" value="Tidak" {if: $data.f5_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f5_catatan" class="form-control input-sm" value="{$data.f5_catatan}" placeholder="GCS ....; ................"></td></tr>
+                                    <tr><td>6. Perdarahan terkendali; tidak ada risiko segera yang membutuhkan intervensi intensif</td><td class="text-center"><input type="radio" name="f6_status" value="Ya" {if: $data.f6_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f6_status" value="Tidak" {if: $data.f6_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f6_catatan" class="form-control input-sm" value="{$data.f6_catatan}"></td></tr>
+                                    <tr><td>7. Nyeri dan kebutuhan terapi dapat dikelola di ruang rawat inap</td><td class="text-center"><input type="radio" name="f7_status" value="Ya" {if: $data.f7_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f7_status" value="Tidak" {if: $data.f7_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f7_catatan" class="form-control input-sm" value="{$data.f7_catatan}"></td></tr>
+                                    <tr><td>8. Parameter vital dan tren NEWS2/MEWS dinilai aman untuk kemampuan monitoring ruangan tujuan</td><td class="text-center"><input type="radio" name="f8_status" value="Ya" {if: $data.f8_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f8_status" value="Tidak" {if: $data.f8_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f8_catatan" class="form-control input-sm" value="{$data.f8_catatan}" placeholder="NEWS2/MEWS ....; tren ........"></td></tr>
+                                    <tr><td>9. Rencana pengobatan, monitoring, eskalasi dan tindak lanjut sudah ditetapkan</td><td class="text-center"><input type="radio" name="f9_status" value="Ya" {if: $data.f9_status == 'Ya'}checked{/if}></td><td class="text-center"><input type="radio" name="f9_status" value="Tidak" {if: $data.f9_status == 'Tidak'}checked{/if}></td><td><input type="text" name="f9_catatan" class="form-control input-sm" value="{$data.f9_catatan}"></td></tr>
+                                </tbody>
+                            </table>
+
+                            <hr>
+                            <h5><strong>PENILAIAN TERINCI KELAYAKAN KELUAR ICU (CENTANG YA/TIDAK DAN ISI HASIL OBJEKTIF)</strong></h5>
+                            <table class="table table-bordered table-condensed">
+                                <thead>
+                                    <tr class="active">
+                                        <th width="52%">Kriteria dan Parameter Objektif</th>
+                                        <th width="7%" class="text-center">Ya</th>
+                                        <th width="7%" class="text-center">Tidak</th>
+                                        <th width="34%">Catatan</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td>1. Masalah akut penyebab masuk ICU telah membaik/teratasi; tidak lagi membutuhkan dukungan organ setingkat ICU.</td>
+                                        <td class="text-center"><input type="radio" name="d1_status" value="Ya" {if: $data.d1_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d1_status" value="Tidak" {if: $data.d1_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d1_catatan" class="form-control input-sm" value="{$data.d1_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            2. Hemodinamik stabil tanpa syok atau titrasi vasopresor;<br>
+                                            <div class="form-inline" style="margin-top:4px;">
+                                                TD <input type="text" name="d2_td_sis" class="form-control input-sm" style="width:60px;" value="{$data.d2_td_sis}"> / <input type="text" name="d2_td_dias" class="form-control input-sm" style="width:60px;" value="{$data.d2_td_dias}"> mmHg;
+                                                MAP <input type="text" name="d2_map" class="form-control input-sm" style="width:60px;" value="{$data.d2_map}"> mmHg;
+                                                nadi <input type="text" name="d2_nadi" class="form-control input-sm" style="width:60px;" value="{$data.d2_nadi}"> /menit
+                                            </div>
+                                        </td>
+                                        <td class="text-center"><input type="radio" name="d2_status" value="Ya" {if: $data.d2_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d2_status" value="Tidak" {if: $data.d2_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d2_catatan" class="form-control input-sm" value="{$data.d2_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>3. Jalan napas aman; tidak ada edema/obstruksi orofaring-laring progresif, termasuk risiko pascaoperasi mulut-rahang.</td>
+                                        <td class="text-center"><input type="radio" name="d3_status" value="Ya" {if: $data.d3_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d3_status" value="Tidak" {if: $data.d3_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d3_catatan" class="form-control input-sm" value="{$data.d3_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            4. Ventilasi dan oksigenasi stabil dengan dukungan yang mampu diberikan di ruang tujuan;<br>
+                                            <div class="form-inline" style="margin-top:4px;">
+                                                RR <input type="text" name="d4_rr" class="form-control input-sm" style="width:60px;" value="{$data.d4_rr}">;
+                                                SpO2 <input type="text" name="d4_spo2" class="form-control input-sm" style="width:60px;" value="{$data.d4_spo2}"> %;
+                                                O2 <input type="text" name="d4_o2" class="form-control input-sm" style="width:120px;" value="{$data.d4_o2}" placeholder="Udara ruang / NK">
+                                            </div>
+                                        </td>
+                                        <td class="text-center"><input type="radio" name="d4_status" value="Ya" {if: $data.d4_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d4_status" value="Tidak" {if: $data.d4_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d4_catatan" class="form-control input-sm" value="{$data.d4_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>5. Tidak memerlukan ventilator invasif, HFNC/NIV atau pemantauan respirasi intensif yang tidak tersedia di ruang tujuan.</td>
+                                        <td class="text-center"><input type="radio" name="d5_status" value="Ya" {if: $data.d5_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d5_status" value="Tidak" {if: $data.d5_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d5_catatan" class="form-control input-sm" value="{$data.d5_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            6. Kesadaran dan status neurologis stabil/membaik; tidak ada kejang tidak terkontrol.<br>
+                                            <div class="form-inline" style="margin-top:4px;">
+                                                GCS E <input type="text" name="d6_gcs_e" class="form-control input-sm" style="width:50px;" value="{$data.d6_gcs_e}">
+                                                V <input type="text" name="d6_gcs_v" class="form-control input-sm" style="width:50px;" value="{$data.d6_gcs_v}">
+                                                M <input type="text" name="d6_gcs_m" class="form-control input-sm" style="width:50px;" value="{$data.d6_gcs_m}">
+                                            </div>
+                                        </td>
+                                        <td class="text-center"><input type="radio" name="d6_status" value="Ya" {if: $data.d6_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d6_status" value="Tidak" {if: $data.d6_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d6_catatan" class="form-control input-sm" value="{$data.d6_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            7. Perdarahan terkontrol; tidak ada kebutuhan transfusi masif atau intervensi hemostasis emergensi.<br>
+                                            <div class="form-inline" style="margin-top:4px;">
+                                                Hb <input type="text" name="d7_hb" class="form-control input-sm" style="width:80px;" value="{$data.d7_hb}"> g/dL
+                                            </div>
+                                        </td>
+                                        <td class="text-center"><input type="radio" name="d7_status" value="Ya" {if: $data.d7_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d7_status" value="Tidak" {if: $data.d7_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d7_catatan" class="form-control input-sm" value="{$data.d7_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            8. Perfusi, fungsi ginjal dan metabolik stabil; elektrolit/asam basa aman atau terkelola.<br>
+                                            <div class="form-inline" style="margin-top:4px;">
+                                                Diuresis <input type="text" name="d8_diuresis" class="form-control input-sm" style="width:80px;" value="{$data.d8_diuresis}"> mL/kg/jam
+                                            </div>
+                                        </td>
+                                        <td class="text-center"><input type="radio" name="d8_status" value="Ya" {if: $data.d8_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d8_status" value="Tidak" {if: $data.d8_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d8_catatan" class="form-control input-sm" value="{$data.d8_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>9. Nyeri, sedasi, delirium, dan kebutuhan terapi dapat ditangani dengan aman oleh ruang tujuan.</td>
+                                        <td class="text-center"><input type="radio" name="d9_status" value="Ya" {if: $data.d9_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d9_status" value="Tidak" {if: $data.d9_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d9_catatan" class="form-control input-sm" value="{$data.d9_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>
+                                            10. Tren NEWS2 stabil/membaik dan rencana monitoring/eskalasi jelas.<br>
+                                            <div class="form-inline" style="margin-top:4px;">
+                                                NEWS2 <input type="text" name="d10_news2" class="form-control input-sm" style="width:60px;" value="{$data.d10_news2}">
+                                                Tgl/Jam <input type="text" name="d10_tgljam" class="form-control input-sm" style="width:150px;" value="{$data.d10_tgljam}" placeholder="dd-mm-yyyy HH:mm">
+                                            </div>
+                                        </td>
+                                        <td class="text-center"><input type="radio" name="d10_status" value="Ya" {if: $data.d10_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d10_status" value="Tidak" {if: $data.d10_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d10_catatan" class="form-control input-sm" value="{$data.d10_catatan}"></td>
+                                    </tr>
+                                    <tr>
+                                        <td>11. DPJP/dokter ICU menyetujui; ruang penerima mampu memenuhi kebutuhan pemantauan, terapi dan kesiapan alat.</td>
+                                        <td class="text-center"><input type="radio" name="d11_status" value="Ya" {if: $data.d11_status == 'Ya'}checked{/if}></td>
+                                        <td class="text-center"><input type="radio" name="d11_status" value="Tidak" {if: $data.d11_status == 'Tidak'}checked{/if}></td>
+                                        <td><input type="text" name="d11_catatan" class="form-control input-sm" value="{$data.d11_catatan}"></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN G: PERTIMBANGAN KHUSUS DAN KEPUTUSAN KELUAR -->
+                    <div class="panel panel-success">
+                        <div class="panel-heading"><strong>G. PERTIMBANGAN KHUSUS DAN KEPUTUSAN KELUAR</strong></div>
+                        <div class="panel-body">
+                            <div class="checkbox"><label><input type="checkbox" name="g_pertimbangan_1" value="1" {if: !empty($data.g_pertimbangan_1)}checked{/if}> Transfer ke rawat inap karena kebutuhan terapi dan pemantauan intensif sudah tidak ada.</label></div>
+                            <div class="checkbox"><label><input type="checkbox" name="g_pertimbangan_2" value="1" {if: !empty($data.g_pertimbangan_2)}checked{/if}> Transfer ke fasilitas dengan tingkat layanan lebih sesuai.</label></div>
+                            <div class="checkbox"><label><input type="checkbox" name="g_pertimbangan_3" value="1" {if: !empty($data.g_pertimbangan_3)}checked{/if}> Penyesuaian tujuan perawatan berdasarkan keputusan klinis bersama pasien/keluarga dan ketentuan yang berlaku.</label></div>
+                            <div class="checkbox">
+                                <label><input type="checkbox" name="g_pertimbangan_4" value="1" {if: !empty($data.g_pertimbangan_4)}checked{/if}> Lainnya:</label>
+                                <input type="text" name="g_pertimbangan_lainnya" class="form-control input-sm" style="display:inline-block; width:350px; margin-left:6px;" value="{$data.g_pertimbangan_lainnya}">
+                            </div>
+                            <hr>
+                            <div class="form-group">
+                                <label class="col-sm-2 control-label">Keputusan</label>
+                                <div class="col-sm-10">
+                                    <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="LAYAK KELUAR ICU" {if: $data.keputusan_keluar == 'LAYAK KELUAR ICU'}checked{/if}> <strong>LAYAK KELUAR ICU</strong></label>
+                                    <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="TETAP DI ICU" {if: $data.keputusan_keluar == 'TETAP DI ICU'}checked{/if}> <strong>TETAP DI ICU</strong></label>
+                                    <label class="radio-inline"><input type="radio" name="keputusan_keluar" value="RUJUK / TRANSFER LAINNYA" {if: $data.keputusan_keluar == 'RUJUK / TRANSFER LAINNYA'}checked{/if}> <strong>RUJUK / TRANSFER LAINNYA</strong></label>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label">Alasan / Masalah Dipantau</label>
+                                <div class="col-sm-9"><input type="text" name="alasan_masalah_dipantau" class="form-control" value="{$data.alasan_masalah_dipantau}"></div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label">Instruksi Monitoring Ruang Tujuan</label>
+                                <div class="col-sm-3">
+                                    <div class="input-group">
+                                        <span class="input-group-addon">TTV tiap</span>
+                                        <input type="text" name="mon_ttv_jam" class="form-control" value="{$data.mon_ttv_jam}">
+                                        <span class="input-group-addon">jam</span>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3">
+                                    <div class="input-group">
+                                        <span class="input-group-addon">NEWS2 tiap</span>
+                                        <input type="text" name="mon_news2_jam" class="form-control" value="{$data.mon_news2_jam}">
+                                        <span class="input-group-addon">jam</span>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3">
+                                    <div class="input-group">
+                                        <span class="input-group-addon">Target SpO2</span>
+                                        <input type="text" name="mon_target_spo2" class="form-control" value="{$data.mon_target_spo2}">
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label">Tanda Bahaya / Kriteria Eskalasi</label>
+                                <div class="col-sm-9"><input type="text" name="tanda_bahaya_eskalasi" class="form-control" value="{$data.tanda_bahaya_eskalasi}"></div>
+                            </div>
+                            <div class="form-group">
+                                <label class="col-sm-3 control-label">Rencana Terapi / Tindakan / Konsul</label>
+                                <div class="col-sm-9"><input type="text" name="rencana_terapi_tindakan" class="form-control" value="{$data.rencana_terapi_tindakan}"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- BAGIAN H: SERAH TERIMA DAN DOKUMENTASI -->
+                    <div class="panel panel-default">
+                        <div class="panel-heading"><strong>H. SERAH TERIMA DAN DOKUMENTASI</strong></div>
+                        <div class="panel-body">
+                            <div class="checkbox"><label><input type="checkbox" name="h_verif_1" value="1" {if: !empty($data.h_verif_1)}checked{/if}> Ringkasan kondisi, terapi, alat terpasang, hasil pemeriksaan dan risiko disampaikan kepada unit penerima.</label></div>
+                            <div class="checkbox"><label><input type="checkbox" name="h_verif_2" value="1" {if: !empty($data.h_verif_2)}checked{/if}> Keputusan keluar, asesmen terakhir, dan instruksi dicatat dalam RME/SIMRS/CPPT.</label></div>
+                            <div class="checkbox"><label><input type="checkbox" name="h_verif_3" value="1" {if: !empty($data.h_verif_3)}checked{/if}> Autentikasi DPJP dilakukan pada akun RME.</label></div>
+
+                            <div class="row" style="margin-top:15px; border-top:1px dashed #ccc; padding-top:15px;">
+                                <div class="col-md-6">
+                                    <h5><strong>Dokter Penanggung Jawab ICU / DPJP</strong></h5>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">Nama Dokter</label>
+                                        <div class="col-sm-8"><input type="text" name="dpjp_keluar_nama" list="list_dokter" class="form-control" value="{$data.dpjp_keluar_nama}"></div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">Tanggal / Jam</label>
+                                        <div class="col-sm-8"><input type="text" name="dpjp_keluar_tgljam" class="form-control" value="{$data.dpjp_keluar_tgljam}"></div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">TTD / Autentikasi</label>
+                                        <div class="col-sm-8">
+                                            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
+    <div id="sign_container_icu_keluar_dpjp" style="min-height: 78px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 6px;">
+        {if: !empty($data.ttd_dpjp_keluar)}
+            {if: strlen($data.ttd_dpjp_keluar) == 64}
+                <div class="rsgm-tte-verified-card">
+                    <div style="color: #16a34a; font-weight: 700; font-size: 11px; margin-bottom: 3px;">
+                        <i class="fa fa-check-circle"></i> Terverifikasi TTE
+                    </div>
+                    <div id="qr_icu_keluar_dpjp" style="margin: 4px auto; width: 70px; height: 70px;"></div>
+                    <div style="font-weight: 700; font-size: 11px; color: #0f172a;">{$data.dpjp_keluar_nama}</div>
+                    <a href="{?=url(['esignature', 'verify', $data.ttd_dpjp_keluar])?}" target="_blank" style="font-size: 9px; color: #2563eb; text-decoration: underline;">Verifikasi Legalitas</a>
+                </div>
+                <script>
+                    jQuery(document).ready(function($) {
+                        if ($.fn.qrcode) {
+                            $('#qr_icu_keluar_dpjp').qrcode({ width: 70, height: 70, text: "{?=url(['esignature', 'verify', $data.ttd_dpjp_keluar])?}" });
+                        }
+                    });
+                </script>
+            {else}
+                <img src="{$data.ttd_dpjp_keluar}" style="max-height: 70px; max-width: 100%;" alt="TTD">
+            {/if}
+        {else}
+            <div style="color: #475569; font-size: 11.5px; font-style: italic; padding: 6px;">
+                <i class="fa fa-clock-o" aria-hidden="true" style="display: block; font-size: 18px; margin-bottom: 3px; color: #475569;"></i>
+                Belum Ditandatangani (TTE)
+            </div>
+        {/if}
+    </div>
+    <input type="hidden" name="ttd_dpjp_keluar" id="ttd_dpjp_keluar" value="{$data.ttd_dpjp_keluar}">
+    <button type="button" class="btn btn-primary btn-xs btn-tte-rme"
+        data-ref_type="icu_keluar_dpjp"
+        data-ref_id="{$data.no_rawat}"
+        data-signer_name="{$data.dpjp_keluar_nama}"
+        data-signer_role="DPJP ICU"
+        data-target_input="ttd_dpjp_keluar"
+        data-container_id="sign_container_icu_keluar_dpjp"
+        style="border-radius: 6px; font-weight: 600; width: 100%; padding: 6px 10px;">
+        <i class="fa fa-lock"></i> {if: !empty($data.ttd_dpjp_keluar)}TTE Ulang{else}TTE DPJP ICU{/if}
+    </button>
+</div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6">
+                                    <h5><strong>Petugas Unit Penerima</strong></h5>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">Nama Petugas</label>
+                                        <div class="col-sm-8"><input type="text" name="petugas_penerima_nama" list="list_petugas" class="form-control" value="{$data.petugas_penerima_nama}"></div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">Tanggal / Jam</label>
+                                        <div class="col-sm-8"><input type="text" name="petugas_penerima_tgljam" class="form-control" value="{$data.petugas_penerima_tgljam}"></div>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="col-sm-4 control-label">TTD / Autentikasi</label>
+                                        <div class="col-sm-8">
+                                            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px; text-align: center;">
+    <div id="sign_container_icu_keluar_penerima" style="min-height: 78px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; background: #ffffff; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 6px;">
+        {if: !empty($data.ttd_petugas_penerima)}
+            {if: strlen($data.ttd_petugas_penerima) == 64}
+                <div class="rsgm-tte-verified-card">
+                    <div style="color: #16a34a; font-weight: 700; font-size: 11px; margin-bottom: 3px;">
+                        <i class="fa fa-check-circle"></i> Terverifikasi TTE
+                    </div>
+                    <div id="qr_icu_keluar_penerima" style="margin: 4px auto; width: 70px; height: 70px;"></div>
+                    <div style="font-weight: 700; font-size: 11px; color: #0f172a;">{$data.petugas_penerima_nama}</div>
+                    <a href="{?=url(['esignature', 'verify', $data.ttd_petugas_penerima])?}" target="_blank" style="font-size: 9px; color: #2563eb; text-decoration: underline;">Verifikasi Legalitas</a>
+                </div>
+                <script>
+                    jQuery(document).ready(function($) {
+                        if ($.fn.qrcode) {
+                            $('#qr_icu_keluar_penerima').qrcode({ width: 70, height: 70, text: "{?=url(['esignature', 'verify', $data.ttd_petugas_penerima])?}" });
+                        }
+                    });
+                </script>
+            {else}
+                <img src="{$data.ttd_petugas_penerima}" style="max-height: 70px; max-width: 100%;" alt="TTD">
+            {/if}
+        {else}
+            <div style="color: #475569; font-size: 11.5px; font-style: italic; padding: 6px;">
+                <i class="fa fa-clock-o" aria-hidden="true" style="display: block; font-size: 18px; margin-bottom: 3px; color: #475569;"></i>
+                Belum Ditandatangani (TTE)
+            </div>
+        {/if}
+    </div>
+    <input type="hidden" name="ttd_petugas_penerima" id="ttd_petugas_penerima" value="{$data.ttd_petugas_penerima}">
+    <button type="button" class="btn btn-primary btn-xs btn-tte-rme"
+        data-ref_type="icu_keluar_penerima"
+        data-ref_id="{$data.no_rawat}"
+        data-signer_name="{$data.petugas_penerima_nama}"
+        data-signer_role="Petugas Penerima"
+        data-target_input="ttd_petugas_penerima"
+        data-container_id="sign_container_icu_keluar_penerima"
+        style="border-radius: 6px; font-weight: 600; width: 100%; padding: 6px 10px;">
+        <i class="fa fa-lock"></i> {if: !empty($data.ttd_petugas_penerima)}TTE Ulang{else}TTE Petugas Penerima{/if}
+    </button>
+</div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    </div>
+
+                    <div class="rsgm-reg-footer">
+                        <div>
+                            <a href="{?=url([ADMIN, 'form_rme', 'icukeluarmanage'])?}" class="btn btn-default" style="border-radius: 6px;">
+                                <i class="fa fa-arrow-left"></i> Kembali ke Daftar
+                            </a>
+                        </div>
+                        <div class="rsgm-reg-actions">
+                            {if: !empty($data.id)}
+                            <a href="{?=url([ADMIN, 'form_rme', 'icukeluarcetak'])?}&id={$data.id}" target="_blank" class="btn btn-info" style="font-weight: 600; border-radius: 6px;" title="Cetak Dokumen">
+                                <i class="fa fa-print"></i> Cetak
+                            </a>
+                            <a href="{?=url([ADMIN, 'form_rme', 'icukeluarcetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn btn-danger" style="font-weight: 600; border-radius: 6px;" title="Unduh PDF">
+                                <i class="fa fa-file-pdf-o"></i> Unduh PDF
+                            </a>
+                            {/if}
+                            <button type="submit" class="btn btn-primary" style="font-weight: 700; border-radius: 6px;">
+                                <i class="fa fa-save"></i> Simpan Kriteria Keluar ICU
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+$(document).ready(function() {
+    function rsgmShowLookupMsg(msg, isError) {
+        var $box = $('#rsgm_patient_lookup_msg');
+        if ($box.length) {
+            $box.text(msg || '').css({
+                background: isError ? '#fef2f2' : '#f0fdf4',
+                color: isError ? '#991b1b' : '#166534',
+                border: isError ? '1px solid #fecaca' : '1px solid #bbf7d0'
+            }).show();
+        }
+    }
+
+    function cariPasien() {
+        var keyword = $('#no_rawat').val().trim();
+        if (!keyword) {
+            rsgmShowLookupMsg('Masukkan No. Rawat atau No. RM terlebih dahulu', true);
+            return;
+        }
+        $.ajax({
+            url: '{?=url([ADMIN, "form_rme", "icukeluargetpasien"])?}',
+            type: 'POST',
+            data: { no_rawat: keyword },
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success' && res.data) {
+                    $('#no_rawat').val(res.data.no_rawat);
+                    $('#no_rkm_medis').val(res.data.no_rkm_medis);
+                    $('#nama_pasien').val(res.data.nm_pasien);
+                    $('#jk').val(res.data.jk);
+                    $('#tgl_lahir').val(res.data.tgl_lahir);
+                } else {
+                    rsgmShowLookupMsg(res.message || 'Data pasien tidak ditemukan', true);
+                }
+            },
+            error: function() {
+                rsgmShowLookupMsg('Gagal mengambil data pasien.', true);
+            }
+        });
+    }
+
+    $('#btn_cari_pasien').on('click', cariPasien);
+    $('#no_rawat').on('keypress', function(e) {
+        if (e.which === 13) { e.preventDefault(); cariPasien(); }
+    });
+
+    function initSigPad(canvasId, inputId, clearBtnId, statusId, existingData) {
+        var canvas = document.getElementById(canvasId);
+        if (!canvas) return;
+        var ctx = canvas.getContext('2d');
+        var drawing = false, prevX = 0, prevY = 0;
+        ctx.strokeStyle = "#000000";
+        ctx.lineWidth = 2.4;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+
+        if (existingData && existingData.indexOf('data:image') === 0) {
+            var img = new Image();
+            img.onload = function() { ctx.drawImage(img, 0, 0, canvas.width, canvas.height); };
+            img.src = existingData;
+        }
+        function getPos(c, e) {
+            var rect = c.getBoundingClientRect();
+            var cx = e.clientX || (e.touches && e.touches[0].clientX);
+            var cy = e.clientY || (e.touches && e.touches[0].clientY);
+            return { x: (cx - rect.left) * (c.width / rect.width), y: (cy - rect.top) * (c.height / rect.height) };
+        }
+        function start(x, y) { drawing = true; prevX = x; prevY = y; }
+        function draw(x, y) {
+            if (!drawing) return;
+            ctx.beginPath(); ctx.moveTo(prevX, prevY); ctx.lineTo(x, y); ctx.stroke();
+            prevX = x; prevY = y;
+            $('#' + inputId).val(canvas.toDataURL('image/png'));
+            $('#' + statusId).html('<i class="fa fa-pencil text-primary"></i> Goresan aktif');
+        }
+        function stop() { drawing = false; }
+        $(canvas).on('mousedown', function(e) { var p = getPos(canvas, e.originalEvent); start(p.x, p.y); });
+        $(canvas).on('mousemove', function(e) { var p = getPos(canvas, e.originalEvent); draw(p.x, p.y); });
+        $(window).on('mouseup', stop);
+        canvas.addEventListener('touchstart', function(e) { e.preventDefault(); var p = getPos(canvas, e); start(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchmove', function(e) { e.preventDefault(); var p = getPos(canvas, e); draw(p.x, p.y); }, { passive: false });
+        canvas.addEventListener('touchend', function(e) { e.preventDefault(); stop(); }, { passive: false });
+        $('#' + clearBtnId).on('click', function() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            $('#' + inputId).val('');
+            $('#' + statusId).html('<span class="text-muted">Dihapus</span>');
+        });
+    }
+
+    initSigPad('canvas_ttd_dpjp_keluar', 'ttd_dpjp_keluar', 'btn_clear_dpjp_keluar', 'status_ttd_dpjp_keluar', '{$data.ttd_dpjp_keluar}');
+    initSigPad('canvas_ttd_penerima', 'ttd_petugas_penerima', 'btn_clear_penerima', 'status_ttd_penerima', '{$data.ttd_petugas_penerima}');
+
+    function syncRmeTteMeta() {
+        var nr = ($('#no_rawat').val() || '').trim();
+        var sn_icu_keluar_dpjp = ($('input[name="dpjp_keluar_nama"]').val() || '').trim();
+        $('.btn-tte-rme[data-ref_type="icu_keluar_dpjp"]').attr('data-ref_id', nr);
+        if (sn_icu_keluar_dpjp) $('.btn-tte-rme[data-ref_type="icu_keluar_dpjp"]').attr('data-signer_name', sn_icu_keluar_dpjp);
+        var sn_icu_keluar_penerima = ($('input[name="petugas_penerima_nama"]').val() || '').trim();
+        $('.btn-tte-rme[data-ref_type="icu_keluar_penerima"]').attr('data-ref_id', nr);
+        if (sn_icu_keluar_penerima) $('.btn-tte-rme[data-ref_type="icu_keluar_penerima"]').attr('data-signer_name', sn_icu_keluar_penerima);
+    }
+    $('#no_rawat, input[name="dpjp_keluar_nama"], input[name="petugas_penerima_nama"]').on('input change blur', syncRmeTteMeta);
+    syncRmeTteMeta();
+});
+</script>

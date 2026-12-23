@@ -73,6 +73,8 @@ class Admin extends Main
         $this->assign['laboratorium_access'] = ($access == 'all') || in_array('laboratorium', explode(',', $access)) ? true : false;
         $this->assign['module_radiologi'] = $this->db('mlite_modules')->where('dir', 'radiologi')->oneArray();
         $this->assign['radiologi_access'] = ($access == 'all') || in_array('radiologi', explode(',', $access)) ? true : false;
+        $this->assign['module_kasir_rawat_jalan'] = $this->db('mlite_modules')->where('dir', 'kasir_rawat_jalan')->oneArray();
+        $this->assign['kasir_rawat_jalan_access'] = ($access == 'all') || in_array('kasir_rawat_jalan', explode(',', $access)) ? true : false;
 
         $this->assign['dokter_igd_access'] = ($access == 'all') || in_array('dokter_igd', explode(',', $access)) ? true : false;
         $this->assign['dokter_ralan_access'] = ($access == 'all') || in_array('dokter_ralan', explode(',', $access)) ? true : false;
@@ -87,11 +89,141 @@ class Admin extends Main
         $this->assign['presensi'] = $this->db('mlite_modules')->where('dir', 'presensi')->oneArray();
 
         // Hak Akses Admin & Gabung RM
-        $this->assign['is_admin'] = ($access == 'all') || ($this->getUserInfo('role', $id) == 'admin') || ($id == 1);
+        $userRole = (string)$this->getUserInfo('role', $id);
+        $accessArr = array_values(array_filter(array_map('trim', explode(',', (string)$access))));
+        $hasAllAccess = ($access === 'all') || in_array('all', $accessArr, true);
+
+        $this->assign['is_admin'] = $hasAllAccess || ($userRole == 'admin') || ($id == 1);
+        $userCaps = array_map('trim', explode(',', (string)$this->getUserInfo('cap', $id)));
+        $this->assign['csul_access'] = $this->assign['is_admin'] || in_array('CSUL', $userCaps, true);
         $this->assign['can_merge_rm'] = \Systems\Lib\PasienMergeService::canManageMerge($this);
         $this->assign['rme_categories'] = [];
         $this->assign['locked_user'] = empty($_SESSION['mlite_user']) ? $this->getLockedUserFromCookie() : null;
         $this->assign['idle_timeout_seconds'] = self::IDLE_TIMEOUT_SECONDS;
+        $this->assign['user_role'] = $userRole;
+        $this->assign['user_role_label'] = ucwords(str_replace('_', ' ', $userRole));
+
+        // Hitung kategori navigasi yang benar-benar memiliki modul bagi user ini
+        $navList = is_array($this->assign['nav'] ?? null) ? $this->assign['nav'] : [];
+        $navCats = [
+            'layanan' => false,
+            'farmasi' => false,
+            'rekammedik' => false,
+            'keuangan' => false,
+            'bridging' => false,
+            'manajemen' => false,
+            'main' => false,
+        ];
+        foreach ($navList as $navItem) {
+            $cat = strtolower(trim((string)($navItem['category'] ?? '')));
+            $dir = strtolower(trim((string)($navItem['dir'] ?? '')));
+            if ($cat === 'rekammedik' && ($dir === 'update_bmt' || $dir === 'form_rme')) {
+                continue;
+            }
+            if (array_key_exists($cat, $navCats)) {
+                $navCats[$cat] = true;
+            }
+        }
+
+        $hasFormRmeAccess = $hasAllAccess || in_array('form_rme', $accessArr, true) || in_array('update_bmt', $accessArr, true);
+        $hasClinicalCare = !empty($this->assign['pasien_access'])
+            || !empty($this->assign['rawat_jalan_access'])
+            || !empty($this->assign['dokter_ralan_access'])
+            || !empty($this->assign['igd_access'])
+            || !empty($this->assign['dokter_igd_access'])
+            || !empty($this->assign['rawat_inap_access'])
+            || !empty($this->assign['dokter_ranap_access'])
+            || !empty($this->assign['oral_diagnostic_access']);
+
+        $hasRekamMedisMenu = !empty($this->assign['is_admin'])
+            || !empty($this->assign['can_merge_rm'])
+            || $navCats['rekammedik']
+            || (!empty($this->assign['module_pasien']) && (!empty($this->assign['pasien_access']) || $hasFormRmeAccess || $hasClinicalCare));
+
+        $this->assign['has_clinical_rme'] = !empty($this->assign['module_pasien']) && (!empty($this->assign['is_admin']) || !empty($this->assign['pasien_access']) || $hasFormRmeAccess || $hasClinicalCare);
+        $this->assign['nav_has_layanan'] = $navCats['layanan'] || !empty($this->assign['csul_access']);
+        $this->assign['nav_has_farmasi'] = $navCats['farmasi'];
+        $this->assign['nav_has_rekammedik'] = $hasRekamMedisMenu;
+        $this->assign['nav_has_keuangan'] = $navCats['keuangan'];
+        $this->assign['nav_has_bridging'] = $navCats['bridging'];
+        $this->assign['nav_has_manajemen'] = $navCats['manajemen'];
+        $this->assign['nav_has_anjungan'] = !empty($this->assign['cek_anjungan']) && ($hasAllAccess || !empty($this->assign['is_admin']) || in_array('anjungan', $accessArr, true));
+        $this->assign['nav_has_main'] = $navCats['main'];
+        $this->assign['show_notif_bell'] = !empty($this->assign['module_pasien']) && (!empty($this->assign['is_admin']) || $hasClinicalCare || !empty($this->assign['laboratorium_access']) || !empty($this->assign['radiologi_access']));
+
+        // Bangun daftar shortcut unit klinis yang HANYA boleh diakses user ini (tanpa tombol disabled)
+        $quickShortcuts = [];
+        $pushShortcut = function ($group, $dir, $label, $icon, $icoClass, $urlStr, $isActive) use (&$quickShortcuts) {
+            $prevGroup = !empty($quickShortcuts) ? $quickShortcuts[count($quickShortcuts) - 1]['group'] : null;
+            $quickShortcuts[] = [
+                'group' => $group,
+                'sep_before' => ($prevGroup !== null && $prevGroup !== $group),
+                'dir' => $dir,
+                'label' => $label,
+                'icon' => $icon,
+                'ico_class' => $icoClass,
+                'url' => $urlStr,
+                'active' => (bool)$isActive,
+            ];
+        };
+
+        $curDir = function_exists('parseURL') ? (string)parseURL(2) : '';
+        if ($curDir === '' || $curDir === '0') {
+            foreach ($navList as $navItem) {
+                if (!empty($navItem['active'])) {
+                    $curDir = (string)($navItem['dir'] ?? '');
+                    break;
+                }
+            }
+        }
+        $isRmePasienPage = !empty($this->assign['is_rme_pasien_page']);
+
+        if (!empty($this->assign['module_pasien']) && !empty($this->assign['pasien_access'])) {
+            $pushShortcut('master', 'pasien', 'Pasien', 'users', 'ico-pasien', url([ADMIN, 'pasien', 'manage']), ($curDir === 'pasien' && !$isRmePasienPage));
+        }
+
+        if ($userRole === 'medis') {
+            if (!empty($this->assign['module_oral_diagnostic']) && !empty($this->assign['oral_diagnostic_access'])) {
+                $pushShortcut('medis', 'oral_diagnostic', 'Oral Diag', 'asterisk', 'ico-od', url([ADMIN, 'oral_diagnostic', 'manage']), ($curDir === 'oral_diagnostic'));
+            }
+            if (!empty($this->assign['dokter_ralan_access'])) {
+                $pushShortcut('medis', 'dokter_ralan', 'Dokter Ralan', 'stethoscope', 'ico-ralan', url([ADMIN, 'dokter_ralan', 'manage']), ($curDir === 'dokter_ralan'));
+            }
+            if (!empty($this->assign['dokter_igd_access'])) {
+                $pushShortcut('medis', 'dokter_igd', 'Dokter IGD', 'ambulance', 'ico-igd', url([ADMIN, 'dokter_igd', 'manage']), ($curDir === 'dokter_igd'));
+            }
+            if (!empty($this->assign['dokter_ranap_access'])) {
+                $pushShortcut('medis', 'dokter_ranap', 'Dokter Ranap', 'bed', 'ico-ranap', url([ADMIN, 'dokter_ranap', 'manage']), ($curDir === 'dokter_ranap'));
+            }
+        } else {
+            if (!empty($this->assign['module_oral_diagnostic']) && !empty($this->assign['oral_diagnostic_access'])) {
+                $pushShortcut('medis', 'oral_diagnostic', 'Oral Diag', 'asterisk', 'ico-od', url([ADMIN, 'oral_diagnostic', 'manage']), ($curDir === 'oral_diagnostic'));
+            }
+            if (!empty($this->assign['module_rawat_jalan']) && !empty($this->assign['rawat_jalan_access'])) {
+                $pushShortcut('medis', 'rawat_jalan', 'Poliklinik', 'stethoscope', 'ico-ralan', url([ADMIN, 'rawat_jalan', 'manage']), ($curDir === 'rawat_jalan'));
+            }
+            if (!empty($this->assign['module_igd']) && !empty($this->assign['igd_access'])) {
+                $pushShortcut('medis', 'igd', 'IGD', 'ambulance', 'ico-igd', url([ADMIN, 'igd', 'manage']), ($curDir === 'igd'));
+            }
+            if (!empty($this->assign['module_rawat_inap']) && !empty($this->assign['rawat_inap_access'])) {
+                $pushShortcut('medis', 'rawat_inap', 'Rawat Inap', 'bed', 'ico-ranap', url([ADMIN, 'rawat_inap', 'manage']), ($curDir === 'rawat_inap'));
+            }
+        }
+
+        if (!empty($this->assign['module_laboratorium']) && !empty($this->assign['laboratorium_access'])) {
+            $pushShortcut('penunjang', 'laboratorium', 'Laboratorium', 'flask', 'ico-lab', url([ADMIN, 'laboratorium', 'manage']), ($curDir === 'laboratorium'));
+        }
+        if (!empty($this->assign['module_radiologi']) && !empty($this->assign['radiologi_access'])) {
+            $pushShortcut('penunjang', 'radiologi', 'Radiologi', 'film', 'ico-rad', url([ADMIN, 'radiologi', 'manage']), ($curDir === 'radiologi'));
+        }
+        if (!empty($this->assign['module_apotek_ralan']) && !empty($this->assign['apotek_ralan_access'])) {
+            $pushShortcut('penunjang', 'apotek_ralan', 'Apotek', 'medkit', 'ico-apotek', url([ADMIN, 'apotek_ralan', 'manage']), ($curDir === 'apotek_ralan'));
+        }
+
+        $this->assign['quick_shortcuts'] = $quickShortcuts;
+        $this->assign['mobile_shortcuts'] = array_slice($quickShortcuts, 0, 4);
+        // Opsi B: Jika pintasan <= 2 unit (mis. petugas Lab/Rad/Apotek), gabungkan ke 1 baris header ringkas
+        $this->assign['header_single_row'] = (count($quickShortcuts) <= 2);
 
         $this->tpl->set('mlite', $this->assign);
         echo $this->tpl->draw(THEMES.'/admin/'.$file, true);

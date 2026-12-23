@@ -24,10 +24,62 @@ $(function(){
   }
 });
 
+function getActiveUnitOd() {
+  var unitVal = $('#active_unit_od').val();
+  return unitVal ? unitVal : 'OD';
+}
+
+function reloadOdDisplayByActiveUnit(statusPeriksa) {
+  var baseURL = mlite.url + '/' + mlite.admin;
+  var url = baseURL + '/oral_diagnostic/display?t=' + mlite.token;
+  var periode_rawat_jalan = $('input:text[name=periode_rawat_jalan]').val();
+  var periode_rawat_jalan_akhir = $('input:text[name=periode_rawat_jalan_akhir]').val();
+  var unit_od = getActiveUnitOd();
+  var payload = { unit_od: unit_od };
+  if (periode_rawat_jalan) payload.periode_rawat_jalan = periode_rawat_jalan;
+  if (periode_rawat_jalan_akhir) payload.periode_rawat_jalan_akhir = periode_rawat_jalan_akhir;
+  if (statusPeriksa) payload.status_periksa = statusPeriksa;
+
+  $.post(url, payload, function(data) {
+    $("#form").show();
+    $("#display").html(data).show();
+    $("#form_rincian").hide();
+    $("#form_soap").hide();
+    $("#form_sep").hide();
+    $("#notif").hide();
+    $("#rincian").hide();
+    $("#sep").hide();
+    $("#soap").hide();
+  });
+}
+
+// Switch tab Unit OD (OD Utama vs OD Integrasi / Coass vs Semua)
+$("#manage").on("click", ".btn-od-unit-tab", function(event) {
+  event.preventDefault();
+  var btnEl = $(this);
+  var unitVal = btnEl.attr("data-unit") || "OD";
+  $('#active_unit_od').val(unitVal);
+  $('.btn-od-unit-tab').removeClass('btn-primary active').addClass('btn-default');
+  btnEl.removeClass('btn-default').addClass('btn-primary active');
+
+  // Sinkronkan pilihan Unit OD di form pendaftaran (jika bukan mode edit)
+  var formPoliSel = $('#od_kd_poli');
+  if (formPoliSel.length && (unitVal === 'OD' || unitVal === 'ODI') && !$('#no_rawat').prop('disabled')) {
+    formPoliSel.val(unitVal);
+    if (formPoliSel.data('selectator') !== undefined) {
+      formPoliSel.selectator('refresh');
+    }
+    $('#od_form_unit_badge').html(unitVal === 'ODI' ? 'ODI &middot; Coass' : 'OD');
+    $('#no_reg').val('');
+  }
+
+  reloadOdDisplayByActiveUnit('');
+});
+
 // tombol buka form diklik
 $("#index").on('click', '#bukaform', function(){
   var baseURL = mlite.url + '/' + mlite.admin;
-  $("#form").show().load(baseURL + '/oral_diagnostic/form?t=' + mlite.token);
+  $("#form").show().load(baseURL + '/oral_diagnostic/form?unit_od=' + encodeURIComponent(getActiveUnitOd()) + '&t=' + mlite.token);
   $("#bukaform").val("Tutup Form");
   $("#bukaform").attr("id", "tutupform");
 });
@@ -68,7 +120,7 @@ $("#form").on("click","#no_reg", function(event){
   event.preventDefault();
   var url = baseURL + '/oral_diagnostic/maxantrian?t=' + mlite.token;
   var tgl_registrasi = $('#tgl_registrasi').val();
-  var kd_poli = $('select[name=kd_poli]').val();
+  var kd_poli = $('#od_kd_poli').val() || $('select[name=kd_poli]').val() || getActiveUnitOd();
 
   $.post(url, {
     kd_poli: kd_poli,
@@ -81,14 +133,16 @@ $("#form").on("click","#no_reg", function(event){
 $("#form").on("click", "#simpan", function(event){
   var baseURL = mlite.url + '/' + mlite.admin;
   event.preventDefault();
-  var $btn = $(this);
-  if ($btn.prop('disabled')) return false;
+  var btnSimpan = $(this);
+  if (btnSimpan.prop('disabled')) return false;
 
   var no_rawat = $('input:text[name=no_rawat]').val();
   var no_reg = $('input:text[name=no_reg]').val();
   var tgl_registrasi = $('#tgl_registrasi').val();
   var jam_reg = $('#jam_reg').val();
   var no_rkm_medis = $('input:text[name=no_rkm_medis]').val();
+  var kd_poli = $('#od_kd_poli').val() || $('select[name=kd_poli]').val() || getActiveUnitOd();
+  if (kd_poli === 'ALL') kd_poli = 'OD';
   var kd_dokter = $('select[name=kd_dokter]').val();
   var kd_pj = $('select[name=kd_pj]').val();
   var stts_daftar = $('input:hidden[name=stts_daftar]').val();
@@ -108,14 +162,15 @@ $("#form").on("click", "#simpan", function(event){
   if(no_rkm_medis == '') {
     alert('Data pasien rawat masih kosong! Silahkan pilih pasien.')
   } else {
-    var origHtml = $btn.html();
-    $btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
+    var origHtml = btnSimpan.html();
+    btnSimpan.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
     $.post(url,{
       no_rawat: no_rawat,
       no_reg: no_reg,
       tgl_registrasi: tgl_registrasi,
       jam_reg: jam_reg,
       no_rkm_medis: no_rkm_medis,
+      kd_poli: kd_poli,
       kd_dokter: kd_dokter,
       kd_pj: kd_pj,
       stts_daftar: stts_daftar
@@ -131,7 +186,7 @@ $("#form").on("click", "#simpan", function(event){
           ws.send(JSON.stringify(payload));
           console.log(payload);
         } else {
-          $("#display").show().load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
+          reloadOdDisplayByActiveUnit('');
         }
         bersih();
         $("#status_pendaftaran").hide();
@@ -148,7 +203,7 @@ $("#form").on("click", "#simpan", function(event){
         "</div>").show();
       }
     }).always(function(){
-      $btn.prop('disabled', false).html(origHtml);
+      btnSimpan.prop('disabled', false).html(origHtml);
     });
   }
 });
@@ -223,7 +278,7 @@ $("#form").on("click","#hapus", function(event){
           try { res = (typeof data === 'string') ? JSON.parse(data) : data; } catch(e) {}
 
           if (res.status === 'success') {
-            $("#display").load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
+            reloadOdDisplayByActiveUnit('');
             bersih();
             bootbox.alert({
               message: customStyle +
@@ -493,7 +548,7 @@ $('#manage').on('click', '#submit_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir} ,function(data) {
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, unit_od: getActiveUnitOd()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -524,7 +579,7 @@ $('#manage').on('click', '#belum_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa} ,function(data) {
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -555,7 +610,7 @@ $('#manage').on('click', '#selesai_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa} ,function(data) {
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -586,7 +641,7 @@ $('#manage').on('click', '#lunas_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa} ,function(data) {
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -1817,7 +1872,7 @@ $(document).off('click', '.btn-tte').on('click', '.btn-tte', function(e) {
       output = JSON.parse(response.data);
       if(output['action'] == 'simpan'){
         if(output['modul'] == 'oral_diagnostic'){
-          $("#oral_diagnostic #display").show().load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
+          reloadOdDisplayByActiveUnit('');
         }
       }
     }catch(e){

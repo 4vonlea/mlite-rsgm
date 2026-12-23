@@ -134,7 +134,7 @@
                             <div class="tab-pane fade {if: $value == 1}in active{/if}" id="tab-hari-{$value}">
                                 
                                 <!-- TOOLBAR HARI INI -->
-                                <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-left: 4px solid #0284c7; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                                <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
                                     <div style="font-weight: 700; font-size: 13px; color: #1e293b;">
                                         <i class="fa fa-calendar text-primary"></i> Penilaian Hari Ke-{$value}
                                     </div>
@@ -487,7 +487,7 @@ $(document).ready(function() {
     // Clear day button
     $('.btn-clear-day').on('click', function() {
         var d = $(this).data('day');
-        if (confirm('Kosongkan penilaian untuk Hari Ke-' + d + '?')) {
+        window.rmeConfirm('Kosongkan penilaian untuk Hari Ke-' + d + '?', function() {
             $('#cb_' + d + '_1').prop('checked', false);
             $('#cb_' + d + '_2').prop('checked', false);
             $('#cb_' + d + '_3').prop('checked', false);
@@ -497,7 +497,7 @@ $(document).ready(function() {
             collectDayData(d);
             updateDayDisplay(d);
             syncJson();
-        }
+        });
     });
 
     // Ambil data hari d dari inputan
@@ -665,7 +665,7 @@ $(document).ready(function() {
     $('#form-penilaian-isk').on('submit', function(e) {
         syncJson();
         if (!$('#no_rawat').val()) {
-            alert('Nomor Rawat wajib diisi!');
+            window.rmeNotify('Nomor Rawat wajib diisi!', 'error');
             $('#no_rawat').focus();
             e.preventDefault();
             return false;

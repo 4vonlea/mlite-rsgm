@@ -441,7 +441,7 @@ $(document).ready(function() {
     if ($('.pem-row').length > 1) {
       $(this).closest('tr').remove();
     } else {
-      alert('Minimal 1 baris pelaksanaan edukasi.');
+      window.rmeNotify('Minimal 1 baris pelaksanaan edukasi.', 'error');
     }
   });
 

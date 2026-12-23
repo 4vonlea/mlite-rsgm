@@ -102,7 +102,7 @@
                                 <div class="rsgm-soap-section" style="background-color: #f8fafc;">
                                     <div class="rsgm-soap-sec-title">
                                         <i class="fa fa-balance-scale text-primary"></i>
-                                        <span>1 &mdash; 4. Persetujuan Pelayanan, Pengobatan &amp; Hak Pasien</span>
+                                        <span>1 - 4. Persetujuan Pelayanan, Pengobatan &amp; Hak Pasien</span>
                                     </div>
                                     <div style="font-size: 12px; color: #475569; line-height: 1.6;">
                                         <p style="margin-bottom: 4px;"><strong>1. Persetujuan Perawatan &amp; Pengobatan:</strong> Menyetujui dokter dan tenaga kesehatan RSGM melakukan tindakan diagnostik (pemeriksaan fisik, X-ray, lab, prosedur gigi, terapi obat, dll.) sesuai indikasi medis.</p>
@@ -140,7 +140,7 @@
                                 <div class="rsgm-soap-section" style="background-color: #f8fafc;">
                                     <div class="rsgm-soap-sec-title">
                                         <i class="fa fa-building-o text-primary"></i>
-                                        <span>6 &mdash; 10. Tata Tertib Ranap, Pendidikan, Keluhan &amp; Kewajiban Biaya</span>
+                                        <span>6 - 10. Tata Tertib Ranap, Pendidikan, Keluhan &amp; Kewajiban Biaya</span>
                                     </div>
                                     <div style="font-size: 12px; color: #475569; line-height: 1.6;">
                                         <p style="margin-bottom: 4px;"><strong>6. Hak &amp; Kewajiban:</strong> Telah memahami leaflet dan informasi hak serta kewajiban pasien.</p>
@@ -188,8 +188,8 @@
                                                     {if: !empty($data.ttd_pasien)}
                                                         <img src="{$data.ttd_pasien}" id="img_preview_ttd_pasien" style="max-height: 75px; max-width: 100%; border-radius: 4px;">
                                                     {else}
-                                                        <div id="placeholder_ttd_pasien" style="color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;">
-                                                            <i class="fa fa-pencil-square-o fa-2x" style="display: block; margin-bottom: 4px; color: #cbd5e1;"></i>
+                                                        <div id="placeholder_ttd_pasien" style="color: #475569; font-size: 12px; font-style: italic; padding: 10px;">
+                                                            <i class="fa fa-pencil-square-o fa-2x" style="display: block; margin-bottom: 4px; color: #475569;"></i>
                                                             Belum ada tanda tangan pasien/wali
                                                         </div>
                                                     {/if}
@@ -209,7 +209,7 @@
                                                         <i class="fa fa-tablet"></i> {if: !empty($data.ttd_pasien)}Buka TTD Ulang (Tablet){else}Buka Canvas TTD Pasien (Tablet/Sentuh){/if}
                                                     </button>
                                                     {if: !empty($data.ttd_pasien)}
-                                                    <button type="button" class="btn btn-default btn-sm" onclick="$('#ttd_pasien').val(''); $('#preview_box_ttd_pasien').html('<div style=\'color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;\'><i class=\'fa fa-pencil-square-o fa-2x\' style=\'display: block; margin-bottom: 4px; color: #cbd5e1;\'></i>Belum ada tanda tangan</div>');" title="Hapus Tanda Tangan" style="border-radius: 6px;">
+                                                    <button type="button" class="btn btn-default btn-sm" onclick="$('#ttd_pasien').val(''); $('#preview_box_ttd_pasien').html('<div style=\'color: #475569; font-size: 12px; font-style: italic; padding: 10px;\'><i class=\'fa fa-pencil-square-o fa-2x\' style=\'display: block; margin-bottom: 4px; color: #475569;\'></i>Belum ada tanda tangan</div>');" title="Hapus Tanda Tangan" style="border-radius: 6px;">
                                                         <i class="fa fa-trash text-danger"></i>
                                                     </button>
                                                     {/if}
@@ -246,8 +246,8 @@
                                                             <img src="{$data.ttd_petugas_admisi}" style="max-height: 75px; max-width: 100%;">
                                                         {/if}
                                                     {else}
-                                                        <div style="color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;">
-                                                            <i class="fa fa-clock-o fa-2x" style="display: block; margin-bottom: 4px; color: #cbd5e1;"></i>
+                                                        <div style="color: #475569; font-size: 12px; font-style: italic; padding: 10px;">
+                                                            <i class="fa fa-clock-o fa-2x" style="display: block; margin-bottom: 4px; color: #475569;"></i>
                                                             Belum Ditandatangani Petugas
                                                         </div>
                                                     {/if}

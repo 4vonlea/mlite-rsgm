@@ -8,10 +8,27 @@
               <span class="rsgm-reg-icon"><i class="fa fa-asterisk"></i></span>
               <span>Data Pendaftaran Oral Diagnostic</span>
             </h4>
-            <span class="rsgm-reg-badge-hint hidden-xs">OD</span>
+            <span class="rsgm-reg-badge-hint hidden-xs" id="od_form_unit_badge">{if: isset_or($rawat_jalan.mlite_pendaftaran_oral_diagnostic.kd_poli) == 'ODI'}ODI &middot; Coass{else}OD{/if}</span>
           </div>
           <div class="rsgm-reg-body">
             <div class="form-horizontal">
+              <div class="form-group">
+                <label for="od_kd_poli" class="col-sm-3 control-label">Unit OD</label>
+                <div class="col-sm-9">
+                  <select class="form-control" id="od_kd_poli" name="kd_poli">
+                    {if: isset_or($rawat_jalan.od_unit_locked, '0') == '1'}
+                      {if: isset_or($rawat_jalan.unit_od) == 'ODI'}
+                      <option value="ODI" selected>ODI &mdash; Oral Diagnostic Integrasi (Coass)</option>
+                      {else}
+                      <option value="OD" selected>OD &mdash; Oral Diagnostic (Utama)</option>
+                      {/if}
+                    {else}
+                    <option value="OD"{if: isset_or($rawat_jalan.mlite_pendaftaran_oral_diagnostic.kd_poli, 'OD') != 'ODI'} selected{/if}>OD &mdash; Oral Diagnostic (Utama)</option>
+                    <option value="ODI"{if: isset_or($rawat_jalan.mlite_pendaftaran_oral_diagnostic.kd_poli) == 'ODI'} selected{/if}>ODI &mdash; Oral Diagnostic Integrasi (Coass)</option>
+                    {/if}
+                  </select>
+                </div>
+              </div>
               <div class="form-group">
                 <label for="tgl_registrasi" class="col-sm-3 control-label">Tanggal</label>
                 <div class="col-sm-4">
@@ -166,6 +183,14 @@
   }
 
   $('select').selectator();
+
+  $('#od_kd_poli').on('change', function() {
+    var unitVal = $(this).val() || 'OD';
+    $('#od_form_unit_badge').html(unitVal === 'ODI' ? 'ODI &middot; Coass' : 'OD');
+    if (!$('#no_reg').prop('disabled')) {
+      $('#no_reg').val('');
+    }
+  });
 
   $('input:text[name=pasien]').on('keydown', function(e) {
     var key = e.which || e.keyCode;

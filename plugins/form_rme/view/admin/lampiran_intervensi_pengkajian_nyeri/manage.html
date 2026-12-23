@@ -51,7 +51,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'intervensinyeriform', $value.id])?}" class="btn btn-default btn-xs" title="Edit Form">
                                             <i class="fa fa-edit text-warning"></i>
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'intervensinyerihapus', $value.id])?}" class="btn btn-default btn-xs" onclick="return confirm('Apakah Anda yakin ingin menghapus data pengkajian nyeri ini?');" title="Hapus">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'intervensinyerihapus', $value.id])?}" class="btn btn-default btn-xs" data-rme-confirm="Apakah Anda yakin ingin menghapus data pengkajian nyeri ini?" title="Hapus">
                                             <i class="fa fa-trash text-danger"></i>
                                         </a>
                                     </div>

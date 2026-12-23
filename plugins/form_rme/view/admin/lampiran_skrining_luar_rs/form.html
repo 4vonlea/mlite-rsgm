@@ -353,7 +353,7 @@ $(document).ready(function() {
     function cariDataPasien() {
         var no_rawat = $('#no_rawat').val().trim();
         if (!no_rawat) {
-            alert('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!');
+            window.rmeNotify('Silakan masukkan No. Rawat atau No. RM terlebih dahulu!', 'error');
             return;
         }
 
@@ -378,12 +378,12 @@ $(document).ready(function() {
                         $('#status_pembayaran').val(res.png_jawab);
                     }
                 } else {
-                    alert('Data pasien dengan No. Rawat / No. RM tersebut tidak ditemukan!');
+                    window.rmeNotify('Data pasien dengan No. Rawat / No. RM tersebut tidak ditemukan!', 'error');
                 }
             },
             error: function() {
                 $('#btnCariPasien').prop('disabled', false).html('<i class="fa fa-search text-primary"></i>');
-                alert('Terjadi kesalahan saat memuat data pasien.');
+                window.rmeNotify('Terjadi kesalahan saat memuat data pasien.', 'error');
             }
         });
     }

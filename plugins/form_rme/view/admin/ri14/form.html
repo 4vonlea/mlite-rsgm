@@ -599,15 +599,15 @@ $(document).ready(function() {
 
   $(document).on('click', '.btn-rm-admisi', function() {
     if ($('.admisi-row').length > 1) { $(this).closest('tr').remove(); }
-    else { alert('Minimal satu baris obat admisi.'); }
+    else { window.rmeNotify('Minimal satu baris obat admisi.', 'error'); }
   });
   $(document).on('click', '.btn-rm-transfer', function() {
     if ($('.transfer-row').length > 1) { $(this).closest('tr').remove(); }
-    else { alert('Minimal satu baris obat transfer.'); }
+    else { window.rmeNotify('Minimal satu baris obat transfer.', 'error'); }
   });
   $(document).on('click', '.btn-rm-pulang', function() {
     if ($('.pulang-row').length > 1) { $(this).closest('tr').remove(); }
-    else { alert('Minimal satu baris obat pulang.'); }
+    else { window.rmeNotify('Minimal satu baris obat pulang.', 'error'); }
   });
 });
 </script>

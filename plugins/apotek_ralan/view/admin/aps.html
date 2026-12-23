@@ -1,0 +1,977 @@
+<style>
+  .rsgm-aps-table-card {
+    background: #fff;
+    border: 1px solid #dbe3ec;
+    border-radius: 10px;
+    padding: 14px 16px;
+    margin-top: 16px;
+  }
+  .rsgm-aps-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .rsgm-aps-count-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid #dbe3ec;
+    background: #f8fafc;
+    font-size: 12px;
+    font-weight: 700;
+    color: #0f172a;
+  }
+  .rsgm-aps-search {
+    position: relative;
+    width: 260px;
+    max-width: 100%;
+  }
+  .rsgm-aps-search i {
+    position: absolute;
+    left: 11px;
+    top: 50%;
+    transform: translateY(-50%);
+    color: #94a3b8;
+    font-size: 12px;
+  }
+  .rsgm-aps-search input {
+    padding-left: 30px !important;
+    border-radius: 8px !important;
+  }
+  .rsgm-aps-tbl thead th {
+    background: #f8fafc;
+    color: #1e3a8a;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: .3px;
+    border-bottom: 2px solid #dbe3ec !important;
+    white-space: nowrap;
+  }
+  .rsgm-aps-tbl tbody tr { cursor: pointer; transition: background .15s; }
+  .rsgm-aps-tbl tbody tr:hover { background: #f8fafc; }
+  .rsgm-aps-tbl tbody tr.aps-row-active { background: #eff6ff !important; }
+  .aps-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+  .aps-badge-belum { background: #fef3c7; color: #92400e; }
+  .aps-badge-cicil { background: #e0e7ff; color: #3730a3; }
+  .aps-badge-lunas { background: #d1fae5; color: #065f46; }
+  .aps-badge-batal { background: #fee2e2; color: #991b1b; }
+  .aps-dropdown { position: relative; }
+  .aps-dropdown-list {
+    position: absolute; left: 0; right: 0; top: 100%; z-index: 1060;
+    background: #fff; border: 1px solid #cbd5e1; border-radius: 8px;
+    max-height: 240px; overflow-y: auto; box-shadow: 0 10px 26px rgba(15,23,42,.14); display: none;
+  }
+  .aps-dropdown-item { padding: 8px 12px; cursor: pointer; border-bottom: 1px solid #f1f5f9; font-size: 12.5px; }
+  .aps-dropdown-item:hover { background: #eff6ff; }
+  .rsgm-fpill-batal.active { background: #dc2626 !important; border-color: #b91c1c !important; color: #fff !important; }
+  .rsgm-aps-date-inp {
+    border: none !important; box-shadow: none !important; background: transparent !important;
+    width: 125px !important; padding: 2px 4px !important; height: 26px !important; font-size: 12.5px !important;
+  }
+</style>
+
+<div class="row" id="manage" style="margin-bottom:100px;">
+  <div class="col-md-12">
+    <div class="panel panel-default">
+      <div class="panel-heading rsgm-panel-head">
+        <h3 class="panel-title" style="display:flex;align-items:center;gap:9px;">
+          <span style="display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:7px;background:#eff6ff;border:1px solid #bfdbfe;color:#2563eb;font-size:13px;">
+            <i class="fa fa-medkit"></i>
+          </span>
+          <span>Apotek APS (Tanpa Nomor RM)</span>
+        </h3>
+        <div class="rsgm-filter-bar">
+          <div class="rsgm-date-range">
+            <i class="fa fa-calendar rsgm-date-ico"></i>
+            <input type="date" id="filterTglAwal" class="form-control input-sm rsgm-aps-date-inp" value="{?=isset_or($tgl_hari_ini)?}">
+            <span class="rsgm-date-sep">&ndash;</span>
+            <input type="date" id="filterTglAkhir" class="form-control input-sm rsgm-aps-date-inp" value="{?=isset_or($tgl_hari_ini)?}">
+          </div>
+          <div class="rsgm-filter-pills" id="aptStatusPills">
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-all active" data-status="">Semua</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-pending" data-status="BelumLunas">Belum Lunas</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-paid" data-status="Lunas">Sudah Bayar</button>
+            <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-batal" data-status="Batal">Batal</button>
+          </div>
+          <div class="rsgm-mode-switch">
+            <a href="{?=url([ADMIN,'apotek_ralan','manage'])?}"><i class="fa fa-wheelchair"></i> Apotek Ralan</a>
+            <a href="{?=url([ADMIN,'apotek_ranap','manage'])?}"><i class="fa fa-hotel"></i> Apotek Ranap</a>
+            <a href="{?=url([ADMIN,'apotek_ralan','aps'])?}" class="active"><i class="fa fa-shopping-bag"></i> APS</a>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <div id="apsAlertBox" class="alert" style="display:none;border-radius:8px;margin-bottom:14px;"></div>
+
+        <!-- TABEL DAFTAR TRANSAKSI APS APOTEK (FULL WIDTH) -->
+        <div class="rsgm-aps-table-card" style="margin-top:0;">
+          <div class="rsgm-aps-toolbar">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" id="btnOpenModalCreateApt" style="border-radius:8px;font-weight:600;padding:6px 14px;">
+                <i class="fa fa-plus-circle"></i> Pasien Baru APS
+              </button>
+              <span class="rsgm-aps-count-pill">
+                <i class="fa fa-users text-primary"></i>
+                <span id="aptTotalCount">Total: 0 Transaksi</span>
+              </span>
+              <button type="button" class="btn btn-default btn-xs" id="btnRefreshApsList">
+                <i class="fa fa-refresh"></i> Refresh
+              </button>
+              <a href="{?=url([ADMIN,'apotek_ralan','apsrekap'])?}" class="btn btn-default btn-xs">
+                <i class="fa fa-bar-chart text-primary"></i> Rekap APS
+              </a>
+            </div>
+            <div class="rsgm-aps-search">
+              <i class="fa fa-search"></i>
+              <input type="text" id="filterQuery" class="form-control input-sm" placeholder="Cari No. APS, nama, telepon...">
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="table table-striped table-hover rsgm-aps-tbl" width="100%" style="margin-bottom:0;font-size:12.5px;">
+              <thead>
+                <tr>
+                  <th>No. APS</th>
+                  <th>Waktu</th>
+                  <th>Nama Pasien</th>
+                  <th>JK / Umur</th>
+                  <th>Telepon &amp; Alamat</th>
+                  <th class="text-center">Item</th>
+                  <th class="text-right">Total Tagihan</th>
+                  <th class="text-center">Status Bayar</th>
+                  <th class="text-center" style="width:170px;">Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="tbodyApsList">
+                <tr><td colspan="9" class="text-center text-muted" style="padding:20px;">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- 3. PANEL RINCIAN PELAYANAN OBAT & LAYANAN FARMASI (FULL WIDTH) -->
+        <div id="panelDetailActive" style="display:none;margin-top:18px;">
+          <div class="rsgm-reg-shell">
+            <div class="rsgm-reg-header" style="padding:12px 18px;border-bottom:1px solid #e2e8f0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <div>
+                <h4 class="rsgm-reg-title" style="margin:0;">
+                  <span class="rsgm-reg-icon"><i class="fa fa-shopping-bag"></i></span>
+                  <span id="detHeaderTitle">APS-APT-...</span>
+                  <span id="detStatusBadge" class="aps-badge aps-badge-belum" style="margin-left:8px;">Belum Bayar</span>
+                </h4>
+                <small class="text-muted" id="detHeaderSub" style="display:block;margin-top:3px;">-</small>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                <a href="#" target="_blank" id="btnCetakKuitansiApt" class="btn btn-success btn-sm">
+                  <i class="fa fa-print"></i> Cetak Kuitansi / Nota
+                </a>
+                <button type="button" id="btnCancelTrxApt" class="btn btn-danger btn-sm" style="display:none;">
+                  <i class="fa fa-ban"></i> Batalkan
+                </button>
+                <button type="button" id="btnCloseDetailApt" class="btn btn-default btn-sm">
+                  <i class="fa fa-times"></i> Tutup
+                </button>
+              </div>
+            </div>
+
+            <div style="padding:16px 18px;">
+              <div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:12.5px;">
+                <div class="row">
+                  <div class="col-sm-4"><strong>Pasien:</strong> <span id="detNama">-</span> (<span id="detUmurJk">-</span>)</div>
+                  <div class="col-sm-4"><strong>HP / Alamat:</strong> <span id="detTlp">-</span> &mdash; <span id="detAlamat">-</span></div>
+                  <div class="col-sm-4 text-right"><strong>Total Tagihan:</strong> <strong class="text-primary" style="font-size:15px;" id="detTotalTagihan">Rp 0</strong></div>
+                </div>
+              </div>
+
+              <!-- Input Obat & Layanan Farmasi (2 Kolom Lega) -->
+              <div id="sectionInputItemApt" class="row" style="margin-bottom:14px;">
+                <div class="col-md-7">
+                  <div style="border:1px solid #dbe3ec;border-radius:8px;padding:12px 14px;background:#fff;">
+                    <div style="font-weight:700;font-size:12.5px;color:#0f172a;margin-bottom:10px;">
+                      <i class="fa fa-plus-circle text-primary"></i> Tambah Obat (Depo {?=isset_or($depo_ralan, 'APT')?})
+                    </div>
+                    <div class="row">
+                      <div class="col-sm-7">
+                        <div class="form-group aps-dropdown" style="margin-bottom:8px;">
+                          <label style="font-size:11.5px;">Nama / Kode Obat</label>
+                          <input type="text" id="inputSearchObat" class="form-control input-sm" autocomplete="off" placeholder="Ketik minimal 2 huruf nama obat...">
+                          <input type="hidden" id="selectedKodeBrng">
+                          <div id="obatDropdown" class="aps-dropdown-list"></div>
+                        </div>
+                      </div>
+                      <div class="col-sm-2">
+                        <div class="form-group" style="margin-bottom:8px;">
+                          <label style="font-size:11.5px;">Qty</label>
+                          <input type="number" id="inputQtyObat" class="form-control input-sm" min="0.1" step="any" value="1">
+                        </div>
+                      </div>
+                      <div class="col-sm-3">
+                        <div class="form-group" style="margin-bottom:8px;">
+                          <label style="font-size:11.5px;">Harga Satuan</label>
+                          <input type="text" id="displayHargaObat" class="form-control input-sm" readonly placeholder="Rp 0">
+                        </div>
+                      </div>
+                    </div>
+                    <div class="row">
+                      <div class="col-sm-5">
+                        <div class="form-group aps-dropdown" style="margin-bottom:0;">
+                          <label style="font-size:11.5px;">Aturan Pakai (Opsional)</label>
+                          <input type="text" id="inputAturanPakai" class="form-control input-sm" placeholder="Klik atau ketik aturan pakai..." autocomplete="off">
+                          <div id="aturanPakaiDropdown" class="aps-dropdown-list"></div>
+                          <ul id="aturanPakaiMasterSource" style="display:none;">
+                            {loop: $aturan_pakai_list}
+                            <li>{?=isset_or($value.aturan)?}</li>
+                            {/loop}
+                          </ul>
+                        </div>
+                      </div>
+                      <div class="col-sm-2">
+                        <div class="form-group" style="margin-bottom:0;">
+                          <label style="font-size:11.5px;">Embalase</label>
+                          <input type="number" id="inputEmbalase" class="form-control input-sm" min="0" value="{?=isset_or($default_embalase, 0)?}">
+                        </div>
+                      </div>
+                      <div class="col-sm-2">
+                        <div class="form-group" style="margin-bottom:0;">
+                          <label style="font-size:11.5px;">Tuslah</label>
+                          <input type="number" id="inputTuslah" class="form-control input-sm" min="0" value="{?=isset_or($default_tuslah, 0)?}">
+                        </div>
+                      </div>
+                      <div class="col-sm-3">
+                        <label style="font-size:11.5px;">&nbsp;</label>
+                        <button type="button" id="btnAddObat" class="btn btn-primary btn-sm btn-block">
+                          <i class="fa fa-cart-plus"></i> Tambah
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="col-md-5">
+                  <div style="border:1px solid #dbe3ec;border-radius:8px;padding:12px 14px;background:#fff;height:100%;">
+                    <div style="font-weight:700;font-size:12.5px;color:#0f172a;margin-bottom:10px;">
+                      <i class="fa fa-stethoscope text-info"></i> Tambah Layanan Farmasi (Kategori 14C)
+                    </div>
+                    <div class="form-group" style="margin-bottom:8px;">
+                      <label style="font-size:11.5px;">Pilih Layanan Farmasi</label>
+                      <select id="selectLayananFarmasi" class="form-control input-sm">
+                        <option value="">-- Pilih Layanan Farmasi --</option>
+                        {loop: $layanan_farmasi}
+                        <option value="{?=isset_or($value.kd_jenis_prw)?}">{?=isset_or($value.nm_perawatan)?} (Rp {?=number_format((float)$value.tarif, 0, ',', '.')?})</option>
+                        {/loop}
+                      </select>
+                    </div>
+                    <div class="row">
+                      <div class="col-xs-5">
+                        <label style="font-size:11.5px;">Jumlah</label>
+                        <input type="number" id="inputQtyLayanan" class="form-control input-sm" min="1" value="1">
+                      </div>
+                      <div class="col-xs-7">
+                        <label style="font-size:11.5px;">&nbsp;</label>
+                        <button type="button" id="btnAddLayanan" class="btn btn-info btn-sm btn-block">
+                          <i class="fa fa-plus"></i> Tambah Layanan
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="infoSudahLunas" class="alert alert-success" style="display:none;padding:10px 14px;font-size:12.5px;">
+                <i class="fa fa-check-circle"></i> Transaksi sudah <strong>LUNAS</strong> dibayar di Kasir. Item dikunci &amp; kuitansi resmi siap dicetak.
+              </div>
+
+              <!-- Tabel Rincian Item Full Width -->
+              <div class="table-responsive">
+                <table class="table table-bordered table-striped table-condensed" style="font-size:12.5px;margin-bottom:0;">
+                  <thead>
+                    <tr style="background:#f8fafc;">
+                      <th style="width:40px;">No</th>
+                      <th>Item (Obat / Layanan Farmasi)</th>
+                      <th class="text-right" style="width:80px;">Qty</th>
+                      <th class="text-right" style="width:120px;">Harga Satuan</th>
+                      <th class="text-right" style="width:130px;">Subtotal</th>
+                      <th class="text-center" style="width:70px;">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody id="tbodyApsItems">
+                    <tr><td colspan="6" class="text-center text-muted">Belum ada item.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Pasien Baru APS Apotek -->
+<div class="modal fade" id="modalCreateApsApt" tabindex="-1" role="dialog">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content" style="border-radius:12px;overflow:hidden;">
+      <form id="formCreateApsApt">
+        <div class="modal-header" style="background:#f8fafc;border-bottom:1px solid #e2e8f0;">
+          <button type="button" class="close" data-dismiss="modal">&times;</button>
+          <h4 class="modal-title" style="font-weight:700;font-size:15px;color:#0f172a;">
+            <i class="fa fa-medkit text-primary"></i> Pasien Baru APS Apotek (Tanpa RM)
+          </h4>
+        </div>
+        <div class="modal-body" style="padding:18px;">
+          <div class="row">
+            <div class="col-sm-8">
+              <div class="form-group">
+                <label style="font-size:12px;">Nama Lengkap <span class="text-danger">*</span></label>
+                <input type="text" name="nama_pasien" id="aptInputNamaPasien" class="form-control input-sm" required placeholder="Nama lengkap pasien / pembeli">
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="form-group">
+                <label style="font-size:12px;">Jenis Kelamin</label>
+                <select name="jk" class="form-control input-sm">
+                  <option value="L">Laki-laki</option>
+                  <option value="P">Perempuan</option>
+                </select>
+              </div>
+            </div>
+          </div>
+          <div class="row">
+            <div class="col-sm-4">
+              <div class="form-group">
+                <label style="font-size:12px;">Tgl. Lahir</label>
+                <input type="date" name="tgl_lahir" id="aptInputTglLahir" max="{?=isset_or($tgl_hari_ini)?}" class="form-control input-sm">
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="form-group">
+                <label style="font-size:12px;">Umur (Otomatis)</label>
+                <input type="text" id="aptDisplayUmur" class="form-control input-sm" readonly placeholder="Otomatis">
+                <input type="hidden" name="umur_tahun" id="aptInputUmurTahun" value="0">
+              </div>
+            </div>
+            <div class="col-sm-4">
+              <div class="form-group">
+                <label style="font-size:12px;">No. HP / WA</label>
+                <input type="text" name="no_tlp" class="form-control input-sm" placeholder="08xxxxxxxxxx">
+              </div>
+            </div>
+          </div>
+          <div class="form-group">
+            <label style="font-size:12px;">Alamat</label>
+            <input type="text" name="alamat" class="form-control input-sm" placeholder="Alamat lengkap pasien">
+          </div>
+          <div class="row">
+            <div class="col-sm-6">
+              <div class="form-group" style="margin-bottom:0;">
+                <label style="font-size:12px;">Dokter Pengirim (Opsional)</label>
+                <input type="text" name="dokter_pengirim" class="form-control input-sm" placeholder="Jika ada resep luar">
+              </div>
+            </div>
+            <div class="col-sm-6">
+              <div class="form-group" style="margin-bottom:0;">
+                <label style="font-size:12px;">Catatan (Opsional)</label>
+                <input type="text" name="catatan" class="form-control input-sm" placeholder="Keterangan singkat">
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer" style="background:#f8fafc;border-top:1px solid #e2e8f0;">
+          <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Batal</button>
+          <button type="submit" class="btn btn-primary btn-sm" id="btnCreateApsApt">
+            <i class="fa fa-save"></i> Simpan &amp; Tambah Obat
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal Konfirmasi -->
+<div class="modal fade" id="modalConfirmApsApt" tabindex="-1" role="dialog">
+  <div class="modal-dialog modal-sm" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <button type="button" class="close" data-dismiss="modal">&times;</button>
+        <h4 class="modal-title" id="confirmAptTitle">Konfirmasi</h4>
+      </div>
+      <div class="modal-body" id="confirmAptBody">Lanjutkan tindakan ini?</div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-default btn-sm" data-dismiss="modal">Tutup</button>
+        <button type="button" class="btn btn-danger btn-sm" id="btnConfirmAptOk">Ya, Lanjutkan</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  var URL_DATA = '{?=url([ADMIN, "apotek_ralan", "apsdata"])?}';
+  var URL_DETAIL = '{?=url([ADMIN, "apotek_ralan", "apsdetail"])?}';
+  var URL_SEARCH_OBAT = '{?=url([ADMIN, "apotek_ralan", "apssearchobat"])?}';
+  var URL_CREATE = '{?=url([ADMIN, "apotek_ralan", "apscreate"])?}';
+  var URL_ADD_OBAT = '{?=url([ADMIN, "apotek_ralan", "apsaddobat"])?}';
+  var URL_ADD_LAYANAN = '{?=url([ADMIN, "apotek_ralan", "apsaddlayanan"])?}';
+  var URL_DEL_ITEM = '{?=url([ADMIN, "apotek_ralan", "apsdeleteitem"])?}';
+  var URL_CANCEL = '{?=url([ADMIN, "apotek_ralan", "apscancel"])?}';
+  var URL_KUITANSI = '{?=url([ADMIN, "apotek_ralan", "apscetakkuitansi"])?}';
+  var TGL_KUNJUNGAN = '{?=isset_or($tgl_hari_ini)?}';
+
+  var activeNoAps = '';
+  var activeStatusFilter = '';
+  var pendingConfirmAction = null;
+  var searchTimer = null;
+
+  function formatRp(num) {
+    var n = Math.round(Number(num) || 0);
+    return 'Rp ' + n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  }
+
+  function showAlert(type, msg) {
+    var box = document.getElementById('apsAlertBox');
+    box.className = 'alert alert-' + (type === 'success' ? 'success' : 'danger');
+    box.textContent = msg;
+    box.style.display = 'block';
+    setTimeout(function() { box.style.display = 'none'; }, 5000);
+  }
+
+  function hitungUmurOtomatis(tglLahirStr, tglRefStr) {
+    if (!tglLahirStr || !/^\d{4}-\d{2}-\d{2}$/.test(tglLahirStr)) {
+      return { tahun: 0, teks: '' };
+    }
+    var pL = tglLahirStr.split('-').map(Number);
+    var pR = (tglRefStr || new Date().toISOString().slice(0, 10)).split('-').map(Number);
+    var dL = new Date(pL[0], pL[1] - 1, pL[2]);
+    var dR = new Date(pR[0], pR[1] - 1, pR[2]);
+    if (isNaN(dL.getTime()) || dL > dR) {
+      return { tahun: 0, teks: 'Tgl lahir > hari ini' };
+    }
+    var y = dR.getFullYear() - dL.getFullYear();
+    var m = dR.getMonth() - dL.getMonth();
+    var d = dR.getDate() - dL.getDate();
+    if (d < 0) {
+      m -= 1;
+      d += new Date(dR.getFullYear(), dR.getMonth(), 0).getDate();
+    }
+    if (m < 0) {
+      y -= 1;
+      m += 12;
+    }
+    return { tahun: y, teks: y + ' th ' + m + ' bl ' + d + ' hr' };
+  }
+
+  var aptTglLahirEl = document.getElementById('aptInputTglLahir');
+  if (aptTglLahirEl) {
+    var syncUmur = function() {
+      var res = hitungUmurOtomatis(aptTglLahirEl.value, TGL_KUNJUNGAN);
+      document.getElementById('aptDisplayUmur').value = res.teks;
+      document.getElementById('aptInputUmurTahun').value = String(res.tahun);
+    };
+    aptTglLahirEl.addEventListener('change', syncUmur);
+    aptTglLahirEl.addEventListener('input', syncUmur);
+  }
+
+  function openConfirm(title, body, onConfirm) {
+    document.getElementById('confirmAptTitle').textContent = title;
+    document.getElementById('confirmAptBody').textContent = body;
+    pendingConfirmAction = onConfirm;
+    $('#modalConfirmApsApt').modal('show');
+  }
+
+  document.getElementById('btnConfirmAptOk').addEventListener('click', function() {
+    $('#modalConfirmApsApt').modal('hide');
+    if (typeof pendingConfirmAction === 'function') {
+      var fn = pendingConfirmAction;
+      pendingConfirmAction = null;
+      fn();
+    }
+  });
+
+  function renderStatusBadge(el, status) {
+    var cls = 'aps-badge-belum';
+    var lbl = 'Belum Bayar';
+    if (status === 'Lunas') { cls = 'aps-badge-lunas'; lbl = 'Lunas'; }
+    else if (status === 'Cicil') { cls = 'aps-badge-cicil'; lbl = 'Cicilan'; }
+    else if (status === 'Batal') { cls = 'aps-badge-batal'; lbl = 'Batal'; }
+    el.className = 'aps-badge ' + cls;
+    el.textContent = lbl;
+  }
+
+  function loadList() {
+    var params = new URLSearchParams({
+      tgl_awal: document.getElementById('filterTglAwal').value,
+      tgl_akhir: document.getElementById('filterTglAkhir').value,
+      status_bayar: activeStatusFilter,
+      q: document.getElementById('filterQuery').value
+    });
+    fetch(URL_DATA + (URL_DATA.indexOf('?') >= 0 ? '&' : '?') + params.toString(), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        var tbody = document.getElementById('tbodyApsList');
+        tbody.replaceChildren();
+        var list = (res && res.status === 'success' && Array.isArray(res.data)) ? res.data : [];
+        document.getElementById('aptTotalCount').textContent = 'Total: ' + list.length + ' Transaksi';
+        if (list.length === 0) {
+          var trEmpty = document.createElement('tr');
+          var tdEmpty = document.createElement('td');
+          tdEmpty.colSpan = 9;
+          tdEmpty.className = 'text-center text-muted';
+          tdEmpty.style.padding = '22px';
+          tdEmpty.textContent = 'Belum ada transaksi APS Apotek pada periode ini.';
+          trEmpty.appendChild(tdEmpty);
+          tbody.appendChild(trEmpty);
+          return;
+        }
+        var kSep = URL_KUITANSI.indexOf('?') >= 0 ? '&' : '?';
+        list.forEach(function(row) {
+          var tr = document.createElement('tr');
+          if (row.no_aps === activeNoAps) tr.className = 'aps-row-active';
+          tr.addEventListener('click', function(ev) {
+            if (ev.target.closest('a, button')) return;
+            loadDetail(row.no_aps, true);
+          });
+
+          var tdNo = document.createElement('td');
+          var stNo = document.createElement('strong');
+          stNo.style.color = '#1d4ed8';
+          stNo.textContent = row.no_aps;
+          tdNo.appendChild(stNo);
+
+          var tdWkt = document.createElement('td');
+          tdWkt.style.whiteSpace = 'nowrap';
+          tdWkt.textContent = row.tgl_transaksi + ' ' + (row.jam_transaksi || '').slice(0, 5);
+
+          var tdNm = document.createElement('td');
+          var bNm = document.createElement('strong');
+          bNm.textContent = row.nama_pasien;
+          tdNm.appendChild(bNm);
+
+          var tdJk = document.createElement('td');
+          tdJk.textContent = (row.jk === 'P' ? 'P' : 'L') + ' / ' + (row.umur_teks || '-');
+
+          var tdAlt = document.createElement('td');
+          tdAlt.textContent = (row.no_tlp || '-') + (row.alamat ? ' • ' + row.alamat : '');
+
+          var tdItm = document.createElement('td');
+          tdItm.className = 'text-center';
+          tdItm.textContent = String(row.jumlah_item || 0);
+
+          var tdTot = document.createElement('td');
+          tdTot.className = 'text-right';
+          var bTot = document.createElement('strong');
+          bTot.textContent = formatRp(row.total_bayar);
+          tdTot.appendChild(bTot);
+
+          var tdSt = document.createElement('td');
+          tdSt.className = 'text-center';
+          var sp = document.createElement('span');
+          renderStatusBadge(sp, row.status_bayar);
+          tdSt.appendChild(sp);
+
+          var tdAct = document.createElement('td');
+          tdAct.className = 'text-center';
+          tdAct.style.whiteSpace = 'nowrap';
+          var btnOpen = document.createElement('button');
+          btnOpen.type = 'button';
+          btnOpen.className = 'btn btn-primary btn-xs';
+          btnOpen.style.marginRight = '4px';
+          btnOpen.textContent = 'Layanan';
+          btnOpen.addEventListener('click', function() { loadDetail(row.no_aps, true); });
+
+          var linkKuit = document.createElement('a');
+          linkKuit.href = URL_KUITANSI + kSep + 'no_aps=' + encodeURIComponent(row.no_aps);
+          linkKuit.target = '_blank';
+          linkKuit.className = 'btn btn-success btn-xs';
+          linkKuit.textContent = 'Kuitansi';
+
+          tdAct.appendChild(btnOpen);
+          tdAct.appendChild(linkKuit);
+
+          tr.appendChild(tdNo);
+          tr.appendChild(tdWkt);
+          tr.appendChild(tdNm);
+          tr.appendChild(tdJk);
+          tr.appendChild(tdAlt);
+          tr.appendChild(tdItm);
+          tr.appendChild(tdTot);
+          tr.appendChild(tdSt);
+          tr.appendChild(tdAct);
+          tbody.appendChild(tr);
+        });
+      })
+      .catch(function() { showAlert('danger', 'Gagal memuat daftar APS Apotek.'); });
+  }
+
+  function loadDetail(noAps, shouldScroll) {
+    activeNoAps = noAps;
+    var sep = URL_DETAIL.indexOf('?') >= 0 ? '&' : '?';
+    fetch(URL_DETAIL + sep + 'no_aps=' + encodeURIComponent(noAps), { credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (!res || res.status !== 'success') {
+          showAlert('danger', (res && res.message) || 'Gagal memuat detail transaksi.');
+          return;
+        }
+        var trx = res.trx;
+        var items = res.items || [];
+
+        var panel = document.getElementById('panelDetailActive');
+        panel.style.display = 'block';
+        document.getElementById('detHeaderTitle').textContent = trx.no_aps;
+        document.getElementById('detHeaderSub').textContent = trx.tgl_transaksi + ' ' + trx.jam_transaksi + ' • Petugas: ' + (trx.petugas_unit || '-') + (trx.dokter_pengirim ? ' • Pengirim: ' + trx.dokter_pengirim : '');
+        renderStatusBadge(document.getElementById('detStatusBadge'), trx.status_bayar);
+
+        var kSep = URL_KUITANSI.indexOf('?') >= 0 ? '&' : '?';
+        document.getElementById('btnCetakKuitansiApt').href = URL_KUITANSI + kSep + 'no_aps=' + encodeURIComponent(trx.no_aps);
+
+        document.getElementById('detNama').textContent = trx.nama_pasien || '-';
+        document.getElementById('detUmurJk').textContent = (trx.umur_teks || '-') + ' / ' + (trx.jk === 'P' ? 'Perempuan' : 'Laki-laki');
+        document.getElementById('detTlp').textContent = trx.no_tlp || '-';
+        document.getElementById('detAlamat').textContent = trx.alamat || '-';
+        document.getElementById('detTotalTagihan').textContent = formatRp(trx.total_bayar);
+
+        var isEditable = trx.status_bayar === 'Belum';
+        document.getElementById('sectionInputItemApt').style.display = isEditable ? 'flex' : 'none';
+        document.getElementById('btnCancelTrxApt').style.display = isEditable ? 'inline-block' : 'none';
+        document.getElementById('infoSudahLunas').style.display = trx.status_bayar === 'Lunas' ? 'block' : 'none';
+
+        var tbody = document.getElementById('tbodyApsItems');
+        tbody.replaceChildren();
+        if (items.length === 0) {
+          var trE = document.createElement('tr');
+          var tdE = document.createElement('td');
+          tdE.colSpan = 6;
+          tdE.className = 'text-center text-muted';
+          tdE.style.padding = '16px';
+          tdE.textContent = 'Belum ada obat atau layanan farmasi ditambahkan.';
+          trE.appendChild(tdE);
+          tbody.appendChild(trE);
+        } else {
+          items.forEach(function(it, idx) {
+            var tr = document.createElement('tr');
+            var tdNo = document.createElement('td');
+            tdNo.textContent = String(idx + 1);
+
+            var tdNama = document.createElement('td');
+            var tag = document.createElement('span');
+            tag.className = 'label ' + (it.jenis_item === 'layanan' ? 'label-info' : 'label-default');
+            tag.style.marginRight = '6px';
+            tag.textContent = it.jenis_item === 'layanan' ? 'Layanan' : 'Obat';
+            var nm = document.createElement('strong');
+            nm.textContent = it.nama_item;
+            tdNama.appendChild(tag);
+            tdNama.appendChild(nm);
+            if (it.aturan_pakai) {
+              var br1 = document.createElement('br');
+              var sm1 = document.createElement('small');
+              sm1.className = 'text-muted';
+              sm1.textContent = 'Aturan: ' + it.aturan_pakai;
+              tdNama.appendChild(br1);
+              tdNama.appendChild(sm1);
+            }
+            var fee = (Number(it.embalase) || 0) + (Number(it.tuslah) || 0);
+            if (fee > 0) {
+              var br2 = document.createElement('br');
+              var sm2 = document.createElement('small');
+              sm2.className = 'text-info';
+              sm2.textContent = 'Embalase/Tuslah: ' + formatRp(fee);
+              tdNama.appendChild(br2);
+              tdNama.appendChild(sm2);
+            }
+
+            var tdQty = document.createElement('td');
+            tdQty.className = 'text-right';
+            tdQty.textContent = it.qty;
+
+            var tdHarga = document.createElement('td');
+            tdHarga.className = 'text-right';
+            tdHarga.textContent = formatRp(it.harga_satuan);
+
+            var tdSub = document.createElement('td');
+            tdSub.className = 'text-right';
+            tdSub.textContent = formatRp(it.subtotal);
+
+            var tdAct = document.createElement('td');
+            tdAct.className = 'text-center';
+            if (isEditable) {
+              var btnDel = document.createElement('button');
+              btnDel.type = 'button';
+              btnDel.className = 'btn btn-danger btn-xs';
+              var ico = document.createElement('i');
+              ico.className = 'fa fa-trash';
+              btnDel.appendChild(ico);
+              btnDel.addEventListener('click', function() {
+                openConfirm('Hapus Item', 'Hapus "' + it.nama_item + '"? Jika obat, stok akan dikembalikan otomatis.', function() {
+                  var fd = new FormData();
+                  fd.append('id', it.id);
+                  fetch(URL_DEL_ITEM, { method: 'POST', body: fd, credentials: 'same-origin' })
+                    .then(function(r) { return r.json(); })
+                    .then(function(d) {
+                      if (d.status === 'success') {
+                        showAlert('success', d.message);
+                        loadDetail(activeNoAps, false);
+                      } else {
+                        showAlert('danger', d.message || 'Gagal menghapus item.');
+                      }
+                    });
+                });
+              });
+              tdAct.appendChild(btnDel);
+            } else {
+              tdAct.textContent = '-';
+            }
+
+            tr.appendChild(tdNo);
+            tr.appendChild(tdNama);
+            tr.appendChild(tdQty);
+            tr.appendChild(tdHarga);
+            tr.appendChild(tdSub);
+            tr.appendChild(tdAct);
+            tbody.appendChild(tr);
+          });
+        }
+        loadList();
+        if (shouldScroll) {
+          panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+  }
+
+  document.getElementById('btnOpenModalCreateApt').addEventListener('click', function() {
+    document.getElementById('formCreateApsApt').reset();
+    document.getElementById('aptDisplayUmur').value = '';
+    document.getElementById('aptInputUmurTahun').value = '0';
+    $('#modalCreateApsApt').modal('show');
+    setTimeout(function() { document.getElementById('aptInputNamaPasien').focus(); }, 250);
+  });
+
+  document.getElementById('formCreateApsApt').addEventListener('submit', function(e) {
+    e.preventDefault();
+    var btn = document.getElementById('btnCreateApsApt');
+    btn.disabled = true;
+    var fd = new FormData(this);
+    fetch(URL_CREATE, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.status === 'success' && res.trx) {
+          $('#modalCreateApsApt').modal('hide');
+          showAlert('success', res.message + ' (' + res.trx.no_aps + ')');
+          document.getElementById('formCreateApsApt').reset();
+          document.getElementById('aptDisplayUmur').value = '';
+          document.getElementById('aptInputUmurTahun').value = '0';
+          loadDetail(res.trx.no_aps, true);
+        } else {
+          showAlert('danger', (res && res.message) || 'Gagal membuat transaksi.');
+        }
+      })
+      .finally(function() { btn.disabled = false; });
+  });
+
+  document.getElementById('btnCloseDetailApt').addEventListener('click', function() {
+    activeNoAps = '';
+    document.getElementById('panelDetailActive').style.display = 'none';
+    loadList();
+  });
+
+  // Autocomplete cari obat
+  var inputObat = document.getElementById('inputSearchObat');
+  var dropdown = document.getElementById('obatDropdown');
+  inputObat.addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    document.getElementById('selectedKodeBrng').value = '';
+    document.getElementById('displayHargaObat').value = '';
+    var q = inputObat.value.trim();
+    if (q.length < 2) {
+      dropdown.style.display = 'none';
+      return;
+    }
+    searchTimer = setTimeout(function() {
+      var sep = URL_SEARCH_OBAT.indexOf('?') >= 0 ? '&' : '?';
+      fetch(URL_SEARCH_OBAT + sep + 'q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+          dropdown.replaceChildren();
+          if (!res || res.status !== 'success' || !Array.isArray(res.data) || res.data.length === 0) {
+            var divE = document.createElement('div');
+            divE.className = 'aps-dropdown-item text-muted';
+            divE.textContent = 'Obat tidak ditemukan atau stok kosong.';
+            dropdown.appendChild(divE);
+            dropdown.style.display = 'block';
+            return;
+          }
+          res.data.forEach(function(item) {
+            var div = document.createElement('div');
+            div.className = 'aps-dropdown-item';
+            var b = document.createElement('strong');
+            b.textContent = item.nama_brng;
+            var br = document.createElement('br');
+            var info = document.createElement('small');
+            info.className = 'text-muted';
+            info.textContent = item.kode_brng + ' • Stok: ' + item.stok + ' ' + (item.kode_sat || '') + ' • ' + formatRp(item.harga);
+            div.appendChild(b);
+            div.appendChild(br);
+            div.appendChild(info);
+            div.addEventListener('click', function() {
+              document.getElementById('selectedKodeBrng').value = item.kode_brng;
+              inputObat.value = item.nama_brng;
+              document.getElementById('displayHargaObat').value = formatRp(item.harga);
+              dropdown.style.display = 'none';
+            });
+            dropdown.appendChild(div);
+          });
+          dropdown.style.display = 'block';
+        });
+    }, 220);
+  });
+
+  // Autocomplete aturan pakai dari master_aturan_pakai
+  var inputAturan = document.getElementById('inputAturanPakai');
+  var dropdownAturan = document.getElementById('aturanPakaiDropdown');
+  var masterAturanItems = Array.prototype.slice.call(
+    document.querySelectorAll('#aturanPakaiMasterSource li')
+  ).map(function(li) { return (li.textContent || '').trim(); }).filter(Boolean);
+
+  function renderAturanDropdown(filterText) {
+    var q = (filterText || '').trim().toLowerCase();
+    var matched = q === ''
+      ? masterAturanItems.slice(0, 20)
+      : masterAturanItems.filter(function(item) { return item.toLowerCase().indexOf(q) !== -1; }).slice(0, 20);
+    dropdownAturan.replaceChildren();
+    if (matched.length === 0) {
+      dropdownAturan.style.display = 'none';
+      return;
+    }
+    matched.forEach(function(text) {
+      var div = document.createElement('div');
+      div.className = 'aps-dropdown-item';
+      div.textContent = text;
+      div.addEventListener('mousedown', function(ev) {
+        ev.preventDefault();
+        inputAturan.value = text;
+        dropdownAturan.style.display = 'none';
+      });
+      dropdownAturan.appendChild(div);
+    });
+    dropdownAturan.style.display = 'block';
+  }
+
+  inputAturan.addEventListener('focus', function() {
+    renderAturanDropdown(inputAturan.value);
+  });
+  inputAturan.addEventListener('click', function() {
+    renderAturanDropdown(inputAturan.value);
+  });
+  inputAturan.addEventListener('input', function() {
+    renderAturanDropdown(inputAturan.value);
+  });
+
+  document.addEventListener('click', function(ev) {
+    if (!ev.target.closest('.aps-dropdown')) {
+      dropdown.style.display = 'none';
+      dropdownAturan.style.display = 'none';
+    } else if (!ev.target.closest('#inputAturanPakai, #aturanPakaiDropdown')) {
+      dropdownAturan.style.display = 'none';
+    }
+  });
+
+  document.getElementById('btnAddObat').addEventListener('click', function() {
+    var kode = document.getElementById('selectedKodeBrng').value;
+    if (!activeNoAps || !kode) {
+      showAlert('danger', 'Pilih obat dari daftar pencarian terlebih dahulu.');
+      return;
+    }
+    var fd = new FormData();
+    fd.append('no_aps', activeNoAps);
+    fd.append('kode_brng', kode);
+    fd.append('qty', document.getElementById('inputQtyObat').value || '1');
+    fd.append('embalase', document.getElementById('inputEmbalase').value || '0');
+    fd.append('tuslah', document.getElementById('inputTuslah').value || '0');
+    fd.append('aturan_pakai', document.getElementById('inputAturanPakai').value || '');
+
+    fetch(URL_ADD_OBAT, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.status === 'success') {
+          showAlert('success', res.message);
+          inputObat.value = '';
+          document.getElementById('selectedKodeBrng').value = '';
+          document.getElementById('displayHargaObat').value = '';
+          document.getElementById('inputQtyObat').value = '1';
+          document.getElementById('inputAturanPakai').value = '';
+          loadDetail(activeNoAps, false);
+        } else {
+          showAlert('danger', res.message || 'Gagal menambah obat.');
+        }
+      });
+  });
+
+  document.getElementById('btnAddLayanan').addEventListener('click', function() {
+    var kd = document.getElementById('selectLayananFarmasi').value;
+    if (!activeNoAps || !kd) {
+      showAlert('danger', 'Pilih layanan farmasi terlebih dahulu.');
+      return;
+    }
+    var fd = new FormData();
+    fd.append('no_aps', activeNoAps);
+    fd.append('kd_jenis_prw', kd);
+    fd.append('qty', document.getElementById('inputQtyLayanan').value || '1');
+    fetch(URL_ADD_LAYANAN, { method: 'POST', body: fd, credentials: 'same-origin' })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        if (res.status === 'success') {
+          showAlert('success', res.message);
+          document.getElementById('selectLayananFarmasi').value = '';
+          document.getElementById('inputQtyLayanan').value = '1';
+          loadDetail(activeNoAps, false);
+        } else {
+          showAlert('danger', res.message || 'Gagal menambah layanan farmasi.');
+        }
+      });
+  });
+
+  document.getElementById('btnCancelTrxApt').addEventListener('click', function() {
+    if (!activeNoAps) return;
+    openConfirm('Batalkan Transaksi APS', 'Batalkan transaksi ' + activeNoAps + '? Semua stok obat akan dikembalikan ke depo.', function() {
+      var fd = new FormData();
+      fd.append('no_aps', activeNoAps);
+      fetch(URL_CANCEL, { method: 'POST', body: fd, credentials: 'same-origin' })
+        .then(function(r) { return r.json(); })
+        .then(function(res) {
+          if (res.status === 'success') {
+            showAlert('success', res.message);
+            loadDetail(activeNoAps, false);
+          } else {
+            showAlert('danger', res.message || 'Gagal membatalkan transaksi.');
+          }
+        });
+    });
+  });
+
+  document.querySelectorAll('#aptStatusPills button').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      document.querySelectorAll('#aptStatusPills button').forEach(function(b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      activeStatusFilter = btn.getAttribute('data-status') || '';
+      loadList();
+    });
+  });
+
+  ['filterTglAwal', 'filterTglAkhir'].forEach(function(id) {
+    document.getElementById(id).addEventListener('change', loadList);
+  });
+  document.getElementById('filterQuery').addEventListener('input', function() {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(loadList, 250);
+  });
+  document.getElementById('btnRefreshApsList').addEventListener('click', loadList);
+
+  loadList();
+})();
+</script>

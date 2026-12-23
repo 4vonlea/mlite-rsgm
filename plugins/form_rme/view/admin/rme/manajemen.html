@@ -1,160 +1,1223 @@
+<style>
+/* ==============================================================
+   MANAJEMEN FORM RME WORKBENCH (.rme-mgmt-*)
+   Self-contained clinical RSGM styles (ENERGY 1 / RHYTHM 2 / MOTION 1)
+   ============================================================== */
+#manage .rme-mgmt-shell {
+  --rme-canvas: #f8fafc;
+  --rme-surface: #ffffff;
+  --rme-surface-subtle: #f1f5f9;
+  --rme-border: #cbd5e1;
+  --rme-border-subtle: #e2e8f0;
+  --rme-text-primary: #0f172a;
+  --rme-text-secondary: #334155;
+  --rme-text-muted: #475569;
+  --rme-primary: #0f766e;
+  --rme-primary-hover: #115e59;
+  --rme-success: #047857;
+  --rme-accent: #1d4ed8;
+  --rme-warn-bg: #fffbeb;
+  --rme-warn-fg: #92400e;
+  --rme-danger-bg: #fef2f2;
+  --rme-danger-fg: #b91c1c;
+  --rme-danger-border: #dc2626;
+  max-width: 100%;
+  color: var(--rme-text-primary);
+}
+
+#manage .rme-mgmt-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 18px;
+  padding: 4px 2px 0;
+}
+
+#manage .rme-mgmt-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rme-primary);
+  margin: 0 0 4px 0;
+  line-height: 1.3;
+}
+
+#manage .rme-mgmt-title {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--rme-text-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  margin: 0 0 4px 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#manage .rme-mgmt-subtitle {
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--rme-text-muted);
+  margin: 0;
+  line-height: 1.45;
+  max-width: 68ch;
+}
+
+#manage .rme-mgmt-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Primary & Secondary Clinical Buttons */
+#manage .rme-mgmt-btn-primary,
+#modalEditForm .rme-mgmt-btn-primary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  height: 36px !important;
+  padding: 0 16px !important;
+  background: #0f766e !important;
+  color: #ffffff !important;
+  border: 1px solid #0f766e !important;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease !important;
+}
+
+#manage .rme-mgmt-btn-primary:hover,
+#manage .rme-mgmt-btn-primary:focus-visible,
+#modalEditForm .rme-mgmt-btn-primary:hover,
+#modalEditForm .rme-mgmt-btn-primary:focus-visible {
+  background: #115e59 !important;
+  border-color: #115e59 !important;
+  color: #ffffff !important;
+}
+
+#manage .rme-mgmt-btn-secondary,
+#modalEditForm .rme-mgmt-btn-secondary {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 36px !important;
+  padding: 0 14px !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+  font-size: 12.5px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+
+#manage .rme-mgmt-btn-secondary:hover,
+#manage .rme-mgmt-btn-secondary:focus-visible,
+#modalEditForm .rme-mgmt-btn-secondary:hover,
+#modalEditForm .rme-mgmt-btn-secondary:focus-visible {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+#manage .rme-mgmt-btn-outline-teal {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 32px !important;
+  padding: 0 12px !important;
+  background: #f0fdfa !important;
+  color: #0f766e !important;
+  border: 1px solid #99f6e4 !important;
+  border-radius: 6px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease !important;
+}
+
+#manage .rme-mgmt-btn-outline-teal:hover,
+#manage .rme-mgmt-btn-outline-teal:focus-visible {
+  background: #0f766e !important;
+  border-color: #0f766e !important;
+  color: #ffffff !important;
+}
+
+/* 4-Cell Real-Data Summary Strip */
+#manage .rme-mgmt-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: var(--rme-surface);
+  border: 1px solid var(--rme-border-subtle);
+  border-radius: 8px;
+  margin-bottom: 18px;
+  overflow: hidden;
+}
+
+#manage .rme-mgmt-stat {
+  padding: 15px 18px;
+  border-right: 1px solid var(--rme-border-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+#manage .rme-mgmt-stat:last-child {
+  border-right: none;
+}
+
+#manage .rme-mgmt-stat-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rme-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+#manage .rme-mgmt-stat-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+#manage .rme-mgmt-stat-dot.is-neutral { background: #64748b; }
+#manage .rme-mgmt-stat-dot.is-active { background: var(--rme-success); }
+#manage .rme-mgmt-stat-dot.is-inactive { background: var(--rme-danger-border); }
+#manage .rme-mgmt-stat-dot.is-unit { background: var(--rme-accent); }
+
+#manage .rme-mgmt-stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--rme-text-primary);
+}
+
+#manage .rme-mgmt-stat-value.is-active { color: var(--rme-success); }
+#manage .rme-mgmt-stat-value.is-inactive { color: var(--rme-danger-fg); }
+#manage .rme-mgmt-stat-value.is-unit { color: var(--rme-accent); }
+
+#manage .rme-mgmt-stat-sub {
+  font-size: 11.5px;
+  color: var(--rme-text-muted);
+  line-height: 1.35;
+}
+
+/* Main Workspace Surface */
+#manage .rme-mgmt-workspace {
+  background: var(--rme-surface);
+  border: 1px solid var(--rme-border-subtle);
+  border-radius: 8px;
+  overflow: visible;
+}
+
+/* Modern Underline Navigation Tabs (beats #display > .nav-tabs in style.css) */
+#manage #display > .nav-tabs.rme-mgmt-tabs,
+#manage .rme-mgmt-tabs {
+  display: flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  padding: 0 20px !important;
+  margin: 0 !important;
+  background: #ffffff !important;
+  border-bottom: 1px solid #e2e8f0 !important;
+  border-radius: 7px 7px 0 0 !important;
+  list-style: none !important;
+  flex-wrap: wrap !important;
+  width: 100% !important;
+  box-shadow: none !important;
+}
+
+#manage #display > .nav-tabs.rme-mgmt-tabs > li,
+#manage .rme-mgmt-tabs > li {
+  float: none !important;
+  margin: 0 !important;
+  position: relative;
+}
+
+#manage #display > .nav-tabs.rme-mgmt-tabs > li > a,
+#manage .rme-mgmt-tabs > li > a {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 13px 14px !important;
+  margin: 0 !important;
+  border: none !important;
+  border-bottom: 2px solid transparent !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  color: #475569 !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.2 !important;
+  text-decoration: none !important;
+  transition: color 0.15s ease, border-color 0.15s ease !important;
+}
+
+#manage #display > .nav-tabs.rme-mgmt-tabs > li > a:hover,
+#manage #display > .nav-tabs.rme-mgmt-tabs > li > a:focus-visible,
+#manage .rme-mgmt-tabs > li > a:hover,
+#manage .rme-mgmt-tabs > li > a:focus-visible {
+  color: #0f172a !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  border-bottom: 2px solid #cbd5e1 !important;
+}
+
+#manage #display > .nav-tabs.rme-mgmt-tabs > li.active > a,
+#manage #display > .nav-tabs.rme-mgmt-tabs > li.active > a:hover,
+#manage #display > .nav-tabs.rme-mgmt-tabs > li.active > a:focus,
+#manage .rme-mgmt-tabs > li.active > a,
+#manage .rme-mgmt-tabs > li.active > a:hover,
+#manage .rme-mgmt-tabs > li.active > a:focus {
+  color: #0f766e !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border: none !important;
+  border-bottom: 2px solid #0f766e !important;
+  font-weight: 700 !important;
+}
+
+#manage .rme-mgmt-tab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+#manage .rme-mgmt-tabs > li.active .rme-mgmt-tab-count {
+  background: #ccfbf1;
+  color: #115e59;
+}
+
+/* Integrated Filter Workbench Bar */
+#manage .rme-mgmt-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 20px;
+  background: var(--rme-canvas);
+  border-bottom: 1px solid var(--rme-border-subtle);
+}
+
+#manage .rme-mgmt-toolbar-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+#manage .rme-mgmt-segmented {
+  display: inline-flex;
+  align-items: center;
+  background: var(--rme-surface);
+  border: 1px solid var(--rme-border);
+  border-radius: 6px;
+  padding: 2px;
+  gap: 2px;
+}
+
+#manage .rme-mgmt-segmented > button {
+  height: 30px !important;
+  padding: 0 11px !important;
+  border: none !important;
+  border-radius: 4px !important;
+  background: transparent !important;
+  color: #334155 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  box-shadow: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+
+#manage .rme-mgmt-segmented > button:hover {
+  background: #f1f5f9 !important;
+  color: #0f172a !important;
+}
+
+#manage .rme-mgmt-segmented > button.active {
+  background: #0f172a !important;
+  color: #ffffff !important;
+}
+
+#manage .rme-mgmt-select {
+  height: 36px !important;
+  padding: 0 28px 0 10px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+  background-color: #ffffff !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23475569'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
+  background-repeat: no-repeat !important;
+  background-position: right 8px center !important;
+  background-size: 14px 14px !important;
+  -webkit-appearance: none !important;
+  -moz-appearance: none !important;
+  appearance: none !important;
+  color: #0f172a !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+}
+
+#manage .rme-mgmt-toolbar .selectator_element {
+  height: 36px !important;
+  min-height: 36px !important;
+  padding: 6px 28px 6px 10px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  vertical-align: middle !important;
+  border-radius: 6px !important;
+}
+
+#manage .rme-mgmt-search-wrap {
+  position: relative;
+  width: 240px;
+}
+
+#manage .rme-mgmt-search-wrap > .fa-search {
+  position: absolute;
+  left: 11px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #475569;
+  font-size: 12.5px;
+  pointer-events: none;
+}
+
+#manage .rme-mgmt-search-input {
+  height: 36px !important;
+  width: 100% !important;
+  padding: 0 12px 0 32px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font-size: 12.5px !important;
+  box-shadow: none !important;
+}
+
+#manage .rme-mgmt-search-input:focus,
+#manage .rme-mgmt-select:focus {
+  border-color: #1d4ed8 !important;
+  box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.18) !important;
+}
+
+/* Batch Selection Bar */
+#manage .rme-mgmt-batch-bar {
+  display: none;
+  padding: 10px 20px;
+  background: #ecfdf5;
+  border-bottom: 1px solid #a7f3d0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#manage .rme-mgmt-batch-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 7px;
+  border-radius: 4px;
+  background: #047857;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clean Clinical Data Table */
+#manage .rme-mgmt-table {
+  margin: 0 !important;
+  width: 100% !important;
+  min-width: 1040px;
+  table-layout: fixed !important;
+  border-collapse: collapse !important;
+  background: #ffffff !important;
+}
+
+#manage .rme-mgmt-table > thead > tr > th {
+  background: #f8fafc !important;
+  color: #334155 !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  padding: 10px 12px !important;
+  border-top: none !important;
+  border-bottom: 1px solid #cbd5e1 !important;
+  vertical-align: middle !important;
+  white-space: nowrap;
+}
+
+#manage .rme-mgmt-table > tbody > tr {
+  background: #ffffff !important;
+  transition: background-color 0.12s ease;
+}
+
+#manage .rme-mgmt-table > tbody > tr:nth-of-type(odd) {
+  background: #ffffff !important;
+}
+
+#manage .rme-mgmt-table > tbody > tr:hover {
+  background: #f8fafc !important;
+}
+
+#manage .rme-mgmt-table > tbody > tr.is-checked {
+  background: #f0fdfa !important;
+}
+
+#manage .rme-mgmt-table > tbody > tr > td {
+  padding: 10px 12px !important;
+  border-top: none !important;
+  border-bottom: 1px solid #f1f5f9 !important;
+  vertical-align: middle !important;
+  color: #0f172a;
+  font-size: 13px;
+}
+
+/* Uniform Tag Cell Layout (Kategori & Hak Akses aligned cleanly) */
+#manage .rme-mgmt-tag-cell {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+#manage .rme-mgmt-tag-list {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+}
+
+#manage .rme-mgmt-tag-list .rsgm-badge,
+#manage .rme-mgmt-tag-list .badge {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 22px !important;
+  padding: 0 7px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  border-radius: 4px !important;
+  white-space: nowrap !important;
+  max-width: 108px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  flex-shrink: 1;
+  margin: 0 !important;
+}
+
+#manage .rme-mgmt-tag-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 4px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #334155;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+#manage .rme-mgmt-tag-more:hover,
+#manage .rme-mgmt-tag-more:focus-visible {
+  background: #e2e8f0;
+  border-color: #94a3b8;
+  color: #0f172a;
+}
+
+#manage .rme-mgmt-tag-edit {
+  flex: 0 0 auto;
+}
+
+#manage .rme-mgmt-table .rme-mgmt-form-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#manage .rme-mgmt-table .rme-mgmt-form-meta {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+#manage .rme-mgmt-table .rme-mgmt-meta-mono {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#manage .rme-mgmt-unit-summary {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+#manage .rme-mgmt-table th.text-center .toggle,
+#manage .rme-mgmt-table td.text-center .toggle {
+  margin: 0 auto !important;
+}
+
+/* RSGM Monospace Document Code Chip */
+#manage .rme-mgmt-code,
+#modalEditForm .rme-mgmt-code {
+  display: inline-block;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #0f172a;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  padding: 3px 8px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+#manage .rme-mgmt-form-name {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.35;
+  margin-bottom: 3px;
+}
+
+#manage .rme-mgmt-form-meta {
+  font-size: 11.5px;
+  color: #475569;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  line-height: 1.4;
+}
+
+#manage .rme-mgmt-meta-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: #475569;
+}
+
+#manage .rme-mgmt-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  color: #92400e;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+#manage .rme-mgmt-desc {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #475569;
+  line-height: 1.4;
+}
+
+/* Status Chips (WCAG AA Verified >= 5.21:1) */
+#manage .rme-mgmt-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+#manage .rme-mgmt-status::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+#manage .rme-mgmt-status.is-active {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+}
+
+#manage .rme-mgmt-status.is-active::before {
+  background: #047857;
+}
+
+#manage .rme-mgmt-status.is-inactive {
+  background: #fef2f2;
+  color: #b91c1c;
+  border: 1px solid #fecaca;
+}
+
+#manage .rme-mgmt-status.is-inactive::before {
+  background: #dc2626;
+}
+
+/* Crisp Inline Icon Trigger for Kategori & Role Quick-Edit */
+#manage .rme-mgmt-icon-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 3px !important;
+  min-width: 26px !important;
+  height: 26px !important;
+  padding: 0 6px !important;
+  border-radius: 4px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font-size: 11.5px !important;
+  line-height: 1 !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+
+#manage .rme-mgmt-icon-btn:hover,
+#manage .rme-mgmt-icon-btn:focus-visible {
+  background: #f0fdfa !important;
+  border-color: #0f766e !important;
+  color: #0f766e !important;
+}
+
+#manage .rme-mgmt-action-trigger {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 30px !important;
+  padding: 0 10px !important;
+  border-radius: 6px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  text-transform: none !important;
+  letter-spacing: 0 !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease !important;
+}
+
+#manage .rme-mgmt-action-trigger:hover,
+#manage .rme-mgmt-action-trigger:focus-visible {
+  background: #f1f5f9 !important;
+  border-color: #94a3b8 !important;
+  color: #0f172a !important;
+}
+
+/* Popover Panels inside Table */
+#manage .rme-mgmt-popover {
+  padding: 12px 14px !important;
+  min-width: 265px !important;
+  box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.18) !important;
+  border-radius: 8px !important;
+  border: 1px solid #cbd5e1 !important;
+  background: #ffffff !important;
+  z-index: 1050 !important;
+  text-align: left !important;
+}
+
+#manage .rme-mgmt-popover-head {
+  font-size: 12px;
+  font-weight: 700;
+  color: #0f172a;
+  margin-bottom: 10px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #e2e8f0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* Tab 2 DataTables Bar Cleanup */
+#manage #tab-akses .dataTables_wrapper > div:first-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 20px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+#manage #tab-akses .dataTables_filter input {
+  height: 36px !important;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+  padding: 0 12px !important;
+  font-size: 12.5px !important;
+  background: #ffffff !important;
+  min-width: 240px;
+}
+
+#manage #tab-akses .pmd-datatable-pagination {
+  padding: 12px 20px;
+  border-top: 1px solid #e2e8f0;
+  background: #f8fafc;
+  border-radius: 0 0 7px 7px;
+}
+
+/* Tab 3 Registration Form Layout */
+#manage .rme-mgmt-form-wrap {
+  max-width: 920px;
+  padding: 24px 24px 28px;
+}
+
+#manage .rme-mgmt-form-section {
+  padding-bottom: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+#manage .rme-mgmt-form-section:last-of-type {
+  border-bottom: none;
+  margin-bottom: 0;
+  padding-bottom: 8px;
+}
+
+#manage .rme-mgmt-section-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0 0 3px 0;
+}
+
+#manage .rme-mgmt-section-desc {
+  font-size: 12.5px;
+  color: #475569;
+  margin: 0 0 16px 0;
+}
+
+#manage .rme-mgmt-field-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 20px;
+}
+
+#manage .rme-mgmt-field-full {
+  grid-column: 1 / -1;
+}
+
+#manage .rme-mgmt-field label,
+#modalEditForm .rme-mgmt-field label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  margin-bottom: 6px;
+}
+
+#manage .rme-mgmt-field .form-control,
+#modalEditForm .rme-mgmt-field .form-control {
+  height: 36px;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 6px !important;
+  font-size: 13px !important;
+  color: #0f172a !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+}
+
+#manage .rme-mgmt-field textarea.form-control,
+#modalEditForm .rme-mgmt-field textarea.form-control {
+  height: auto;
+  min-height: 78px;
+}
+
+#manage .rme-mgmt-help,
+#modalEditForm .rme-mgmt-help {
+  font-size: 11.5px;
+  color: #475569;
+  margin-top: 5px;
+  display: block;
+}
+
+#manage .rme-mgmt-check-grid,
+#modalEditForm .rme-mgmt-check-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px 12px;
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+#manage .rme-mgmt-check-grid.is-2col,
+#modalEditForm .rme-mgmt-check-grid.is-2col {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+#manage .rme-mgmt-check-item,
+#modalEditForm .rme-mgmt-check-item {
+  display: flex !important;
+  align-items: center !important;
+  gap: 7px !important;
+  font-size: 12.5px !important;
+  font-weight: 500 !important;
+  color: #0f172a !important;
+  margin: 0 !important;
+  cursor: pointer;
+  user-select: none;
+}
+
+/* Permission Workbench Copy Band & Save Footer */
+#manage .rme-mgmt-copy-band {
+  padding: 14px 20px;
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+#manage .rme-mgmt-save-footer {
+  padding: 14px 20px;
+  background: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+  border-radius: 0 0 7px 7px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#manage .rme-mgmt-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f766e;
+  text-decoration: none !important;
+  margin-bottom: 6px;
+}
+
+#manage .rme-mgmt-back-link:hover {
+  color: #115e59;
+  text-decoration: underline !important;
+}
+
+#manage #ajax-notif-container {
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1023px) {
+  #manage .rme-mgmt-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #manage .rme-mgmt-stat:nth-child(2) {
+    border-right: none;
+  }
+  #manage .rme-mgmt-stat:nth-child(1),
+  #manage .rme-mgmt-stat:nth-child(2) {
+    border-bottom: 1px solid #e2e8f0;
+  }
+  #manage .rme-mgmt-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  #manage .rme-mgmt-search-wrap {
+    width: 100%;
+  }
+  #manage .rme-mgmt-field-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 767px) {
+  #manage .rme-mgmt-header {
+    align-items: flex-start;
+  }
+  #manage .rme-mgmt-title {
+    font-size: 19px;
+  }
+  #manage #display > .nav-tabs.rme-mgmt-tabs,
+  #manage .rme-mgmt-tabs {
+    padding: 0 12px !important;
+  }
+  #manage #display > .nav-tabs.rme-mgmt-tabs > li > a,
+  #manage .rme-mgmt-tabs > li > a {
+    padding: 11px 10px !important;
+    font-size: 12.5px !important;
+  }
+  #manage .rme-mgmt-toolbar {
+    padding: 12px;
+  }
+  #manage .rme-mgmt-toolbar-group {
+    width: 100%;
+  }
+  #manage .rme-mgmt-segmented {
+    width: 100%;
+    justify-content: space-between;
+  }
+  #manage .rme-mgmt-segmented > button {
+    flex: 1;
+    justify-content: center;
+    min-height: 44px !important;
+  }
+  #manage .rme-mgmt-select,
+  #manage .rme-mgmt-search-input,
+  #manage .rme-mgmt-btn-primary,
+  #manage .rme-mgmt-btn-secondary,
+  #manage .rme-mgmt-icon-btn {
+    min-height: 44px !important;
+  }
+  #manage .rme-mgmt-select {
+    width: 100% !important;
+  }
+  #manage .rme-mgmt-check-grid,
+  #manage .rme-mgmt-check-grid.is-2col,
+  #modalEditForm .rme-mgmt-check-grid,
+  #modalEditForm .rme-mgmt-check-grid.is-2col {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #manage .rme-mgmt-form-wrap {
+    padding: 16px;
+  }
+}
+</style>
 <div class="row" id="manage" style="margin-bottom: 80px;">
   <div class="col-md-12">
+    <div class="rme-mgmt-shell">
 
 {if: $action == 'permission' && $selected_unit}
     <!-- ======================================================== -->
     <!-- WORKBENCH HAK AKSES FORM RME PER POLIKLINIK / UNIT       -->
     <!-- ======================================================== -->
-    <div class="panel panel-default">
-      <div class="panel-heading rsgm-panel-head">
-        <h3 class="panel-title">
-          <i class="fa fa-hospital-o text-primary"></i> Hak Akses: {$selected_unit.nama_unit}
-          <span class="rsgm-code-chip" style="margin-left: 6px;">{$selected_unit.kode_unit}</span>
-        </h3>
-        <div class="rsgm-filter-bar">
-          <a href="{?=url([ADMIN, 'form_rme', 'manajemenrme'])?}&tab=akses" class="btn btn-sm btn-default">
-            <i class="fa fa-arrow-left"></i> Kembali ke Daftar Unit
-          </a>
-        </div>
+    <div class="rme-mgmt-header">
+      <div>
+        <a href="{?=url([ADMIN, 'form_rme', 'manajemenrme'])?}&tab=akses" class="rme-mgmt-back-link">
+          <i class="fa fa-arrow-left" aria-hidden="true"></i> Kembali ke Daftar Unit
+        </a>
+        <h1 class="rme-mgmt-title">
+          Hak Akses Unit: {$selected_unit.nama_unit}
+          <span class="rme-mgmt-code">{$selected_unit.kode_unit}</span>
+        </h1>
+        <p class="rme-mgmt-subtitle">Pilih formulir Rekam Medis Elektronik yang tampil pada lembar kerja pasien untuk unit ini.</p>
       </div>
-      <div class="panel-body">
-        <div id="display" class="display">
-          <form action="{?=url([ADMIN, 'form_rme', 'simpanaksesrme'])?}" method="POST" id="formPermissionWorkbench">
-            <input type="hidden" name="kd_poli" value="{$selected_unit.kd_poli}">
-            <input type="hidden" name="unit_id" value="{$selected_unit.id}">
-            <input type="hidden" name="t" value="{$token}">
+      <div class="rme-mgmt-header-actions">
+        <span class="rme-mgmt-status is-active" id="perm-selected-badge">
+          <span id="perm-selected-count">{?=count($assigned_form_ids)?}</span> dari {$count_total} formulir aktif
+        </span>
+      </div>
+    </div>
 
-            <!-- Opsi Salin Pengaturan Akses dari Poliklinik Lain -->
-            <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 16px; margin-bottom: 16px;">
-              <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
-                <div>
-                  <strong style="font-size: 13px; color: #0f172a;"><i class="fa fa-clone text-primary"></i> Salin Pengaturan Akses dari Poliklinik Lain</strong>
-                  <div class="rsgm-cell-sub">Duplikasi formulir yang diizinkan di unit lain secara instan untuk efisiensi konfigurasi.</div>
-                </div>
-                <button type="button" id="btnToggleCopyAccess" class="btn btn-sm btn-default">
-                  <i class="fa fa-sliders"></i> Opsi Salin Akses
-                </button>
-              </div>
+    <div class="rme-mgmt-workspace">
+      <div id="display" class="display">
+        <form action="{?=url([ADMIN, 'form_rme', 'simpanaksesrme'])?}" method="POST" id="formPermissionWorkbench">
+          <input type="hidden" name="kd_poli" value="{$selected_unit.kd_poli}">
+          <input type="hidden" name="unit_id" value="{$selected_unit.id}">
+          <input type="hidden" name="t" value="{$token}">
 
-              <div id="copyAccessForm" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
-                <div class="input-group">
-                  <select id="copyAccessFromUnit" class="form-control input-sm" style="height: 32px; border-radius: 6px 0 0 6px;">
-                    <option value="">-- Pilih Poliklinik Rujukan untuk Disalin Pengaturannya --</option>
-                    {loop: $units}
-                    {if: $value.id != $selected_unit.id}
-                    <option value="{$value.id}" data-access="{?=implode(',', $value.form_ids)?}">
-                      {$value.nama_unit} ({$value.kode_unit}) &bull; [{$value.total_form} Formulir Terdaftar]
-                    </option>
-                    {/if}
-                    {/loop}
-                  </select>
-                  <span class="input-group-btn">
-                    <button type="button" id="btnCopyAccess" class="btn btn-sm btn-primary" disabled style="height: 32px;">
-                      <i class="fa fa-copy"></i> Terapkan Salinan ke Formulir
-                    </button>
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Toolbar Pencarian & Centang Cepat -->
-            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-bottom: 14px;">
-              <div class="datatable-search" style="margin: 0; min-width: 280px; flex: 1; max-width: 450px;">
-                <div class="dataTables_filter" style="margin: 0; text-align: left;">
-                  <label style="width: 100%;">
-                    <input type="text" id="filterFormInput" class="form-control input-sm" placeholder="Cari nama formulir, kode, atau kategori..." style="width: 100% !important;">
-                  </label>
-                </div>
-              </div>
-              <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-sm btn-default" id="btnCheckAll">
-                  <i class="fa fa-check-square-o text-success"></i> Centang Semua
-                </button>
-                <button type="button" class="btn btn-sm btn-default" id="btnUncheckAll">
-                  <i class="fa fa-square-o text-danger"></i> Kosongkan Pilihan
-                </button>
-              </div>
-            </div>
-
-            <!-- Tabel Pemilihan Formulir Hak Akses -->
-            <div class="table-responsive no-margin">
-              <table class="table table-striped no-padding" id="table-permission" width="100%">
-                <thead>
-                  <tr>
-                    <th width="50" class="text-center" style="white-space: nowrap;">Akses</th>
-                    <th width="110" style="white-space: nowrap;">Kode Form</th>
-                    <th>Nama Formulir Rekam Medis</th>
-                    <th width="120" style="white-space: nowrap;">Kategori</th>
-                    <th width="130" class="text-center" style="white-space: nowrap;">Status Master</th>
-                    <th width="90" class="text-center" style="white-space: nowrap;">Pratinjau</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loop: $all_forms}
-                  <tr class="form-row" data-search="{?=strtolower($value.kode_form)?} {?=strtolower($value.nama_form)?} {?=strtolower($value.kategori)?}">
-                    <td class="text-center" style="vertical-align: middle;">
-                      <input type="checkbox" name="form_ids[]" value="{$value.id}" class="form-check-item" {if: in_array($value.id, $assigned_form_ids)}checked{/if} style="width: 17px; height: 17px; cursor: pointer; accent-color: #2563eb;">
-                    </td>
-                    <td style="vertical-align: middle; white-space: nowrap;">
-                      <span class="rsgm-code-chip">{$value.kode_form}</span>
-                    </td>
-                    <td style="vertical-align: middle;">
-                      <strong class="rsgm-patient-name" style="font-size: 13px;">{$value.nama_form}</strong>
-                      {if: !empty($value.status) && $value.status == '0'}
-                      <div class="rsgm-cell-sub-alert" style="margin-top: 3px;">
-                        <i class="fa fa-exclamation-triangle"></i> Form nonaktif di master (disembunyikan dari petugas)
-                      </div>
-                      {/if}
-                    </td>
-                    <td style="vertical-align: middle;">
-                      <div style="display: flex; flex-wrap: wrap; gap: 3px;">
-                        {loop: $value.kategori_badges as $kb}
-                        <span class="rsgm-badge {$kb.badge_class}">{$kb.nama}</span>
-                        {/loop}
-                      </div>
-                    </td>
-                    <td class="text-center" style="vertical-align: middle; white-space: nowrap;">
-                      {if: !empty($value.status) && $value.status == '1'}
-                        <span class="rsgm-badge rsgm-badge-emerald"><i class="fa fa-check-circle"></i> Aktif</span>
-                      {else}
-                        <span class="rsgm-badge rsgm-badge-rose"><i class="fa fa-wrench"></i> Nonaktif</span>
-                      {/if}
-                    </td>
-                    <td class="text-center" style="vertical-align: middle; white-space: nowrap;">
-                      <a href="{?=url([ADMIN, 'form_rme', $value.route_manage])?}" target="_blank" class="btn btn-xs btn-default" title="Pratinjau Lembar Kerja">
-                        <i class="fa fa-external-link text-primary"></i> Buka
-                      </a>
-                    </td>
-                  </tr>
-                  {/loop}
-                </tbody>
-              </table>
-            </div>
-
-            <!-- Footer Simpan Hak Akses -->
-            <div style="margin-top: 18px; padding: 12px 18px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
+          <!-- Opsi Salin Pengaturan Akses dari Poliklinik Lain -->
+          <div class="rme-mgmt-copy-band">
+            <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
               <div>
-                <strong style="color: #0f172a; font-size: 13px;">Simpan Konfigurasi Hak Akses</strong>
-                <div class="rsgm-cell-sub">Perubahan akan langsung berlaku pada menu tindakan pasien di {$selected_unit.nama_unit}.</div>
+                <div style="font-size: 13px; font-weight: 700; color: #0f172a;">
+                  <i class="fa fa-clone" aria-hidden="true" style="color: #0f766e; margin-right: 5px;"></i>Salin Pengaturan Akses dari Unit Lain
+                </div>
+                <div style="font-size: 12px; color: #475569; margin-top: 2px;">Duplikasi daftar formulir dari poliklinik atau bangsal lain agar konfigurasi lebih cepat.</div>
               </div>
-              <div style="display: flex; gap: 8px;">
-                <a href="{?=url([ADMIN, 'form_rme', 'manajemenrme'])?}&tab=akses" class="btn btn-sm btn-default">
-                  Batal
-                </a>
-                <button type="submit" class="btn btn-sm btn-primary">
-                  <i class="fa fa-check"></i> Simpan Hak Akses Unit
+              <button type="button" id="btnToggleCopyAccess" class="btn btn-sm rme-mgmt-btn-secondary">
+                <i class="fa fa-sliders" aria-hidden="true"></i> Opsi Salin Akses
+              </button>
+            </div>
+
+            <div id="copyAccessForm" style="display: none; margin-top: 12px; padding-top: 12px; border-top: 1px dashed #cbd5e1;">
+              <div style="display: flex; gap: 8px; flex-wrap: wrap; align-items: center;">
+                <select id="copyAccessFromUnit" aria-label="Pilih unit rujukan untuk disalin pengaturannya" class="form-control rme-mgmt-select" style="flex: 1; min-width: 260px;">
+                  <option value="">-- Pilih Poliklinik / Unit Rujukan --</option>
+                  {loop: $units}
+                  {if: $value.id != $selected_unit.id}
+                  <option value="{$value.id}" data-access="{?=implode(',', $value.form_ids)?}">
+                    {$value.nama_unit} ({$value.kode_unit}) - {$value.total_form} Formulir
+                  </option>
+                  {/if}
+                  {/loop}
+                </select>
+                <button type="button" id="btnCopyAccess" class="btn btn-sm rme-mgmt-btn-primary" disabled>
+                  <i class="fa fa-copy" aria-hidden="true"></i> Terapkan Salinan
                 </button>
               </div>
             </div>
-          </form>
-        </div>
+          </div>
+
+          <!-- Toolbar Pencarian & Centang Cepat -->
+          <div class="rme-mgmt-toolbar" style="background: #ffffff;">
+            <div class="rme-mgmt-search-wrap" style="width: 340px; max-width: 100%;">
+              <i class="fa fa-search" aria-hidden="true"></i>
+              <input type="text" id="filterFormInput" aria-label="Cari formulir hak akses" class="form-control rme-mgmt-search-input" placeholder="Cari nama formulir, kode, atau kategori...">
+            </div>
+            <div class="rme-mgmt-toolbar-group">
+              <button type="button" class="btn btn-sm rme-mgmt-btn-secondary" id="btnCheckAll">
+                <i class="fa fa-check-square-o" aria-hidden="true" style="color: #047857;"></i> Centang Semua
+              </button>
+              <button type="button" class="btn btn-sm rme-mgmt-btn-secondary" id="btnUncheckAll">
+                <i class="fa fa-square-o" aria-hidden="true" style="color: #b91c1c;"></i> Kosongkan Pilihan
+              </button>
+            </div>
+          </div>
+
+          <!-- Tabel Pemilihan Formulir Hak Akses -->
+          <div class="table-responsive no-margin">
+            <table class="table rme-mgmt-table" id="table-permission" width="100%">
+              <thead>
+                <tr>
+                  <th width="56" class="text-center">Akses</th>
+                  <th width="120">Kode Form</th>
+                  <th>Nama Formulir Rekam Medis</th>
+                  <th width="160">Kategori</th>
+                  <th width="130" class="text-center">Status Master</th>
+                  <th width="100" class="text-center">Pratinjau</th>
+                </tr>
+              </thead>
+              <tbody>
+                {loop: $all_forms}
+                <tr class="form-row {if: in_array($value.id, $assigned_form_ids)}is-checked{/if}" data-search="{?=strtolower($value.kode_form)?} {?=strtolower($value.nama_form)?} {?=strtolower($value.kategori)?}">
+                  <td class="text-center">
+                    <input type="checkbox" name="form_ids[]" value="{$value.id}" aria-label="Izinkan formulir {$value.kode_form}" class="form-check-item" {if: in_array($value.id, $assigned_form_ids)}checked{/if} style="width: 17px; height: 17px; accent-color: #0f766e;">
+                  </td>
+                  <td style="white-space: nowrap;">
+                    <span class="rme-mgmt-code">{$value.kode_form}</span>
+                  </td>
+                  <td>
+                    <div class="rme-mgmt-form-name">{$value.nama_form}</div>
+                    {if: !empty($value.status) && $value.status == '0'}
+                    <div class="rme-mgmt-note">
+                      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i> Form nonaktif di master (disembunyikan dari petugas)
+                    </div>
+                    {/if}
+                  </td>
+                  <td>
+                    <div style="display: flex; flex-wrap: wrap; gap: 4px;">
+                      {loop: $value.kategori_badges as $kb}
+                      <span class="rsgm-badge {$kb.badge_class}">{$kb.nama}</span>
+                      {/loop}
+                    </div>
+                  </td>
+                  <td class="text-center" style="white-space: nowrap;">
+                    {if: !empty($value.status) && $value.status == '1'}
+                      <span class="rme-mgmt-status is-active">Aktif</span>
+                    {else}
+                      <span class="rme-mgmt-status is-inactive">Nonaktif</span>
+                    {/if}
+                  </td>
+                  <td class="text-center" style="white-space: nowrap;">
+                    <a href="{?=url([ADMIN, 'form_rme', $value.route_manage])?}" target="_blank" class="btn btn-xs rme-mgmt-action-trigger" title="Buka riwayat formulir di tab baru">
+                      <i class="fa fa-external-link" aria-hidden="true" style="color: #0f766e;"></i> Buka
+                    </a>
+                  </td>
+                </tr>
+                {/loop}
+              </tbody>
+            </table>
+          </div>
+
+          <!-- Footer Simpan Hak Akses -->
+          <div class="rme-mgmt-save-footer">
+            <div>
+              <div style="font-size: 13px; font-weight: 700; color: #0f172a;">Simpan Konfigurasi Hak Akses</div>
+              <div style="font-size: 12px; color: #475569; margin-top: 2px;">Perubahan langsung berlaku pada menu tindakan pasien di {$selected_unit.nama_unit}.</div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <a href="{?=url([ADMIN, 'form_rme', 'manajemenrme'])?}&tab=akses" class="btn btn-sm rme-mgmt-btn-secondary">
+                Batal
+              </a>
+              <button type="submit" class="btn btn-sm rme-mgmt-btn-primary">
+                <i class="fa fa-check" aria-hidden="true"></i> Simpan Hak Akses Unit
+              </button>
+            </div>
+          </div>
+        </form>
       </div>
     </div>
 
     <script>
       $(document).ready(function() {
+        function syncPermissionUi() {
+          var checkedCount = $('.form-check-item:checked').length;
+          $('#perm-selected-count').text(checkedCount);
+          $('.form-row').each(function() {
+            var checked = $(this).find('.form-check-item').is(':checked');
+            $(this).toggleClass('is-checked', checked);
+          });
+        }
+
+        $(document).on('change', '.form-check-item', syncPermissionUi);
+
         $('#btnToggleCopyAccess').on('click', function() {
-          $('#copyAccessForm').slideToggle();
+          $('#copyAccessForm').slideToggle(160);
         });
 
         $('#copyAccessFromUnit').on('change', function() {
@@ -172,19 +1235,25 @@
               $('.form-check-item[value="' + $.trim(val) + '"]').prop('checked', true);
             });
           }
+          syncPermissionUi();
+
           if (typeof bootbox !== 'undefined') {
-            bootbox.alert('Akses formulir berhasil disalin dari: <strong>' + selectedOption.text() + '</strong>. Klik tombol "Simpan Hak Akses Unit" untuk menyimpan permanen.');
+            bootbox.alert('Akses formulir berhasil disalin dari: ' + $('<div>').text(selectedOption.text()).html() + '. Klik "Simpan Hak Akses Unit" untuk menyimpan.');
           } else {
-            alert('Akses berhasil disalin dari: ' + selectedOption.text());
+            $('.rsgm-copy-feedback').remove();
+            var $fb = $('<div class="alert alert-success rsgm-copy-feedback" role="status" style="margin-top:10px;border-radius:6px;"></div>').text('Akses disalin dari ' + selectedOption.text() + '. Klik "Simpan Hak Akses Unit" untuk menyimpan.');
+            $('#copyAccessForm').after($fb);
           }
         });
 
         $('#btnCheckAll').on('click', function() {
           $('.form-check-item:visible').prop('checked', true);
+          syncPermissionUi();
         });
 
         $('#btnUncheckAll').on('click', function() {
           $('.form-check-item:visible').prop('checked', false);
+          syncPermissionUi();
         });
 
         $('#filterFormInput').on('keyup', function() {
@@ -193,7 +1262,7 @@
             $('.form-row').show();
           } else {
             $('.form-row').each(function() {
-              var s = $(this).data('search');
+              var s = String($(this).data('search') || '');
               if (s.indexOf(val) !== -1) {
                 $(this).show();
               } else {
@@ -209,467 +1278,512 @@
     <!-- ======================================================== -->
     <!-- DASHBOARD UTAMA MANAJEMEN FORMULIR RME                  -->
     <!-- ======================================================== -->
-    <div class="panel panel-default">
-      <div class="panel-heading rsgm-panel-head">
-        <h3 class="panel-title">
-          <i class="fa fa-sliders text-primary"></i> Manajemen Form RME
-        </h3>
-        <div class="rsgm-filter-bar">
-          <span class="rsgm-badge rsgm-badge-emerald" title="Formulir Aktif"><i class="fa fa-check-circle"></i> <span id="kpi-active-forms">{$count_active}</span> Aktif</span>
-          {if: $count_inactive > 0}
-          <span class="rsgm-badge rsgm-badge-rose" title="Formulir Nonaktif"><i class="fa fa-wrench"></i> <span id="kpi-inactive-forms">{$count_inactive}</span> Nonaktif</span>
-          {/if}
-          <span class="rsgm-badge rsgm-badge-sky" title="Total Form RME"><i class="fa fa-folder-open"></i> <span id="kpi-total-forms">{$count_total}</span> Form</span>
-        </div>
+    <div class="rme-mgmt-header">
+      <div>
+        <div class="rme-mgmt-eyebrow">Rekam Medis Elektronik &middot; Master Katalog</div>
+        <h1 class="rme-mgmt-title">Manajemen Form RME</h1>
+        <p class="rme-mgmt-subtitle">Atur status publikasi formulir klinis, hak akses peran pengisi, serta pemetaan formulir untuk setiap poliklinik dan unit.</p>
       </div>
+      <div class="rme-mgmt-header-actions">
+        <button type="button" id="btnQuickAddForm" class="btn btn-sm rme-mgmt-btn-primary">
+          <i class="fa fa-plus" aria-hidden="true"></i> Daftarkan Formulir Baru
+        </button>
+      </div>
+    </div>
 
-      <div class="panel-body">
-        <div id="display" class="display">
-          <div id="ajax-notif-container" style="display: none;"></div>
+    <!-- Real-Data Summary Strip -->
+    <div class="rme-mgmt-stats" aria-label="Ringkasan katalog formulir RME">
+      <div class="rme-mgmt-stat">
+        <div class="rme-mgmt-stat-label">
+          <span class="rme-mgmt-stat-dot is-neutral" aria-hidden="true"></span> Total Formulir
+        </div>
+        <div class="rme-mgmt-stat-value" id="kpi-total-forms">{$count_total}</div>
+        <div class="rme-mgmt-stat-sub">Terdaftar di master katalog RME</div>
+      </div>
+      <div class="rme-mgmt-stat">
+        <div class="rme-mgmt-stat-label">
+          <span class="rme-mgmt-stat-dot is-active" aria-hidden="true"></span> Aktif Dipublikasikan
+        </div>
+        <div class="rme-mgmt-stat-value is-active" id="kpi-active-forms">{$count_active}</div>
+        <div class="rme-mgmt-stat-sub">Tersedia di lembar kerja petugas</div>
+      </div>
+      <div class="rme-mgmt-stat">
+        <div class="rme-mgmt-stat-label">
+          <span class="rme-mgmt-stat-dot is-inactive" aria-hidden="true"></span> Nonaktif / Perbaikan
+        </div>
+        <div class="rme-mgmt-stat-value {if: $count_inactive > 0}is-inactive{/if}" id="kpi-inactive-forms">{$count_inactive}</div>
+        <div class="rme-mgmt-stat-sub">Disembunyikan sementara dari menu</div>
+      </div>
+      <div class="rme-mgmt-stat">
+        <div class="rme-mgmt-stat-label">
+          <span class="rme-mgmt-stat-dot is-unit" aria-hidden="true"></span> Poliklinik &amp; Unit
+        </div>
+        <div class="rme-mgmt-stat-value is-unit">{?=count($units)?}</div>
+        <div class="rme-mgmt-stat-sub">Unit layanan terhubung pemetaan RME</div>
+      </div>
+    </div>
 
-          <!-- Segmented Navigation Tabs -->
-          <ul class="nav nav-tabs" role="tablist">
-            <li role="presentation" class="{if: $tab == 'status' || empty($tab)}active{/if}">
-              <a href="#tab-status" aria-controls="tab-status" role="tab" data-toggle="tab">
-                <i class="fa fa-toggle-on text-primary"></i> Status Publikasi Formulir
-                <span class="badge">{$count_total}</span>
-              </a>
-            </li>
-            <li role="presentation" class="{if: $tab == 'akses'}active{/if}">
-              <a href="#tab-akses" aria-controls="tab-akses" role="tab" data-toggle="tab">
-                <i class="fa fa-hospital-o text-success"></i> Hak Akses per Unit
-                <span class="badge">{?=count($units)?} Unit</span>
-              </a>
-            </li>
-            <li role="presentation" class="{if: $tab == 'tambah'}active{/if}">
-              <a href="#tab-tambah" aria-controls="tab-tambah" role="tab" data-toggle="tab">
-                <i class="fa fa-plus-circle text-info"></i> Daftarkan Formulir Baru
-              </a>
-            </li>
-          </ul>
+    <div id="ajax-notif-container" role="status" aria-live="polite" style="display: none;"></div>
 
-          <div class="tab-content" style="margin-top: 14px;">
-            <!-- ======================================================== -->
-            <!-- TAB 1: KELOLA STATUS PUBLIKASI FORMULIR RME             -->
-            <!-- ======================================================== -->
-            <div role="tabpanel" class="tab-pane fade {if: $tab == 'status' || empty($tab)}in active{/if}" id="tab-status">
-              <!-- Toolbar Filter & Search (Ringkas & Rapi 1 Baris) -->
-              <div class="rsgm-master-toolbar" style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 10px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 14px;">
-                <!-- Filter Status, Role & Kategori -->
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-                  <div class="rsgm-filter-pills" id="btnGroupStatusFilter" style="margin: 0;">
-                    <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-all active" data-filter-status="all">Semua ({$count_total})</button>
-                    <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-done" data-filter-status="1"><i class="fa fa-check"></i> Aktif ({$count_active})</button>
-                    <button type="button" class="btn btn-sm rsgm-fpill rsgm-fpill-pending" data-filter-status="0"><i class="fa fa-wrench"></i> Nonaktif ({$count_inactive})</button>
-                  </div>
-                  <select id="selectAktorFilter" class="form-control input-sm" data-use-search="false" data-use-dimmer="false" style="width: 195px; display: inline-block; height: 32px; border-radius: 6px; font-size: 12px;">
-                    <option value="all">-- Semua Role ({$count_total}) --</option>
-                    {loop: $available_roles}
-                    <option value="{$value.role}" data-role-name="{$value.name}">{$value.name} ({?=isset_or($role_counts[$value['role']], 0)?})</option>
-                    {/loop}
-                  </select>
-                  <select id="selectCategoryFilter" class="form-control input-sm" data-use-search="false" data-use-dimmer="false" style="width: 170px; display: inline-block; height: 32px; border-radius: 6px; font-size: 12px;">
-                    <option value="all">-- Semua Kategori --</option>
-                    {loop: $kategori_list}
-                    <option value="{$value}">{$value}</option>
-                    {/loop}
-                  </select>
+    <!-- Main Workspace Card -->
+    <div class="rme-mgmt-workspace">
+      <div id="display" class="display">
+        <!-- Modern Underline Navigation Tabs -->
+        <ul class="nav nav-tabs rme-mgmt-tabs" role="tablist">
+          <li role="presentation" class="{if: $tab == 'status' || empty($tab)}active{/if}">
+            <a href="#tab-status" aria-controls="tab-status" role="tab" data-toggle="tab">
+              Status Publikasi Formulir
+              <span class="rme-mgmt-tab-count" id="tab-count-forms">{$count_total}</span>
+            </a>
+          </li>
+          <li role="presentation" class="{if: $tab == 'akses'}active{/if}">
+            <a href="#tab-akses" aria-controls="tab-akses" role="tab" data-toggle="tab">
+              Hak Akses per Unit
+              <span class="rme-mgmt-tab-count">{?=count($units)?}</span>
+            </a>
+          </li>
+          <li role="presentation" class="{if: $tab == 'tambah'}active{/if}">
+            <a href="#tab-tambah" aria-controls="tab-tambah" role="tab" data-toggle="tab">
+              Daftarkan Formulir Baru
+            </a>
+          </li>
+        </ul>
+
+        <div class="tab-content" style="margin-top: 0;">
+          <!-- ======================================================== -->
+          <!-- TAB 1: KELOLA STATUS PUBLIKASI FORMULIR RME             -->
+          <!-- ======================================================== -->
+          <div role="tabpanel" class="tab-pane fade {if: $tab == 'status' || empty($tab)}in active{/if}" id="tab-status">
+            <!-- Integrated Filter & Search Workbench Bar -->
+            <div class="rme-mgmt-toolbar rsgm-master-toolbar">
+              <div class="rme-mgmt-toolbar-group">
+                <div class="rme-mgmt-segmented" id="btnGroupStatusFilter" role="group" aria-label="Filter status publikasi formulir">
+                  <button type="button" class="active" data-filter-status="all">Semua ({$count_total})</button>
+                  <button type="button" data-filter-status="1">Aktif ({$count_active})</button>
+                  <button type="button" data-filter-status="0">Nonaktif ({$count_inactive})</button>
                 </div>
-
-                <!-- Search Spotlight & Batch Actions -->
-                <div style="display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;">
-                  <div style="position: relative; width: 220px;">
-                    <i class="fa fa-search" style="position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: #94a3b8; font-size: 12px; pointer-events: none;"></i>
-                    <input type="text" id="inputSearchMasterForm" class="form-control input-sm" placeholder="Cari formulir RME..." style="height: 32px; padding-left: 30px; border-radius: 6px; border: 1px solid #cbd5e1; background: #ffffff; font-size: 12px;">
-                  </div>
-                  <div class="btn-group">
-                    <button type="button" class="btn btn-sm dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" style="height: 32px; padding: 0 12px; border-radius: 6px !important; background: #ffffff !important; border: 1px solid #cbd5e1 !important; color: #334155 !important; font-weight: 600; font-size: 12px; text-transform: none !important; letter-spacing: 0 !important; display: inline-flex; align-items: center; gap: 6px;">
-                      <i class="fa fa-check-square-o text-primary"></i> Batch <span class="caret"></span>
-                    </button>
-                    <ul class="dropdown-menu dropdown-menu-right" role="menu">
-                      <li><a href="#" id="btnSelectAllRows"><i class="fa fa-check-square-o text-primary" style="width: 16px;"></i> Pilih Semua</a></li>
-                      <li><a href="#" id="btnDeselectAllRows"><i class="fa fa-square-o text-muted" style="width: 16px;"></i> Batal Pilih</a></li>
-                      <li class="divider"></li>
-                      <li><a href="#" class="btn-submit-batch" data-action="1"><i class="fa fa-play text-success" style="width: 16px;"></i> Aktifkan Terpilih</a></li>
-                      <li><a href="#" class="btn-submit-batch" data-action="0"><i class="fa fa-pause text-warning" style="width: 16px;"></i> Nonaktifkan Terpilih</a></li>
-                    </ul>
-                  </div>
-                </div>
+                <select id="selectAktorFilter" aria-label="Filter role pengisi formulir" class="form-control rme-mgmt-select" data-use-search="false" data-use-dimmer="false" style="width: 195px;">
+                  <option value="all">Semua Role ({$count_total})</option>
+                  {loop: $available_roles}
+                  <option value="{$value.role}" data-role-name="{$value.name}">{$value.name} ({?=isset_or($role_counts[$value['role']], 0)?})</option>
+                  {/loop}
+                </select>
+                <select id="selectCategoryFilter" aria-label="Filter kategori formulir" class="form-control rme-mgmt-select" data-use-search="false" data-use-dimmer="false" style="width: 175px;">
+                  <option value="all">Semua Kategori</option>
+                  {loop: $kategori_list}
+                  <option value="{$value}">{$value}</option>
+                  {/loop}
+                </select>
               </div>
 
-              <!-- Contextual Batch Action Bar saat Formulir Dicentang -->
-              <div id="batch-action-bar" style="display: none; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 16px; margin-bottom: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <span class="badge" id="batch-selected-count" style="background: #16a34a; font-size: 12px; padding: 4px 8px; font-weight: 700;">0</span>
-                  <span style="font-weight: 600; color: #14532d; font-size: 13px;">Formulir Dipilih untuk Aksi Massal</span>
+              <div class="rme-mgmt-toolbar-group">
+                <div class="rme-mgmt-search-wrap">
+                  <i class="fa fa-search" aria-hidden="true"></i>
+                  <input type="text" id="inputSearchMasterForm" aria-label="Cari formulir RME" class="form-control rme-mgmt-search-input" placeholder="Cari kode, nama, atau tabel...">
                 </div>
-                <div style="display: flex; align-items: center; gap: 8px;">
-                  <button type="button" class="btn btn-sm btn-success btn-submit-batch" data-action="1" style="font-weight: 600; border-radius: 6px;">
-                    <i class="fa fa-play"></i> Aktifkan Terpilih
+                <div class="btn-group">
+                  <button type="button" class="btn btn-sm rme-mgmt-btn-secondary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                    <i class="fa fa-check-square-o" aria-hidden="true" style="color: #0f766e;"></i> Batch <span class="caret"></span>
                   </button>
-                  <button type="button" class="btn btn-sm btn-danger btn-submit-batch" data-action="0" style="font-weight: 600; border-radius: 6px;">
-                    <i class="fa fa-pause"></i> Nonaktifkan Terpilih
-                  </button>
-                  <button type="button" class="btn btn-sm btn-default" id="btnCancelBatch" style="border-radius: 6px; font-weight: 500;">
-                    <i class="fa fa-times text-muted"></i> Batal Pilih
-                  </button>
+                  <ul class="dropdown-menu dropdown-menu-right" role="menu">
+                    <li><a href="#" id="btnSelectAllRows"><i class="fa fa-check-square-o text-primary" style="width: 16px;"></i> Pilih Semua yang Tampil</a></li>
+                    <li><a href="#" id="btnDeselectAllRows"><i class="fa fa-square-o text-muted" style="width: 16px;"></i> Batal Pilih</a></li>
+                    <li class="divider"></li>
+                    <li><a href="#" class="btn-submit-batch" data-action="1"><i class="fa fa-play text-success" style="width: 16px;"></i> Aktifkan Terpilih</a></li>
+                    <li><a href="#" class="btn-submit-batch" data-action="0"><i class="fa fa-pause text-warning" style="width: 16px;"></i> Nonaktifkan Terpilih</a></li>
+                  </ul>
                 </div>
               </div>
-
-              <!-- Form Batch Wrapper -->
-              <form id="formBatchStatus" action="{?=url([ADMIN, 'form_rme', 'batchstatusform'])?}" method="POST">
-                <input type="hidden" name="t" value="{$token}">
-                <input type="hidden" name="batch_status" id="batch_status_input" value="1">
-
-                <div class="table-responsive no-margin">
-                  <table class="table table-striped no-padding" id="table-master-forms" width="100%">
-                    <thead>
-                      <tr>
-                        <th width="35" class="text-center" style="white-space: nowrap;">
-                          <input type="checkbox" id="chk-head-all" style="cursor: pointer; width: 16px; height: 16px; accent-color: #2563eb;">
-                        </th>
-                        <th width="45" class="text-center" style="white-space: nowrap;">No</th>
-                        <th width="100" style="white-space: nowrap;">Kode</th>
-                        <th>Nama Formulir & Keterangan</th>
-                        <th width="175" style="white-space: nowrap;">Kategori</th>
-                        <th width="220" style="white-space: nowrap;">Hak Akses Pengisian</th>
-                        <th width="100" class="text-center" style="white-space: nowrap;">Status</th>
-                        <th width="90" class="text-center" style="white-space: nowrap;">Aksi</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {loop: $all_forms as $f}
-                      <tr class="master-form-row" id="form-row-{$f.id}" 
-                          data-id="{$f.id}" 
-                          data-status-filter="{$f.status}" 
-                          data-kategori-filter="{$f.kategori}" 
-                          data-aktor-filter="{$f.target_aktor}"
-                          data-search="{$f.search_text}">
-                        <td class="text-center" style="vertical-align: middle;">
-                          <input type="checkbox" name="selected_ids[]" value="{$f.id}" class="chk-row-item" style="cursor: pointer; width: 16px; height: 16px; accent-color: #2563eb;">
-                        </td>
-                        <td class="text-center" style="vertical-align: middle; white-space: nowrap;">
-                          <span class="rsgm-visit-id form-row-number">{$f.no}</span>
-                        </td>
-                        <td style="vertical-align: middle; white-space: nowrap;">
-                          <span class="rsgm-code-chip">{$f.kode_form}</span>
-                        </td>
-                        <td style="vertical-align: middle;">
-                          <div class="rsgm-patient-name" style="font-size: 13px;">{$f.nama_form}</div>
-                          <div class="rsgm-cell-sub">
-                            <span><i class="fa fa-database text-muted"></i> {$f.nama_tabel}</span>
-                            <span style="margin: 0 4px; color: #cbd5e1;">&bull;</span>
-                            <span><i class="fa fa-code-fork text-muted"></i> {$f.route_form}</span>
-                          </div>
-                          {if: !empty($f.catatan)}
-                          <div class="rsgm-cell-sub-alert" style="margin-top: 3px;">
-                            <i class="fa fa-info-circle"></i> Catatan: {$f.catatan}
-                          </div>
-                          {elseif: !empty($f.deskripsi)}
-                          <div class="rsgm-cell-sub" style="margin-top: 2px;">
-                            <i class="fa fa-info-circle text-muted"></i> {$f.deskripsi}
-                          </div>
-                          {/if}
-                        </td>
-                        <td style="vertical-align: middle;">
-                          <div class="rsgm-kat-wrapper" id="kat-wrapper-{$f.id}" style="display: flex; align-items: center; gap: 5px; flex-wrap: wrap; min-width: 145px;">
-                            <div class="rsgm-kat-badges" id="kat-badges-{$f.id}" style="display: flex; flex-wrap: wrap; gap: 3px;">
-                              {loop: $f.kategori_badges as $kb}
-                              <span class="rsgm-badge {$kb.badge_class}">{$kb.nama}</span>
-                              {/loop}
-                            </div>
-
-                            <!-- Dropdown Quick-Edit Multi & Custom Kategori -->
-                            <div class="dropdown rsgm-kat-dropdown" style="display: inline-block;">
-                              <button type="button" class="btn btn-xs btn-default dropdown-toggle btn-kelola-kat" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Atur / Custom Kategori" style="border-radius: 4px; padding: 2px 7px; color: #475569; font-weight: 600; border: 1px solid #cbd5e1; background: #ffffff;">
-                                <i class="fa fa-pencil text-primary"></i> <span class="caret"></span>
-                              </button>
-                              <div class="dropdown-menu dropdown-menu-right rsgm-kat-popover" style="padding: 10px 14px; min-width: 265px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); border-radius: 8px; border: 1px solid #cbd5e1; z-index: 1050; text-align: left;">
-                                <div style="font-size: 11.5px; font-weight: 700; color: #0f172a; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; display: flex; align-items: center; justify-content: space-between;">
-                                  <span><i class="fa fa-tags text-primary"></i> Kategori Formulir</span>
-                                  <span class="rsgm-code-chip" style="font-size: 10px;">{$f.kode_form}</span>
-                                </div>
-                                <div class="kat-checkbox-container" data-form-id="{$f.id}" style="max-height: 170px; overflow-y: auto; margin-bottom: 8px;">
-                                  {loop: $f.kategori_with_check as $kat}
-                                  <div style="margin-bottom: 5px;">
-                                    <label style="font-weight: 500; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; user-select: none;">
-                                      <input type="checkbox" class="chk-kat-quick" data-form-id="{$f.id}" value="{$kat.nama}" {if: $kat.checked}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;">
-                                      <span class="rsgm-badge {$kat.badge_class}">{$kat.nama}</span>
-                                    </label>
-                                  </div>
-                                  {/loop}
-                                </div>
-                                <div style="border-top: 1px solid #e2e8f0; padding-top: 8px;">
-                                  <label style="font-size: 10.5px; font-weight: 600; color: #334155; margin-bottom: 4px; display: block;">Tambah Kategori Custom:</label>
-                                  <div class="input-group input-group-sm">
-                                    <input type="text" class="form-control txt-kat-custom" data-form-id="{$f.id}" placeholder="cth: Anastesi, Poli Gigi" style="height: 28px; font-size: 11.5px; border-radius: 4px 0 0 4px;">
-                                    <span class="input-group-btn">
-                                      <button type="button" class="btn btn-primary btn-add-kat-custom" data-form-id="{$f.id}" style="height: 28px; padding: 2px 10px; font-size: 11.5px; border-radius: 0 4px 4px 0;">Tambah</button>
-                                    </span>
-                                  </div>
-                                  <div style="font-size: 10px; color: #64748b; margin-top: 4px;">
-                                    <i class="fa fa-info-circle text-info"></i> Bisa pilih lebih dari 1 atau pisahkan koma
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td style="vertical-align: middle;">
-                          <div class="rsgm-role-wrapper" id="role-wrapper-{$f.id}" style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 170px;">
-                            <div class="rsgm-role-badges" id="role-badges-{$f.id}" style="display: flex; flex-wrap: wrap; gap: 3px;">
-                              {loop: $f.assigned_roles_meta as $role}
-                              <span class="badge" style="background: {$role.bg}; color: {$role.color}; border: 1px solid {$role.border}; font-size: 10px; font-weight: 700; padding: 2px 6px;">
-                                <i class="{$role.icon}"></i> {$role.name}
-                              </span>
-                              {/loop}
-                            </div>
-
-                            <!-- Tombol Dropdown Checklist Role -->
-                            <div class="dropdown rsgm-role-dropdown" style="display: inline-block;">
-                              <button type="button" class="btn btn-xs btn-default dropdown-toggle btn-kelola-role" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" title="Atur Hak Akses Role" style="border-radius: 4px; padding: 2px 7px; color: #475569; font-weight: 600; border: 1px solid #cbd5e1; background: #ffffff;">
-                                <i class="fa fa-pencil text-primary"></i> <span class="caret"></span>
-                              </button>
-                              <div class="dropdown-menu dropdown-menu-right rsgm-role-popover" style="padding: 10px 14px; min-width: 250px; box-shadow: 0 10px 25px rgba(0,0,0,0.15); border-radius: 8px; border: 1px solid #cbd5e1; z-index: 1050; text-align: left;">
-                                <div style="font-size: 11.5px; font-weight: 700; color: #0f172a; margin-bottom: 8px; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; display: flex; align-items: center; justify-content: space-between;">
-                                  <span><i class="fa fa-check-square-o text-primary"></i> Hak Akses Pengisian</span>
-                                  <span class="rsgm-code-chip" style="font-size: 10px;">{$f.kode_form}</span>
-                                </div>
-                                <div class="role-checkbox-container" data-form-id="{$f.id}">
-                                  {loop: $f.roles_with_check as $role}
-                                  <div style="margin-bottom: 6px;">
-                                    <label style="font-weight: 500; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; user-select: none;">
-                                      <input type="checkbox" class="chk-role-quick" data-form-id="{$f.id}" value="{$role.role}" {if: $role.checked}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;">
-                                      <span class="badge" style="background: {$role.bg}; color: {$role.color}; border: 1px solid {$role.border}; font-size: 10.5px; font-weight: 600;">
-                                        <i class="{$role.icon}"></i> {$role.name}
-                                      </span>
-                                    </label>
-                                  </div>
-                                  {/loop}
-                                </div>
-                                <div style="font-size: 10px; color: #64748b; margin-top: 6px; border-top: 1px solid #e2e8f0; padding-top: 4px;">
-                                  <i class="fa fa-info-circle text-info"></i> Otomatis tersimpan saat dicentang
-                                </div>
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td class="text-center status-badge-container" style="vertical-align: middle; white-space: nowrap;">
-                          {if: !empty($f.status) && $f.status == '1'}
-                            <span class="rsgm-badge rsgm-badge-emerald"><i class="fa fa-check-circle"></i> Aktif</span>
-                          {else}
-                            <span class="rsgm-badge rsgm-badge-rose"><i class="fa fa-wrench"></i> Nonaktif</span>
-                          {/if}
-                        </td>
-                        <td class="text-center" style="vertical-align: middle; white-space: nowrap;">
-                          <div class="dropdown">
-                            <button type="button" class="btn btn-sm btn-default dropdown-toggle rsgm-action-btn" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                              <i class="fa fa-ellipsis-h text-muted"></i> Aksi <span class="caret"></span>
-                            </button>
-                            <ul class="dropdown-menu dropdown-menu-right rsgm-menu-action" role="menu">
-                              <li>
-                                <a href="{?=url([ADMIN, 'form_rme', $f.route_form])?}&preview_mode=1" target="_blank">
-                                  <i class="fa fa-external-link text-primary" style="width: 16px;"></i> Buka Lembar Form (Simulasi)
-                                </a>
-                              </li>
-                              <li>
-                                <a href="{?=url([ADMIN, 'form_rme', $f.route_manage])?}" target="_blank">
-                                  <i class="fa fa-table text-success" style="width: 16px;"></i> Buka Riwayat / Data
-                                </a>
-                              </li>
-                              {if: !empty($f.route_cetak)}
-                              <li>
-                                <a href="{?=url([ADMIN, 'form_rme', $f.route_cetak])?}" target="_blank">
-                                  <i class="fa fa-print text-danger" style="width: 16px;"></i> Pratinjau Format Cetak
-                                </a>
-                              </li>
-                              {/if}
-                              <li class="divider"></li>
-                              <li>
-                                <a href="#" class="btn-edit-form"
-                                  data-id="{$f.id}"
-                                  data-kode="{$f.kode_form}"
-                                  data-nama="{$f.nama_form}"
-                                  data-kategori="{$f.kategori}"
-                                  data-aktor="{$f.target_aktor}"
-                                  data-urutan="{$f.urutan}"
-                                  data-status="{$f.status}"
-                                  data-catatan="{$f.catatan}">
-                                  <i class="fa fa-pencil text-warning" style="width: 16px;"></i> Edit Formulir
-                                </a>
-                              </li>
-                              <li>
-                                <a href="#" class="btn-toggle-status"
-                                  data-id="{$f.id}"
-                                  data-status="{if: $f.status == '1'}0{else}1{/if}"
-                                  data-nama="{$f.nama_form}">
-                                  {if: $f.status == '1'}
-                                    <i class="fa fa-pause text-danger" style="width: 16px;"></i> Nonaktifkan Form
-                                  {else}
-                                    <i class="fa fa-play text-success" style="width: 16px;"></i> Aktifkan Form
-                                  {/if}
-                                </a>
-                              </li>
-                            </ul>
-                          </div>
-                        </td>
-                      </tr>
-                      {/loop}
-                    </tbody>
-                  </table>
-                </div>
-              </form>
             </div>
 
-            <!-- ======================================================== -->
-            <!-- TAB 2: HAK AKSES PER POLIKLINIK / UNIT SIMRS            -->
-            <!-- ======================================================== -->
-            <div role="tabpanel" class="tab-pane fade {if: $tab == 'akses'}in active{/if}" id="tab-akses">
+            <!-- Contextual Batch Action Bar saat Formulir Dicentang -->
+            <div id="batch-action-bar" class="rme-mgmt-batch-bar">
+              <div style="display: flex; align-items: center; gap: 10px;">
+                <span class="rme-mgmt-batch-count" id="batch-selected-count">0</span>
+                <span style="font-weight: 600; color: #047857; font-size: 13px;">Formulir dipilih untuk aksi massal</span>
+              </div>
+              <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                <button type="button" class="btn btn-sm rme-mgmt-btn-primary btn-submit-batch" data-action="1">
+                  <i class="fa fa-play" aria-hidden="true"></i> Aktifkan Terpilih
+                </button>
+                <button type="button" class="btn btn-sm btn-danger btn-submit-batch" data-action="0" style="height: 36px; border-radius: 6px; font-weight: 600; padding: 0 14px;">
+                  <i class="fa fa-pause" aria-hidden="true"></i> Nonaktifkan Terpilih
+                </button>
+                <button type="button" class="btn btn-sm rme-mgmt-btn-secondary" id="btnCancelBatch">
+                  <i class="fa fa-times" aria-hidden="true"></i> Batal
+                </button>
+              </div>
+            </div>
+
+            <!-- Form Batch Wrapper -->
+            <form id="formBatchStatus" action="{?=url([ADMIN, 'form_rme', 'batchstatusform'])?}" method="POST">
+              <input type="hidden" name="t" value="{$token}">
+              <input type="hidden" name="batch_status" id="batch_status_input" value="1">
+
               <div class="table-responsive no-margin">
-                <table class="table table-striped no-padding dataTables" id="table-unit-simrs" width="100%">
+                <table class="table rme-mgmt-table" id="table-master-forms" width="100%">
+                  <colgroup>
+                    <col style="width: 40px;">
+                    <col style="width: 44px;">
+                    <col style="width: 118px;">
+                    <col>
+                    <col style="width: 155px;">
+                    <col style="width: 275px;">
+                    <col style="width: 96px;">
+                    <col style="width: 86px;">
+                  </colgroup>
                   <thead>
                     <tr>
-                      <th width="80" style="white-space: nowrap;">Kode</th>
-                      <th width="240">Nama Poliklinik / Unit</th>
-                      <th width="90" style="white-space: nowrap;">Kategori</th>
-                      <th>Hak Akses Form RME yang Diizinkan</th>
-                      <th width="130" class="text-center" style="white-space: nowrap;">Aksi</th>
+                      <th class="text-center">
+                        <input type="checkbox" id="chk-head-all" aria-label="Pilih semua formulir yang tampil" style="width: 16px; height: 16px; accent-color: #0f766e;">
+                      </th>
+                      <th class="text-center">No</th>
+                      <th>Kode</th>
+                      <th>Nama Formulir &amp; Rute Teknis</th>
+                      <th>Kategori</th>
+                      <th>Hak Akses Pengisian</th>
+                      <th class="text-center">Status</th>
+                      <th class="text-center">Aksi</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {loop: $units}
-                    <tr>
-                      <td style="vertical-align: middle; white-space: nowrap;">
-                        <span class="rsgm-code-chip">{$value.kode_unit}</span>
+                    {loop: $all_forms as $f}
+                    <tr class="master-form-row" id="form-row-{$f.id}"
+                        data-id="{$f.id}"
+                        data-status-filter="{$f.status}"
+                        data-kategori-filter="{$f.kategori}"
+                        data-aktor-filter="{$f.target_aktor}"
+                        data-search="{$f.search_text}">
+                      <td class="text-center">
+                        <input type="checkbox" name="selected_ids[]" value="{$f.id}" aria-label="Pilih formulir {$f.kode_form}" class="chk-row-item" style="width: 16px; height: 16px; accent-color: #0f766e;">
                       </td>
-                      <td style="vertical-align: middle;">
-                        <strong class="rsgm-patient-name" style="font-size: 13px;">{$value.nama_unit}</strong>
+                      <td class="text-center" style="white-space: nowrap;">
+                        <span class="form-row-number" style="font-size: 12px; font-weight: 600; color: #475569; font-variant-numeric: tabular-nums;">{$f.no}</span>
                       </td>
-                      <td style="vertical-align: middle; white-space: nowrap;">
-                        <span class="rsgm-badge rsgm-badge-sky">{$value.kategori}</span>
+                      <td style="white-space: nowrap;">
+                        <span class="rme-mgmt-code">{$f.kode_form}</span>
                       </td>
-                      <td style="vertical-align: middle;">
-                        {if: !empty($value.form_codes)}
-                          <span class="rsgm-badge rsgm-badge-emerald" style="margin-right: 6px;">
-                            <i class="fa fa-check"></i> {$value.total_form} Form
-                          </span>
-                          <span class="rsgm-cell-sub" style="display: inline;">{$value.access_summary}</span>
-                        {else}
-                          <span class="rsgm-cell-sub-alert">
-                            <i class="fa fa-exclamation-circle"></i> Belum ada formulir diizinkan
-                          </span>
+                      <td>
+                        <div class="rme-mgmt-form-name" title="{$f.nama_form}">{$f.nama_form}</div>
+                        <div class="rme-mgmt-form-meta" title="{$f.nama_tabel} · {$f.route_form}">
+                          <span class="rme-mgmt-meta-mono"><i class="fa fa-database" aria-hidden="true" style="margin-right: 3px;"></i>{$f.nama_tabel}</span>
+                          <span aria-hidden="true" style="color: #cbd5e1;">&middot;</span>
+                          <span class="rme-mgmt-meta-mono"><i class="fa fa-code-fork" aria-hidden="true" style="margin-right: 3px;"></i>{$f.route_form}</span>
+                        </div>
+                        {if: !empty($f.catatan)}
+                        <div class="rme-mgmt-note" title="{$f.catatan}">
+                          <i class="fa fa-info-circle" aria-hidden="true"></i> Catatan: {$f.catatan}
+                        </div>
                         {/if}
                       </td>
-                      <td class="text-center" style="vertical-align: middle; white-space: nowrap;">
-                        <a href="{?=url([ADMIN, 'form_rme', 'manajemenrme'])?}&action=permission&kd_poli={$value.kd_poli}&unit_id={$value.kd_poli}" class="btn btn-sm btn-primary">
-                          <i class="fa fa-sliders"></i> Atur Hak Akses
-                        </a>
+                      <td>
+                        <div class="rsgm-kat-wrapper rme-mgmt-tag-cell" id="kat-wrapper-{$f.id}">
+                          <div class="rsgm-kat-badges rme-mgmt-tag-list" id="kat-badges-{$f.id}" data-max-tags="1">
+                            {loop: $f.kategori_badges as $kb}
+                            <span class="rsgm-badge {$kb.badge_class}" title="{$kb.nama}">{$kb.nama}</span>
+                            {/loop}
+                          </div>
+
+                          <!-- Dropdown Quick-Edit Multi & Custom Kategori -->
+                          <div class="dropdown rsgm-kat-dropdown rme-mgmt-tag-edit">
+                            <button type="button" class="btn btn-xs dropdown-toggle rme-mgmt-icon-btn btn-kelola-kat" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" aria-label="Atur kategori untuk {$f.kode_form}" title="Atur / Custom Kategori">
+                              <i class="fa fa-pencil" aria-hidden="true"></i>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-right rsgm-kat-popover rme-mgmt-popover">
+                              <div class="rme-mgmt-popover-head">
+                                <span><i class="fa fa-tags" aria-hidden="true" style="color: #0f766e; margin-right: 4px;"></i>Kategori Formulir</span>
+                                <span class="rme-mgmt-code" style="font-size: 10px; padding: 2px 6px;">{$f.kode_form}</span>
+                              </div>
+                              <div class="kat-checkbox-container" data-form-id="{$f.id}" style="max-height: 175px; overflow-y: auto; margin-bottom: 10px;">
+                                {loop: $f.kategori_with_check as $kat}
+                                <div style="margin-bottom: 6px;">
+                                  <label style="font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; user-select: none;">
+                                    <input type="checkbox" class="chk-kat-quick" data-form-id="{$f.id}" value="{$kat.nama}" {if: $kat.checked}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
+                                    <span class="rsgm-badge {$kat.badge_class}">{$kat.nama}</span>
+                                  </label>
+                                </div>
+                                {/loop}
+                              </div>
+                              <div style="border-top: 1px solid #e2e8f0; padding-top: 8px;">
+                                <label style="font-size: 11px; font-weight: 600; color: #334155; margin-bottom: 5px; display: block;">Tambah Kategori Custom:</label>
+                                <div class="input-group input-group-sm">
+                                  <input type="text" class="form-control txt-kat-custom" data-form-id="{$f.id}" placeholder="cth: Anastesi, Poli Gigi" style="height: 30px; font-size: 12px; border-radius: 5px 0 0 5px;">
+                                  <span class="input-group-btn">
+                                    <button type="button" class="btn btn-primary btn-add-kat-custom" data-form-id="{$f.id}" style="height: 30px; padding: 0 10px; font-size: 11.5px; border-radius: 0 5px 5px 0; background: #0f766e; border-color: #0f766e;">Tambah</button>
+                                  </span>
+                                </div>
+                                <div style="font-size: 10.5px; color: #475569; margin-top: 5px;">
+                                  Dapat memilih lebih dari 1 kategori atau pisahkan koma.
+                                </div>
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="rsgm-role-wrapper rme-mgmt-tag-cell" id="role-wrapper-{$f.id}">
+                          <div class="rsgm-role-badges rme-mgmt-tag-list" id="role-badges-{$f.id}" data-max-tags="2">
+                            {loop: $f.assigned_roles_meta as $role}
+                            <span class="badge" title="{$role.name}" style="background: {$role.bg}; color: {$role.color}; border: 1px solid {$role.border};">
+                              <i class="{$role.icon}" aria-hidden="true"></i> {$role.name}
+                            </span>
+                            {/loop}
+                          </div>
+
+                          <!-- Tombol Dropdown Checklist Role -->
+                          <div class="dropdown rsgm-role-dropdown rme-mgmt-tag-edit">
+                            <button type="button" class="btn btn-xs dropdown-toggle rme-mgmt-icon-btn btn-kelola-role" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false" aria-label="Atur hak akses role untuk {$f.kode_form}" title="Atur Hak Akses Role">
+                              <i class="fa fa-pencil" aria-hidden="true"></i>
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-right rsgm-role-popover rme-mgmt-popover">
+                              <div class="rme-mgmt-popover-head">
+                                <span><i class="fa fa-users" aria-hidden="true" style="color: #0f766e; margin-right: 4px;"></i>Hak Akses Pengisian</span>
+                                <span class="rme-mgmt-code" style="font-size: 10px; padding: 2px 6px;">{$f.kode_form}</span>
+                              </div>
+                              <div class="role-checkbox-container" data-form-id="{$f.id}">
+                                {loop: $f.roles_with_check as $role}
+                                <div style="margin-bottom: 6px;">
+                                  <label style="font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; user-select: none;">
+                                    <input type="checkbox" class="chk-role-quick" data-form-id="{$f.id}" value="{$role.role}" {if: $role.checked}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
+                                    <span class="badge" style="background: {$role.bg}; color: {$role.color}; border: 1px solid {$role.border}; font-size: 10.5px; font-weight: 600; border-radius: 4px;">
+                                      <i class="{$role.icon}" aria-hidden="true"></i> {$role.name}
+                                    </span>
+                                  </label>
+                                </div>
+                                {/loop}
+                              </div>
+                              <div style="font-size: 10.5px; color: #475569; margin-top: 8px; border-top: 1px solid #e2e8f0; padding-top: 6px;">
+                                Perubahan langsung tersimpan saat dicentang.
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td class="text-center status-badge-container" style="white-space: nowrap;">
+                        {if: !empty($f.status) && $f.status == '1'}
+                          <span class="rme-mgmt-status is-active">Aktif</span>
+                        {else}
+                          <span class="rme-mgmt-status is-inactive">Nonaktif</span>
+                        {/if}
+                      </td>
+                      <td class="text-center" style="white-space: nowrap;">
+                        <div class="dropdown">
+                          <button type="button" class="btn btn-sm dropdown-toggle rme-mgmt-action-trigger" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                            Aksi <span class="caret"></span>
+                          </button>
+                          <ul class="dropdown-menu dropdown-menu-right rsgm-menu-action" role="menu">
+                            <li>
+                              <a href="{?=url([ADMIN, 'form_rme', $f.route_form])?}&preview_mode=1" target="_blank">
+                                <i class="fa fa-external-link text-primary" style="width: 16px;"></i> Buka Lembar Form (Simulasi)
+                              </a>
+                            </li>
+                            <li>
+                              <a href="{?=url([ADMIN, 'form_rme', $f.route_manage])?}" target="_blank">
+                                <i class="fa fa-table text-success" style="width: 16px;"></i> Buka Riwayat / Data
+                              </a>
+                            </li>
+                            {if: !empty($f.route_cetak)}
+                            <li>
+                              <a href="{?=url([ADMIN, 'form_rme', $f.route_cetak])?}" target="_blank">
+                                <i class="fa fa-print text-danger" style="width: 16px;"></i> Pratinjau Format Cetak
+                              </a>
+                            </li>
+                            {/if}
+                            <li class="divider"></li>
+                            <li>
+                              <a href="#" class="btn-edit-form"
+                                data-id="{$f.id}"
+                                data-kode="{$f.kode_form}"
+                                data-nama="{$f.nama_form}"
+                                data-kategori="{$f.kategori}"
+                                data-aktor="{$f.target_aktor}"
+                                data-urutan="{$f.urutan}"
+                                data-status="{$f.status}"
+                                data-catatan="{$f.catatan}">
+                                <i class="fa fa-pencil text-warning" style="width: 16px;"></i> Edit Formulir
+                              </a>
+                            </li>
+                            <li>
+                              <a href="#" class="btn-toggle-status"
+                                data-id="{$f.id}"
+                                data-status="{if: $f.status == '1'}0{else}1{/if}"
+                                data-nama="{$f.nama_form}">
+                                {if: $f.status == '1'}
+                                  <i class="fa fa-pause text-danger" style="width: 16px;"></i> Nonaktifkan Form
+                                {else}
+                                  <i class="fa fa-play text-success" style="width: 16px;"></i> Aktifkan Form
+                                {/if}
+                              </a>
+                            </li>
+                          </ul>
+                        </div>
                       </td>
                     </tr>
                     {/loop}
+                    <tr id="rme-filter-empty-row" style="display: none;">
+                      <td colspan="8" class="text-center" style="padding: 36px 16px; background: #f8fafc;">
+                        <div style="color: #0f172a; font-weight: 700; font-size: 14px; margin-bottom: 4px;">
+                          Tidak ada formulir yang cocok dengan filter saat ini
+                        </div>
+                        <div style="color: #475569; font-size: 12.5px; margin-bottom: 14px;">Ubah kata kunci pencarian atau kembalikan semua filter ke tampilan awal.</div>
+                        <button type="button" class="btn btn-sm rme-mgmt-btn-secondary" id="btnResetMasterFilters">
+                          <i class="fa fa-undo" aria-hidden="true"></i> Reset Semua Filter
+                        </button>
+                      </td>
+                    </tr>
                   </tbody>
                 </table>
               </div>
+            </form>
+          </div>
+
+          <!-- ======================================================== -->
+          <!-- TAB 2: HAK AKSES PER POLIKLINIK / UNIT SIMRS            -->
+          <!-- ======================================================== -->
+          <div role="tabpanel" class="tab-pane fade {if: $tab == 'akses'}in active{/if}" id="tab-akses">
+            <div class="table-responsive no-margin">
+              <table class="table rme-mgmt-table dataTables" id="table-unit-simrs" width="100%">
+                <colgroup>
+                  <col style="width: 96px;">
+                  <col style="width: 245px;">
+                  <col style="width: 105px;">
+                  <col>
+                  <col style="width: 150px;">
+                </colgroup>
+                <thead>
+                  <tr>
+                    <th>Kode</th>
+                    <th>Nama Poliklinik / Unit</th>
+                    <th>Kategori</th>
+                    <th>Hak Akses Form RME yang Diizinkan</th>
+                    <th class="text-center">Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loop: $units}
+                  <tr>
+                    <td style="white-space: nowrap;">
+                      <span class="rme-mgmt-code">{$value.kode_unit}</span>
+                    </td>
+                    <td>
+                      <div class="rme-mgmt-form-name" style="margin-bottom: 0;">{$value.nama_unit}</div>
+                    </td>
+                    <td style="white-space: nowrap;">
+                      <span class="rsgm-badge rsgm-badge-sky">{$value.kategori}</span>
+                    </td>
+                    <td>
+                      {if: !empty($value.form_codes)}
+                        <div style="display: flex; align-items: center; gap: 10px;">
+                          <span class="rme-mgmt-status is-active" style="flex-shrink: 0;">{$value.total_form} Form</span>
+                          <span class="rme-mgmt-unit-summary" title="{$value.access_summary}">{$value.access_summary}</span>
+                        </div>
+                      {else}
+                        <span class="rme-mgmt-note" style="margin-top: 0;">
+                          <i class="fa fa-exclamation-circle" aria-hidden="true"></i> Belum ada formulir diizinkan
+                        </span>
+                      {/if}
+                    </td>
+                    <td class="text-center" style="white-space: nowrap;">
+                      <a href="{?=url([ADMIN, 'form_rme', 'manajemenrme'])?}&action=permission&kd_poli={$value.kd_poli}&unit_id={$value.kd_poli}" class="btn btn-sm rme-mgmt-btn-outline-teal">
+                        <i class="fa fa-sliders" aria-hidden="true"></i> Atur Hak Akses
+                      </a>
+                    </td>
+                  </tr>
+                  {/loop}
+                </tbody>
+              </table>
             </div>
+          </div>
 
-            <!-- ======================================================== -->
-            <!-- TAB 3: DAFTARKAN FORMULIR RME BARU                      -->
-            <!-- ======================================================== -->
-            <div role="tabpanel" class="tab-pane fade {if: $tab == 'tambah'}in active{/if}" id="tab-tambah">
-              <div style="max-width: 780px; padding: 14px 0;">
-                <form action="{?=url([ADMIN, 'form_rme', 'tambahformrme'])?}" method="POST" class="form-horizontal">
-                  <input type="hidden" name="t" value="{$token}">
+          <!-- ======================================================== -->
+          <!-- TAB 3: DAFTARKAN FORMULIR RME BARU                      -->
+          <!-- ======================================================== -->
+          <div role="tabpanel" class="tab-pane fade {if: $tab == 'tambah'}in active{/if}" id="tab-tambah">
+            <div class="rme-mgmt-form-wrap">
+              <form action="{?=url([ADMIN, 'form_rme', 'tambahformrme'])?}" method="POST">
+                <input type="hidden" name="t" value="{$token}">
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Kode Formulir <span class="text-danger">*</span></label>
-                    <div class="col-sm-5">
-                      <input type="text" name="kode_form" class="form-control input-sm" placeholder="Contoh: L_EWS, ANS5, RI21" required style="text-transform: uppercase; font-weight: 600; border-radius: 6px;">
-                      <span class="help-block text-muted" style="font-size: 11px; margin-top: 3px;">Identifier kode unik tanpa spasi.</span>
+                <div class="rme-mgmt-form-section">
+                  <h2 class="rme-mgmt-section-title">Identitas &amp; Klasifikasi Formulir</h2>
+                  <p class="rme-mgmt-section-desc">Tentukan kode unik, nama dokumen, kategori unit layanan, dan peran petugas yang berwenang mengisi.</p>
+
+                  <div class="rme-mgmt-field-grid">
+                    <div class="rme-mgmt-field">
+                      <label for="add_kode_form">Kode Formulir <span class="text-danger">*</span></label>
+                      <input type="text" id="add_kode_form" name="kode_form" class="form-control" placeholder="Contoh: L_EWS, ANS5, RI21" required style="text-transform: uppercase; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">
+                      <span class="rme-mgmt-help">Kode unik dokumen tanpa spasi.</span>
                     </div>
-                  </div>
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Nama Formulir RME <span class="text-danger">*</span></label>
-                    <div class="col-sm-8">
-                      <input type="text" name="nama_form" class="form-control input-sm" placeholder="Contoh: Lampiran - Early Warning System (EWS) Dewasa & Anak" required style="border-radius: 6px;">
+                    <div class="rme-mgmt-field">
+                      <label for="add_nama_form">Nama Formulir RME <span class="text-danger">*</span></label>
+                      <input type="text" id="add_nama_form" name="nama_form" class="form-control" placeholder="Contoh: Lampiran - Early Warning System (EWS) Dewasa & Anak" required>
                     </div>
-                  </div>
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Kategori Unit <span class="text-danger">*</span></label>
-                    <div class="col-sm-8">
-                      <div class="row" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 8px; margin: 0 0 8px 0;">
+                    <div class="rme-mgmt-field rme-mgmt-field-full">
+                      <label>Kategori Unit <span class="text-danger">*</span></label>
+                      <div class="rme-mgmt-check-grid">
                         {loop: $kategori_list}
-                        <div class="col-xs-6 col-sm-4" style="margin-bottom: 6px;">
-                          <label style="font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; margin: 0; user-select: none;">
-                            <input type="checkbox" name="kategori_items[]" value="{$value}" {if: $value == 'Rajal'}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;">
-                            <span>{$value}</span>
-                          </label>
-                        </div>
+                        <label class="rme-mgmt-check-item">
+                          <input type="checkbox" name="kategori_items[]" value="{$value}" {if: $value == 'Rajal'}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
+                          <span>{$value}</span>
+                        </label>
                         {/loop}
                       </div>
-                      <input type="text" name="kategori_custom" class="form-control input-sm" placeholder="Kategori custom lain, pisahkan koma (cth: Anastesi, Poli Gigi)" style="border-radius: 6px;">
-                      <span class="help-block text-muted" style="font-size: 11px; margin-top: 4px;">Dapat memilih lebih dari 1 kategori (misal Ranap &amp; Rajal) atau menambahkan kategori custom.</span>
+                      <input type="text" name="kategori_custom" aria-label="Kategori custom tambahan" class="form-control" placeholder="Kategori custom tambahan, pisahkan koma (cth: Anastesi, Poli Gigi)">
+                      <span class="rme-mgmt-help">Dapat memilih lebih dari 1 kategori atau menambahkan kategori baru.</span>
                     </div>
-                  </div>
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Hak Akses Pengisian <span class="text-danger">*</span></label>
-                    <div class="col-sm-8">
-                      <div class="row" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 8px; margin: 0;">
+                    <div class="rme-mgmt-field rme-mgmt-field-full">
+                      <label>Hak Akses Pengisian <span class="text-danger">*</span></label>
+                      <div class="rme-mgmt-check-grid is-2col">
                         {loop: $available_roles}
-                        <div class="col-xs-6 col-sm-6" style="margin-bottom: 6px;">
-                          <label style="font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; margin: 0; user-select: none;">
-                            <input type="checkbox" name="target_aktor[]" value="{$value.role}" {if: $value.role == 'medis' || $value.role == 'paramedis'}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;">
-                            <span class="badge" style="background: {$value.bg}; color: {$value.color}; border: 1px solid {$value.border}; font-size: 10.5px; font-weight: 600;">
-                              <i class="{$value.icon}"></i> {$value.name}
-                            </span>
-                          </label>
-                        </div>
+                        <label class="rme-mgmt-check-item">
+                          <input type="checkbox" name="target_aktor[]" value="{$value.role}" {if: $value.role == 'medis' || $value.role == 'paramedis'}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
+                          <span class="badge" style="background: {$value.bg}; color: {$value.color}; border: 1px solid {$value.border}; font-size: 11px; font-weight: 600; border-radius: 4px;">
+                            <i class="{$value.icon}" aria-hidden="true"></i> {$value.name}
+                          </span>
+                        </label>
                         {/loop}
                       </div>
-                      <span class="help-block text-muted" style="font-size: 11px; margin-top: 4px;">Centang satu atau lebih role user (termasuk Radiologi, Lab, Farmasi, dan Pasien).</span>
+                      <span class="rme-mgmt-help">Centang seluruh peran yang berwenang mengisi formulir ini.</span>
                     </div>
                   </div>
+                </div>
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Tabel Database</label>
-                    <div class="col-sm-6">
-                      <input type="text" name="nama_tabel" class="form-control input-sm" placeholder="Contoh: rm_lampiran_ews, rm_ans1_tindakan_pembiusan" style="border-radius: 6px;">
-                      <span class="help-block text-muted" style="font-size: 11px; margin-top: 3px;">Tabel database penyimpanan form ini di SIMRS.</span>
-                    </div>
-                  </div>
+                <div class="rme-mgmt-form-section">
+                  <h2 class="rme-mgmt-section-title">Integrasi Database &amp; Rute Modul</h2>
+                  <p class="rme-mgmt-section-desc">Hubungkan entri katalog dengan tabel database dan rute controller pada modul Form RME.</p>
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Rute Kelola (Manage) <span class="text-danger">*</span></label>
-                    <div class="col-sm-6">
-                      <input type="text" name="route_manage" class="form-control input-sm" placeholder="Contoh: ewsmanage" required style="border-radius: 6px;">
+                  <div class="rme-mgmt-field-grid">
+                    <div class="rme-mgmt-field">
+                      <label for="add_nama_tabel">Tabel Database</label>
+                      <input type="text" id="add_nama_tabel" name="nama_tabel" class="form-control" placeholder="Contoh: rm_lampiran_ews">
+                      <span class="rme-mgmt-help">Nama tabel penyimpanan data formulir di database SIMRS.</span>
                     </div>
-                  </div>
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Rute Pengisian (Form) <span class="text-danger">*</span></label>
-                    <div class="col-sm-6">
-                      <input type="text" name="route_form" class="form-control input-sm" placeholder="Contoh: ewsform" required style="border-radius: 6px;">
+                    <div class="rme-mgmt-field">
+                      <label for="add_route_manage">Rute Kelola (Manage) <span class="text-danger">*</span></label>
+                      <input type="text" id="add_route_manage" name="route_manage" class="form-control" placeholder="Contoh: ewsmanage" required>
                     </div>
-                  </div>
 
-                  <div class="form-group">
-                    <label class="col-sm-3 control-label" style="font-size: 12.5px; font-weight: 600;">Rute Format Cetak</label>
-                    <div class="col-sm-6">
-                      <input type="text" name="route_cetak" class="form-control input-sm" placeholder="Contoh: ewscetak" style="border-radius: 6px;">
+                    <div class="rme-mgmt-field">
+                      <label for="add_route_form">Rute Pengisian (Form) <span class="text-danger">*</span></label>
+                      <input type="text" id="add_route_form" name="route_form" class="form-control" placeholder="Contoh: ewsform" required>
                     </div>
-                  </div>
 
-                  <div class="form-group" style="margin-top: 20px;">
-                    <div class="col-sm-offset-3 col-sm-8">
-                      <button type="submit" class="btn btn-sm btn-primary">
-                        <i class="fa fa-save"></i> Daftarkan Formulir ke Master Katalog
-                      </button>
+                    <div class="rme-mgmt-field">
+                      <label for="add_route_cetak">Rute Format Cetak</label>
+                      <input type="text" id="add_route_cetak" name="route_cetak" class="form-control" placeholder="Contoh: ewscetak">
                     </div>
                   </div>
-                </form>
-              </div>
+                </div>
+
+                <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid #e2e8f0;">
+                  <button type="submit" class="btn btn-sm rme-mgmt-btn-primary">
+                    <i class="fa fa-save" aria-hidden="true"></i> Daftarkan Formulir ke Master Katalog
+                  </button>
+                </div>
+              </form>
             </div>
           </div>
         </div>
@@ -681,86 +1795,81 @@
     <!-- ======================================================== -->
     <div class="modal fade" id="modalEditForm" tabindex="-1" role="dialog" aria-labelledby="modalEditFormLabel">
       <div class="modal-dialog" role="document">
-        <div class="modal-content" style="border-radius: 8px; overflow: hidden; box-shadow: 0 16px 36px rgba(15, 23, 42, 0.2); border: 0;">
+        <div class="modal-content" style="border-radius: 8px; overflow: hidden; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22); border: 1px solid #cbd5e1;">
           <form action="{?=url([ADMIN, 'form_rme', 'editformrme'])?}" method="POST">
             <input type="hidden" name="t" value="{$token}">
             <input type="hidden" name="id" id="edit_form_id">
 
-            <div class="modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 14px 18px;">
-              <button type="button" class="close" data-dismiss="modal" aria-label="Close" style="font-size: 20px;">&times;</button>
-              <h4 class="modal-title" id="modalEditFormLabel" style="font-weight: 700; font-size: 15px; color: #0f172a;">
-                <i class="fa fa-pencil text-primary"></i> Edit Pengaturan: <span id="edit_modal_kode_title" class="rsgm-code-chip"></span>
+            <div class="modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 15px 20px;">
+              <button type="button" class="close" data-dismiss="modal" aria-label="Tutup jendela edit" style="font-size: 22px; opacity: 0.7;">&times;</button>
+              <h4 class="modal-title" id="modalEditFormLabel" style="font-weight: 700; font-size: 15px; color: #0f172a; display: flex; align-items: center; gap: 8px;">
+                Edit Pengaturan Formulir <span id="edit_modal_kode_title" class="rme-mgmt-code"></span>
               </h4>
             </div>
-            <div class="modal-body" style="padding: 18px;">
-              <div class="form-group">
-                <label style="font-size: 12.5px; font-weight: 600; color: #334155;">Nama Formulir RME <span class="text-danger">*</span></label>
-                <input type="text" name="nama_form" id="edit_nama_form" class="form-control input-sm" required style="border-radius: 6px;">
+            <div class="modal-body" style="padding: 20px;">
+              <div class="form-group rme-mgmt-field">
+                <label for="edit_nama_form">Nama Formulir RME <span class="text-danger">*</span></label>
+                <input type="text" name="nama_form" id="edit_nama_form" class="form-control" required>
               </div>
 
-              <div class="form-group">
-                <label style="font-size: 12.5px; font-weight: 600; color: #334155;">
-                  <i class="fa fa-tags text-primary"></i> Kategori Unit (Bisa Lebih dari 1 &amp; Custom)
-                </label>
-                <div class="row" id="edit_kat_checkbox_list" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 8px; margin: 0 0 8px 0;">
+              <div class="row">
+                <div class="col-sm-8">
+                  <div class="form-group rme-mgmt-field">
+                    <label for="edit_status">Status Publikasi</label>
+                    <select name="status" id="edit_status" class="form-control">
+                      <option value="1">Aktif (Dipublikasikan ke Petugas &amp; Menu)</option>
+                      <option value="0">Nonaktif (Disembunyikan / Sedang Dalam Perbaikan)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="col-sm-4">
+                  <div class="form-group rme-mgmt-field">
+                    <label for="edit_urutan">Nomor Urutan</label>
+                    <input type="number" name="urutan" id="edit_urutan" class="form-control" min="0">
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-group rme-mgmt-field">
+                <label>Kategori Unit (Bisa Lebih dari 1 &amp; Custom)</label>
+                <div class="rme-mgmt-check-grid" id="edit_kat_checkbox_list">
                   {loop: $kategori_list}
-                  <div class="col-xs-6 col-sm-4 edit-kat-opt-item" style="margin-bottom: 6px;">
-                    <label style="font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; margin: 0; user-select: none;">
-                      <input type="checkbox" name="kategori_items[]" value="{$value}" class="edit-chk-kat" style="width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;">
+                  <div class="edit-kat-opt-item">
+                    <label class="rme-mgmt-check-item">
+                      <input type="checkbox" name="kategori_items[]" value="{$value}" class="edit-chk-kat" style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
                       <span>{$value}</span>
                     </label>
                   </div>
                   {/loop}
                 </div>
-                <input type="text" name="kategori_custom" id="edit_kategori_custom" class="form-control input-sm" placeholder="Tambah kategori custom baru, pisahkan koma (cth: Anastesi, Poli Gigi)" style="border-radius: 6px;">
-                <span class="help-block text-muted" style="font-size: 11px; margin-top: 4px;">Centang satu/beberapa kategori yang tersedia atau ketik kategori custom baru.</span>
+                <input type="text" name="kategori_custom" id="edit_kategori_custom" aria-label="Tambah kategori custom baru" class="form-control" placeholder="Tambah kategori custom baru, pisahkan koma (cth: Anastesi, Poli Gigi)">
+                <span class="rme-mgmt-help">Centang kategori yang sesuai atau tambahkan kategori custom baru.</span>
               </div>
 
-              <div class="form-group">
-                <label style="font-size: 12.5px; font-weight: 600; color: #334155;">Status Publikasi</label>
-                <select name="status" id="edit_status" class="form-control input-sm" style="border-radius: 6px;">
-                  <option value="1">Aktif (Dipublikasikan ke Petugas &amp; Menu)</option>
-                  <option value="0">Nonaktif (Disembunyikan / Sedang Dalam Perbaikan)</option>
-                </select>
-              </div>
-
-              <div class="form-group">
-                <label style="font-size: 12.5px; font-weight: 600; color: #334155;">
-                  <i class="fa fa-users text-primary"></i> Hak Akses Pengisian (Role User & Pasien) <span class="text-danger">*</span>
-                </label>
-                <div class="row" style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 10px 8px; margin: 0;">
+              <div class="form-group rme-mgmt-field">
+                <label>Hak Akses Pengisian (Role User &amp; Pasien) <span class="text-danger">*</span></label>
+                <div class="rme-mgmt-check-grid is-2col">
                   {loop: $available_roles}
-                  <div class="col-xs-6 col-sm-6" style="margin-bottom: 6px;">
-                    <label style="font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; margin: 0; user-select: none;">
-                      <input type="checkbox" name="target_aktor[]" value="{$value.role}" class="edit-chk-role" id="edit_role_{$value.role}" style="width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;">
-                      <span class="badge" style="background: {$value.bg}; color: {$value.color}; border: 1px solid {$value.border}; font-size: 10.5px; font-weight: 600;">
-                        <i class="{$value.icon}"></i> {$value.name}
-                      </span>
-                    </label>
-                  </div>
+                  <label class="rme-mgmt-check-item">
+                    <input type="checkbox" name="target_aktor[]" value="{$value.role}" class="edit-chk-role" id="edit_role_{$value.role}" style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
+                    <span class="badge" style="background: {$value.bg}; color: {$value.color}; border: 1px solid {$value.border}; font-size: 10.5px; font-weight: 600; border-radius: 4px;">
+                      <i class="{$value.icon}" aria-hidden="true"></i> {$value.name}
+                    </span>
+                  </label>
                   {/loop}
                 </div>
-                <span class="help-block text-muted" style="font-size: 11px; margin-top: 4px;">Centang seluruh role yang berwenang mengisi dokumen ini.</span>
+                <span class="rme-mgmt-help">Centang seluruh peran yang berwenang mengisi dokumen ini.</span>
               </div>
 
-              <div class="row">
-                <div class="col-sm-6">
-                  <div class="form-group">
-                    <label style="font-size: 12.5px; font-weight: 600; color: #334155;">Nomor Urutan</label>
-                    <input type="number" name="urutan" id="edit_urutan" class="form-control input-sm" min="0" style="border-radius: 6px;">
-                  </div>
-                </div>
-              </div>
-
-              <div class="form-group">
-                <label style="font-size: 12.5px; font-weight: 600; color: #334155;">Catatan Perbaikan / Alasan Penonaktifan</label>
-                <textarea name="catatan" id="edit_catatan" class="form-control input-sm" rows="3" placeholder="Contoh: Sedang dalam penambahan parameter isian atau revisi format cetak." style="border-radius: 6px;"></textarea>
+              <div class="form-group rme-mgmt-field" style="margin-bottom: 0;">
+                <label for="edit_catatan">Catatan Perbaikan / Alasan Penonaktifan</label>
+                <textarea name="catatan" id="edit_catatan" class="form-control" rows="3" placeholder="Contoh: Sedang dalam penambahan parameter isian atau revisi format cetak."></textarea>
               </div>
             </div>
-            <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 12px 18px;">
-              <button type="button" class="btn btn-sm btn-default" data-dismiss="modal">Batal</button>
-              <button type="submit" class="btn btn-sm btn-primary">
-                <i class="fa fa-save"></i> Simpan Perubahan
+            <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px;">
+              <button type="button" class="btn btn-sm rme-mgmt-btn-secondary" data-dismiss="modal">Batal</button>
+              <button type="submit" class="btn btn-sm rme-mgmt-btn-primary">
+                <i class="fa fa-save" aria-hidden="true"></i> Simpan Perubahan
               </button>
             </div>
           </form>
@@ -770,6 +1879,57 @@
 
     <script>
       $(document).ready(function() {
+        function compactTagList(listEl) {
+          if (!listEl) return;
+          var maxVisible = parseInt(listEl.getAttribute('data-max-tags') || '2', 10);
+          var existingMore = listEl.querySelector('.rme-mgmt-tag-more');
+          if (existingMore) existingMore.remove();
+
+          var items = Array.prototype.slice.call(listEl.children).filter(function(el) {
+            return el.tagName === 'SPAN';
+          });
+          var hiddenNames = [];
+          items.forEach(function(el, idx) {
+            if (idx < maxVisible) {
+              el.style.display = '';
+            } else {
+              el.style.display = 'none';
+              hiddenNames.push(el.textContent.trim());
+            }
+          });
+
+          if (hiddenNames.length > 0) {
+            var moreBtn = document.createElement('button');
+            moreBtn.type = 'button';
+            moreBtn.className = 'rme-mgmt-tag-more';
+            moreBtn.textContent = '+' + hiddenNames.length;
+            moreBtn.title = 'Lainnya: ' + hiddenNames.join(', ');
+            moreBtn.setAttribute('aria-label', 'Lihat ' + hiddenNames.length + ' item lainnya: ' + hiddenNames.join(', '));
+            moreBtn.addEventListener('click', function(ev) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              var cell = listEl.closest('.rme-mgmt-tag-cell');
+              if (cell) {
+                var trigger = cell.querySelector('.dropdown-toggle');
+                if (trigger) $(trigger).dropdown('toggle');
+              }
+            });
+            listEl.appendChild(moreBtn);
+          }
+        }
+
+        function compactAllTagLists() {
+          document.querySelectorAll('#table-master-forms .rme-mgmt-tag-list').forEach(compactTagList);
+        }
+        compactAllTagLists();
+
+        $('#btnQuickAddForm').on('click', function() {
+          $('a[href="#tab-tambah"]').tab('show');
+          setTimeout(function() {
+            $('#add_kode_form').focus();
+          }, 180);
+        });
+
         if ($.fn.DataTable) {
           var tableUnit = $('#table-unit-simrs').DataTable({
             "order": [[ 1, "asc" ]],
@@ -802,18 +1962,36 @@
           var syncToken = "{$token}";
 
           $('#tab-akses .data-table-title').html(
-            '<div style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">' +
-            '<span class="rsgm-total-pill"><i class="fa fa-hospital-o text-primary"></i> Total: ' + tableUnit.rows().count() + ' Unit</span>' +
-            '<form action="' + syncUrl + '" method="POST" style="display:inline-block; margin: 0;">' +
+            '<div style="display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap;">' +
+            '<span style="font-size: 13px; font-weight: 600; color: #334155;">Total ' + tableUnit.rows().count() + ' Unit Terdaftar</span>' +
+            '<form action="' + syncUrl + '" method="POST" id="formSyncUnitSimrs" style="display:inline-block; margin: 0;">' +
             '<input type="hidden" name="t" value="' + syncToken + '">' +
             '<input type="hidden" name="sync_poli" value="1">' +
             '<input type="hidden" name="sync_bangsal" value="1">' +
-            '<button type="submit" class="btn btn-sm btn-default" style="border-radius: 6px; font-weight: 600;" onclick="return confirm(\'Sinkronisasikan data poliklinik dan bangsal dari master SIMRS?\')">' +
-            '<i class="fa fa-refresh text-primary"></i> Sinkronisasi Unit' +
+            '<button type="button" id="btnTriggerSyncUnit" class="btn btn-sm rme-mgmt-btn-secondary">' +
+            '<i class="fa fa-refresh" aria-hidden="true" style="color: #0f766e;"></i> Sinkronisasi Unit' +
             '</button>' +
             '</form>' +
             '</div>'
           );
+
+          $(document).off('click', '#btnTriggerSyncUnit').on('click', '#btnTriggerSyncUnit', function() {
+            if (typeof bootbox !== 'undefined') {
+              bootbox.confirm({
+                title: 'Sinkronisasi Unit SIMRS',
+                message: 'Sinkronisasikan data poliklinik dan bangsal dari master SIMRS?',
+                buttons: {
+                  confirm: { label: 'Ya, Sinkronkan', className: 'btn-primary' },
+                  cancel: { label: 'Batal', className: 'btn-default' }
+                },
+                callback: function(ok) {
+                  if (ok) $('#formSyncUnitSimrs').submit();
+                }
+              });
+            } else {
+              $('#formSyncUnitSimrs').submit();
+            }
+          });
 
           $('a[data-toggle="tab"]').on('shown.bs.tab', function(e) {
             if ($(e.target).attr('href') === '#tab-akses') {
@@ -854,12 +2032,33 @@
               row.hide();
             }
           });
+          $('#rme-filter-empty-row').toggle(visibleCount === 0);
         }
+
+        $('#btnResetMasterFilters').on('click', function() {
+          currentStatusFilter = 'all';
+          currentCategoryFilter = 'all';
+          currentAktorFilter = 'all';
+          currentSearchKeyword = '';
+          $('#btnGroupStatusFilter button').removeClass('active');
+          $('#btnGroupStatusFilter button[data-filter-status="all"]').addClass('active');
+          $('#selectAktorFilter').val('all').trigger('change');
+          $('#selectCategoryFilter').val('all').trigger('change');
+          $('#inputSearchMasterForm').val('');
+          applyFilters();
+          $('#inputSearchMasterForm').focus();
+        });
+
+        $(document).on('keydown', function(e) {
+          if (e.key === 'Escape') {
+            $('.rsgm-kat-dropdown.open, .rsgm-role-dropdown.open').removeClass('open').find('.dropdown-toggle').attr('aria-expanded', 'false');
+          }
+        });
 
         $('#btnGroupStatusFilter button').on('click', function() {
           $('#btnGroupStatusFilter button').removeClass('active');
           $(this).addClass('active');
-          currentStatusFilter = $(this).data('filter-status');
+          currentStatusFilter = String($(this).data('filter-status'));
           applyFilters();
         });
 
@@ -883,6 +2082,7 @@
         // ==========================================
         function setCheckboxVisualState($input, isChecked) {
           $input.prop('checked', isChecked);
+          $input.closest('tr').toggleClass('is-checked', isChecked);
           var $toggle = $input.next('.toggle');
           if ($toggle.length) {
             if (isChecked) {
@@ -898,7 +2098,7 @@
           $('.btn-submit-batch').toggleClass('disabled', checkedCount === 0);
           if (checkedCount > 0) {
             $('#batch-selected-count').text(checkedCount);
-            $('#batch-action-bar').slideDown(150);
+            $('#batch-action-bar').css('display', 'flex');
           } else {
             $('#batch-action-bar').slideUp(150);
           }
@@ -913,6 +2113,7 @@
         });
 
         $(document).on('change', '.chk-row-item', function() {
+          $(this).closest('tr').toggleClass('is-checked', $(this).is(':checked'));
           var visibleRows = $('.master-form-row:visible .chk-row-item');
           var checkedRows = $('.master-form-row:visible .chk-row-item:checked');
           var allChecked = (visibleRows.length > 0 && checkedRows.length === visibleRows.length);
@@ -942,12 +2143,12 @@
           e.preventDefault();
           var checkedCount = $('.chk-row-item:checked').length;
           if (checkedCount === 0) {
-            alert('Pilih minimal satu formulir terlebih dahulu.');
+            showSafeAjaxNotif('Pilih minimal satu formulir terlebih dahulu.', 'warning');
             return;
           }
 
           var actionType = $(this).data('action');
-          var actionName = actionType == '1' ? 'MENGAKTIFKAN' : 'MENONAKTIFKAN';
+          var actionName = actionType == '1' ? 'mengaktifkan' : 'menonaktifkan';
 
           function doSubmit() {
             $('#batch_status_input').val(actionType);
@@ -958,7 +2159,7 @@
             bootbox.confirm("Apakah Anda yakin ingin " + actionName + " <strong>" + checkedCount + "</strong> formulir yang dipilih?", function(yes) {
               if (yes) doSubmit();
             });
-          } else if (confirm("Apakah Anda yakin ingin " + actionName + " " + checkedCount + " formulir yang dipilih?")) {
+          } else {
             doSubmit();
           }
         });
@@ -972,8 +2173,8 @@
           var id = btn.data('id');
           var targetStatus = String(btn.data('status'));
           var formName = btn.data('nama');
-          var actionText = (targetStatus === '1') 
-            ? 'mengaktifkan & mempublikasikan' 
+          var actionText = (targetStatus === '1')
+            ? 'mengaktifkan & mempublikasikan'
             : 'menonaktifkan (menyembunyikan untuk perbaikan)';
 
           function doToggle() {
@@ -992,37 +2193,25 @@
                 if (res && res.status === 'success') {
                   var row = $('#form-row-' + id);
                   if (targetStatus === '1') {
-                    // Jadi Aktif
-                    row.find('.status-badge-container').html('<span class="rsgm-badge rsgm-badge-emerald"><i class="fa fa-check-circle"></i> Aktif</span>');
+                    row.find('.status-badge-container').html('<span class="rme-mgmt-status is-active">Aktif</span>');
                     btn.data('status', '0')
                        .html('<i class="fa fa-pause text-danger" style="width: 16px;"></i> Nonaktifkan Form');
                     row.attr('data-status-filter', '1');
                   } else {
-                    // Jadi Nonaktif
-                    row.find('.status-badge-container').html('<span class="rsgm-badge rsgm-badge-rose"><i class="fa fa-wrench"></i> Nonaktif</span>');
+                    row.find('.status-badge-container').html('<span class="rme-mgmt-status is-inactive">Nonaktif</span>');
                     btn.data('status', '1')
                        .html('<i class="fa fa-play text-success" style="width: 16px;"></i> Aktifkan Form');
                     row.attr('data-status-filter', '0');
                   }
 
                   recalculateKpis();
-
-                  $('#ajax-notif-container').html(
-                    '<div class="alert alert-success alert-dismissible fade in" role="alert" style="border-radius: 6px; margin-bottom: 14px;">' +
-                    '<button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>' +
-                    '<i class="fa fa-check-circle"></i> ' + res.message +
-                    '</div>'
-                  ).slideDown();
+                  showSafeAjaxNotif(res.message || 'Status formulir diperbarui.', 'success');
                 } else {
-                  if (typeof bootbox !== 'undefined') {
-                    bootbox.alert(res.message || 'Gagal mengubah status formulir.');
-                  } else {
-                    alert(res.message || 'Gagal mengubah status formulir.');
-                  }
+                  showSafeAjaxNotif((res && res.message) ? res.message : 'Gagal mengubah status formulir.', 'danger');
                 }
               },
               error: function(xhr, status, error) {
-                alert('Gagal memproses ke server: ' + error);
+                showSafeAjaxNotif('Gagal memproses ke server: ' + error, 'danger');
               }
             });
           }
@@ -1030,7 +2219,7 @@
           if (typeof bootbox !== 'undefined') {
             bootbox.confirm({
               title: "Konfirmasi Status Formulir RME",
-              message: "Apakah Anda yakin ingin <strong>" + actionText + "</strong> formulir:<br><strong class='text-primary'>" + formName + "</strong>?",
+              message: "Apakah Anda yakin ingin <strong>" + actionText + "</strong> formulir:<br><strong class='text-primary'>" + $('<div>').text(formName).html() + "</strong>?",
               buttons: {
                 confirm: {
                   label: (targetStatus === '1') ? '<i class="fa fa-play"></i> Ya, Aktifkan' : '<i class="fa fa-pause"></i> Ya, Nonaktifkan',
@@ -1045,7 +2234,7 @@
                 if (result) doToggle();
               }
             });
-          } else if (confirm("Apakah Anda yakin ingin " + actionText + " formulir: " + formName + "?")) {
+          } else {
             doToggle();
           }
         });
@@ -1056,12 +2245,13 @@
           var inactive = total - active;
 
           $('#kpi-total-forms').text(total);
+          $('#tab-count-forms').text(total);
           $('#kpi-active-forms').text(active);
-          $('#kpi-inactive-forms').text(inactive);
+          $('#kpi-inactive-forms').text(inactive).toggleClass('is-inactive', inactive > 0);
 
           $('#btnGroupStatusFilter button[data-filter-status="all"]').text('Semua (' + total + ')');
-          $('#btnGroupStatusFilter button[data-filter-status="1"]').html('<i class="fa fa-check"></i> Aktif (' + active + ')');
-          $('#btnGroupStatusFilter button[data-filter-status="0"]').html('<i class="fa fa-wrench"></i> Nonaktif (' + inactive + ')');
+          $('#btnGroupStatusFilter button[data-filter-status="1"]').text('Aktif (' + active + ')');
+          $('#btnGroupStatusFilter button[data-filter-status="0"]').text('Nonaktif (' + inactive + ')');
         }
 
         // ==========================================
@@ -1082,7 +2272,7 @@
             var role = String(opt.val() || '');
             if (role === 'all') {
               var total = $('.master-form-row').length;
-              opt.text('-- Semua Role (' + total + ') --');
+              opt.text('Semua Role (' + total + ')');
             } else {
               var count = $('.master-form-row').filter(function() {
                 var a = $(this).attr('data-aktor-filter') || '';
@@ -1096,12 +2286,10 @@
           reinitSelectatorFilter($sel);
         }
 
-        // Jangan tutup dropdown checklist saat klik di dalam panelnya
         $(document).on('click', '.rsgm-role-popover', function(e) {
           e.stopPropagation();
         });
 
-        // Trigger update saat checkbox role dicentang / di-uncheck
         $(document).on('change', '.chk-role-quick', function() {
           var chk = $(this);
           var formId = chk.data('form-id');
@@ -1113,18 +2301,22 @@
           });
 
           if (selectedRoles.length === 0) {
-            alert('Minimal harus memilih 1 role pengisi!');
+            showSafeAjaxNotif('Minimal harus memilih 1 role pengisi.', 'warning');
             chk.prop('checked', true);
             return;
           }
 
           var targetAktorStr = selectedRoles.join(',');
+          container.attr('aria-busy', 'true').css('opacity', '0.65');
 
           $.ajax({
             url: '{?=url([ADMIN, "form_rme", "updatetargetaktor"])?}',
             type: 'POST',
             dataType: 'json',
             data: { id: formId, target_aktor: targetAktorStr, t: "{$token}" },
+            complete: function() {
+              container.removeAttr('aria-busy').css('opacity', '1');
+            },
             success: function(res) {
               if (res && (res.status === 'success' || res.status === 'ok')) {
                 var row = $('#form-row-' + formId);
@@ -1132,36 +2324,29 @@
                 row.attr('data-aktor-filter', res.target_aktor);
                 row.find('.btn-edit-form').data('aktor', res.target_aktor).attr('data-aktor', res.target_aktor);
                 $('#role-badges-' + formId).html(res.badges_html);
-                
-                recalculateAktorKpis();
+                compactTagList(document.getElementById('role-badges-' + formId));
 
-                $('#ajax-notif-container').html(
-                  '<div class="alert alert-success alert-dismissible fade in" role="alert" style="border-radius: 6px; margin-bottom: 14px;">' +
-                  '<button type="button" class="close" data-dismiss="alert" aria-label="Close">&times;</button>' +
-                  '<i class="fa fa-check-circle"></i> ' + (res.message || 'Hak akses berhasil diperbarui!') +
-                  '</div>'
-                ).slideDown();
-                setTimeout(function() {
-                  $('#ajax-notif-container .alert').slideUp(500, function() { $(this).remove(); });
-                }, 4000);
+                recalculateAktorKpis();
+                showSafeAjaxNotif(res.message || 'Hak akses berhasil diperbarui.', 'success');
               } else {
-                alert('Gagal memperbarui hak akses: ' + (res.message || 'Error'));
+                showSafeAjaxNotif('Gagal memperbarui hak akses: ' + (res && res.message ? res.message : 'Error'), 'danger');
               }
             },
             error: function() {
-              alert('Terjadi kesalahan koneksi saat memperbarui hak akses.');
+              showSafeAjaxNotif('Terjadi kesalahan koneksi saat memperbarui hak akses.', 'danger');
             }
           });
         });
 
         // ==========================================
-        // 3B. QUICK EDIT MULTI & CUSTOM KATEGORI
+        // 3C. QUICK EDIT MULTI & CUSTOM KATEGORI
         // ==========================================
-        function showSafeAjaxNotif(msg) {
+        function showSafeAjaxNotif(msg, type) {
           var container = document.getElementById('ajax-notif-container');
           if (!container) return;
+          var level = (type === 'danger' || type === 'warning') ? type : 'success';
           var alertDiv = document.createElement('div');
-          alertDiv.className = 'alert alert-success alert-dismissible fade in';
+          alertDiv.className = 'alert alert-' + level + ' alert-dismissible fade in';
           alertDiv.setAttribute('role', 'alert');
           alertDiv.style.borderRadius = '6px';
           alertDiv.style.marginBottom = '14px';
@@ -1170,13 +2355,14 @@
           closeBtn.type = 'button';
           closeBtn.className = 'close';
           closeBtn.setAttribute('data-dismiss', 'alert');
-          closeBtn.setAttribute('aria-label', 'Close');
+          closeBtn.setAttribute('aria-label', 'Tutup pemberitahuan');
           closeBtn.textContent = '\u00d7';
 
           var icon = document.createElement('i');
-          icon.className = 'fa fa-check-circle';
+          icon.className = level === 'danger' ? 'fa fa-exclamation-circle' : (level === 'warning' ? 'fa fa-exclamation-triangle' : 'fa fa-check-circle');
+          icon.setAttribute('aria-hidden', 'true');
 
-          var textNode = document.createTextNode(' ' + String(msg || 'Kategori berhasil diperbarui!'));
+          var textNode = document.createTextNode(' ' + String(msg || 'Perubahan berhasil disimpan.'));
 
           alertDiv.appendChild(closeBtn);
           alertDiv.appendChild(icon);
@@ -1200,6 +2386,7 @@
             frag.appendChild(span);
           });
           badgesEl.replaceChildren(frag);
+          compactTagList(badgesEl);
         }
 
         function ensureCategoryOptionEverywhere(catName, badgeClass) {
@@ -1228,15 +2415,15 @@
             });
             if (!hasChk) {
               var wrap = document.createElement('div');
-              wrap.style.marginBottom = '5px';
+              wrap.style.marginBottom = '6px';
               var lbl = document.createElement('label');
-              lbl.style.cssText = 'font-weight: 500; font-size: 11.5px; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; user-select: none;';
+              lbl.style.cssText = 'font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 7px; margin: 0; user-select: none;';
               var inp = document.createElement('input');
               inp.type = 'checkbox';
               inp.className = 'chk-kat-quick';
               inp.setAttribute('data-form-id', fId);
               inp.value = val;
-              inp.style.cssText = 'width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;';
+              inp.style.cssText = 'width: 15px; height: 15px; margin: 0; accent-color: #0f766e;';
               var bdg = document.createElement('span');
               bdg.className = 'rsgm-badge ' + String(badgeClass || 'rsgm-badge-purple');
               bdg.textContent = val;
@@ -1254,16 +2441,15 @@
             });
             if (!hasEditChk) {
               var col = document.createElement('div');
-              col.className = 'col-xs-6 col-sm-4 edit-kat-opt-item';
-              col.style.marginBottom = '6px';
+              col.className = 'edit-kat-opt-item';
               var lblEdit = document.createElement('label');
-              lblEdit.style.cssText = 'font-weight: 500; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; margin: 0; user-select: none;';
+              lblEdit.className = 'rme-mgmt-check-item';
               var inpEdit = document.createElement('input');
               inpEdit.type = 'checkbox';
               inpEdit.name = 'kategori_items[]';
               inpEdit.className = 'edit-chk-kat';
               inpEdit.value = val;
-              inpEdit.style.cssText = 'width: 15px; height: 15px; margin: 0; accent-color: #2563eb; cursor: pointer;';
+              inpEdit.style.cssText = 'width: 15px; height: 15px; margin: 0; accent-color: #0f766e;';
               var txt = document.createElement('span');
               txt.textContent = val;
               lblEdit.appendChild(inpEdit);
@@ -1306,12 +2492,12 @@
                 showSafeAjaxNotif(res.message);
               } else {
                 if (typeof revertFn === 'function') revertFn();
-                alert('Gagal memperbarui kategori: ' + (res && res.message ? res.message : 'Error'));
+                showSafeAjaxNotif('Gagal memperbarui kategori: ' + (res && res.message ? res.message : 'Error'), 'danger');
               }
             },
             error: function() {
               if (typeof revertFn === 'function') revertFn();
-              alert('Terjadi kesalahan koneksi saat memperbarui kategori.');
+              showSafeAjaxNotif('Terjadi kesalahan koneksi saat memperbarui kategori.', 'danger');
             }
           });
         }
@@ -1330,7 +2516,7 @@
           });
 
           if (selected.length === 0) {
-            alert('Minimal harus memilih 1 kategori!');
+            showSafeAjaxNotif('Minimal harus memilih 1 kategori.', 'warning');
             chk.prop('checked', true);
             return;
           }
@@ -1410,5 +2596,6 @@
     </script>
 {/if}
 
+    </div>
   </div>
 </div>

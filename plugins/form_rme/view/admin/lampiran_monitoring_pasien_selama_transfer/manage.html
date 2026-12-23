@@ -14,7 +14,7 @@
             <div class="panel-body">
 
                 <!-- INFORMASI STANDAR PELAYANAN MEDIS -->
-                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border-left: 4px solid #e74c3c;">
+                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border: 1px solid #bae6fd;">
                     <div class="row">
                         <div class="col-md-9">
                             <strong><i class="fa fa-info-circle"></i> Standar Akreditasi KARS - Monitoring Pasien Selama Transfer Intra/Inter Rumah Sakit:</strong><br>
@@ -105,7 +105,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'monitoringpasienselamatransferform', $value.id])?}" class="btn btn-warning btn-xs" title="Edit Monitoring">
                                             <i class="fa fa-edit"></i>
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'monitoringpasienselamatransferhapus', $value.id])?}" onclick="return confirm('Apakah Anda yakin ingin menghapus data monitoring transfer ini?');" class="btn btn-danger btn-xs" title="Hapus Data">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'monitoringpasienselamatransferhapus', $value.id])?}" data-rme-confirm="Apakah Anda yakin ingin menghapus data monitoring transfer ini?" class="btn btn-danger btn-xs" title="Hapus Data">
                                             <i class="fa fa-trash"></i>
                                         </a>
                                     </div>

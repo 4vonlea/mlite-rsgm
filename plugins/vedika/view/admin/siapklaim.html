@@ -71,6 +71,12 @@
             {if: $total_all > $total}
             <span class="badge" style="background:#38a169;margin-left:5px;">Menampilkan {?=$total?} data ({if: $order == 'DESC'}terkini{else}terlama{/if})</span>
             {/if}
+            {if: !empty($satusehat_summary)}
+            <span class="label label-success" style="margin-left:6px;" title="Pasien dengan RME SATUSEHAT lengkap pada halaman ini"><i class="fa fa-heartbeat"></i> SATUSEHAT Lengkap: {?=$satusehat_summary.lengkap?}</span>
+            {if: ($satusehat_summary.parsial + $satusehat_summary.belum) > 0}
+            <span class="label label-warning" style="margin-left:3px;" title="Parsial: {?=$satusehat_summary.parsial?} | Belum: {?=$satusehat_summary.belum?}">Belum Lengkap: {?=$satusehat_summary.parsial + $satusehat_summary.belum?}</span>
+            {/if}
+            {/if}
           </h3>
         </div>
         <div class="col-md-6 text-right">
@@ -98,6 +104,7 @@
             <th>Nama Pasien</th>
             <th>Tgl Pelayanan / Poli</th>
             <th>No. SEP</th>
+            <th>SATUSEHAT</th>
             <th>Billing RS</th>
             <th>Verif Internal</th>
             <th>Status Klaim</th>
@@ -126,6 +133,16 @@
             <td>
               <span class="label label-success">{?=$value.no_sep?}</span>
             </td>
+            <td style="white-space:nowrap;">
+              <a href="{?=$value.satusehat_url?}" target="_blank" title="{?=$value.satusehat_title?} (Klik untuk cek/kirim di SATUSEHAT)" style="text-decoration:none;">
+                <span class="label {?=$value.satusehat_badge?}"><i class="fa fa-heartbeat"></i> {?=$value.satusehat_label?}</span>
+              </a>
+              {if: $value.satusehat_status == 'lengkap' && $value.satusehat_finished}
+                <br><small class="text-success" style="font-size:10px;">finished</small>
+              {elseif: !empty($value.satusehat_missing)}
+                <br><small class="text-muted" style="font-size:10px;">{?=$value.satusehat_missing?}</small>
+              {/if}
+            </td>
             <td>
               <b>Rp {?=number_format($value.total_billing, 0, ',', '.')?}</b>
             </td>
@@ -152,7 +169,7 @@
           {/loop}
           {else}
           <tr>
-            <td colspan="9" class="text-center" style="padding:35px 20px;">
+            <td colspan="10" class="text-center" style="padding:35px 20px;">
               <i class="fa fa-folder-open-o fa-3x text-muted"></i><br>
               <b style="font-size:15px;color:#4a5568;">Belum ada pasien yang berstatus Siap Klaim pada filter ini.</b><br>
               <p class="text-muted" style="max-width:650px;margin:8px auto;">

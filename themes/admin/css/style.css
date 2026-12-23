@@ -4347,6 +4347,18 @@ table.dataTable thead .sorting_desc:after {
     font-weight: 500 !important;
     color: #64748b !important;
 }
+
+.rsgm-version-text a {
+    color: #0f172a !important;
+    font-weight: 600 !important;
+    text-decoration: none !important;
+    transition: color 0.15s ease !important;
+}
+
+.rsgm-version-text a:hover {
+    color: #2563eb !important;
+    text-decoration: underline !important;
+}
 }
 
 /* Sembunyikan footer status bar di mobile/tablet (< 992px) agar menu navigasi tidak tertutup */

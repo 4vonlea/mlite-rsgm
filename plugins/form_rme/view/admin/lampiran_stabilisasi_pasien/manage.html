@@ -55,7 +55,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'stabilisasipasiencetak'])?}&id={$value.id}" target="_blank" class="btn btn-default btn-xs" title="Cetak Dokumen"><i class="fa fa-print"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'stabilisasipasiencetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-primary btn-xs" title="Download PDF"><i class="fa fa-file-pdf-o"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'stabilisasipasienform'])?}&id={$value.id}" class="btn btn-warning btn-xs" title="Edit"><i class="fa fa-pencil"></i></a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'stabilisasipasienhapus'])?}&id={$value.id}" class="btn btn-danger btn-xs" onclick="return confirm('Apakah Anda yakin ingin menghapus data ini?')" title="Hapus"><i class="fa fa-trash"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'stabilisasipasienhapus'])?}&id={$value.id}" class="btn btn-danger btn-xs" data-rme-confirm="Apakah Anda yakin ingin menghapus data ini?" title="Hapus"><i class="fa fa-trash"></i></a>
                                     </div>
                                 </td>
                             </tr>

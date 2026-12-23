@@ -116,7 +116,7 @@
                     <div style="font-size: 9px; color: #15803d; font-family: monospace;">{?=substr($tte_perawat['signature_hash'], 0, 14)?}...</div>
                   </div>
                 {else}
-                  <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE</span>
+                  <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE</span>
                 {/if}
               </div>
               <input type="hidden" name="tte_perawat" id="input_tte_edukasi_pengkaji" value="{if: !empty($tte_perawat.signature_hash)}{$tte_perawat.signature_hash}{/if}">
@@ -476,7 +476,7 @@
               <input type="text" id="m_pemberi" class="form-control" placeholder="Nama edukator / dokter / perawat">
               <div style="margin-top: 8px;">
                 <div id="sign_container_modal_pemberi" style="border: 1px solid #bfdbfe; border-radius: 6px; background: #fafafa; min-height: 54px; display: flex; align-items: center; justify-content: center; padding: 4px; margin-bottom: 5px; text-align: center;">
-                  <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE Edukator</span>
+                  <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE Edukator</span>
                 </div>
                 <input type="hidden" id="modal_tte_pemberi_input" value="">
                 <button type="button" class="btn btn-primary btn-xs btn-block btn-tte-rme" id="btn_tte_modal_pemberi"
@@ -497,7 +497,7 @@
               <div style="margin-top: 8px;">
                 <div id="preview_box_modal_penerima" style="border: 1px dashed #cbd5e1; border-radius: 6px; background: #fafafa; min-height: 54px; display: flex; align-items: center; justify-content: center; padding: 4px; margin-bottom: 5px; text-align: center;">
                   <img id="img_preview_modal_penerima" src="" alt="TTD Penerima" style="display:none; max-height: 46px; max-width: 100%;">
-                  <span id="status_modal_penerima" style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTD Digital</span>
+                  <span id="status_modal_penerima" style="color: #475569; font-size: 11px; font-style: italic;">Belum TTD Digital</span>
                 </div>
                 <input type="hidden" id="modal_ttd_penerima_input" value="">
                 <button type="button" class="btn btn-default btn-xs btn-block btn-buka-ttd-pasien" id="btn_ttd_modal_penerima"
@@ -583,7 +583,7 @@ $(document).ready(function() {
         });
         if ($('#detail-rows .detail-row').length === 0) {
             if ($('#detail-rows .empty-tr').length === 0) {
-                $('#detail-rows').append('<tr class="empty-tr"><td colspan="10" style="text-align: center; color: #94a3b8; padding: 16px;"><em>Belum ada catatan pelaksanaan edukasi. Klik tombol "+ Tambah Pelaksanaan Edukasi" di atas untuk menambahkan.</em></td></tr>');
+                $('#detail-rows').append('<tr class="empty-tr"><td colspan="10" style="text-align: center; color: #475569; padding: 16px;"><em>Belum ada catatan pelaksanaan edukasi. Klik tombol "+ Tambah Pelaksanaan Edukasi" di atas untuk menambahkan.</em></td></tr>');
             }
         } else {
             $('#detail-rows .empty-tr').remove();
@@ -807,12 +807,12 @@ $(document).ready(function() {
         var isi = $('#m_isi_kebutuhan').val().trim();
 
         if (!tgl) {
-            alert('Silakan pilih tanggal dan jam edukasi.');
+            window.rmeNotify('Silakan pilih tanggal dan jam edukasi.', 'error');
             $('#m_tanggal_jam').focus();
             return;
         }
         if (!isi) {
-            alert('Silakan tuliskan isi kebutuhan / materi edukasi.');
+            window.rmeNotify('Silakan tuliskan isi kebutuhan / materi edukasi.', 'error');
             $('#m_isi_kebutuhan').focus();
             return;
         }
@@ -846,10 +846,11 @@ $(document).ready(function() {
     // Hapus Baris
     $(document).on('click', '.btn-hapus-row', function(e) {
         e.preventDefault();
-        if (confirm('Yakin ingin menghapus baris pelaksanaan edukasi ini?')) {
-            $(this).closest('tr').remove();
+        var $row = $(this).closest('tr');
+        window.rmeConfirm('Yakin ingin menghapus baris pelaksanaan edukasi ini?', function() {
+            $row.remove();
             renumberRows();
-        }
+        });
     });
 
     renumberRows();

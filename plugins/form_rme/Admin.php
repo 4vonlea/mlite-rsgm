@@ -1,10 +1,85 @@
 <?php
 namespace Plugins\Form_Rme;
 
+require_once __DIR__ . '/CetakSignService.php';
+
 use Systems\AdminModule;
 
 class Admin extends AdminModule
 {
+    protected bool $capturePdfMode = false;
+    protected string $capturedPdfBytes = '';
+
+    protected function finishMpdfOutput(\Mpdf\Mpdf $mpdf, string $filename, string $dest = 'I'): bool
+    {
+        if ($this->capturePdfMode) {
+            $this->capturedPdfBytes = $mpdf->Output('', 'S');
+            return true;
+        }
+        $mpdf->Output($filename, $dest);
+        exit();
+    }
+
+    public function renderOfficialPdfBytes(string $routeCetak, string $noRawat, string $rowId = ''): string
+    {
+        $map = $this->getRmeFormMap();
+        if (!isset($map[$routeCetak])) {
+            return '';
+        }
+        $backupGet = $_GET;
+        $backupPost = $_POST;
+        $backupReq = $_REQUEST;
+        $backupMethod = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+
+        $this->capturePdfMode = true;
+        $this->capturedPdfBytes = '';
+
+        $_SERVER['REQUEST_METHOD'] = 'GET';
+        $_POST = [];
+        $_GET = ['pdf' => '1', 'no_rawat' => $noRawat];
+        if ($rowId !== '' && $rowId !== '0') {
+            $_GET['id'] = $rowId;
+            $_GET['id_triase'] = $rowId;
+        }
+        $_REQUEST = $_GET;
+
+        $obLevel = ob_get_level();
+        ob_start();
+        try {
+            $getMethod = 'get' . ucfirst($routeCetak);
+            $anyMethod = 'any' . ucfirst($routeCetak);
+            $arg = ($rowId !== '' && $rowId !== '0') ? $rowId : null;
+            if (method_exists($this, $getMethod)) {
+                $this->$getMethod($arg);
+            } elseif (method_exists($this, $anyMethod)) {
+                $this->$anyMethod($arg);
+            } else {
+                $this->capturedPdfBytes = $this->renderLiveCetakPreview($routeCetak, $_GET, true);
+            }
+        } catch (\Throwable $e) {
+            error_log('Form_Rme renderOfficialPdfBytes (' . $routeCetak . ') error: ' . $e->getMessage());
+        } finally {
+            while (ob_get_level() > $obLevel) {
+                @ob_end_clean();
+            }
+            $_GET = $backupGet;
+            $_POST = $backupPost;
+            $_REQUEST = $backupReq;
+            $_SERVER['REQUEST_METHOD'] = $backupMethod;
+            $this->capturePdfMode = false;
+        }
+
+        if ($this->capturedPdfBytes === '') {
+            try {
+                $fallback = $this->renderLiveCetakPreview($routeCetak, ['no_rawat' => $noRawat, 'id' => $rowId, 'id_triase' => $rowId], true);
+                if (is_string($fallback) && substr($fallback, 0, 4) === '%PDF') {
+                    return $fallback;
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        return $this->capturedPdfBytes;
+    }
 
     public function init()
     {
@@ -12,8 +87,11 @@ class Admin extends AdminModule
         $urlSeg = function_exists('parseURL') ? parseURL(2) : null;
         $isRmeRoute = ($urlSeg === 'form_rme' || $urlSeg === 'update_bmt' || strpos($uri, 'form_rme') !== false || strpos($uri, 'update_bmt') !== false);
         if ($isRmeRoute) {
-            $this->core->addCSS(url([ADMIN, 'form_rme', 'css']));
-            $this->core->addJS(url([ADMIN, 'form_rme', 'js']), 'footer');
+            $cssUrl = url([ADMIN, 'form_rme', 'css']);
+            $jsUrl = url([ADMIN, 'form_rme', 'js']);
+            $assetVer = @filemtime(__FILE__) ?: '20261216';
+            $this->core->addCSS($cssUrl . (strpos($cssUrl, '?') !== false ? '&' : '?') . 'v=' . $assetVer);
+            $this->core->addJS($jsUrl . (strpos($jsUrl, '?') !== false ? '&' : '?') . 'v=' . $assetVer, 'footer');
         }
         $this->core->addJS(url('assets/jscripts/qrcode.js'), 'footer');
         $this->core->addJS(url('assets/jscripts/jquery.qrcode.js'), 'footer');
@@ -195,20 +273,27 @@ class Admin extends AdminModule
             if ($rowId <= 0 && empty($_POST)) {
                 $fallbackNr = trim((string)($row['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? '')));
                 if ($fallbackNr !== '') {
-                    $dbByNr = $this->db($rajalTable)->where('no_rawat', $fallbackNr)->desc('id')->oneArray();
-                    if (is_array($dbByNr) && !empty($dbByNr['id'])) {
-                        $rowId = (int)$dbByNr['id'];
-                        $row = array_merge($dbByNr, $row);
+                    try {
+                        $dbByNr = $this->db($rajalTable)->where('no_rawat', $fallbackNr)->desc('id')->oneArray();
+                        if (is_array($dbByNr) && !empty($dbByNr['id'])) {
+                            $rowId = (int)$dbByNr['id'];
+                            $row = array_merge($dbByNr, $row);
+                        }
+                    } catch (\Throwable $e) {
+                        // Sebagian tabel RME (mis. AKGMU) memakai no_rawat sebagai PK tanpa kolom id
                     }
                 }
             }
             if ($rowId > 0 && empty($_POST)) {
-                $dbRow = $this->db($rajalTable)->where('id', $rowId)->oneArray();
-                if (is_array($dbRow)) {
-                    $row = array_merge($dbRow, $row);
+                try {
+                    $dbRow = $this->db($rajalTable)->where('id', $rowId)->oneArray();
+                    if (is_array($dbRow)) {
+                        $row = array_merge($dbRow, $row);
+                    }
+                    $rajalCetakMeta = \Systems\Lib\RmeFormRevision::enrichSingleRow($this->core, $rajalTable, $row);
+                    $variables['revision_meta'] = $rajalCetakMeta;
+                } catch (\Throwable $e) {
                 }
-                $rajalCetakMeta = \Systems\Lib\RmeFormRevision::enrichSingleRow($this->core, $rajalTable, $row);
-                $variables['revision_meta'] = $rajalCetakMeta;
             }
         }
 
@@ -249,7 +334,7 @@ class Admin extends AdminModule
                 . '<div style="display: flex; align-items: center; gap: 10px;">'
                 . '<i class="fa fa-lock fa-2x text-warning"></i>'
                 . '<div>'
-                . '<strong>Mode Baca Saja (Terkunci — Bukan Pengisi Berwenang)</strong><br>'
+                . '<strong>Mode Baca Saja (Terkunci: Bukan Pengisi Berwenang)</strong><br>'
                 . htmlspecialchars($variables['actor_permission_message'])
                 . '</div>'
                 . '</div>'
@@ -265,6 +350,156 @@ class Admin extends AdminModule
                 . '});'
                 . '</script>';
             $rendered = $banner . $rendered;
+        }
+
+        $isCetakTemplate = (strpos((string)$file, 'cetak.html') !== false);
+        if ($isCetakTemplate && is_string($rendered) && $rendered !== '') {
+            // Konversi tag <barcode code=".../esignature/verify/{hash}" type="QR" .../> menjadi QR metadata teks murni
+            $rendered = preg_replace_callback(
+                '/<barcode\b[^>]*\bcode=["\'][^"\']*\/esignature\/verify\/([a-f0-9]{64})[^"\']*["\'][^>]*\/?>/i',
+                function ($m) {
+                    $uri = $this->buildTteQrDataUri($m[1]);
+                    if ($uri !== '') {
+                        return '<img src="' . $uri . '" alt="QR TTE" style="width:46px; height:46px; display:inline-block; vertical-align:middle;">';
+                    }
+                    return $m[0];
+                },
+                $rendered
+            );
+            // Konversi placeholder <div class="qr-tte-html" data-url=".../esignature/verify/{hash}" ...></div> menjadi QR metadata teks murni
+            $rendered = preg_replace_callback(
+                '/<div\b[^>]*\bclass=["\'][^"\']*\bqr-tte-html\b[^"\']*["\'][^>]*\bdata-url=["\'][^"\']*\/esignature\/verify\/([a-f0-9]{64})[^"\']*["\'][^>]*>\s*<\/div>/i',
+                function ($m) {
+                    $uri = $this->buildTteQrDataUri($m[1]);
+                    if ($uri !== '') {
+                        return '<img src="' . $uri . '" alt="QR TTE" style="width:48px; height:48px; display:inline-block; vertical-align:middle;">';
+                    }
+                    return $m[0];
+                },
+                $rendered
+            );
+        }
+
+        $isMpdfRender = !empty($variables['is_mpdf']) || (!empty($_GET['pdf']) && $_GET['pdf'] == '1') || $this->capturePdfMode;
+        if ($isMpdfRender && is_string($rendered) && $rendered !== '') {
+            // mPDF mengartikan CSS "@page { size: A4; }" sebagai box 0x0 (bukan sheet-size) sehingga margin melonjak >110mm
+            // dan memicu pecah halaman hingga ribuan lembar. Konversi ke sintaks native mPDF "sheet-size".
+            $rendered = preg_replace_callback('/@page\s*\{[^}]*\}/is', function ($m) {
+                $block = $m[0];
+                $block = preg_replace('/\bsize\s*:\s*A4\s+landscape\s*;?/i', 'sheet-size: A4-L;', $block);
+                $block = preg_replace('/\bsize\s*:\s*A4(?:\s+portrait)?\s*;?/i', 'sheet-size: A4;', $block);
+                $block = preg_replace('/\bsize\s*:\s*landscape\s*;?/i', 'sheet-size: A4-L;', $block);
+                $block = preg_replace('/\bsize\s*:\s*portrait\s*;?/i', 'sheet-size: A4;', $block);
+                return $block;
+            }, $rendered);
+
+            // Saat kompilasi bundel klaim VeDiKa, pakai kop surat JPEG teroptimasi agar ukuran 1 PDF gabungan tetap ringan
+            if ($this->capturePdfMode && defined('BASE_DIR')) {
+                $rawKop = BASE_DIR . '/assets/img/KOP-SURAT.png';
+                $optKop = BASE_DIR . '/tmp/kop_surat_klaim_opt.jpg';
+                if (is_file($optKop)) {
+                    $rendered = str_replace($rawKop, $optKop, $rendered);
+                }
+            }
+        }
+
+        if ($isCetakTemplate && is_string($rendered) && $rendered !== '') {
+            $signCfg = CetakSignService::getConfigByTemplate((string)$file);
+            if ($signCfg !== null) {
+                $srcData = (isset($variables['data']) && is_array($variables['data']) && !isset($variables['data'][0]))
+                    ? $variables['data']
+                    : ((isset($variables['d']) && is_array($variables['d']))
+                        ? $variables['d']
+                        : ((isset($variables['pasien']) && is_array($variables['pasien']))
+                            ? $variables['pasien']
+                            : ((isset($variables['p']) && is_array($variables['p'])) ? $variables['p'] : [])));
+                $pkCol = $signCfg['pk_col'];
+                $recId = (string)($srcData[$pkCol] ?? ($_REQUEST[$pkCol] ?? ($_REQUEST['id'] ?? '')));
+                $recNr = trim((string)($srcData['no_rawat'] ?? ($variables['pasien']['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? ''))));
+                $targetRow = CetakSignService::findTargetRow($this->db()->pdo(), $signCfg, $recId, $recNr);
+                $eval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $signCfg, $targetRow, $recId, $recNr);
+
+                // Untuk formulir lama (auto_stamp), sisipkan blok Pengesahan Elektronik (QR TTE / TTD Canvas)
+                // pada hasil cetak HTML maupun mPDF/BSrE saat minimal 1 slot telah ditandatangani.
+                if (!empty($signCfg['auto_stamp']) && !empty($eval['has_any_signed'])) {
+                    $instansiName = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+                    $stampHtml = CetakSignService::buildSignedStampHtml($signCfg, $eval, $instansiName);
+                    if ($stampHtml !== '') {
+                        if (stripos($rendered, '</body>') !== false) {
+                            $rendered = preg_replace('/<\/body>/i', $stampHtml . "\n</body>", $rendered, 1);
+                        } else {
+                            $rendered .= $stampHtml;
+                        }
+                    }
+                }
+
+                // Injeksi bar & modal TTE Petugas + TTD Pasien (Tablet Canvas) khusus pada pratinjau HTML A4 (*cetak)
+                if (!$isMpdfRender && !$this->capturePdfMode && !empty($_SESSION['mlite_user'])) {
+                    $tok = $_SESSION['token'] ?? '';
+                    $tteEp = url([ADMIN, 'form_rme', 'cetakttesave']);
+                    $cvEp  = url([ADMIN, 'form_rme', 'cetakttdpasiensave']);
+                    $reloadUrl = url([ADMIN, 'form_rme', $signCfg['route_cetak']]);
+                    if ($tok !== '') {
+                        $tteEp     .= (strpos($tteEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        $cvEp      .= (strpos($cvEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                    }
+                    if (!empty($eval['record_id'])) {
+                        $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . urlencode($pkCol) . '=' . urlencode($eval['record_id']);
+                        if ($pkCol !== 'id') {
+                            $reloadUrl .= '&id=' . urlencode($eval['record_id']);
+                        }
+                    }
+                    if (!empty($eval['no_rawat'])) {
+                        $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 'no_rawat=' . urlencode($eval['no_rawat']);
+                    }
+
+                    $curUser = (string)($this->core->getUserInfo('fullname') ?: ($this->core->getUserInfo('username') ?: 'Petugas RS'));
+                    $patName = (string)($srcData['nm_pasien'] ?? ($srcData['nama_pasien'] ?? ($variables['p']['nm_pasien'] ?? ($variables['pasien']['nm_pasien'] ?? ''))));
+                    $patRm   = (string)($srcData['no_rkm_medis'] ?? ($variables['p']['no_rkm_medis'] ?? ($variables['pasien']['no_rkm_medis'] ?? '')));
+
+                    $esignSvc = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+                    $vaultDoc = null;
+                    if (!empty($eval['record_id'])) {
+                        $vd = \Systems\Lib\SignedDocumentVault::getActiveDocument($this->db()->pdo(), $signCfg['route_cetak'], $eval['record_id']);
+                        if ($vd) {
+                            $dlUrl = url([ADMIN, 'esignature', 'downloadvault', $vd['id']]);
+                            $dlUrl .= (strpos($dlUrl, '?') !== false ? '&' : '?') . 'mode=download';
+                            if ($tok !== '' && strpos($dlUrl, 't=') === false) {
+                                $dlUrl .= '&t=' . urlencode($tok);
+                            }
+                            $vaultDoc = [
+                                'id' => (int)$vd['id'],
+                                'version' => (int)$vd['version'],
+                                'provider' => (string)$vd['provider'],
+                                'download_url' => $dlUrl,
+                            ];
+                        }
+                    }
+
+                    $overlayHtml = CetakSignService::buildOverlayHtml(
+                        (string)$file,
+                        $signCfg,
+                        $eval,
+                        $tteEp,
+                        $cvEp,
+                        $reloadUrl,
+                        $curUser,
+                        $patName,
+                        $patRm,
+                        [
+                            'mode' => $esignSvc->getConfig()['mode'],
+                            'mode_label' => $esignSvc->getModeLabel(),
+                            'vault_doc' => $vaultDoc,
+                        ]
+                    );
+                    if (stripos($rendered, '</body>') !== false) {
+                        $rendered = preg_replace('/<\/body>/i', $overlayHtml . "\n</body>", $rendered, 1);
+                    } else {
+                        $rendered .= $overlayHtml;
+                    }
+                }
+            }
         }
 
         return $rendered;
@@ -648,7 +883,15 @@ class Admin extends AdminModule
             'rj11' => 'medis,paramedis',
             'rmgd3_triase' => 'paramedis',
             'rmgd5_medis_gigi' => 'medis',
-            'rmgd6_medis_umum' => 'medis'
+            'rmgd6_medis_umum' => 'medis',
+            'lampiran_penjelasan_perkiraan_biaya' => 'pasien,medis,paramedis,rekammedis',
+            'icu_kriteria_masuk' => 'medis',
+            'icu_kriteria_keluar' => 'medis,paramedis',
+            'kriteria_masuk_isolasi' => 'medis,paramedis',
+            'kriteria_keluar_isolasi' => 'medis,paramedis',
+            'ri05b_intervensi_nyeri' => 'paramedis,medis',
+            'form_dpjp_pelayanan' => 'medis',
+            'lembar_observasi_icu' => 'paramedis,medis'
         ];
 
         try {
@@ -813,11 +1056,72 @@ class Admin extends AdminModule
 
     public function getCss()
     {
-        header('Content-Type: text/css');
+        header('Content-Type: text/css; charset=UTF-8');
+        header('Cache-Control: no-cache, must-revalidate');
         echo <<<'CSS'
 /* ==============================================================
-   MODERN FORMULIR RME & CLINICAL CONTEXTUAL DROPDOWN STYLING
+   RSGM GUSTI HASAN AMAN - CLINICAL RME DESIGN SYSTEM (DESIGN.md)
+   Dial: ENERGY 1 / RHYTHM 2 / MOTION 1
    ============================================================== */
+:root {
+    --rsgm-canvas: #f8fafc;
+    --rsgm-surface: #ffffff;
+    --rsgm-surface-subtle: #f1f5f9;
+    --rsgm-border: #cbd5e1;
+    --rsgm-border-subtle: #e2e8f0;
+    --rsgm-text-primary: #0f172a;
+    --rsgm-text-secondary: #334155;
+    --rsgm-text-muted: #475569;
+    --rsgm-primary: #0f766e;
+    --rsgm-success: #047857;
+    --rsgm-accent: #1d4ed8;
+    --rsgm-accent-hover: #1e40af;
+    --rsgm-accent-soft-bg: #e0f2fe;
+    --rsgm-accent-soft-fg: #0369a1;
+    --rsgm-warn-bg: #fffbeb;
+    --rsgm-warn-fg: #92400e;
+    --rsgm-warn-border: #f59e0b;
+    --rsgm-danger-bg: #fef2f2;
+    --rsgm-danger-fg: #b91c1c;
+    --rsgm-danger-border: #dc2626;
+    --rsgm-radius-badge: 4px;
+    --rsgm-radius-control: 6px;
+    --rsgm-radius-panel: 8px;
+}
+
+/* Base-layer Interactive Affordances & Keyboard Focus (R-32, R-39) */
+a[href]:not([disabled]),
+button:not(:disabled),
+summary,
+select:not(:disabled),
+label[for],
+input[type="checkbox"]:not(:disabled),
+input[type="radio"]:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+[role="tab"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled,
+[aria-disabled="true"] {
+    cursor: not-allowed !important;
+    opacity: 0.65;
+}
+
+a[href]:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+[tabindex]:focus-visible,
+[role="button"]:focus-visible,
+[role="tab"]:focus-visible {
+    outline: 2px solid var(--rsgm-accent) !important;
+    outline-offset: 2px !important;
+}
 
 /* Dropdown Menu Enhancements */
 #display td .dropdown-menu,
@@ -834,31 +1138,31 @@ class Admin extends AdminModule
     padding: 7px 12px !important;
     font-size: 12px !important;
     font-weight: 600 !important;
-    color: #1e293b !important;
-    border-radius: 5px !important;
+    color: var(--rsgm-text-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     text-decoration: none !important;
     white-space: nowrap !important;
     transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 .rme-workbench-link:hover,
-.rme-workbench-link:focus {
+.rme-workbench-link:focus-visible {
     background-color: #eff6ff !important;
-    color: #1d4ed8 !important;
+    color: var(--rsgm-accent) !important;
 }
 .rme-workbench-badge {
     font-size: 10px !important;
     font-weight: 700 !important;
     padding: 2px 7px !important;
-    border-radius: 10px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     margin-left: 10px !important;
     flex-shrink: 0 !important;
     color: #ffffff !important;
 }
 .rme-badge-has-filled {
-    background: #10b981 !important;
+    background: var(--rsgm-success) !important;
 }
 .rme-badge-empty {
-    background: #94a3b8 !important;
+    background: var(--rsgm-text-muted) !important;
 }
 
 .rme-dropdown-container {
@@ -866,21 +1170,22 @@ class Admin extends AdminModule
 }
 .rme-dropdown-container > a {
     font-weight: 500 !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     padding: 7px 12px !important;
-    border-radius: 5px !important;
+    border-radius: var(--rsgm-radius-control) !important;
     display: flex !important;
     align-items: center;
     justify-content: space-between;
     transition: background-color 0.15s ease, color 0.15s ease;
     white-space: nowrap !important;
 }
-.rme-dropdown-container > a:hover {
+.rme-dropdown-container > a:hover,
+.rme-dropdown-container > a:focus-visible {
     background-color: #eff6ff !important;
-    color: #1d4ed8 !important;
+    color: var(--rsgm-accent) !important;
 }
 
-/* Submenu Flyout Positioning */
+/* Submenu Flyout Positioning (floating elevation shadow) */
 .dropdown-submenu {
     position: relative;
 }
@@ -889,111 +1194,113 @@ class Admin extends AdminModule
     left: 100%;
     margin-top: -6px;
     margin-left: -2px;
-    border-radius: 10px !important;
-    box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.15), 0 8px 10px -6px rgba(15, 23, 42, 0.08) !important;
-    border: 1px solid #e2e8f0 !important;
-    background: #ffffff !important;
-    padding: 8px !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: 0 12px 24px -6px rgba(15, 23, 42, 0.16) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    background: var(--rsgm-surface) !important;
+    padding: 6px !important;
 }
-.dropdown-submenu:hover > .dropdown-menu {
+.dropdown-submenu:hover > .dropdown-menu,
+.dropdown-submenu:focus-within > .dropdown-menu {
     display: block;
 }
 
-/* Modern Item Styling */
+/* Clinical Item Rows & Status Chips (WCAG AA >= 4.5:1) */
 .rme-item-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 6px 10px;
-    border-radius: 6px;
+    border-radius: var(--rsgm-radius-control);
     text-decoration: none !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     font-size: 12px;
     font-weight: 500;
-    transition: all 0.18s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
     margin-bottom: 2px;
 }
-.rme-item-row:hover {
-    background: #f1f5f9;
-    color: #2563eb !important;
-    transform: translateX(3px);
+.rme-item-row:hover,
+.rme-item-row:focus-visible {
+    background: var(--rsgm-surface-subtle);
+    color: var(--rsgm-accent) !important;
 }
 .rme-badge-filled {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    background: var(--rsgm-success);
     color: #ffffff;
-    font-size: 9px;
+    font-size: 10px;
     font-weight: 700;
     padding: 2px 7px;
-    border-radius: 10px;
-    letter-spacing: 0.3px;
+    border-radius: var(--rsgm-radius-badge);
     display: inline-flex;
     align-items: center;
     gap: 3px;
-    box-shadow: 0 1px 3px rgba(16, 185, 129, 0.3);
 }
 .rme-badge-new {
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-    color: #94a3b8;
-    font-size: 9px;
+    background: var(--rsgm-surface-subtle);
+    border: 1px solid var(--rsgm-border);
+    color: var(--rsgm-text-secondary);
+    font-size: 10px;
     font-weight: 600;
     padding: 1px 6px;
-    border-radius: 10px;
+    border-radius: var(--rsgm-radius-badge);
 }
 .btn-rme-quick-print {
-    color: #0284c7;
-    background: #e0f2fe;
-    padding: 3px 7px;
-    border-radius: 6px;
+    color: var(--rsgm-accent-soft-fg);
+    background: var(--rsgm-accent-soft-bg);
+    border: 1px solid #bae6fd;
+    padding: 3px 8px;
+    border-radius: var(--rsgm-radius-badge);
     font-size: 11px;
+    font-weight: 600;
     margin-left: 6px;
     text-decoration: none !important;
-    transition: all 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease;
     display: inline-flex;
     align-items: center;
 }
-.btn-rme-quick-print:hover {
-    background: #0284c7;
+.btn-rme-quick-print:hover,
+.btn-rme-quick-print:focus-visible {
+    background: var(--rsgm-accent-soft-fg);
     color: #ffffff !important;
-    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
 }
 
 /* ==============================================================
-   UNIVERSAL MODERN RME CARD & FORM DESIGN SYSTEM (ALL 58 FORMS)
+   UNIFIED CLINICAL RME CARD & FORM DESIGN SYSTEM (ALL RME FORMS)
+   Flat page surfaces; crisp border hierarchy; no decorative stripes
    ============================================================== */
 .panel-default:has(form),
 form[action*="form_rme"] .panel,
 form[action*="update_bmt"] .panel,
 .rme-modern-panel,
 .rme-card {
-    border-radius: 12px !important;
-    border: 1px solid #e2e8f0 !important;
-    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05) !important;
-    background: #ffffff !important;
-    margin-bottom: 22px !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    box-shadow: none !important;
+    background: var(--rsgm-surface) !important;
+    margin-bottom: 18px !important;
 }
 
 .panel-default:has(form) > .panel-heading,
 form[action*="form_rme"] .panel-heading,
 .rme-card-header {
-    background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%) !important;
-    border-bottom: 1px solid #e2e8f0 !important;
-    padding: 14px 18px !important;
+    background: var(--rsgm-canvas) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 12px 16px !important;
     display: flex !important;
     align-items: center !important;
     justify-content: space-between !important;
     flex-wrap: wrap !important;
     gap: 10px !important;
-    border-top-left-radius: 11px !important;
-    border-top-right-radius: 11px !important;
+    border-top-left-radius: 7px !important;
+    border-top-right-radius: 7px !important;
 }
 
 .panel-default:has(form) > .panel-heading .panel-title,
 form[action*="form_rme"] .panel-title,
 .rme-card-title {
-    font-size: 15px !important;
+    font-size: 14px !important;
     font-weight: 700 !important;
-    color: #0f172a !important;
+    color: var(--rsgm-text-primary) !important;
     margin: 0 !important;
     display: flex !important;
     align-items: center !important;
@@ -1003,42 +1310,67 @@ form[action*="form_rme"] .panel-title,
 
 .panel-default:has(form) > .panel-body,
 form[action*="form_rme"] .panel-body {
-    padding: 20px 22px !important;
+    padding: 16px 18px !important;
 }
 
-/* Document Code Badge */
+/* Nested clinical section panels inside .rsgm-reg-body (clean, flat, no nested-box noise) */
+.rsgm-reg-form .rsgm-reg-body .panel {
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: none !important;
+    margin-bottom: 16px !important;
+    background: var(--rsgm-surface) !important;
+}
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-heading {
+    background: var(--rsgm-canvas) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    border-left: none !important;
+    color: var(--rsgm-text-primary) !important;
+    font-size: 12.5px !important;
+    font-weight: 700 !important;
+    padding: 10px 14px !important;
+    border-radius: 7px 7px 0 0 !important;
+}
+.rsgm-reg-form .rsgm-reg-body .panel > .panel-body {
+    padding: 14px 16px !important;
+}
+.rsgm-reg-form .form-horizontal .control-label {
+    font-size: 12px;
+    color: var(--rsgm-text-secondary);
+    font-weight: 600;
+}
+
+/* Document Code Badge (RSGM Identity Motif) */
 .rme-doc-badge {
-    background: linear-gradient(135deg, #1e40af 0%, #2563eb 100%) !important;
+    background: var(--rsgm-accent) !important;
     color: #ffffff !important;
     font-size: 11px !important;
     font-weight: 700 !important;
-    padding: 3px 9px !important;
-    border-radius: 6px !important;
-    letter-spacing: 0.5px !important;
+    padding: 3px 8px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     display: inline-flex !important;
     align-items: center !important;
-    box-shadow: 0 2px 5px rgba(37, 99, 235, 0.25) !important;
 }
 
-/* Modern Inputs, Selects, & Textareas */
+/* Inputs, Selects, & Textareas */
 form[action*="form_rme"] .form-control,
 form[action*="update_bmt"] .form-control,
 .rme-input {
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     padding: 7px 11px !important;
     font-size: 13px !important;
-    color: #1e293b !important;
-    background-color: #ffffff !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    color: var(--rsgm-text-primary) !important;
+    background-color: var(--rsgm-surface) !important;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 form[action*="form_rme"] .form-control:focus,
 form[action*="update_bmt"] .form-control:focus,
 .rme-input:focus {
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
-    outline: none !important;
+    border-color: var(--rsgm-accent) !important;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2) !important;
+    outline: 2px solid transparent !important;
 }
 
 .rsgm-input-icon {
@@ -1050,7 +1382,7 @@ form[action*="update_bmt"] .form-control:focus,
     left: 10px !important;
     top: 50% !important;
     transform: translateY(-50%) !important;
-    color: #94a3b8 !important;
+    color: var(--rsgm-text-muted) !important;
     font-size: 13px !important;
     pointer-events: none !important;
     z-index: 3 !important;
@@ -1062,16 +1394,16 @@ form[action*="update_bmt"] .rsgm-input-icon > .form-control {
 }
 form[action*="form_rme"] .form-control[readonly],
 form[action*="form_rme"] .form-control[disabled] {
-    background-color: #f8fafc !important;
-    color: #64748b !important;
-    border-color: #e2e8f0 !important;
+    background-color: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    border-color: var(--rsgm-border-subtle) !important;
     cursor: not-allowed !important;
 }
 
 form[action*="form_rme"] label {
     font-size: 12px !important;
     font-weight: 600 !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     margin-bottom: 5px !important;
 }
 
@@ -1079,52 +1411,49 @@ form[action*="form_rme"] label {
 form[action*="form_rme"] fieldset,
 form[action*="form_rme"] .panel-info,
 .rme-subpanel {
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 8px !important;
-    padding: 16px 18px 18px !important;
-    margin-bottom: 18px !important;
-    background: #fbfcfe !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    padding: 14px 16px 16px !important;
+    margin-bottom: 16px !important;
+    background: var(--rsgm-surface) !important;
 }
 form[action*="form_rme"] legend,
-form[action*="form_rme"] .panel-info > .panel-heading,
 .rme-subpanel-title {
     width: auto !important;
     border: none !important;
-    font-size: 11px !important;
+    font-size: 12px !important;
     font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.6px !important;
-    color: #1e40af !important;
-    background: #eff6ff !important;
-    padding: 3px 10px !important;
-    border-radius: 4px !important;
+    color: var(--rsgm-text-primary) !important;
+    background: var(--rsgm-surface-subtle) !important;
+    padding: 4px 10px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     margin-bottom: 12px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px !important;
 }
 
-/* Modern Tables & Unclipped Dropdowns */
+/* Tables & Unclipped Dropdowns (Desktop) */
 form[action*="form_rme"] .table-bordered,
 form[action*="update_bmt"] .table-bordered {
-    border: 1px solid #e2e8f0 !important;
-    border-radius: 8px !important;
-    overflow: visible !important;
-    background: #ffffff !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background: var(--rsgm-surface) !important;
 }
 
-form[action*="form_rme"] .table-responsive,
-form[action*="update_bmt"] .table-responsive,
-.rsgm-soap-section .table-responsive,
-.table-responsive:has(.options-visible),
-.table-responsive:has(.open),
-.table-responsive:has(.selectator_element.focused) {
-    overflow: visible !important;
-}
-
-form[action*="form_rme"] .table,
-form[action*="update_bmt"] .table {
-    overflow: visible !important;
+@media (min-width: 992px) {
+    form[action*="form_rme"] .table-responsive,
+    form[action*="update_bmt"] .table-responsive,
+    .rsgm-soap-section .table-responsive,
+    .table-responsive:has(.options-visible),
+    .table-responsive:has(.open),
+    .table-responsive:has(.selectator_element.focused) {
+        overflow: visible !important;
+    }
+    form[action*="form_rme"] .table,
+    form[action*="update_bmt"] .table {
+        overflow: visible !important;
+    }
 }
 
 /* Stacking context for table rows and cells with active dropdown */
@@ -1136,24 +1465,23 @@ form[action*="form_rme"] td:has(.selectator_element.options-visible) {
     z-index: 1050 !important;
 }
 
-/* Modern Selectator Element Styling */
+/* Selectator Element Styling */
 .selectator_element {
     position: relative !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
-    background-color: #ffffff !important;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03) !important;
-    transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background-color: var(--rsgm-surface) !important;
+    box-shadow: none !important;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease !important;
 }
 
 .selectator_element.focused,
 .selectator_element.options-visible {
     z-index: 1055 !important;
-    border-color: #2563eb !important;
-    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15) !important;
+    border-color: var(--rsgm-accent) !important;
+    box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.2) !important;
 }
 
-/* Selectator Arrow - Crisp Elegant SVG Chevron */
 .selectator_element:after {
     content: "" !important;
     position: absolute !important;
@@ -1162,21 +1490,21 @@ form[action*="form_rme"] td:has(.selectator_element.options-visible) {
     width: 14px !important;
     height: 14px !important;
     margin-top: -7px !important;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23475569'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
     background-repeat: no-repeat !important;
     background-position: center !important;
     background-size: 13px 13px !important;
     border: none !important;
     transform: none !important;
     pointer-events: none !important;
-    transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+    transition: transform 0.15s ease !important;
 }
 
 .selectator_element.options-visible:after {
     transform: rotate(180deg) !important;
 }
 
-/* Modern Elegant Select Dropdown for Native Selects */
+/* Native Select Dropdown */
 form[action*="form_rme"] select.form-control,
 form[action*="update_bmt"] select.form-control,
 .rsgm-reg-form select.form-control,
@@ -1185,8 +1513,8 @@ form[action*="update_bmt"] select.form-control,
     -webkit-appearance: none !important;
     -moz-appearance: none !important;
     appearance: none !important;
-    background-color: #ffffff !important;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%2364748b'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
+    background-color: var(--rsgm-surface) !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23475569'%3E%3Cpath fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.168l3.71-3.938a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z' clip-rule='evenodd'/%3E%3C/svg%3E") !important;
     background-repeat: no-repeat !important;
     background-position: right 10px center !important;
     background-size: 14px 14px !important;
@@ -1203,33 +1531,33 @@ form[action*="form_rme"] select[multiple].form-control,
     padding-right: 10px !important;
 }
 
-/* Selectator Options Popup Menu */
+/* Selectator Options Popup Menu (floating elevation) */
 .selectator_options {
     z-index: 1060 !important;
     position: absolute !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 8px !important;
-    box-shadow: 0 12px 28px -5px rgba(15, 23, 42, 0.2), 0 8px 10px -6px rgba(15, 23, 42, 0.1) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: 0 10px 24px -6px rgba(15, 23, 42, 0.18) !important;
     padding: 4px !important;
-    background: #ffffff !important;
+    background: var(--rsgm-surface) !important;
     max-height: 220px !important;
     overflow-y: auto !important;
 }
 
 .selectator_options .selectator_option {
     padding: 7px 10px !important;
-    border-radius: 5px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     font-size: 12px !important;
     font-weight: 500 !important;
-    color: #334155 !important;
+    color: var(--rsgm-text-secondary) !important;
     cursor: pointer !important;
-    transition: all 0.15s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
 }
 
 .selectator_options .selectator_option.active,
 .selectator_options .selectator_option:hover {
     background-color: #eff6ff !important;
-    color: #1d4ed8 !important;
+    color: var(--rsgm-accent) !important;
 }
 
 #selectator_dimmer,
@@ -1238,27 +1566,26 @@ form[action*="form_rme"] select[multiple].form-control,
     pointer-events: none !important;
     z-index: 99 !important;
 }
+
 form[action*="form_rme"] .table-bordered thead th,
 form[action*="update_bmt"] .table-bordered thead th {
-    background: #f8fafc !important;
-    color: #475569 !important;
-    font-size: 11px !important;
+    background: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    font-size: 11.5px !important;
     font-weight: 700 !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.5px !important;
-    border-bottom: 2px solid #e2e8f0 !important;
+    border-bottom: 2px solid var(--rsgm-border-subtle) !important;
     padding: 9px 12px !important;
 }
 form[action*="form_rme"] .table-bordered tbody td,
 form[action*="update_bmt"] .table-bordered tbody td {
     padding: 8px 12px !important;
     font-size: 12px !important;
-    color: #334155 !important;
-    border-color: #f1f5f9 !important;
+    color: var(--rsgm-text-primary) !important;
+    border-color: var(--rsgm-surface-subtle) !important;
     vertical-align: middle !important;
 }
 form[action*="form_rme"] .table-bordered tbody tr:hover {
-    background: #f8fafc !important;
+    background: var(--rsgm-canvas) !important;
 }
 
 /* Unified Input-Group Search & Action Buttons across all RME forms */
@@ -1270,7 +1597,6 @@ form[action*="form_rme"] .input-group .input-group-btn {
 form[action*="form_rme"] .input-group .input-group-btn > .btn {
     height: 34px !important;
     min-height: 34px !important;
-    max-height: 34px !important;
     padding: 0 12px !important;
     line-height: 32px !important;
     display: inline-flex !important;
@@ -1284,35 +1610,35 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn {
 }
 .rsgm-reg-form .input-group .input-group-btn:last-child > .btn,
 form[action*="form_rme"] .input-group .input-group-btn:last-child > .btn {
-    border-radius: 0 6px 6px 0 !important;
+    border-radius: 0 var(--rsgm-radius-control) var(--rsgm-radius-control) 0 !important;
     margin-left: -1px !important;
 }
 .rsgm-reg-form .input-group .input-group-btn:first-child > .btn,
 form[action*="form_rme"] .input-group .input-group-btn:first-child > .btn {
-    border-radius: 6px 0 0 6px !important;
+    border-radius: var(--rsgm-radius-control) 0 0 var(--rsgm-radius-control) !important;
     margin-right: -1px !important;
 }
 .rsgm-reg-form .input-group .input-group-btn > .btn-default,
 form[action*="form_rme"] .input-group .input-group-btn > .btn-default {
-    background-color: #f8fafc !important;
-    border: 1px solid #cbd5e1 !important;
-    color: #334155 !important;
+    background-color: var(--rsgm-canvas) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    color: var(--rsgm-text-secondary) !important;
 }
 .rsgm-reg-form .input-group .input-group-btn > .btn-default:hover,
-.rsgm-reg-form .input-group .input-group-btn > .btn-default:focus,
+.rsgm-reg-form .input-group .input-group-btn > .btn-default:focus-visible,
 form[action*="form_rme"] .input-group .input-group-btn > .btn-default:hover,
-form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
-    background-color: #f1f5f9 !important;
-    border-color: #94a3b8 !important;
-    color: #1d4ed8 !important;
+form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus-visible {
+    background-color: var(--rsgm-surface-subtle) !important;
+    border-color: var(--rsgm-text-muted) !important;
+    color: var(--rsgm-accent) !important;
 }
 
-/* Patient Live Summary Card */
+/* Patient Live Summary Banner (semantic clinical context surface) */
 .rme-patient-live-banner {
-    background: linear-gradient(135deg, #eff6ff 0%, #f0fdf4 100%) !important;
-    border: 1px solid #bfdbfe !important;
-    border-left: 4px solid #2563eb !important;
-    border-radius: 8px !important;
+    background: var(--rsgm-canvas) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-left: 3px solid var(--rsgm-accent) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
     padding: 10px 14px !important;
     margin-top: 8px !important;
     margin-bottom: 14px !important;
@@ -1321,63 +1647,370 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     justify-content: space-between !important;
     flex-wrap: wrap !important;
     gap: 8px !important;
-    animation: rmeFadeIn 0.3s ease-out !important;
-}
-@keyframes rmeFadeIn {
-    from { opacity: 0; transform: translateY(-4px); }
-    to { opacity: 1; transform: translateY(0); }
 }
 .rme-patient-live-banner .patient-name {
     font-size: 14px !important;
     font-weight: 700 !important;
-    color: #1e3a8a !important;
+    color: var(--rsgm-text-primary) !important;
 }
 .rme-patient-live-banner .patient-meta {
-    font-size: 11px !important;
-    color: #334155 !important;
+    font-size: 12px !important;
+    color: var(--rsgm-text-secondary) !important;
     display: flex !important;
-    gap: 10px !important;
+    gap: 8px !important;
     flex-wrap: wrap !important;
     margin-top: 3px !important;
 }
 .rme-patient-live-banner .meta-pill {
-    background: #ffffff !important;
-    border: 1px solid #e2e8f0 !important;
-    padding: 2px 7px !important;
-    border-radius: 10px !important;
+    background: var(--rsgm-surface) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 2px 8px !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     font-weight: 600 !important;
-}
-
-/* Live Print Preview Buttons */
-.btn-rme-sticky-preview {
-    background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%) !important;
-    color: #ffffff !important;
-    border: none !important;
-    border-radius: 30px !important;
-    font-weight: 600 !important;
-    font-size: 12px !important;
-    padding: 7px 15px !important;
-    display: inline-flex !important;
-    align-items: center !important;
-    gap: 6px !important;
-    box-shadow: 0 3px 8px rgba(2, 132, 199, 0.3) !important;
-    cursor: pointer !important;
-    transition: all 0.2s ease !important;
-}
-.btn-rme-sticky-preview:hover {
-    transform: translateY(-1px) !important;
-    box-shadow: 0 5px 12px rgba(2, 132, 199, 0.4) !important;
+    color: var(--rsgm-text-secondary) !important;
 }
 
 /* ==============================================================
-   SMART RME STICKY FLOATING ACTION BAR & AUTO-SAVE TOAST
+   UNIFIED CLINICAL RME FORM WORKSTATION (ALL 92 RME FORMS)
+   Consistent with Manajemen Form RME: ENERGY 1 / RHYTHM 2 / MOTION 1
    ============================================================== */
-/* Jarak bawah normal formulir (tidak berlebihan) */
-#form_soap {
+#form_soap.rsgm-reg-form,
+form[action*="form_rme"] .rsgm-reg-shell,
+form[action*="update_bmt"] .rsgm-reg-shell {
+    color: var(--rsgm-text-primary);
+}
+
+#form_soap .rsgm-reg-shell,
+form[action*="form_rme"] .rsgm-reg-shell {
+    background-color: var(--rsgm-surface) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    box-shadow: none !important;
+}
+
+/* Left Patient Rail: pinned on desktop, calm tinted header */
+@media (min-width: 1024px) {
+    #form_soap .rsgm-patient-side-shell {
+        position: sticky;
+        top: 90px;
+    }
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-header {
+    background: var(--rsgm-canvas) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 12px 16px !important;
+    border-radius: 7px 7px 0 0 !important;
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-title {
+    font-size: 13px !important;
+    font-weight: 700 !important;
+    color: var(--rsgm-text-primary) !important;
+    text-transform: none !important;
+    letter-spacing: -0.01em !important;
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-icon {
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background: #f0fdfa !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid #ccfbf1 !important;
+}
+
+/* Right Clinical Form Shell Header: prominent document title, clean tags */
+#form_soap .col-md-9 .rsgm-reg-shell > .rsgm-reg-header,
+#form_soap .col-md-12 .rsgm-reg-shell > .rsgm-reg-header {
+    background: var(--rsgm-surface) !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+    padding: 14px 20px !important;
+    border-radius: 7px 7px 0 0 !important;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+
+#form_soap .col-md-9 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-title,
+#form_soap .col-md-12 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-title {
+    font-size: 15.5px !important;
+    font-weight: 700 !important;
+    color: var(--rsgm-text-primary) !important;
+    text-transform: none !important;
+    letter-spacing: -0.015em !important;
+    line-height: 1.3 !important;
+}
+
+#form_soap .col-md-9 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-icon,
+#form_soap .col-md-12 .rsgm-reg-shell > .rsgm-reg-header .rsgm-reg-icon {
+    width: 30px !important;
+    height: 30px !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    background: #f0fdfa !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid #ccfbf1 !important;
+    font-size: 13px !important;
+}
+
+#form_soap .rsgm-reg-badge-hint {
+    border-radius: var(--rsgm-radius-badge) !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    padding: 3px 9px !important;
+    background-color: var(--rsgm-surface-subtle) !important;
+    color: var(--rsgm-text-secondary) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+}
+
+#form_soap .rsgm-reg-body {
+    padding: 16px 20px 12px !important;
+}
+
+#form_soap .rsgm-patient-side-shell .rsgm-reg-body {
+    padding: 14px 16px 12px !important;
+}
+
+/* Clinical Section Blocks inside RME Forms */
+#form_soap .rsgm-soap-section {
+    background-color: var(--rsgm-surface) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-panel) !important;
+    padding: 16px 18px;
     margin-bottom: 16px !important;
 }
 
-/* Standarisasi Footer Card RME agar proporsional dan tidak mepet batas card (seperti akgmuform) */
+#form_soap .rsgm-soap-sec-title {
+    font-size: 13.5px !important;
+    font-weight: 700 !important;
+    color: var(--rsgm-text-primary) !important;
+    padding-bottom: 10px !important;
+    margin-bottom: 14px !important;
+    border-bottom: 1px solid var(--rsgm-border-subtle) !important;
+}
+
+#form_soap .rsgm-soap-sec-title .fa,
+#form_soap .rsgm-soap-section .text-primary {
+    color: var(--rsgm-primary) !important;
+}
+
+#form_soap .rsgm-compact-label {
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    color: var(--rsgm-text-secondary) !important;
+    margin-bottom: 5px !important;
+}
+
+#form_soap .rsgm-compact-label .fa {
+    color: var(--rsgm-text-muted) !important;
+    margin-right: 3px;
+}
+
+/* High-Contrast Clinical Checkboxes & Radios (replaces faint #ccc .toggle) */
+#form_soap .toggle,
+form[action*="form_rme"] .toggle,
+#manage .toggle {
+    width: 18px !important;
+    height: 18px !important;
+    border: 1.5px solid #64748b !important;
+    border-radius: 4px !important;
+    background: var(--rsgm-surface) !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease !important;
+    cursor: pointer !important;
+}
+
+#form_soap .toggle:hover,
+form[action*="form_rme"] .toggle:hover,
+#manage .toggle:hover {
+    border-color: var(--rsgm-primary) !important;
+    background: #f0fdfa !important;
+}
+
+#form_soap .toggle.checked,
+form[action*="form_rme"] .toggle.checked,
+#manage .toggle.checked {
+    background: var(--rsgm-primary) !important;
+    border-color: var(--rsgm-primary) !important;
+}
+
+#form_soap .toggle.checked:after,
+form[action*="form_rme"] .toggle.checked:after,
+#manage .toggle.checked:after {
+    color: #ffffff !important;
+    font-size: 12px !important;
+    line-height: 1 !important;
+}
+
+#form_soap .toggleR,
+form[action*="form_rme"] .toggleR,
+#manage .toggleR {
+    width: 18px !important;
+    height: 18px !important;
+    border: 1.5px solid #64748b !important;
+    background: var(--rsgm-surface) !important;
+    cursor: pointer !important;
+}
+
+#form_soap .toggleR.checked,
+form[action*="form_rme"] .toggleR.checked,
+#manage .toggleR.checked {
+    border-color: var(--rsgm-primary) !important;
+}
+
+#form_soap .toggleR.checked:after,
+form[action*="form_rme"] .toggleR.checked:after,
+#manage .toggleR.checked:after {
+    background-color: var(--rsgm-primary) !important;
+}
+
+#form_soap input[type="checkbox"],
+#form_soap input[type="radio"],
+form[action*="form_rme"] input[type="checkbox"],
+form[action*="form_rme"] input[type="radio"] {
+    accent-color: var(--rsgm-primary) !important;
+}
+
+/* Clearer Placeholders & Clean Clinical Tables inside RME Forms */
+#form_soap .form-control::placeholder,
+form[action*="form_rme"] .form-control::placeholder {
+    color: var(--rsgm-text-muted) !important;
+    opacity: 0.8 !important;
+}
+
+#form_soap .table-striped > tbody > tr:nth-of-type(odd),
+form[action*="form_rme"] .table-striped > tbody > tr:nth-of-type(odd) {
+    background-color: var(--rsgm-surface) !important;
+}
+
+#form_soap .table > tbody > tr:hover,
+form[action*="form_rme"] .table > tbody > tr:hover {
+    background-color: var(--rsgm-canvas) !important;
+}
+
+#form_soap .table-bordered > thead > tr > th,
+#form_soap .table-bordered > tbody > tr > td {
+    border-color: var(--rsgm-border-subtle) !important;
+    padding: 10px 12px !important;
+}
+
+#form_soap .table-bordered > thead > tr > th {
+    background-color: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    font-size: 12px !important;
+    font-weight: 700 !important;
+    border-bottom: 1px solid var(--rsgm-border) !important;
+}
+
+/* Calm Demo Button & Non-Uppercase Form Buttons */
+#form_soap .btn,
+form[action*="form_rme"] .btn {
+    border-radius: var(--rsgm-radius-control) !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+#form_soap #btn_demo {
+    background: var(--rsgm-canvas) !important;
+    color: var(--rsgm-text-secondary) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    height: 34px !important;
+    font-size: 12.5px !important;
+}
+
+#form_soap #btn_demo:hover,
+#form_soap #btn_demo:focus-visible {
+    background: var(--rsgm-surface-subtle) !important;
+    color: var(--rsgm-text-primary) !important;
+    border-color: #94a3b8 !important;
+}
+
+/* Simulation Preview Top Banner */
+#rme-preview-mode-banner {
+    background: var(--rsgm-warn-bg);
+    border: 1px solid #fde68a;
+    border-left: 4px solid #d97706;
+    border-radius: var(--rsgm-radius-panel);
+    padding: 10px 16px;
+    margin-bottom: 16px;
+    color: var(--rsgm-warn-fg);
+    font-size: 12.5px;
+    line-height: 1.45;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+
+#rme-preview-mode-banner .rme-preview-btn-top {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    height: 32px !important;
+    padding: 0 13px !important;
+    background: var(--rsgm-primary) !important;
+    color: #ffffff !important;
+    border: 1px solid var(--rsgm-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    flex-shrink: 0 !important;
+    box-shadow: none !important;
+}
+
+#rme-preview-mode-banner .rme-preview-btn-top:hover,
+#rme-preview-mode-banner .rme-preview-btn-top:focus-visible {
+    background: #115e59 !important;
+    border-color: #115e59 !important;
+    color: #ffffff !important;
+}
+
+/* Live Print Preview Button (Secondary Outline on Edit; Solid Teal on Simulation) */
+.btn-rme-sticky-preview {
+    background: var(--rsgm-surface) !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid var(--rsgm-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
+    font-weight: 600 !important;
+    font-size: 12.5px !important;
+    padding: 7px 14px !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 6px !important;
+    box-shadow: none !important;
+    cursor: pointer !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
+}
+.btn-rme-sticky-preview:hover,
+.btn-rme-sticky-preview:focus-visible {
+    background: #f0fdfa !important;
+    color: #115e59 !important;
+}
+.rme-sticky-bar.is-preview-mode .btn-rme-sticky-preview {
+    background: var(--rsgm-primary) !important;
+    color: #ffffff !important;
+    border-color: var(--rsgm-primary) !important;
+}
+.rme-sticky-bar.is-preview-mode .btn-rme-sticky-preview:hover,
+.rme-sticky-bar.is-preview-mode .btn-rme-sticky-preview:focus-visible {
+    background: #115e59 !important;
+    border-color: #115e59 !important;
+    color: #ffffff !important;
+}
+
+/* ==============================================================
+   RME STICKY ACTION BAR & AUTO-SAVE TOAST (Solid, Elevated, Safe)
+   ============================================================== */
+#form_soap {
+    margin-bottom: 16px !important;
+    padding-bottom: 96px !important;
+}
+
 .rsgm-reg-footer {
     display: flex !important;
     align-items: center !important;
@@ -1385,13 +2018,12 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     gap: 10px !important;
     flex-wrap: wrap !important;
     padding: 12px 20px !important;
-    background-color: #f8fafc !important;
-    border-top: 1px solid #e2e8f0 !important;
-    border-radius: 0 0 8px 8px !important;
+    background-color: var(--rsgm-canvas) !important;
+    border-top: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: 0 0 7px 7px !important;
     margin: 0 !important;
 }
 
-/* Jarak aman tombol aksi jika masih berada di ujung rsgm-reg-body */
 .rsgm-reg-body > div:last-child[style*="border-top"] {
     margin-top: 16px !important;
     padding-top: 14px !important;
@@ -1401,7 +2033,7 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
 
 .rme-sticky-bar {
     position: fixed;
-    bottom: 16px;
+    bottom: 24px;
     left: 50%;
     transform: translateX(-50%);
     right: auto;
@@ -1409,46 +2041,39 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     display: flex;
     align-items: center;
     gap: 10px;
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
-    padding: 8px 16px;
-    border-radius: 50px;
-    box-shadow: 0 10px 30px -5px rgba(15, 23, 42, 0.22), 0 0 0 1px rgba(226, 232, 240, 0.9);
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
-    animation: rmeSlideUp 0.4s ease-out;
-    max-width: calc(100vw - 32px);
+    background: var(--rsgm-surface);
+    padding: 9px 14px;
+    border-radius: var(--rsgm-radius-panel);
+    border: 1px solid var(--rsgm-border);
+    box-shadow: 0 12px 28px -6px rgba(15, 23, 42, 0.2);
+    transition: transform 0.2s ease, opacity 0.2s ease;
+    max-width: calc(100vw - 24px);
     box-sizing: border-box;
     white-space: nowrap;
 }
-@keyframes rmeSlideUp {
-    from { opacity: 0; transform: translate(-50%, 20px); }
-    to { opacity: 1; transform: translate(-50%, 0); }
-}
-.rme-sticky-bar:hover {
-    box-shadow: 0 16px 36px -4px rgba(15, 23, 42, 0.28), 0 0 0 1px #cbd5e1;
-}
 .rme-btn-toggle-bar {
     background: transparent !important;
-    border: none !important;
-    color: #94a3b8 !important;
-    padding: 4px 6px !important;
-    font-size: 11px !important;
+    border: 1px solid transparent !important;
+    color: var(--rsgm-text-muted) !important;
+    padding: 5px 7px !important;
+    font-size: 12px !important;
     cursor: pointer !important;
-    border-radius: 50% !important;
+    border-radius: var(--rsgm-radius-badge) !important;
     line-height: 1 !important;
-    transition: all 0.2s ease !important;
+    transition: background-color 0.15s ease, color 0.15s ease !important;
     margin-left: 2px;
 }
-.rme-btn-toggle-bar:hover {
-    color: #0f172a !important;
-    background: #f1f5f9 !important;
+.rme-btn-toggle-bar:hover,
+.rme-btn-toggle-bar:focus-visible {
+    color: var(--rsgm-text-primary) !important;
+    background: var(--rsgm-surface-subtle) !important;
 }
 .rme-sticky-bar.is-minimized {
     transform: translate(-50%, calc(100% - 14px)) !important;
-    opacity: 0.75;
+    opacity: 0.88;
 }
-.rme-sticky-bar.is-minimized:hover {
+.rme-sticky-bar.is-minimized:hover,
+.rme-sticky-bar.is-minimized:focus-within {
     opacity: 1;
     transform: translate(-50%, 0) !important;
 }
@@ -1458,85 +2083,81 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
     gap: 8px;
     font-size: 12px;
     font-weight: 600;
-    color: #475569;
-    padding-right: 8px;
-    border-right: 1px solid #e2e8f0;
+    color: var(--rsgm-text-secondary);
+    padding-right: 10px;
+    border-right: 1px solid var(--rsgm-border-subtle);
 }
 .rme-status-dot {
     width: 9px;
     height: 9px;
     border-radius: 50%;
-    background: #10b981;
+    background: var(--rsgm-success);
     display: inline-block;
-    transition: background 0.3s ease;
+    flex-shrink: 0;
 }
 .rme-status-dot.saving {
-    background: #3b82f6;
-    animation: rmePulse 1s infinite;
+    background: var(--rsgm-accent);
 }
 .rme-status-dot.dirty {
-    background: #f59e0b;
+    background: var(--rsgm-warn-border);
 }
 .rme-status-dot.error {
-    background: #ef4444;
-}
-@keyframes rmePulse {
-    0% { transform: scale(0.9); opacity: 0.6; }
-    50% { transform: scale(1.3); opacity: 1; }
-    100% { transform: scale(0.9); opacity: 0.6; }
+    background: var(--rsgm-danger-border);
 }
 .rme-btn-quick-save {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
+    background: var(--rsgm-primary) !important;
     color: #ffffff !important;
-    border: none !important;
-    border-radius: 30px !important;
+    border: 1px solid var(--rsgm-primary) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     font-weight: 600 !important;
-    font-size: 13px !important;
-    padding: 7px 16px !important;
+    font-size: 12.5px !important;
+    padding: 7px 14px !important;
     display: inline-flex !important;
     align-items: center !important;
     gap: 6px !important;
-    box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35) !important;
+    box-shadow: none !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    text-transform: none !important;
+    letter-spacing: 0 !important;
+    transition: background-color 0.15s ease, border-color 0.15s ease !important;
 }
-.rme-btn-quick-save:hover {
-    transform: translateY(-1px) !important;
-    box-shadow: 0 6px 16px rgba(37, 99, 235, 0.45) !important;
-}
-.rme-btn-quick-save:active {
-    transform: translateY(1px) !important;
+.rme-btn-quick-save:hover,
+.rme-btn-quick-save:focus-visible {
+    background: #115e59 !important;
+    border-color: #115e59 !important;
+    color: #ffffff !important;
 }
 .rme-hotkey-badge {
-    background: rgba(255, 255, 255, 0.25) !important;
+    background: rgba(255, 255, 255, 0.2) !important;
     color: #ffffff !important;
     font-size: 10px !important;
     font-weight: 700 !important;
-    border-radius: 4px !important;
-    padding: 2px 5px !important;
+    border-radius: 3px !important;
+    padding: 1px 5px !important;
     margin-left: 2px;
 }
 .rme-btn-done {
-    background: #f1f5f9 !important;
-    color: #334155 !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 30px !important;
+    background: var(--rsgm-surface-subtle) !important;
+    color: var(--rsgm-text-primary) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     font-weight: 600 !important;
     font-size: 12px !important;
     padding: 7px 14px !important;
     cursor: pointer !important;
-    transition: all 0.2s ease !important;
+    transition: background-color 0.15s ease !important;
 }
-.rme-btn-done:hover {
-    background: #e2e8f0 !important;
-    color: #0f172a !important;
+.rme-btn-done:hover,
+.rme-btn-done:focus-visible {
+    background: var(--rsgm-border-subtle) !important;
+    color: var(--rsgm-text-primary) !important;
 }
 .rme-autosave-toggle {
     display: flex;
     align-items: center;
-    gap: 5px;
-    font-size: 11px;
-    color: #64748b;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--rsgm-text-secondary);
     cursor: pointer;
     user-select: none;
     margin-right: 4px;
@@ -1547,44 +2168,45 @@ form[action*="form_rme"] .input-group .input-group-btn > .btn-default:focus {
 }
 .rme-toast {
     position: fixed;
-    top: 24px;
-    right: 24px;
+    top: 20px;
+    right: 20px;
     z-index: 10000;
-    background: #0f172a;
+    background: var(--rsgm-text-primary);
     color: #ffffff;
-    padding: 12px 20px;
-    border-radius: 10px;
+    padding: 11px 16px;
+    border-radius: var(--rsgm-radius-panel);
     font-size: 13px;
     font-weight: 600;
-    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.25);
+    box-shadow: 0 10px 24px rgba(15, 23, 42, 0.24);
     display: flex;
     align-items: center;
     gap: 8px;
     opacity: 0;
-    transform: translateY(-15px);
-    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    transform: translateY(-10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
     pointer-events: none;
+    max-width: calc(100vw - 32px);
 }
 .rme-toast.show {
     opacity: 1;
     transform: translateY(0);
 }
 .rme-toast.success {
-    border-left: 4px solid #10b981;
+    border-left: 4px solid var(--rsgm-success);
 }
 .rme-toast.error {
-    border-left: 4px solid #ef4444;
+    border-left: 4px solid var(--rsgm-danger-border);
 }
 
 /* Readonly No. Rawat & Patient Context Display */
 input[name="no_rawat"][readonly],
 input#no_rawat[readonly],
 input#no_rawat_input[readonly] {
-    background-color: #f8fafc !important;
+    background-color: var(--rsgm-canvas) !important;
     font-weight: 700 !important;
-    color: #1d4ed8 !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
+    color: var(--rsgm-primary) !important;
+    border: 1px solid var(--rsgm-border-subtle) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     cursor: default !important;
 }
 
@@ -1609,12 +2231,123 @@ input[name="pekerjaan"][readonly],
 input[name="status_perkawinan"][readonly],
 input[name="alamat_pasien"][readonly],
 textarea[name="alamat_pasien"][readonly] {
-    background-color: #f8fafc !important;
+    background-color: var(--rsgm-canvas) !important;
     font-weight: 700 !important;
-    color: #1e293b !important;
-    border: 1px solid #cbd5e1 !important;
-    border-radius: 6px !important;
+    color: var(--rsgm-text-primary) !important;
+    border: 1px solid var(--rsgm-border) !important;
+    border-radius: var(--rsgm-radius-control) !important;
     cursor: default !important;
+}
+
+/* ==============================================================
+   RESPONSIVE REFLOW: TABLET (768-1023px) & MOBILE (<768px) (R-03)
+   ============================================================== */
+@media (max-width: 1023px) {
+    .rsgm-soap-flex-row {
+        display: block !important;
+    }
+    .rsgm-soap-flex-row > .col-md-3,
+    .rsgm-soap-flex-row > .col-md-9 {
+        width: 100% !important;
+        float: none !important;
+        padding-left: 8px !important;
+        padding-right: 8px !important;
+    }
+    .rsgm-patient-side-shell {
+        margin-bottom: 14px !important;
+    }
+    .rsgm-master-toolbar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+    }
+    .rsgm-master-toolbar > div {
+        width: 100% !important;
+        flex-wrap: wrap !important;
+    }
+}
+
+@media (max-width: 767px) {
+    #form_soap,
+    #manage {
+        padding-bottom: 112px !important;
+    }
+    .panel-default:has(form) > .panel-body,
+    form[action*="form_rme"] .panel-body,
+    .rsgm-reg-form .rsgm-reg-body .panel > .panel-body {
+        padding: 12px !important;
+    }
+    .rsgm-reg-footer {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        padding: 12px !important;
+        gap: 8px !important;
+    }
+    .rsgm-reg-footer .rsgm-reg-actions,
+    .rsgm-reg-footer > div {
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+        width: 100% !important;
+    }
+    .rsgm-reg-footer .btn,
+    .rsgm-master-toolbar .btn,
+    .rsgm-master-toolbar select.form-control,
+    .rsgm-master-toolbar input.form-control,
+    .rme-sticky-bar button,
+    .rme-sticky-bar a {
+        min-height: 44px !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+    }
+    .rsgm-master-toolbar select.form-control,
+    .rsgm-master-toolbar input.form-control {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .rme-sticky-bar {
+        left: 8px !important;
+        right: 8px !important;
+        bottom: max(8px, env(safe-area-inset-bottom)) !important;
+        transform: none !important;
+        max-width: none !important;
+        width: auto !important;
+        flex-wrap: wrap !important;
+        justify-content: space-between !important;
+        white-space: normal !important;
+        gap: 8px !important;
+        padding: 8px 10px !important;
+    }
+    .rme-sticky-bar.is-minimized {
+        transform: translateY(calc(100% - 14px)) !important;
+    }
+    .rme-sticky-bar.is-minimized:hover,
+    .rme-sticky-bar.is-minimized:focus-within {
+        transform: none !important;
+    }
+    .rme-status-box {
+        border-right: none !important;
+        padding-right: 0 !important;
+        width: 100% !important;
+    }
+    .rme-hotkey-badge {
+        display: none !important;
+    }
+    form[action*="form_rme"] .table-responsive,
+    #manage .table-responsive {
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch !important;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+    }
 }
 CSS;
         exit();
@@ -1622,7 +2355,8 @@ CSS;
 
 public function getJs()
     {
-        header('Content-Type: application/javascript');
+        header('Content-Type: application/javascript; charset=UTF-8');
+        header('Cache-Control: no-cache, must-revalidate');
 
         // Build complete route mapping for all 59 forms
         $routeToCetak = [];
@@ -1672,6 +2406,7 @@ public function getJs()
         $actorMap = json_encode($this->getFormActorMap());
         $tteUrl = json_encode(url([ADMIN, 'form_rme', 'tteverifysave']));
         $currentUserName = json_encode($this->core->getUserInfo('fullname') ?: ($this->core->getUserInfo('username') ?: 'Petugas RS'));
+        $cetakSignRoutes = json_encode(CetakSignService::getRegisteredCetakRoutes());
 
         echo "window._RME_ROUTES = {$jsonMap};\n";
         echo "window._RME_CETAK_BASE = {$cetakBaseUrl};\n";
@@ -1681,10 +2416,69 @@ public function getJs()
         echo "window._RME_ACTOR_MAP = {$actorMap};\n";
         echo "window._RME_TTE_URL = {$tteUrl};\n";
         echo "window._RME_CURRENT_USER_NAME = {$currentUserName};\n";
+        echo "window._RME_CETAK_SIGN_ROUTES = {$cetakSignRoutes};\n";
 
         echo <<<'JS'
 (function($) {
     'use strict';
+
+    // Global Clinical Notification & Confirmation Helpers (replaces native alert/confirm)
+    window.rmeNotify = function(msg, type) {
+        var text = String(msg || '');
+        var level = (type === 'error' || type === 'danger') ? 'error' : 'success';
+        var $toast = $('#rme-toast');
+        if (!$toast.length) {
+            $toast = $('<div id="rme-toast" class="rme-toast" role="status" aria-live="polite"><i class="fa fa-info-circle" aria-hidden="true"></i> <span id="rme-toast-msg"></span></div>');
+            $('body').append($toast);
+        }
+        var iconClass = (level === 'error') ? 'fa fa-exclamation-circle text-danger' : 'fa fa-check-circle text-success';
+        $toast.find('i').attr('class', iconClass);
+        $('#rme-toast-msg').text(text);
+        $toast.removeClass('success error').addClass(level).addClass('show');
+        clearTimeout(window._rmeNotifyTimer);
+        window._rmeNotifyTimer = setTimeout(function() {
+            $toast.removeClass('show');
+        }, 4200);
+    };
+
+    window.rmeConfirm = function(msg, onConfirm) {
+        var text = String(msg || 'Yakin ingin melanjutkan tindakan ini?');
+        var safeHtml = $('<div>').text(text).html();
+        if (typeof bootbox !== 'undefined') {
+            bootbox.confirm({
+                title: 'Konfirmasi Tindakan',
+                message: safeHtml,
+                buttons: {
+                    confirm: { label: 'Ya, Lanjutkan', className: 'btn-danger' },
+                    cancel: { label: 'Batal', className: 'btn-default' }
+                },
+                callback: function(ok) {
+                    if (ok && typeof onConfirm === 'function') onConfirm();
+                }
+            });
+        } else if (typeof onConfirm === 'function') {
+            onConfirm();
+        }
+    };
+
+    $(document).on('click', 'a[data-rme-confirm], button[data-rme-confirm]', function(e) {
+        var $el = $(this);
+        if ($el.data('rmeConfirmed')) {
+            $el.removeData('rmeConfirmed');
+            return true;
+        }
+        e.preventDefault();
+        var msg = String($el.attr('data-rme-confirm') || 'Yakin ingin menghapus data ini?');
+        var href = $el.attr('href');
+        window.rmeConfirm(msg, function() {
+            if (href && href !== '#' && href.indexOf('javascript:') !== 0) {
+                window.location.href = href;
+            } else {
+                $el.data('rmeConfirmed', true);
+                $el.trigger('click');
+            }
+        });
+    });
     $(document).ready(function() {
         var routeMap = window._RME_ROUTES || {};
         var cetakBaseUrl = window._RME_CETAK_BASE || '';
@@ -1971,35 +2765,29 @@ public function getJs()
             if (!document.getElementById('rme-preview-mode-banner')) {
                 var banner = document.createElement('div');
                 banner.id = 'rme-preview-mode-banner';
-                banner.style.background = '#fffbeb';
-                banner.style.border = '1px solid #fde68a';
-                banner.style.borderLeft = '4px solid #d97706';
-                banner.style.borderRadius = '8px';
-                banner.style.padding = '10px 14px';
-                banner.style.marginBottom = '14px';
-                banner.style.color = '#92400e';
-                banner.style.fontSize = '12.5px';
-                banner.style.display = 'flex';
-                banner.style.alignItems = 'center';
-                banner.style.justifyContent = 'space-between';
-                banner.style.flexWrap = 'wrap';
-                banner.style.gap = '10px';
+                banner.setAttribute('role', 'status');
 
                 var txtWrap = document.createElement('div');
+                txtWrap.style.flex = '1 1 360px';
                 var ico = document.createElement('i');
                 ico.className = 'fa fa-flask';
+                ico.setAttribute('aria-hidden', 'true');
                 ico.style.marginRight = '7px';
                 txtWrap.appendChild(ico);
                 var strong = document.createElement('strong');
-                strong.textContent = 'Mode Simulasi / Pratinjau: ';
+                strong.textContent = 'Mode Simulasi: ';
                 txtWrap.appendChild(strong);
-                txtWrap.appendChild(document.createTextNode('Formulir dibuka di luar Lembar Kerja Pasien. Anda dapat mengisi dan klik "Lihat Output (Cetak)" untuk pratinjau hasil. Data TIDAK disimpan ke database maupun riwayat pasien — untuk pengisian resmi, buka dari Lembar Kerja RME Pasien.'));
+                txtWrap.appendChild(document.createTextNode('Data tidak disimpan ke database maupun riwayat pasien. Gunakan "Lihat Output (Cetak)" untuk pratinjau hasil, atau buka dari Lembar Kerja RME Pasien untuk pengisian resmi.'));
                 banner.appendChild(txtWrap);
 
                 var btnTopOut = document.createElement('button');
                 btnTopOut.type = 'button';
-                btnTopOut.className = 'btn btn-xs btn-primary btn-trigger-rme-preview';
-                btnTopOut.textContent = 'Lihat Output (Cetak)';
+                btnTopOut.className = 'btn btn-sm rme-preview-btn-top btn-trigger-rme-preview';
+                var btnIco = document.createElement('i');
+                btnIco.className = 'fa fa-print';
+                btnIco.setAttribute('aria-hidden', 'true');
+                btnTopOut.appendChild(btnIco);
+                btnTopOut.appendChild(document.createTextNode(' Lihat Output (Cetak)'));
                 banner.appendChild(btnTopOut);
 
                 $form.before(banner);
@@ -2086,37 +2874,38 @@ public function getJs()
                 '    <span id="rme-status-text">Siap Mengisi</span>',
                 '  </div>',
                 '  <div id="rme-completeness-wrap" style="position:relative; display:inline-flex; align-items:center;">',
-                '    <button type="button" id="rme-completeness-pill" title="Klik untuk melihat daftar isian formulir yang masih kosong" style="display:inline-flex; align-items:center; gap:7px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:999px; padding:4px 10px; font-size:11.5px; font-weight:700; color:#334155; cursor:pointer;">',
-                '      <span style="width:46px; height:6px; background:#e2e8f0; border-radius:999px; overflow:hidden; display:inline-block;">',
-                '        <span id="rme-completeness-bar" style="display:block; height:100%; width:0%; background:#3b82f6; transition:width .2s;"></span>',
+                '    <button type="button" id="rme-completeness-pill" aria-haspopup="true" aria-expanded="false" title="Klik untuk melihat daftar isian formulir yang masih kosong" style="display:inline-flex; align-items:center; gap:7px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:6px; padding:5px 10px; font-size:12px; font-weight:600; color:#334155; cursor:pointer;">',
+                '      <span style="width:44px; height:6px; background:#e2e8f0; border-radius:3px; overflow:hidden; display:inline-block;">',
+                '        <span id="rme-completeness-bar" style="display:block; height:100%; width:0%; background:#475569; transition:width .2s;"></span>',
                 '      </span>',
                 '      <span id="rme-completeness-txt">0%</span>',
                 '    </button>',
-                '    <div id="rme-completeness-pop" style="display:none; position:absolute; bottom:42px; right:0; width:300px; max-height:280px; overflow-y:auto; background:#fff; border:1px solid #cbd5e1; border-radius:10px; box-shadow:0 12px 28px rgba(15,23,42,.22); padding:10px 12px; z-index:9999; text-align:left;">',
-                '      <div style="font-weight:700; font-size:12px; color:#0f172a; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">',
-                '        <span><i class="fa fa-tasks text-primary"></i> Kelengkapan Form Real-Time</span>',
-                '        <span id="rme-completeness-count" style="font-size:11px; color:#64748b;">0/0</span>',
+                '    <div id="rme-completeness-pop" style="display:none; position:absolute; bottom:44px; right:0; width:310px; max-height:280px; overflow-y:auto; background:#fff; border:1px solid #cbd5e1; border-radius:8px; box-shadow:0 12px 28px rgba(15,23,42,.2); padding:12px 14px; z-index:9999; text-align:left;">',
+                '      <div style="font-weight:700; font-size:12.5px; color:#0f172a; margin-bottom:8px; padding-bottom:6px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">',
+                '        <span><i class="fa fa-tasks" aria-hidden="true" style="color:#0f766e;margin-right:4px;"></i>Kelengkapan Isian</span>',
+                '        <span id="rme-completeness-count" style="font-size:11px; color:#475569; font-weight:600;">0/0</span>',
                 '      </div>',
-                '      <div id="rme-completeness-missing" style="font-size:11.5px; color:#475569;"></div>',
+                '      <div id="rme-completeness-missing" style="font-size:12px; color:#334155;"></div>',
                 '    </div>',
                 '  </div>',
                 '  <button type="button" class="btn-rme-sticky-preview btn-trigger-rme-preview" title="Lihat hasil formulir cetak tanpa harus keluar atau menyimpan terlebih dahulu">',
-                '    <i class="fa fa-print"></i> Lihat Output (Cetak)',
+                '    <i class="fa fa-print" aria-hidden="true"></i> Lihat Output (Cetak)',
                 '  </button>',
                 '  <button type="button" id="btn-rme-quick-save" class="rme-btn-quick-save" title="Simpan data seketika tanpa menutup atau merefresh halaman (Ctrl+S)">',
-                '    <i class="fa fa-floppy-o"></i> Simpan Cepat <span class="rme-hotkey-badge">Ctrl+S</span>',
+                '    <i class="fa fa-floppy-o" aria-hidden="true"></i> Simpan Cepat <span class="rme-hotkey-badge">Ctrl+S</span>',
                 '  </button>',
                 '  <button type="button" id="btn-rme-done" class="rme-btn-done" title="Simpan data dan kembali ke daftar formulir">',
-                '    <i class="fa fa-check"></i> Selesai',
+                '    <i class="fa fa-check" aria-hidden="true"></i> Selesai',
                 '  </button>',
-                '  <button type="button" id="btn-rme-toggle-bar" class="rme-btn-toggle-bar" title="Sembunyikan / minimalkan toolbar">',
-                '    <i class="fa fa-chevron-down"></i>',
+                '  <button type="button" id="btn-rme-toggle-bar" class="rme-btn-toggle-bar" aria-label="Sembunyikan atau tampilkan bilah aksi" title="Sembunyikan / minimalkan toolbar">',
+                '    <i class="fa fa-chevron-down" aria-hidden="true"></i>',
                 '  </button>',
                 '</div>'
             ].join('');
 
             $('body').append(stickyHtml);
             if (isPreviewMode) {
+                $('#rme-sticky-bar').addClass('is-preview-mode');
                 $('#rme-sticky-bar .rme-autosave-toggle').hide();
                 $('#btn-rme-quick-save, #btn-rme-done').hide();
                 $('#rme-status-text').text('Mode Simulasi (Tidak Disimpan)');
@@ -2211,28 +3000,30 @@ public function getJs()
                 else missing.push(g);
             }
             var pct = total > 0 ? Math.round((filled / total) * 100) : 100;
-            var color = pct >= 80 ? '#10b981' : (pct >= 50 ? '#f59e0b' : '#ef4444');
-            var bg = pct >= 80 ? '#ecfdf5' : (pct >= 50 ? '#fffbeb' : '#fef2f2');
-            var bd = pct >= 80 ? '#a7f3d0' : (pct >= 50 ? '#fde68a' : '#fecaca');
+            var color = pct >= 80 ? '#047857' : (pct >= 50 ? '#92400e' : '#334155');
+            var barColor = pct >= 80 ? '#047857' : (pct >= 50 ? '#d97706' : '#475569');
+            var bg = pct >= 80 ? '#ecfdf5' : (pct >= 50 ? '#fffbeb' : '#f8fafc');
+            var bd = pct >= 80 ? '#a7f3d0' : (pct >= 50 ? '#fde68a' : '#cbd5e1');
 
-            $('#rme-completeness-bar').css({ width: pct + '%', background: color });
-            $('#rme-completeness-txt').text('Kelengkapan ' + pct + '%').css('color', color);
+            $('#rme-completeness-bar').css({ width: pct + '%', background: barColor });
+            $('#rme-completeness-txt').text('Terisi ' + pct + '%').css('color', color);
             $('#rme-completeness-pill').css({ background: bg, borderColor: bd });
             $('#rme-completeness-count').text(filled + '/' + total + ' isian');
 
             var $missBox = $('#rme-completeness-missing').empty();
             if (!missing.length) {
-                $missBox.append($('<div style="color:#047857;font-weight:600;padding:4px 0;"></div>').text('Seluruh isian inti yang tampil sudah terisi!'));
+                $missBox.append($('<div style="color:#047857;font-weight:600;padding:4px 0;"></div>').text('Seluruh isian inti yang tampil sudah terisi.'));
             } else {
-                $missBox.append($('<div style="font-size:11px;color:#64748b;margin-bottom:5px;"></div>').text('Klik item di bawah untuk langsung menuju field yang kosong:'));
+                $missBox.append($('<div style="font-size:11.5px;color:#475569;margin-bottom:6px;"></div>').text('Klik item di bawah untuk langsung menuju kolom kosong:'));
                 var maxShow = Math.min(missing.length, 15);
                 for (var m = 0; m < maxShow; m++) {
                     (function(item) {
-                        var $row = $('<a href="#" style="display:block;padding:4px 6px;border-radius:5px;color:#991b1b;text-decoration:none;border-bottom:1px solid #f1f5f9;"></a>')
+                        var $row = $('<a href="#" style="display:block;padding:5px 6px;border-radius:4px;color:#991b1b;text-decoration:none;border-bottom:1px solid #f1f5f9;"></a>')
                             .text('• ' + item.label)
                             .on('click', function(ev) {
                                 ev.preventDefault();
                                 $('#rme-completeness-pop').hide();
+                                $('#rme-completeness-pill').attr('aria-expanded', 'false');
                                 if (item.el) {
                                     item.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
                                     setTimeout(function() { try { item.el.focus(); } catch (e) {} }, 250);
@@ -2242,7 +3033,7 @@ public function getJs()
                     })(missing[m]);
                 }
                 if (missing.length > maxShow) {
-                    $missBox.append($('<div style="font-size:10.5px;color:#64748b;margin-top:4px;"></div>').text('... dan ' + (missing.length - maxShow) + ' field lainnya.'));
+                    $missBox.append($('<div style="font-size:11px;color:#475569;margin-top:5px;"></div>').text('... dan ' + (missing.length - maxShow) + ' kolom lainnya.'));
                 }
             }
         }
@@ -2257,11 +3048,21 @@ public function getJs()
             e.preventDefault();
             e.stopPropagation();
             computeRealtimeCompleteness();
-            $('#rme-completeness-pop').toggle();
+            var $pop = $('#rme-completeness-pop');
+            var willOpen = !$pop.is(':visible');
+            $pop.toggle(willOpen);
+            $(this).attr('aria-expanded', willOpen ? 'true' : 'false');
         });
         $(document).on('click', function(e) {
             if (!$(e.target).closest('#rme-completeness-wrap').length) {
                 $('#rme-completeness-pop').hide();
+                $('#rme-completeness-pill').attr('aria-expanded', 'false');
+            }
+        });
+        $(document).on('keydown', function(e) {
+            if (e.key === 'Escape' && $('#rme-completeness-pop').is(':visible')) {
+                $('#rme-completeness-pop').hide();
+                $('#rme-completeness-pill').attr('aria-expanded', 'false').focus();
             }
         });
         setTimeout(computeRealtimeCompleteness, 350);
@@ -2476,7 +3277,7 @@ public function getJs()
             // Opsi 3A: Form baru belum pernah disimpan -> Auto-Save nonaktif sampai pengguna menekan Simpan pertama kali
             autoSaveEnabled = false;
             $('#rme-toggle-autosave').prop('checked', false).prop('disabled', true).closest('.rme-autosave-toggle').attr('title', 'Auto-Save otomatis aktif setelah Anda klik Simpan pertama kali');
-            setStatus('clean', 'Form baru — klik Simpan terlebih dahulu');
+            setStatus('clean', 'Form baru: klik Simpan terlebih dahulu');
         }
 
         // Toggle Auto-Save
@@ -2500,7 +3301,7 @@ public function getJs()
             if (!e.originalEvent && !hasUserInteracted) return;
             hasUserInteracted = true;
             isDirty = true;
-            setStatus('dirty', hasExistingRecordId ? 'Ada perubahan...' : 'Belum disimpan — klik Simpan');
+            setStatus('dirty', hasExistingRecordId ? 'Ada perubahan...' : 'Belum disimpan, klik Simpan');
             if (autoSaveEnabled && hasExistingRecordId) {
                 scheduleAutoSave();
             }
@@ -2925,7 +3726,7 @@ public function getJs()
 
             var isEmpty = activePad ? activePad.isEmpty() : false;
             if (isEmpty) {
-                alert('Silakan bubuhkan tanda tangan pasien/wali terlebih dahulu pada area canvas.');
+                window.rmeNotify('Silakan bubuhkan tanda tangan pasien/wali terlebih dahulu pada area canvas.', 'error');
                 return;
             }
 
@@ -3145,6 +3946,95 @@ public function getJs()
             });
         });
 
+        // ============================================================
+        // 6. PINDAHKAN AKSI TANDA TANGAN (TTE & TTD PASIEN) KE HALAMAN OUTPUT CETAK
+        // ============================================================
+        // Khusus halaman pengisian Form RME (*form): sembunyikan tombol tanda tangan dari form input,
+        // pertahankan hidden input & pratinjau QR/TTD tersimpan, lalu arahkan ke halaman output A4 (*cetak).
+        (function relocateFormRmeSignaturesToOutput() {
+            if (!$form || !$form.length) return;
+            if (rmeRoute === 'cpptform' || rmeRoute === 'cppt') return;
+
+            var registeredCetakRoutes = Array.isArray(window._RME_CETAK_SIGN_ROUTES) ? window._RME_CETAK_SIGN_ROUTES : [];
+            var resolvedCetakRoute = '';
+            if (cetakUrl) {
+                var cm = String(cetakUrl).toLowerCase().match(/\/form_rme\/([^\/?#]+)/);
+                if (cm && cm[1]) {
+                    resolvedCetakRoute = cm[1];
+                }
+            }
+            var hasCetakSignSupport = (resolvedCetakRoute !== '' && registeredCetakRoutes.indexOf(resolvedCetakRoute) !== -1);
+            if (!hasCetakSignSupport) {
+                return;
+            }
+
+            // Ganti teks tombol preview pada sticky bar agar jelas bahwa tanda tangan dilakukan di halaman output cetak
+            $('.btn-rme-sticky-preview').html('<i class="fa fa-print"></i> Output Cetak &amp; Tanda Tangan');
+
+            var $signBtns = $form.find('.btn-tte-rme, .btn-tte, .btn-buka-ttd-pasien, [data-toggle="ttd-pasien"], [id^="btn_tte_"]');
+            var $inlineCanvases = $form.find('canvas[id*="ttd"], canvas[id*="sign"], canvas.signature-pad').not('#canvas_ttd_fullscreen_pasien');
+            if (!$signBtns.length && !$inlineCanvases.length) return;
+
+            function openOutputForSigning() {
+                var openTarget = function() {
+                    var idVal = $.trim($form.find('input[name="id"], input[name="id_triase"]').first().val() || '');
+                    var nrVal = $.trim($form.find('input[name="no_rawat"], input#no_rawat').first().val() || '');
+                    if (cetakUrl && (idVal || nrVal)) {
+                        var target = cetakUrl;
+                        var sep = target.indexOf('?') !== -1 ? '&' : '?';
+                        if (idVal) {
+                            target += sep + 'id=' + encodeURIComponent(idVal) + '&id_triase=' + encodeURIComponent(idVal);
+                            sep = '&';
+                        }
+                        if (nrVal) {
+                            target += sep + 'no_rawat=' + encodeURIComponent(nrVal);
+                        }
+                        window.open(target, '_blank');
+                    } else {
+                        $('.btn-trigger-rme-preview').first().trigger('click');
+                    }
+                };
+
+                if (!isPreviewMode && !isReadOnlyLocked && (isDirty || !hasExistingRecordId)) {
+                    performSave(false, function(ok) {
+                        if (ok) {
+                            openTarget();
+                        }
+                    });
+                } else {
+                    openTarget();
+                }
+            }
+
+            var hintPlaced = false;
+            $signBtns.each(function() {
+                var $b = $(this);
+                $b.hide();
+                if (!hintPlaced) {
+                    hintPlaced = true;
+                    var $hint = $('<div class="rsgm-sign-moved-notice" style="margin-top:6px;padding:8px 10px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;font-size:11.5px;line-height:1.45;"></div>');
+                    var $txt = $('<div></div>').text('Tanda tangan (TTE Petugas & TTD Pasien) kini dilakukan langsung pada halaman Output Cetak A4.');
+                    var $go = $('<button type="button" class="btn btn-xs btn-primary" style="margin-top:6px;font-weight:700;border-radius:6px;"><i class="fa fa-external-link"></i> Buka Output Cetak &amp; Tanda Tangan</button>');
+                    $go.on('click', function(ev) {
+                        ev.preventDefault();
+                        openOutputForSigning();
+                    });
+                    $hint.append($txt).append($go);
+                    $b.after($hint);
+                }
+            });
+
+            $inlineCanvases.each(function() {
+                var $cv = $(this);
+                var $wrap = $cv.closest('.signature-pad-wrap, .ttd-pad-box, .canvas-wrapper');
+                if ($wrap.length) {
+                    $wrap.hide();
+                } else {
+                    $cv.hide();
+                }
+            });
+        })();
+
         // Peringatan jika tab ditutup saat ada perubahan belum tersimpan
         window.addEventListener('beforeunload', function(e) {
             if (isDirty) {
@@ -3353,7 +4243,7 @@ public function getPatientContext($no_rawat)
             }
 
             $signedAt = date('Y-m-d H:i:s');
-            $this->db('mlite_esignatures')->save([
+            $sigRecord = [
                 'ref_type'       => $ref_type,
                 'ref_id'         => $ref_id ?: (string)time(),
                 'signer_role'    => $signerRole,
@@ -3372,8 +4262,12 @@ public function getPatientContext($no_rawat)
                     'ref_type'   => $ref_type,
                     'ref_id'     => $ref_id
                 ])
-            ]);
+            ];
+            $this->db('mlite_esignatures')->save($sigRecord);
 
+            $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload($sigRecord, $instansi);
+            $qrDataUri = \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 4, 4);
             $verifyUrl = url(['esignature', 'verify', $hash]);
 
             echo json_encode([
@@ -3384,6 +4278,8 @@ public function getPatientContext($no_rawat)
                 'signed_at'      => $signedAt,
                 'signed_at_indo' => date('d-m-Y H:i', strtotime($signedAt)) . ' WITA',
                 'verify_url'     => $verifyUrl,
+                'qr_payload'     => $qrPayload,
+                'qr_data_uri'    => $qrDataUri,
                 'message'        => 'Tanda tangan elektronik (TTE) berhasil diverifikasi dan disimpan.'
             ]);
             exit();
@@ -3393,6 +4289,94 @@ public function getPatientContext($no_rawat)
                 'status'  => 'error',
                 'message' => $e->getMessage()
             ]);
+            exit();
+        }
+    }
+
+    /**
+     * Endpoint simpan TTE Petugas langsung dari halaman pratinjau output A4 (*cetak) Form RME.
+     */
+    public function anyCetakttesave()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $userId = $_SESSION['mlite_user'] ?? null;
+            if (!$userId) {
+                throw new \RuntimeException('Sesi login tidak valid. Silakan login ulang.');
+            }
+            $user = $this->db('mlite_users')->where('id', $userId)->oneArray();
+            if (!is_array($user) || empty($user)) {
+                throw new \RuntimeException('Pengguna tidak ditemukan.');
+            }
+            $templateKey = trim((string)($_POST['template_key'] ?? ''));
+            $slotKey     = trim((string)($_POST['slot_key'] ?? ''));
+            $recordId    = trim((string)($_POST['record_id'] ?? ''));
+            $noRawat     = trim((string)($_POST['no_rawat'] ?? ''));
+            $passphrase  = trim((string)($_POST['passphrase'] ?? ''));
+            $instansi    = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+
+            $esignSvc = new \Systems\Lib\EsignService($this->db()->pdo(), $this->settings);
+            $pdfRenderer = function (string $routeCetak, string $nr, string $pk): string {
+                return $this->renderOfficialPdfBytes($routeCetak, $nr, $pk);
+            };
+
+            $res = CetakSignService::saveTteSlot(
+                $this->db()->pdo(),
+                $user,
+                $instansi,
+                $templateKey,
+                $slotKey,
+                $recordId,
+                $noRawat,
+                $passphrase,
+                $esignSvc,
+                $pdfRenderer
+            );
+            echo json_encode($res);
+            exit();
+        } catch (\Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+            exit();
+        }
+    }
+
+    /**
+     * Endpoint simpan tanda tangan goresan Pasien/Wali (Tablet Canvas) langsung dari halaman output A4 (*cetak) Form RME.
+     */
+    public function anyCetakttdpasiensave()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $userId = $_SESSION['mlite_user'] ?? null;
+            if (!$userId) {
+                throw new \RuntimeException('Sesi login tidak valid. Silakan login ulang.');
+            }
+            $templateKey = trim((string)($_POST['template_key'] ?? ''));
+            $slotKey     = trim((string)($_POST['slot_key'] ?? ''));
+            $recordId    = trim((string)($_POST['record_id'] ?? ''));
+            $noRawat     = trim((string)($_POST['no_rawat'] ?? ''));
+            $sigData     = (string)($_POST['signature_data'] ?? '');
+
+            $res = CetakSignService::saveCanvasSlot(
+                $this->db()->pdo(),
+                $templateKey,
+                $slotKey,
+                $recordId,
+                $noRawat,
+                $sigData
+            );
+            echo json_encode($res);
+            exit();
+        } catch (\Throwable $e) {
+            http_response_code(400);
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
             exit();
         }
     }
@@ -4242,6 +5226,86 @@ public function getPatientContext($no_rawat)
     'route_manage' => 'rj04manage',
     'template' => 'rj04/cetak.html',
   ),
+  'penjelasanbiayacetak' =>
+  array (
+    'kode' => 'L_BIAYA_RANAP',
+    'nama' => 'Lampiran - Lembar Penjelasan Perkiraan Biaya dan Hak Kelas Rawat Inap',
+    'table' => 'rm_lampiran_penjelasan_perkiraan_biaya',
+    'route_form' => 'penjelasanbiayaform',
+    'route_cetak' => 'penjelasanbiayacetak',
+    'route_manage' => 'penjelasanbiayamanage',
+    'template' => 'lampiran_penjelasan_perkiraan_biaya/cetak.html',
+  ),
+  'icumasukcetak' =>
+  array (
+    'kode' => 'ICU_MASUK',
+    'nama' => 'Formulir Penilaian Kriteria Masuk Ruang Rawat Intensif (ICU)',
+    'table' => 'rm_icu_kriteria_masuk',
+    'route_form' => 'icumasukform',
+    'route_cetak' => 'icumasukcetak',
+    'route_manage' => 'icumasukmanage',
+    'template' => 'icu_kriteria_masuk/cetak.html',
+  ),
+  'icukeluarcetak' =>
+  array (
+    'kode' => 'ICU_KELUAR',
+    'nama' => 'Lembar Penilaian Kriteria Keluar ICU / Transfer ke Rawat Inap',
+    'table' => 'rm_icu_kriteria_keluar',
+    'route_form' => 'icukeluarform',
+    'route_cetak' => 'icukeluarcetak',
+    'route_manage' => 'icukeluarmanage',
+    'template' => 'icu_kriteria_keluar/cetak.html',
+  ),
+  'isolasimasukcetak' =>
+  array (
+    'kode' => 'ISO_MASUK',
+    'nama' => 'Formulir Penilaian Kriteria Masuk Ruang Isolasi',
+    'table' => 'rm_kriteria_masuk_isolasi',
+    'route_form' => 'isolasimasukform',
+    'route_cetak' => 'isolasimasukcetak',
+    'route_manage' => 'isolasimasukmanage',
+    'template' => 'kriteria_masuk_isolasi/cetak.html',
+  ),
+  'isolasikeluarcetak' =>
+  array (
+    'kode' => 'ISO_KELUAR',
+    'nama' => 'Lembar Penilaian Kriteria Keluar Ruang Isolasi',
+    'table' => 'rm_kriteria_keluar_isolasi',
+    'route_form' => 'isolasikeluarform',
+    'route_cetak' => 'isolasikeluarcetak',
+    'route_manage' => 'isolasikeluarmanage',
+    'template' => 'kriteria_keluar_isolasi/cetak.html',
+  ),
+  'ri05bcetak' =>
+  array (
+    'kode' => 'RI05B',
+    'nama' => 'RM.RI 05B - Intervensi dan Pengkajian Ulang Nyeri',
+    'table' => 'rm_ri05b_intervensi_nyeri',
+    'route_form' => 'ri05bform',
+    'route_cetak' => 'ri05bcetak',
+    'route_manage' => 'ri05bmanage',
+    'template' => 'ri05b_intervensi_nyeri/cetak.html',
+  ),
+  'formdpjpcetak' =>
+  array (
+    'kode' => 'DPJP_PELAYANAN',
+    'nama' => 'Form Dokter Penanggung Jawab Pelayanan (DPJP)',
+    'table' => 'rm_form_dpjp_pelayanan',
+    'route_form' => 'formdpjpform',
+    'route_cetak' => 'formdpjpcetak',
+    'route_manage' => 'formdpjpmanage',
+    'template' => 'form_dpjp_pelayanan/cetak.html',
+  ),
+  'observasiicucetak' =>
+  array (
+    'kode' => 'OBS_ICU',
+    'nama' => 'Form Lembar Observasi Intensive Care Unit (ICU)',
+    'table' => 'rm_lembar_observasi_icu',
+    'route_form' => 'observasiicuform',
+    'route_cetak' => 'observasiicucetak',
+    'route_manage' => 'observasiicumanage',
+    'template' => 'lembar_observasi_icu/cetak.html',
+  ),
 );
         }
         return $rmeFormsMap;
@@ -4555,26 +5619,29 @@ public function getPatientContext($no_rawat)
         exit();
     }
 
-    public function renderLiveCetakPreview($routeCetak)
+    public function renderLiveCetakPreview($routeCetak, ?array $customParams = null, bool $returnPdfBytes = false)
     {
         @ini_set('display_errors', '0');
 
         $map = $this->getRmeFormMap();
         if (!isset($map[$routeCetak])) {
-            echo "Formulir RME '$routeCetak' tidak ditemukan.";
+            if ($returnPdfBytes) {
+                return '';
+            }
+            echo "Formulir RME '" . htmlspecialchars((string)$routeCetak, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "' tidak ditemukan.";
             exit();
         }
 
         $info = $map[$routeCetak];
         $template = $info['template'];
         
-        $data = !empty($_POST) ? $_POST : $_GET;
+        $data = is_array($customParams) ? $customParams : (!empty($_POST) ? $_POST : $_GET);
         $no_rawat = trim($data['no_rawat'] ?? ($_GET['no_rawat'] ?? ''));
 
         // Load saved DB row if id is provided (or latest PRMRJ row by no_rawat when live-previewing by URL)
         $pkCol = (!empty($info['table']) && $info['table'] === 'mlite_triase_igd') ? 'id_triase' : 'id';
-        $reqId = trim((string)($data['id'] ?? ($data['id_triase'] ?? ($_GET['id'] ?? ''))));
-        if (!empty($reqId) && !empty($info['table'])) {
+        $reqId = trim((string)($data['id'] ?? ($data['id_triase'] ?? ($customParams === null ? ($_GET['id'] ?? '') : ''))));
+        if (!empty($reqId) && !empty($info['table']) && $info['table'] !== 'rm_asesmen_keperawatan_gigi_ugd' && $info['table'] !== 'pemeriksaan_ranap') {
             $savedRow = $this->db($info['table'])->where($pkCol, $reqId)->oneArray();
             if ($savedRow) {
                 $data = array_merge($savedRow, array_filter($data, function ($v) {
@@ -4583,6 +5650,13 @@ public function getPatientContext($no_rawat)
                 if (empty($no_rawat) && !empty($savedRow['no_rawat'])) {
                     $no_rawat = $savedRow['no_rawat'];
                 }
+            }
+        } elseif ($returnPdfBytes && empty($reqId) && !empty($no_rawat) && !empty($info['table']) && $info['table'] !== 'pemeriksaan_ranap') {
+            $savedRow = $this->db($info['table'])->where('no_rawat', $no_rawat)->oneArray();
+            if ($savedRow) {
+                $data = array_merge($savedRow, array_filter($data, function ($v) {
+                    return $v !== '' && $v !== null;
+                }));
             }
         } elseif ($routeCetak === 'prmrjcetak' && empty($_POST) && empty($reqId) && !empty($no_rawat)) {
             $savedRow = $this->db('rm_lampiran_profil_ringkas_medis_rajal')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
@@ -4632,7 +5706,7 @@ public function getPatientContext($no_rawat)
             }
         }
 
-        $is_mpdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
+        $is_mpdf = $returnPdfBytes || (!empty($_GET['pdf']) && $_GET['pdf'] == '1');
         $isUgd = $this->resolveIsUgd($no_rawat);
 
         // CPPT data handler
@@ -4980,6 +6054,178 @@ public function getPatientContext($no_rawat)
             }
         }
 
+        // Extra view variables untuk RI03 & 8 formulir baru (Penjelasan Biaya, ICU, Isolasi, RI05B, DPJP, Observasi ICU)
+        $extraFormVars = [];
+        $rawRmForBoxes = preg_replace('/[^0-9]/', '', (string)($prepData['no_rkm_medis'] ?? ''));
+        $normRmBoxes = $rawRmForBoxes !== '' ? str_pad($rawRmForBoxes, 6, '0', STR_PAD_LEFT) : '';
+        $rmDigitMap = [
+            'rm0' => $normRmBoxes[0] ?? '', 'rm1' => $normRmBoxes[1] ?? '',
+            'rm2' => $normRmBoxes[2] ?? '', 'rm3' => $normRmBoxes[3] ?? '',
+            'rm4' => $normRmBoxes[4] ?? '', 'rm5' => $normRmBoxes[5] ?? ''
+        ];
+        if ($routeCetak === 'ri03cetak') {
+            $prepData['jam_fmt'] = (!empty($prepData['jam']) && preg_match('/^(\d{2}:\d{2}):00$/', (string)$prepData['jam'], $jm)) ? $jm[1] : ($prepData['jam'] ?? '');
+            $prepData['tgl_lahir_fmt'] = (!empty($prepData['tgl_lahir']) && $prepData['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData['tgl_lahir'])) : ($prepData['tgl_lahir'] ?? '');
+            $extraFormVars['rm'] = $rmDigitMap;
+        } elseif ($routeCetak === 'penjelasanbiayacetak') {
+            $prepData['ttd_petugas_admisi'] = $this->sanitizeSignatureValue($prepData['ttd_petugas_admisi'] ?? '', true);
+            $prepData['ttd_pasien_keluarga'] = $this->sanitizeSignatureValue($prepData['ttd_pasien_keluarga'] ?? '', false);
+            $tteBiayaAdmisi = $this->resolveEsignature('penjelasan_biaya_admisi', [$reqId, $no_rawat], 'Petugas Admisi', $prepData['ttd_petugas_admisi'] ?? '');
+            $ttePetugasAdmisiLive = $tteBiayaAdmisi;
+        } elseif ($routeCetak === 'icumasukcetak') {
+            $prepData['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($prepData['ttd_dokter_penilai'] ?? '', true);
+            $prepData['ttd_dpjp_icu'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp_icu'] ?? '', true);
+            $ttePenilai = $this->resolveEsignature('icu_masuk_penilai', [$reqId, $no_rawat], 'Dokter Penilai ICU', $prepData['ttd_dokter_penilai'] ?? '');
+            $tteDpjpIcu = $this->resolveEsignature('icu_masuk_dpjp', [$reqId, $no_rawat], 'DPJP ICU', $prepData['ttd_dpjp_icu'] ?? '');
+            $extraFormVars = [
+                'rm' => $rmDigitMap,
+                'qr_dokter_penilai' => $ttePenilai['qr_data_uri'] ?? '',
+                'qr_dpjp_icu' => $tteDpjpIcu['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'icukeluarcetak') {
+            $prepData['ttd_dpjp_keluar'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp_keluar'] ?? '', true);
+            $prepData['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($prepData['ttd_petugas_penerima'] ?? '', true);
+            $tteDpjpKeluar = $this->resolveEsignature('icu_keluar_dpjp', [$reqId, $no_rawat], 'DPJP ICU', $prepData['ttd_dpjp_keluar'] ?? '');
+            $ttePenerima = $this->resolveEsignature('icu_keluar_penerima', [$reqId, $no_rawat], 'Petugas Penerima', $prepData['ttd_petugas_penerima'] ?? '');
+            $extraFormVars = [
+                'rm' => $rmDigitMap,
+                'qr_dpjp_keluar' => $tteDpjpKeluar['qr_data_uri'] ?? '',
+                'qr_petugas_penerima' => $ttePenerima['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'isolasimasukcetak') {
+            $parsedDet = !empty($prepData['detail_json']) && is_string($prepData['detail_json'])
+                ? json_decode($prepData['detail_json'], true)
+                : (!empty($prepData['det']) && is_array($prepData['det']) ? $prepData['det'] : []);
+            $detLive = array_merge($this->getDefaultIsolasiMasukDetail(), is_array($parsedDet) ? $parsedDet : []);
+            $prepData['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($prepData['ttd_dokter_penilai'] ?? '', true);
+            $prepData['ttd_dpjp'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp'] ?? '', true);
+            $tteIsoPenilai = $this->resolveEsignature('isolasi_masuk_penilai', [$reqId, $no_rawat], 'Dokter Penilai', $prepData['ttd_dokter_penilai'] ?? '');
+            $tteIsoDpjp = $this->resolveEsignature('isolasi_masuk_dpjp', [$reqId, $no_rawat], 'DPJP', $prepData['ttd_dpjp'] ?? '');
+            $extraFormVars = [
+                'det' => $detLive,
+                'rm' => $rmDigitMap,
+                'qr_dokter_penilai' => $tteIsoPenilai['qr_data_uri'] ?? '',
+                'qr_dpjp' => $tteIsoDpjp['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'isolasikeluarcetak') {
+            $paramLabels = $this->getIsolasiKeluarParamLabels();
+            $parsedEval = !empty($prepData['evaluasi_json']) && is_string($prepData['evaluasi_json'])
+                ? json_decode($prepData['evaluasi_json'], true)
+                : (!empty($prepData['eval']) && is_array($prepData['eval']) ? $prepData['eval'] : []);
+            $parsedEval = is_array($parsedEval) ? $parsedEval : [];
+            $evalRows1 = [];
+            $evalRows2 = [];
+            foreach ($paramLabels as $idx => $lbl) {
+                $rowVal = is_array($parsedEval[$idx] ?? null) ? $parsedEval[$idx] : [];
+                $item = [
+                    'label' => $lbl,
+                    'hasil' => $rowVal['hasil'] ?? '',
+                    'tgljam' => $rowVal['tgljam'] ?? '',
+                    'catatan' => $rowVal['catatan'] ?? ''
+                ];
+                if ($idx < 18) {
+                    $evalRows1[] = $item;
+                } else {
+                    $evalRows2[] = $item;
+                }
+            }
+            $parsedChk = !empty($prepData['checklist_json']) && is_string($prepData['checklist_json'])
+                ? json_decode($prepData['checklist_json'], true)
+                : (!empty($prepData['chk']) && is_array($prepData['chk']) ? $prepData['chk'] : []);
+            $chkLive = array_merge($this->getDefaultIsolasiKeluarChecklist(), is_array($parsedChk) ? $parsedChk : []);
+            $prepData['ttd_dpjp'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp'] ?? '', true);
+            $prepData['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($prepData['ttd_petugas_penerima'] ?? '', true);
+            $tteIsoKelDpjp = $this->resolveEsignature('isolasi_keluar_dpjp', [$reqId, $no_rawat], 'DPJP', $prepData['ttd_dpjp'] ?? '');
+            $tteIsoKelPen = $this->resolveEsignature('isolasi_keluar_penerima', [$reqId, $no_rawat], 'Petugas Penerima', $prepData['ttd_petugas_penerima'] ?? '');
+            $extraFormVars = [
+                'evalRows1' => $evalRows1,
+                'evalRows2' => $evalRows2,
+                'chk' => $chkLive,
+                'rm' => $rmDigitMap,
+                'qr_dpjp' => $tteIsoKelDpjp['qr_data_uri'] ?? '',
+                'qr_petugas_penerima' => $tteIsoKelPen['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'ri05bcetak') {
+            $recsLive = [];
+            if (!empty($prepData['records_json']) && is_string($prepData['records_json'])) {
+                $recsLive = json_decode($prepData['records_json'], true) ?: [];
+            } elseif (!empty($_POST['rec_tgl_jam']) && is_array($_POST['rec_tgl_jam'])) {
+                foreach ($_POST['rec_tgl_jam'] as $i => $tj) {
+                    $recsLive[] = [
+                        'tgl_jam' => trim((string)$tj),
+                        'skor_nyeri' => trim((string)($_POST['rec_skor_nyeri'][$i] ?? '')),
+                        'td' => trim((string)($_POST['rec_td'][$i] ?? '')),
+                        'nadi' => trim((string)($_POST['rec_nadi'][$i] ?? '')),
+                        'napas' => trim((string)($_POST['rec_napas'][$i] ?? '')),
+                        'suhu' => trim((string)($_POST['rec_suhu'][$i] ?? '')),
+                        'nama_obat' => trim((string)($_POST['rec_nama_obat'][$i] ?? '')),
+                        'dosis_frekuensi' => trim((string)($_POST['rec_dosis_frekuensi'][$i] ?? '')),
+                        'rute' => trim((string)($_POST['rec_rute'][$i] ?? '')),
+                        'non_farmakologi' => trim((string)($_POST['rec_non_farmakologi'][$i] ?? '')),
+                        'perawat_nama' => trim((string)($_POST['rec_perawat_nama'][$i] ?? '')),
+                        'perawat_paraf' => trim((string)($_POST['rec_perawat_paraf'][$i] ?? '')),
+                        'waktu_kaji_ulang' => trim((string)($_POST['rec_waktu_kaji_ulang'][$i] ?? ''))
+                    ];
+                }
+            }
+            $paddedLive = [];
+            $totalR = max(16, count($recsLive));
+            for ($i = 0; $i < $totalR; $i++) {
+                if (isset($recsLive[$i])) {
+                    $r = $recsLive[$i];
+                    $r['has_data'] = true;
+                    $paddedLive[] = $r;
+                } else {
+                    $paddedLive[] = [
+                        'has_data' => false, 'tgl_jam' => '', 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                        'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                        'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                        'waktu_kaji_ulang' => ''
+                    ];
+                }
+            }
+            $prepData['tgl_lahir_fmt'] = (!empty($prepData['tgl_lahir']) && $prepData['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData['tgl_lahir'])) : ($prepData['tgl_lahir'] ?? '');
+            $prepData['ttd_perawat'] = $this->sanitizeSignatureValue($prepData['ttd_perawat'] ?? '', true);
+            $tteRi05b = $this->resolveEsignature('ri05b_perawat', [$reqId, $no_rawat], 'Perawat Pelaksana', $prepData['ttd_perawat'] ?? '');
+            $prepData['qr_perawat'] = $tteRi05b['qr_data_uri'] ?? '';
+            $extraFormVars = [
+                'paddedRows' => $paddedLive,
+                'rm' => $rmDigitMap
+            ];
+        } elseif ($routeCetak === 'formdpjpcetak') {
+            $timLive = !empty($prepData['tim_dpjp_json']) && is_string($prepData['tim_dpjp_json']) ? (json_decode($prepData['tim_dpjp_json'], true) ?: []) : [];
+            $rbLive = !empty($prepData['rawat_bersama_json']) && is_string($prepData['rawat_bersama_json']) ? (json_decode($prepData['rawat_bersama_json'], true) ?: []) : [];
+            while (count($timLive) < 4) { $timLive[] = ['nama' => '', 'tanggal' => '']; }
+            while (count($rbLive) < 3) { $rbLive[] = ['nama' => '', 'tanggal' => '']; }
+            $prepData['tgl_lahir_fmt'] = (!empty($prepData['tgl_lahir']) && $prepData['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData['tgl_lahir'])) : ($prepData['tgl_lahir'] ?? '');
+            $prepData['ttd_dpjp'] = $this->sanitizeSignatureValue($prepData['ttd_dpjp'] ?? '', true);
+            $prepData['ttd_peralihan_utama'] = $this->sanitizeSignatureValue($prepData['ttd_peralihan_utama'] ?? '', true);
+            $prepData['ttd_peralihan_baru'] = $this->sanitizeSignatureValue($prepData['ttd_peralihan_baru'] ?? '', true);
+            $tteDpjpUtama = $this->resolveEsignature('form_dpjp_utama', [$reqId, $no_rawat], 'DPJP Utama', $prepData['ttd_dpjp'] ?? '');
+            $ttePeralihan1 = $this->resolveEsignature('form_dpjp_peralihan_utama', [$reqId, $no_rawat], 'DPJP Sebelumnya', $prepData['ttd_peralihan_utama'] ?? '');
+            $ttePeralihan2 = $this->resolveEsignature('form_dpjp_peralihan_baru', [$reqId, $no_rawat], 'DPJP Peralihan', $prepData['ttd_peralihan_baru'] ?? '');
+            $extraFormVars = [
+                'tim' => array_slice($timLive, 0, 4),
+                'rb' => array_slice($rbLive, 0, 3),
+                'rm' => $rmDigitMap,
+                'qr_dpjp' => $tteDpjpUtama['qr_data_uri'] ?? '',
+                'qr_peralihan_utama' => $ttePeralihan1['qr_data_uri'] ?? '',
+                'qr_peralihan_baru' => $ttePeralihan2['qr_data_uri'] ?? ''
+            ];
+        } elseif ($routeCetak === 'observasiicucetak') {
+            foreach (['tanggal', 'tanggal_mrs', 'tanggal_masuk_icu', 'tanggal_observasi'] as $dtF) {
+                $prepData[$dtF . '_fmt'] = (!empty($prepData[$dtF]) && $prepData[$dtF] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData[$dtF])) : '';
+            }
+            $prepData['ttd_petugas'] = $this->sanitizeSignatureValue($prepData['ttd_petugas'] ?? '', true);
+            $tteObsIcu = $this->resolveEsignature('observasi_icu_petugas', [$reqId, $no_rawat], 'Perawat ICU', $prepData['ttd_petugas'] ?? '');
+            $prepData['qr_petugas'] = $tteObsIcu['qr_data_uri'] ?? '';
+            $obsVars = $this->prepareObservasiIcuViewData($prepData);
+            $extraFormVars = array_merge($obsVars, [
+                'logo_left' => $is_mpdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_pemprov_kalsel.png' : url('assets/img/logo_pemprov_kalsel.png')) : url('assets/img/logo_pemprov_kalsel.png'),
+                'logo_right' => $is_mpdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_gha_rsgm.png' : url('assets/img/logo_gha_rsgm.png')) : url('assets/img/logo_gha_rsgm.png'),
+            ]);
+        }
+
         $logo_rs = $this->settings->get('settings.logo');
         $logo_rs_url = !empty($logo_rs) ? ($is_mpdf ? BASE_DIR . '/' . ltrim($logo_rs, '/') : url($logo_rs)) : ($is_mpdf ? BASE_DIR . '/assets/img/logo.png' : url('assets/img/logo.png'));
         $logo_prov_url = $is_mpdf && is_file(BASE_DIR . '/assets/img/kalsel.png') ? BASE_DIR . '/assets/img/kalsel.png' : url('assets/img/kalsel.png');
@@ -5068,26 +6314,34 @@ public function getPatientContext($no_rawat)
         if (is_array($rmgd3LiveVars)) {
             $viewData = array_merge($viewData, $rmgd3LiveVars);
         }
+        if (!empty($extraFormVars)) {
+            $viewData = array_merge($viewData, $extraFormVars);
+        }
 
         $html = $this->draw($template, $viewData);
 
         if ($is_mpdf) {
             @ini_set('display_errors', '0');
             error_reporting(0);
-            while (ob_get_level()) {
-                ob_end_clean();
-            }
+            $tempDir = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/tmp';
             if ($routeCetak === 'ans5cetak') {
-                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4-L', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5];
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4-L', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5, 'tempDir' => $tempDir];
+            } elseif ($routeCetak === 'observasiicucetak') {
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => [210, 330], 'orientation' => 'P', 'margin_left' => 6, 'margin_right' => 6, 'margin_top' => 5, 'margin_bottom' => 5, 'default_font' => 'arial', 'tempDir' => $tempDir];
             } elseif ($routeCetak === 'ewscetak' || $routeCetak === 'ewsanakcetak') {
-                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'P', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5];
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'orientation' => 'P', 'margin_left' => 5, 'margin_right' => 5, 'margin_top' => 5, 'margin_bottom' => 5, 'tempDir' => $tempDir];
             } else {
-                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10];
+                $mpdfConfig = ['mode' => 'utf-8', 'format' => 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10, 'tempDir' => $tempDir];
             }
             $mpdf = new \Mpdf\Mpdf($mpdfConfig);
             $mpdf->WriteHTML($html);
-            $mpdf->Output($info['kode'] . '_' . ($prepData['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($returnPdfBytes) {
+                return $mpdf->Output('', 'S');
+            }
+            while (ob_get_level()) {
+                ob_end_clean();
+            }
+            if ($this->finishMpdfOutput($mpdf, $info['kode'] . '_' . ($prepData['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -5822,7 +7076,7 @@ public function getPatientContext($no_rawat)
             if ($fillCount > 0) {
                 $fillTooltip = !empty($fillMissingList)
                     ? 'Terisi ' . $fillFilledFields . '/' . $fillTotalFields . ' isian (' . $fillPct . '%). Belum terisi: ' . implode(', ', $fillMissingList) . ($fillMissingCount > count($fillMissingList) ? ', ...' : '')
-                    : 'Terisi ' . $fillFilledFields . '/' . $fillTotalFields . ' isian (' . $fillPct . '%) — Lengkap';
+                    : 'Terisi ' . $fillFilledFields . '/' . $fillTotalFields . ' isian (' . $fillPct . '%) (Lengkap)';
             }
             $fillBarColor = $fillPct >= 80 ? '#059669' : ($fillPct >= 50 ? '#0284c7' : '#d97706');
             $fillBadgeClass = $fillPct >= 80 ? 'rsgm-badge-emerald' : ($fillPct >= 50 ? 'rsgm-badge-sky' : 'rsgm-badge-amber');
@@ -6667,8 +7921,7 @@ public function getPatientContext($no_rawat)
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('AMU_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'AMU_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -6954,8 +8207,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -7227,8 +8479,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -7590,8 +8841,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -7880,8 +9130,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -8169,8 +9418,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -8450,8 +9698,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -8742,8 +9989,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Penilaian_ILO_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Penilaian_ILO_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9035,8 +10281,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Penilaian_ISK_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Penilaian_ISK_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9291,8 +10536,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Surat_Pernyataan_Bersedia_Menunggu_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Surat_Pernyataan_Bersedia_Menunggu_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9626,8 +10870,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Informasi_Penundaan_Kelambatan_Pelayanan_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Informasi_Penundaan_Kelambatan_Pelayanan_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -9904,8 +11147,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('Persetujuan_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'Persetujuan_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -10313,8 +11555,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('VCT_Pra_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'VCT_Pra_Testing_HIV_' . $data['no_rkm_medis'] . '.pdf', 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -10657,8 +11898,7 @@ return [];
 if (ob_get_length()) {
     ob_clean();
 }
-                $mpdf->Output('EDUKASI_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, 'EDUKASI_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
             }
             echo $html;
             exit();
@@ -11000,8 +12240,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_GD4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -11283,8 +12522,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -11530,8 +12768,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -11886,8 +13123,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS3_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS3_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12222,8 +13458,7 @@ if (ob_get_length()) {
                 'margin_bottom' => 6
             ]);
             $mpdf->WriteHTML($html);
-            $mpdf->Output('ANS4_Evaluasi_Pra_Anestesi_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS4_Evaluasi_Pra_Anestesi_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12531,8 +13766,7 @@ if (ob_get_length()) {
             if (ob_get_length()) {
                 ob_clean();
             }
-            $mpdf->Output('ANS6_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS6_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12781,8 +14015,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('ANS7_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'ANS7_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -12914,8 +14147,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BM1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BM1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13061,8 +14293,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BM2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BM2_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13194,8 +14425,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BM4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BM4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13341,8 +14571,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BMI1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BMI1_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13474,8 +14703,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BMI4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BMI4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13606,8 +14834,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('BMI5_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'BMI5_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13786,8 +15013,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RI01B_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RI01B_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -13980,8 +15206,7 @@ if (ob_get_length()) {
                 ob_clean();
             }
             $safeRm = preg_replace('/[^A-Za-z0-9_-]/', '_', (string)($d['no_rkm_medis'] ?? 'dokumen')) ?: 'dokumen';
-            $mpdf->Output($pdfPrefix . '_' . $safeRm . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, $pdfPrefix . '_' . $safeRm . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -14119,10 +15344,25 @@ if (ob_get_length()) {
             $data[$f] = $this->padRiCetakRows($data[$f] ?? [], 0, ['nama' => '', 'jumlah' => '']);
         }
 
+        $rawRm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($rawRm !== '') {
+            $norm = str_pad($rawRm, 6, '0', STR_PAD_LEFT);
+            $rm = [
+                'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+                'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+                'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+            ];
+        } else {
+            $rm = ['rm0' => '', 'rm1' => '', 'rm2' => '', 'rm3' => '', 'rm4' => '', 'rm5' => ''];
+        }
+
+        $data['jam_fmt'] = (!empty($data['jam']) && preg_match('/^(\d{2}:\d{2}):00$/', (string)$data['jam'], $jm)) ? $jm[1] : ($data['jam'] ?? '');
+        $data['tgl_lahir_fmt'] = (!empty($data['tgl_lahir']) && $data['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($data['tgl_lahir'])) : ($data['tgl_lahir'] ?? '');
+
         $data['kop_img'] = !empty($_GET['pdf']) ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
         $is_mpdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
         $data = $this->prepareCetakData($data, 'ri03/cetak.html');
-        $this->outputRiCetakView('ri03/cetak.html', ['data' => $data, 'kop_img' => $data['kop_img'], 'is_mpdf' => $is_mpdf], 'RM_RI03', $data, $is_mpdf);
+        $this->outputRiCetakView('ri03/cetak.html', ['data' => $data, 'rm' => $rm, 'kop_img' => $data['kop_img'], 'is_mpdf' => $is_mpdf], 'RM_RI03', $data, $is_mpdf);
     }
 
     // ============================================================
@@ -15655,8 +16895,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ02A_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ02A_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -15936,8 +17175,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ07_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ07_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16154,8 +17392,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ10_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ10_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16403,8 +17640,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('RM_RJ11_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ11_' . ($d['no_rkm_medis'] ?? ($p['no_rkm_medis'] ?? 'dokumen')) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16529,7 +17765,7 @@ if (ob_get_length()) {
         $data = $this->db('rm_surat_pulang_aps')
             ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_surat_pulang_aps.no_rawat')
             ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
-            ->select('rm_surat_pulang_aps.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_pasien, pasien.tgl_lahir as tgl_lahir_pasien, pasien.umur')
+            ->select('rm_surat_pulang_aps.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_pasien, pasien.tmp_lahir, pasien.tgl_lahir as tgl_lahir_pasien, pasien.umur')
             ->where('rm_surat_pulang_aps.id', $id)
             ->oneArray();
         
@@ -16579,8 +17815,7 @@ if (ob_get_length()) {
 if (ob_get_length()) {
     ob_clean();
 }
-            $mpdf->Output('PULANGAPS_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'PULANGAPS_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -16929,8 +18164,7 @@ if (ob_get_length()) {
                 if (ob_get_length()) {
                     ob_clean();
                 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -17574,8 +18808,7 @@ if (ob_get_length()) {
                 if (ob_get_length()) {
                     ob_clean();
                 }
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to html view
             }
@@ -17846,8 +19079,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_cairan_infus/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Lampiran_Cairan_Infus_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18106,8 +19338,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_form_a_mpp/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Lampiran_Form_A_MPP_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18407,8 +19638,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_asesmen_ulang_status_fungsional/cetak.html', ['p' => $p, 'rows' => $rows, 'katRows' => $katRows, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Lampiran_Asesmen_Ulang_Status_Fungsional_' . str_replace('/', '_', $p['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18631,8 +19861,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_form_b_mpp/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_B_Catatan_Implementasi_MPP_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -18874,8 +20103,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_kebutuhan_privasi_pasien/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_Identifikasi_Kebutuhan_Privasi_Pasien_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19125,8 +20353,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_meninggalkan_rs_tertentu/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_Meninggalkan_RS_Tertentu_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19361,8 +20588,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_penghentian_pengobatan/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Formulir_Penghentian_Pengobatan_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19727,8 +20953,7 @@ if (ob_get_length()) {
                 $html = $this->draw('lampiran_prmrj/cetak.html', ['data' => $data, 'kop_img' => $data['kop_img'], 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'PRMRJ_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -19983,8 +21208,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_skrining_luar_rs/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Skrining_Luar_RS_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -20251,8 +21475,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_stabilisasi_pasien/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Stabilisasi_Pasien_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to normal HTML view
             }
@@ -20533,8 +21756,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_intervensi_pengkajian_nyeri/cetak.html', ['data' => $data, 'skala_nyeri_img' => $this->getSkalaNyeriImgSrc(true), 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Pengkajian_Ulang_Nyeri_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -20767,8 +21989,7 @@ if (ob_get_length()) {
         $html = $this->draw('lampiran_permintaan_second_opinion/cetak.html', ['data' => $data, 'is_mpdf' => true]);
                 $mpdf->WriteHTML($html);
                 $filename = 'Surat_Permintaan_Second_Opinion_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 error_log('mPDF Error: ' . $e->getMessage());
             }
@@ -21553,32 +22774,28 @@ if (ob_get_length()) {
     /**
      * Hasilkan PNG Data-URI QR verifikasi TTE agar tampil identik di HTML preview & mPDF.
      */
-    private function buildTteQrDataUri($hash)
+    private function buildTteQrDataUri($hash, ?array $meta = null)
     {
         $cleanHash = $this->sanitizeSignatureValue($hash, true);
         if (empty($cleanHash) || strlen($cleanHash) !== 64) {
             return '';
         }
         try {
-            $verifyUrl = url(['esignature', 'verify', $cleanHash]);
-            $qr = \Systems\Lib\QRCode::getMinimumQRCode($verifyUrl, QR_ERROR_CORRECT_LEVEL_L);
-            $qrImage = $qr->createImage(4, 4);
-            if ($qrImage) {
-                ob_start();
-                imagepng($qrImage);
-                $pngData = ob_get_clean();
-                imagedestroy($qrImage);
-                if (!empty($pngData)) {
-                    return 'data:image/png;base64,' . base64_encode($pngData);
-                }
+            $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            if (is_array($meta) && !empty($meta['signer_name'])) {
+                $meta['signature_hash'] = $cleanHash;
+                $payload = \Systems\Lib\TteQrHelper::buildMetadataPayload($meta, $instansi);
+            } else {
+                $payload = \Systems\Lib\TteQrHelper::buildPayloadByHash($this->db()->pdo(), $cleanHash, $instansi, is_array($meta) ? $meta : []);
             }
+            return \Systems\Lib\TteQrHelper::buildQrDataUri($payload, 4, 4);
         } catch (\Throwable $e) {
         }
         return '';
     }
 
     /**
-     * Cari dan kembalikan metadata TTE terverifikasi + QR Data URI dari mlite_esignatures.
+     * Cari dan kembalikan metadata TTE terverifikasi + QR Data URI (isi metadata teks) dari mlite_esignatures.
      */
     private function resolveEsignature($refType, array $refIds, $signerRole = null, $storedHash = '')
     {
@@ -21587,13 +22804,23 @@ if (ob_get_length()) {
             $esig = $this->db('mlite_esignatures')
                 ->where('signature_hash', $cleanStored)
                 ->oneArray();
+            $meta = is_array($esig) ? $esig : [
+                'ref_type' => (string)$refType,
+                'ref_id' => (string)($refIds[0] ?? '-'),
+                'signer_role' => (string)($signerRole ?? 'Petugas'),
+                'signer_name' => '',
+                'signature_hash' => $cleanStored,
+            ];
+            $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload($meta, $instansi);
             return [
                 'hash' => $cleanStored,
                 'signer_name' => $esig['signer_name'] ?? '',
                 'signer_role' => $esig['signer_role'] ?? ($signerRole ?? ''),
                 'signed_at' => $esig['signed_at'] ?? '',
                 'verify_url' => url(['esignature', 'verify', $cleanStored]),
-                'qr_data_uri' => $this->buildTteQrDataUri($cleanStored),
+                'qr_payload' => $qrPayload,
+                'qr_data_uri' => \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 4, 4),
                 'image_data_uri' => '',
             ];
         }
@@ -21604,6 +22831,7 @@ if (ob_get_length()) {
                 'signer_role' => $signerRole ?? '',
                 'signed_at' => '',
                 'verify_url' => '',
+                'qr_payload' => '',
                 'qr_data_uri' => '',
                 'image_data_uri' => $cleanStored,
             ];
@@ -21639,13 +22867,17 @@ if (ob_get_length()) {
             return null;
         }
 
+        $instansi = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+        $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload($esig, $instansi);
+
         return [
             'hash' => $hash,
             'signer_name' => $esig['signer_name'] ?? '',
             'signer_role' => $esig['signer_role'] ?? ($signerRole ?? ''),
             'signed_at' => $esig['signed_at'] ?? '',
             'verify_url' => url(['esignature', 'verify', $hash]),
-            'qr_data_uri' => $this->buildTteQrDataUri($hash),
+            'qr_payload' => $qrPayload,
+            'qr_data_uri' => \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 4, 4),
             'image_data_uri' => '',
         ];
     }
@@ -22266,9 +23498,8 @@ if (ob_get_length()) {
                 while (ob_get_level()) {
                     ob_end_clean();
                 }
-                $mpdf->Output($filename, 'I');
                 error_reporting($oldErr);
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to HTML
             }
@@ -22756,8 +23987,7 @@ if (ob_get_length()) {
                     ob_end_clean();
                 }
 
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Exception $e) {
                 error_reporting($oldErr);
                 echo "Gagal mengenerate PDF: " . htmlspecialchars($e->getMessage());
@@ -23130,8 +24360,7 @@ if (ob_get_length()) {
                     ob_end_clean();
                 }
 
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Exception $e) {
                 error_reporting($oldErr);
                 echo "Gagal mengenerate PDF: " . htmlspecialchars($e->getMessage());
@@ -23465,9 +24694,8 @@ if (ob_get_length()) {
                 while (ob_get_level()) {
                     ob_end_clean();
                 }
-                $mpdf->Output($filename, 'I');
                 error_reporting($oldErr);
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Throwable $e) {
                 // fallback to HTML
             }
@@ -23996,8 +25224,7 @@ if (ob_get_length()) {
                     ob_end_clean();
                 }
 
-                $mpdf->Output($filename, 'I');
-                exit();
+                if ($this->finishMpdfOutput($mpdf, $filename, 'I')) return;
             } catch (\Exception $e) {
                 error_reporting($oldErr);
                 echo "Gagal mengenerate PDF: " . htmlspecialchars($e->getMessage());
@@ -24567,8 +25794,7 @@ if (ob_get_length()) {
             while (ob_get_level()) {
                 ob_end_clean();
             }
-            $mpdf->Output('RM_GD_03_Lembar_Triase_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD_03_Lembar_Triase_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I')) return;
         }
 
         echo $this->draw('rmgd3_triase/cetak.html', $viewParams);
@@ -25168,8 +26394,7 @@ if (ob_get_length()) {
             while (ob_get_level()) {
                 ob_end_clean();
             }
-            $mpdf->Output('RM_GD_05_Asesmen_Medis_Gigi_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD_05_Asesmen_Medis_Gigi_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I')) return;
         }
 
         echo $this->draw('rmgd5_medis_gigi/cetak.html', $viewParams);
@@ -25798,8 +27023,7 @@ if (ob_get_length()) {
             while (ob_get_level()) {
                 ob_end_clean();
             }
-            $mpdf->Output('RM_GD_06_Asesmen_Medis_Umum_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_GD_06_Asesmen_Medis_Umum_UGD_' . str_replace('/', '_', $data['no_rawat']) . '.pdf', 'I')) return;
         }
 
         echo $this->draw('rmgd6_medis_umum/cetak.html', $viewParams);
@@ -26216,8 +27440,7 @@ if (ob_get_length()) {
                 ob_end_clean();
             }
             $clean_no_rawat = str_replace('/', '_', $pasien['no_rawat']);
-            $mpdf->Output('CPPT_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'CPPT_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -26454,8 +27677,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Surat_Pengantar_Ranap_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Surat_Pengantar_Ranap_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27023,8 +28245,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Kriteria_Masuk_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Masuk_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27368,8 +28589,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('General_Consent_Ranap_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'General_Consent_Ranap_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27660,8 +28880,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
-            $mpdf->Output('Surat_Jaminan_Pembiayaan_' . $clean_no_rawat . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'Surat_Jaminan_Pembiayaan_' . $clean_no_rawat . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -27920,8 +29139,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_04_Asesmen_Keperawatan_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_04_Asesmen_Keperawatan_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28153,8 +29371,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_05A_Asesmen_Medis_Gigi_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_05A_Asesmen_Medis_Gigi_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28381,8 +29598,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("Asesmen_Jatuh_Nyeri_Anak_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "Asesmen_Jatuh_Nyeri_Anak_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28607,8 +29823,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_06A_Asesmen_Jatuh_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_06A_Asesmen_Jatuh_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -28824,8 +30039,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_07_Observasi_Pasien_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_07_Observasi_Pasien_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29032,8 +30246,7 @@ if (ob_get_length()) {
             ]);
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
-            $mpdf->Output("RM_RI_05C_Form_DPJP_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RM_RI_05C_Form_DPJP_" . str_replace("/", "_", $data["no_rawat"]) . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29279,8 +30492,7 @@ if (ob_get_length()) {
             $mpdf = new \Mpdf\Mpdf(["mode" => "utf-8", "format" => "A4", "margin_left" => 8, "margin_right" => 8, "margin_top" => 8, "margin_bottom" => 8]);
             $mpdf->WriteHTML($html);
             if (ob_get_length()) { ob_clean(); }
-            $mpdf->Output("RINGKASAN_RIWAYAT_KLINIK_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "RINGKASAN_RIWAYAT_KLINIK_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29527,8 +30739,7 @@ if (ob_get_length()) {
             $mpdf = new \Mpdf\Mpdf(["mode" => "utf-8", "format" => "A4", "margin_left" => 6, "margin_right" => 6, "margin_top" => 6, "margin_bottom" => 6]);
             $mpdf->WriteHTML($html);
             if (ob_get_length()) { ob_clean(); }
-            $mpdf->Output("FORMULIR_RUJUKAN_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", "I");
-            exit();
+            if ($this->finishMpdfOutput($mpdf, "FORMULIR_RUJUKAN_" . ($reg["no_rkm_medis"] ?? "doc") . ".pdf", 'I')) return;
         }
 
         echo $html;
@@ -29946,8 +31157,7 @@ if (ob_get_length()) {
             $mpdf->autoPageBreak = true;
             $mpdf->WriteHTML($html);
             $safeNr = preg_replace('/[^A-Za-z0-9_-]/', '_', $raw['no_rawat'] ?? 'kosongan');
-            $mpdf->Output('RM_RJ_02_General_Consent_' . ($safeNr ?: 'kosongan') . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, 'RM_RJ_02_General_Consent_' . ($safeNr ?: 'kosongan') . '.pdf', 'I')) return;
         }
 
         echo $html;
@@ -30644,8 +31854,7 @@ if (ob_get_length()) {
                 ob_end_clean();
             }
             $suffix = $data['no_rawat'] !== '' ? preg_replace('/[^A-Za-z0-9_-]/', '_', $data['no_rawat']) : 'Kosongan';
-            $mpdf->Output($pdfPrefix . '_' . $suffix . '.pdf', 'I');
-            exit();
+            if ($this->finishMpdfOutput($mpdf, $pdfPrefix . '_' . $suffix . '.pdf', 'I')) return;
         }
 
         echo $this->draw($type . '/cetak.html', $viewParams);
@@ -30683,5 +31892,3285 @@ if (ob_get_length()) {
     public function anyRj04cetak() { return $this->renderRajalCetak('rj04', 'RM_RJ_04_Asesmen_Medis_Gigi'); }
     public function getRj04cetak() { return $this->renderRajalCetak('rj04', 'RM_RJ_04_Asesmen_Medis_Gigi'); }
     public function postRj04cetak() { return $this->renderRajalCetak('rj04', 'RM_RJ_04_Asesmen_Medis_Gigi'); }
+
+    // ============================================================
+    // LAMPIRAN - LEMBAR PENJELASAN PERKIRAAN BIAYA DAN HAK KELAS RAWAT INAP
+    // ============================================================
+
+    public function anyPenjelasanbiayamanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_lampiran_penjelasan_perkiraan_biaya');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('lampiran_penjelasan_perkiraan_biaya/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getPenjelasanbiayamanage()
+    {
+        return $this->anyPenjelasanbiayamanage();
+    }
+
+    public function anyPenjelasanbiayaform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'reg_periksa.p_jawab',
+                        'reg_periksa.hubunganpj',
+                        'pasien.nm_pasien'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'tanggal_jam' => date('d-m-Y H:i'),
+                'jenis_penjaminan' => 'Umum/non-BPJS',
+                'penjaminan_lainnya' => '',
+                'pilihan_kelas_kamar' => '',
+                'tarif_kamar_per_malam' => 0,
+                'perkiraan_lama_rawat' => 0,
+                'perkiraan_biaya_kamar' => 0,
+                'perkiraan_biaya_tindakan' => 0,
+                'perkiraan_biaya_obat' => 0,
+                'perkiraan_biaya_pemeriksaan' => 0,
+                'perkiraan_biaya_lainnya' => 0,
+                'total_perkiraan_biaya' => 0,
+                'bpjs_status_kepesertaan' => '',
+                'bpjs_segmen' => '',
+                'bpjs_segmen_lainnya' => '',
+                'bpjs_hak_kelas' => '',
+                'bpjs_kris_ketentuan' => '',
+                'bpjs_kelas_penempatan' => '',
+                'bpjs_pilihan_pasien' => '',
+                'bpjs_pilihan_lainnya' => '',
+                'konfirmasi_tgljam' => date('d-m-Y H:i'),
+                'nip_petugas_admisi' => '',
+                'nama_petugas_admisi' => '',
+                'ttd_petugas_admisi' => '',
+                'nama_pasien_keluarga' => $pasien['p_jawab'] ?? ($pasien['nm_pasien'] ?? ''),
+                'hubungan_keluarga' => $pasien['hubunganpj'] ?? 'Pasien Sendiri',
+                'ttd_pasien_keluarga' => ''
+            ];
+        }
+
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('lampiran_penjelasan_perkiraan_biaya/form.html', [
+            'data' => $data,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getPenjelasanbiayaform()
+    {
+        return $this->anyPenjelasanbiayaform();
+    }
+
+    public function postPenjelasanbiayagetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'reg_periksa.p_jawab',
+                'reg_periksa.hubunganpj',
+                'pasien.nm_pasien'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyPenjelasanbiayagetpasien()
+    {
+        return $this->postPenjelasanbiayagetpasien();
+    }
+
+    public function postPenjelasanbiayasave()
+    {
+        $id = trim($_POST['id'] ?? '');
+        $jenis_penjaminan = trim($_POST['jenis_penjaminan'] ?? '');
+        $tarif_kamar = (float)($_POST['tarif_kamar_per_malam'] ?? 0);
+        $lama_rawat = (int)($_POST['perkiraan_lama_rawat'] ?? 0);
+        $biaya_kamar = $tarif_kamar * $lama_rawat;
+        $biaya_tindakan = (float)($_POST['perkiraan_biaya_tindakan'] ?? 0);
+        $biaya_obat = (float)($_POST['perkiraan_biaya_obat'] ?? 0);
+        $biaya_pemeriksaan = (float)($_POST['perkiraan_biaya_pemeriksaan'] ?? 0);
+        $biaya_lainnya = (float)($_POST['perkiraan_biaya_lainnya'] ?? 0);
+        $total_biaya = $biaya_kamar + $biaya_tindakan + $biaya_obat + $biaya_pemeriksaan + $biaya_lainnya;
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'tanggal_jam' => trim($_POST['tanggal_jam'] ?? ''),
+            'jenis_penjaminan' => $jenis_penjaminan,
+            'penjaminan_lainnya' => trim($_POST['penjaminan_lainnya'] ?? ''),
+            'pilihan_kelas_kamar' => trim($_POST['pilihan_kelas_kamar'] ?? ''),
+            'tarif_kamar_per_malam' => $tarif_kamar,
+            'perkiraan_lama_rawat' => $lama_rawat,
+            'perkiraan_biaya_kamar' => $biaya_kamar,
+            'perkiraan_biaya_tindakan' => $biaya_tindakan,
+            'perkiraan_biaya_obat' => $biaya_obat,
+            'perkiraan_biaya_pemeriksaan' => $biaya_pemeriksaan,
+            'perkiraan_biaya_lainnya' => $biaya_lainnya,
+            'total_perkiraan_biaya' => $total_biaya,
+            'bpjs_status_kepesertaan' => trim($_POST['bpjs_status_kepesertaan'] ?? ''),
+            'bpjs_segmen' => trim($_POST['bpjs_segmen'] ?? ''),
+            'bpjs_segmen_lainnya' => trim($_POST['bpjs_segmen_lainnya'] ?? ''),
+            'bpjs_hak_kelas' => trim($_POST['bpjs_hak_kelas'] ?? ''),
+            'bpjs_kris_ketentuan' => trim($_POST['bpjs_kris_ketentuan'] ?? ''),
+            'bpjs_kelas_penempatan' => trim($_POST['bpjs_kelas_penempatan'] ?? ''),
+            'bpjs_pilihan_pasien' => trim($_POST['bpjs_pilihan_pasien'] ?? ''),
+            'bpjs_pilihan_lainnya' => trim($_POST['bpjs_pilihan_lainnya'] ?? ''),
+            'konfirmasi_tgljam' => trim($_POST['konfirmasi_tgljam'] ?? ''),
+            'nip_petugas_admisi' => trim($_POST['nip_petugas_admisi'] ?? ''),
+            'nama_petugas_admisi' => trim($_POST['nama_petugas_admisi'] ?? ''),
+            'ttd_petugas_admisi' => !empty($_POST['ttd_petugas_admisi']) ? $_POST['ttd_petugas_admisi'] : null,
+            'nama_pasien_keluarga' => trim($_POST['nama_pasien_keluarga'] ?? ''),
+            'hubungan_keluarga' => trim($_POST['hubungan_keluarga'] ?? ''),
+            'ttd_pasien_keluarga' => !empty($_POST['ttd_pasien_keluarga']) ? $_POST['ttd_pasien_keluarga'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Lembar Penjelasan Perkiraan Biaya berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->save($data);
+            $latestSaved = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Lembar Penjelasan Perkiraan Biaya berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'penjelasanbiayamanage']));
+    }
+
+    public function anyPenjelasanbiayasave()
+    {
+        return $this->postPenjelasanbiayasave();
+    }
+
+    public function anyPenjelasanbiayahapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->delete();
+            $this->notify('success', 'Data Lembar Penjelasan Perkiraan Biaya berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'penjelasanbiayamanage']));
+    }
+
+    public function getPenjelasanbiayahapus()
+    {
+        return $this->anyPenjelasanbiayahapus();
+    }
+
+    public function anyPenjelasanbiayacetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('penjelasanbiayacetak');
+        }
+
+        $data = $this->db('rm_lampiran_penjelasan_perkiraan_biaya')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('penjelasanbiayacetak');
+        }
+
+        foreach (['ttd_petugas_admisi', 'ttd_pasien_keluarga'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $data['ttd_petugas_admisi'] = $this->sanitizeSignatureValue($data['ttd_petugas_admisi'] ?? '', true);
+        $tte_ttd_petugas_admisi = $this->resolveEsignature('penjelasan_biaya_admisi', [$id, $data['no_rawat'] ?? ''], 'Petugas Admisi', $data['ttd_petugas_admisi'] ?? '');
+        $data['ttd_pasien_keluarga'] = $this->sanitizeSignatureValue($data['ttd_pasien_keluarga'] ?? '', false);
+
+        $html = $this->draw('lampiran_penjelasan_perkiraan_biaya/cetak.html', [
+            'data' => $data,
+            'qr_petugas_admisi' => $tte_ttd_petugas_admisi['qr_data_uri'] ?? '',
+            'tte_petugas_admisi' => $tte_ttd_petugas_admisi,
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 12,
+                'margin_right' => 12,
+                'margin_top' => 10,
+                'margin_bottom' => 10,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'Penjelasan_Perkiraan_Biaya_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getPenjelasanbiayacetak()
+    {
+        return $this->anyPenjelasanbiayacetak();
+    }
+
+    public function postPenjelasanbiayacetak()
+    {
+        return $this->anyPenjelasanbiayacetak();
+    }
+
+    // ============================================================
+    // ICU 1 - FORMULIR PENILAIAN KRITERIA MASUK DAN KELUAR RUANG RAWAT INTENSIF (ICU)
+    // ============================================================
+
+    public function anyIcumasukmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_icu_kriteria_masuk');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('icu_kriteria_masuk/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIcumasukmanage()
+    {
+        return $this->anyIcumasukmanage();
+    }
+
+    public function anyIcumasukform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_icu_kriteria_masuk')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_icu_kriteria_masuk')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam_penilaian' => date('d-m-Y H:i'),
+                'asal_unit' => 'UGD',
+                'asal_unit_lainnya' => '',
+                'dpjp' => '',
+                'dokter_penilai_icu' => '',
+                'diagnosis_utama' => '',
+                'kesadaran' => 'Compos Mentis',
+                'td_sistolik' => '',
+                'td_diastolik' => '',
+                'gcs_e' => '4',
+                'gcs_v' => '5',
+                'gcs_m' => '6',
+                'gcs_total' => '15',
+                'map' => '',
+                'frekuensi_napas' => '',
+                'nadi' => '',
+                'spo2' => '',
+                'suhu' => '',
+                'kebutuhan_oksigen' => 'Tidak',
+                'sirkulasi' => 'Stabil',
+                'aliran_oksigen' => '',
+                'vasopresor' => 'Tidak',
+                'vasopresor_ket' => '',
+                'jalan_napas' => 'Paten',
+                'inotropik' => 'Tidak',
+                'inotropik_ket' => '',
+                'ventilasi' => 'Spontan',
+                'skrining_1' => 0, 'skrining_2' => 0, 'skrining_3' => 0, 'skrining_4' => 0,
+                'skrining_5' => 0, 'skrining_6' => 0, 'skrining_7' => 0, 'skrining_7_ket' => '',
+                'news2_total' => 0,
+                'news2_skor3_tunggal' => 'Tidak',
+                'red_flag_klinis' => 'Tidak',
+                'news2_rr' => 0, 'news2_spo2' => 0, 'news2_oksigen' => 0, 'news2_td' => 0,
+                'news2_nadi' => 0, 'news2_kesadaran' => 0, 'news2_suhu' => 0,
+                'news2_skor3_satu_param' => 'Tidak',
+                'news2_skala_spo2' => '1',
+                'rf_1' => 'Tidak', 'rf_2' => 'Tidak', 'rf_3' => 'Tidak', 'rf_4' => 'Tidak', 'rf_5' => 'Tidak',
+                'rf_6' => 'Tidak', 'rf_7' => 'Tidak', 'rf_8' => 'Tidak', 'rf_9' => 'Tidak', 'rf_10' => 'Tidak',
+                'jumlah_red_flag_positif' => 0,
+                'prioritas_masuk' => 'Prioritas 1',
+                'keputusan_masuk' => 'DITERIMA ICU',
+                'keputusan_lainnya' => '',
+                'alasan_rencana_asuhan' => '',
+                'tgl_jam_masuk' => date('d-m-Y H:i'),
+                'ketersediaan_tempat' => 'Ada',
+                'persetujuan_dpjp' => 'Ya',
+                'verif_1' => 1, 'verif_2' => 1, 'verif_3' => 1,
+                'dokter_penilai_nama' => '',
+                'dokter_penilai_tgljam' => date('d-m-Y H:i'),
+                'ttd_dokter_penilai' => '',
+                'dpjp_icu_nama' => '',
+                'dpjp_icu_tgljam' => date('d-m-Y H:i'),
+                'ttd_dpjp_icu' => ''
+            ];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+        return $this->draw('icu_kriteria_masuk/form.html', [
+            'data' => $data,
+            'dokter' => $dokter
+        ]);
+    }
+
+    public function getIcumasukform()
+    {
+        return $this->anyIcumasukform();
+    }
+
+    public function postIcumasukgetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.tgl_lahir'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyIcumasukgetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIcumasuksave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $n_rr = (int)($_POST['news2_rr'] ?? 0);
+        $n_spo2 = (int)($_POST['news2_spo2'] ?? 0);
+        $n_o2 = (int)($_POST['news2_oksigen'] ?? 0);
+        $n_td = (int)($_POST['news2_td'] ?? 0);
+        $n_nadi = (int)($_POST['news2_nadi'] ?? 0);
+        $n_kes = (int)($_POST['news2_kesadaran'] ?? 0);
+        $n_suhu = (int)($_POST['news2_suhu'] ?? 0);
+        $news2_total = $n_rr + $n_spo2 + $n_o2 + $n_td + $n_nadi + $n_kes + $n_suhu;
+
+        $rfCount = 0;
+        for ($i = 1; $i <= 10; $i++) {
+            if (($_POST['rf_' . $i] ?? '') === 'Ya') {
+                $rfCount++;
+            }
+        }
+
+        $ge = (int)($_POST['gcs_e'] ?? 0);
+        $gv = (int)($_POST['gcs_v'] ?? 0);
+        $gm = (int)($_POST['gcs_m'] ?? 0);
+        $gcsTotal = trim($_POST['gcs_total'] ?? '');
+        if ($gcsTotal === '' && ($ge + $gv + $gm) > 0) {
+            $gcsTotal = (string)($ge + $gv + $gm);
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam_penilaian' => trim($_POST['tgl_jam_penilaian'] ?? ''),
+            'asal_unit' => trim($_POST['asal_unit'] ?? ''),
+            'asal_unit_lainnya' => trim($_POST['asal_unit_lainnya'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'dokter_penilai_icu' => trim($_POST['dokter_penilai_icu'] ?? ''),
+            'diagnosis_utama' => trim($_POST['diagnosis_utama'] ?? ''),
+            'kesadaran' => trim($_POST['kesadaran'] ?? ''),
+            'td_sistolik' => trim($_POST['td_sistolik'] ?? ''),
+            'td_diastolik' => trim($_POST['td_diastolik'] ?? ''),
+            'gcs_e' => trim($_POST['gcs_e'] ?? ''),
+            'gcs_v' => trim($_POST['gcs_v'] ?? ''),
+            'gcs_m' => trim($_POST['gcs_m'] ?? ''),
+            'gcs_total' => $gcsTotal,
+            'map' => trim($_POST['map'] ?? ''),
+            'frekuensi_napas' => trim($_POST['frekuensi_napas'] ?? ''),
+            'nadi' => trim($_POST['nadi'] ?? ''),
+            'spo2' => trim($_POST['spo2'] ?? ''),
+            'suhu' => trim($_POST['suhu'] ?? ''),
+            'kebutuhan_oksigen' => trim($_POST['kebutuhan_oksigen'] ?? ''),
+            'sirkulasi' => trim($_POST['sirkulasi'] ?? ''),
+            'aliran_oksigen' => trim($_POST['aliran_oksigen'] ?? ''),
+            'vasopresor' => trim($_POST['vasopresor'] ?? ''),
+            'vasopresor_ket' => trim($_POST['vasopresor_ket'] ?? ''),
+            'jalan_napas' => trim($_POST['jalan_napas'] ?? ''),
+            'inotropik' => trim($_POST['inotropik'] ?? ''),
+            'inotropik_ket' => trim($_POST['inotropik_ket'] ?? ''),
+            'ventilasi' => trim($_POST['ventilasi'] ?? ''),
+            'skrining_1' => isset($_POST['skrining_1']) ? 1 : 0,
+            'skrining_2' => isset($_POST['skrining_2']) ? 1 : 0,
+            'skrining_3' => isset($_POST['skrining_3']) ? 1 : 0,
+            'skrining_4' => isset($_POST['skrining_4']) ? 1 : 0,
+            'skrining_5' => isset($_POST['skrining_5']) ? 1 : 0,
+            'skrining_6' => isset($_POST['skrining_6']) ? 1 : 0,
+            'skrining_7' => isset($_POST['skrining_7']) ? 1 : 0,
+            'skrining_7_ket' => trim($_POST['skrining_7_ket'] ?? ''),
+            'news2_total' => $news2_total,
+            'news2_skor3_tunggal' => trim($_POST['news2_skor3_tunggal'] ?? ''),
+            'red_flag_klinis' => trim($_POST['red_flag_klinis'] ?? ''),
+            'news2_rr' => $n_rr,
+            'news2_spo2' => $n_spo2,
+            'news2_oksigen' => $n_o2,
+            'news2_td' => $n_td,
+            'news2_nadi' => $n_nadi,
+            'news2_kesadaran' => $n_kes,
+            'news2_suhu' => $n_suhu,
+            'news2_skor3_satu_param' => trim($_POST['news2_skor3_satu_param'] ?? ''),
+            'news2_skala_spo2' => trim($_POST['news2_skala_spo2'] ?? '1'),
+            'rf_1' => trim($_POST['rf_1'] ?? ''),
+            'rf_2' => trim($_POST['rf_2'] ?? ''),
+            'rf_3' => trim($_POST['rf_3'] ?? ''),
+            'rf_4' => trim($_POST['rf_4'] ?? ''),
+            'rf_5' => trim($_POST['rf_5'] ?? ''),
+            'rf_6' => trim($_POST['rf_6'] ?? ''),
+            'rf_7' => trim($_POST['rf_7'] ?? ''),
+            'rf_8' => trim($_POST['rf_8'] ?? ''),
+            'rf_9' => trim($_POST['rf_9'] ?? ''),
+            'rf_10' => trim($_POST['rf_10'] ?? ''),
+            'jumlah_red_flag_positif' => $rfCount,
+            'prioritas_masuk' => trim($_POST['prioritas_masuk'] ?? ''),
+            'keputusan_masuk' => trim($_POST['keputusan_masuk'] ?? ''),
+            'keputusan_lainnya' => trim($_POST['keputusan_lainnya'] ?? ''),
+            'alasan_rencana_asuhan' => trim($_POST['alasan_rencana_asuhan'] ?? ''),
+            'tgl_jam_masuk' => trim($_POST['tgl_jam_masuk'] ?? ''),
+            'ketersediaan_tempat' => trim($_POST['ketersediaan_tempat'] ?? ''),
+            'persetujuan_dpjp' => trim($_POST['persetujuan_dpjp'] ?? ''),
+            'verif_1' => isset($_POST['verif_1']) ? 1 : 0,
+            'verif_2' => isset($_POST['verif_2']) ? 1 : 0,
+            'verif_3' => isset($_POST['verif_3']) ? 1 : 0,
+            'dokter_penilai_nama' => trim($_POST['dokter_penilai_nama'] ?? ''),
+            'dokter_penilai_tgljam' => trim($_POST['dokter_penilai_tgljam'] ?? ''),
+            'ttd_dokter_penilai' => !empty($_POST['ttd_dokter_penilai']) ? $_POST['ttd_dokter_penilai'] : null,
+            'dpjp_icu_nama' => trim($_POST['dpjp_icu_nama'] ?? ''),
+            'dpjp_icu_tgljam' => trim($_POST['dpjp_icu_tgljam'] ?? ''),
+            'ttd_dpjp_icu' => !empty($_POST['ttd_dpjp_icu']) ? $_POST['ttd_dpjp_icu'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_masuk')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Formulir Kriteria Masuk ICU berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_icu_kriteria_masuk')->save($data);
+            $latestSaved = $this->db('rm_icu_kriteria_masuk')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Formulir Kriteria Masuk ICU berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'icumasukmanage']));
+    }
+
+    public function anyIcumasuksave()
+    {
+        return $this->postIcumasuksave();
+    }
+
+    public function anyIcumasukhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_masuk')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Masuk ICU berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'icumasukmanage']));
+    }
+
+    public function getIcumasukhapus()
+    {
+        return $this->anyIcumasukhapus();
+    }
+
+    public function anyIcumasukcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('icumasukcetak');
+        }
+
+        $data = $this->db('rm_icu_kriteria_masuk')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('icumasukcetak');
+        }
+
+        foreach (['ttd_dokter_penilai', 'ttd_dpjp_icu'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($data['ttd_dokter_penilai'] ?? '', true);
+        $tte_ttd_dokter_penilai = $this->resolveEsignature('icu_masuk_penilai', [$id, $data['no_rawat'] ?? ''], 'Dokter Penilai ICU', $data['ttd_dokter_penilai'] ?? '');
+        $data['ttd_dpjp_icu'] = $this->sanitizeSignatureValue($data['ttd_dpjp_icu'] ?? '', true);
+        $tte_ttd_dpjp_icu = $this->resolveEsignature('icu_masuk_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP ICU', $data['ttd_dpjp_icu'] ?? '');
+
+        $html = $this->draw('icu_kriteria_masuk/cetak.html', [
+            'data' => $data,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dokter_penilai' => $tte_ttd_dokter_penilai['qr_data_uri'] ?? '',
+            'qr_dpjp_icu' => $tte_ttd_dpjp_icu['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Masuk_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIcumasukcetak()
+    {
+        return $this->anyIcumasukcetak();
+    }
+
+    public function postIcumasukcetak()
+    {
+        return $this->anyIcumasukcetak();
+    }
+
+    // ============================================================
+    // ICU 2 - LEMBAR PENILAIAN KRITERIA KELUAR ICU / TRANSFER KE RAWAT INAP
+    // ============================================================
+
+    public function anyIcukeluarmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_icu_kriteria_keluar');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('icu_kriteria_keluar/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIcukeluarmanage()
+    {
+        return $this->anyIcukeluarmanage();
+    }
+
+    public function anyIcukeluarform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_icu_kriteria_keluar')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_icu_kriteria_keluar')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam_evaluasi' => date('d-m-Y H:i'),
+                'lama_perawatan_icu' => '',
+                'tujuan_transfer' => 'Ruang Rawat Inap',
+                'diagnosis_masalah_aktif' => '',
+                'f1_status' => 'Ya', 'f1_catatan' => '',
+                'f2_status' => 'Ya', 'f2_catatan' => '',
+                'f3_status' => 'Ya', 'f3_catatan' => '',
+                'f4_status' => 'Ya', 'f4_catatan' => '',
+                'f5_status' => 'Ya', 'f5_catatan' => '',
+                'f6_status' => 'Ya', 'f6_catatan' => '',
+                'f7_status' => 'Ya', 'f7_catatan' => '',
+                'f8_status' => 'Ya', 'f8_catatan' => '',
+                'f9_status' => 'Ya', 'f9_catatan' => '',
+                'd1_status' => 'Ya', 'd1_catatan' => '',
+                'd2_td_sis' => '', 'd2_td_dias' => '', 'd2_map' => '', 'd2_nadi' => '', 'd2_status' => 'Ya', 'd2_catatan' => '',
+                'd3_status' => 'Ya', 'd3_catatan' => '',
+                'd4_rr' => '', 'd4_spo2' => '', 'd4_o2' => '', 'd4_status' => 'Ya', 'd4_catatan' => '',
+                'd5_status' => 'Ya', 'd5_catatan' => '',
+                'd6_gcs_e' => '4', 'd6_gcs_v' => '5', 'd6_gcs_m' => '6', 'd6_status' => 'Ya', 'd6_catatan' => '',
+                'd7_hb' => '', 'd7_status' => 'Ya', 'd7_catatan' => '',
+                'd8_diuresis' => '', 'd8_status' => 'Ya', 'd8_catatan' => '',
+                'd9_status' => 'Ya', 'd9_catatan' => '',
+                'd10_news2' => '', 'd10_tgljam' => '', 'd10_status' => 'Ya', 'd10_catatan' => '',
+                'd11_status' => 'Ya', 'd11_catatan' => '',
+                'g_pertimbangan_1' => 1, 'g_pertimbangan_2' => 0, 'g_pertimbangan_3' => 0, 'g_pertimbangan_4' => 0,
+                'g_pertimbangan_lainnya' => '',
+                'keputusan_keluar' => 'LAYAK KELUAR ICU',
+                'alasan_masalah_dipantau' => '',
+                'mon_ttv_jam' => '4',
+                'mon_news2_jam' => '4',
+                'mon_target_spo2' => '>= 95%',
+                'tanda_bahaya_eskalasi' => '',
+                'rencana_terapi_tindakan' => '',
+                'h_verif_1' => 1, 'h_verif_2' => 1, 'h_verif_3' => 1,
+                'dpjp_keluar_nama' => '',
+                'dpjp_keluar_tgljam' => date('d-m-Y H:i'),
+                'ttd_dpjp_keluar' => '',
+                'petugas_penerima_nama' => '',
+                'petugas_penerima_tgljam' => date('d-m-Y H:i'),
+                'ttd_petugas_penerima' => ''
+            ];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('icu_kriteria_keluar/form.html', [
+            'data' => $data,
+            'dokter' => $dokter,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getIcukeluarform()
+    {
+        return $this->anyIcukeluarform();
+    }
+
+    public function postIcukeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function anyIcukeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIcukeluarsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam_evaluasi' => trim($_POST['tgl_jam_evaluasi'] ?? ''),
+            'lama_perawatan_icu' => trim($_POST['lama_perawatan_icu'] ?? ''),
+            'tujuan_transfer' => trim($_POST['tujuan_transfer'] ?? ''),
+            'diagnosis_masalah_aktif' => trim($_POST['diagnosis_masalah_aktif'] ?? ''),
+            'd2_td_sis' => trim($_POST['d2_td_sis'] ?? ''),
+            'd2_td_dias' => trim($_POST['d2_td_dias'] ?? ''),
+            'd2_map' => trim($_POST['d2_map'] ?? ''),
+            'd2_nadi' => trim($_POST['d2_nadi'] ?? ''),
+            'd4_rr' => trim($_POST['d4_rr'] ?? ''),
+            'd4_spo2' => trim($_POST['d4_spo2'] ?? ''),
+            'd4_o2' => trim($_POST['d4_o2'] ?? ''),
+            'd6_gcs_e' => trim($_POST['d6_gcs_e'] ?? ''),
+            'd6_gcs_v' => trim($_POST['d6_gcs_v'] ?? ''),
+            'd6_gcs_m' => trim($_POST['d6_gcs_m'] ?? ''),
+            'd7_hb' => trim($_POST['d7_hb'] ?? ''),
+            'd8_diuresis' => trim($_POST['d8_diuresis'] ?? ''),
+            'd10_news2' => trim($_POST['d10_news2'] ?? ''),
+            'd10_tgljam' => trim($_POST['d10_tgljam'] ?? ''),
+            'g_pertimbangan_1' => isset($_POST['g_pertimbangan_1']) ? 1 : 0,
+            'g_pertimbangan_2' => isset($_POST['g_pertimbangan_2']) ? 1 : 0,
+            'g_pertimbangan_3' => isset($_POST['g_pertimbangan_3']) ? 1 : 0,
+            'g_pertimbangan_4' => isset($_POST['g_pertimbangan_4']) ? 1 : 0,
+            'g_pertimbangan_lainnya' => trim($_POST['g_pertimbangan_lainnya'] ?? ''),
+            'keputusan_keluar' => trim($_POST['keputusan_keluar'] ?? ''),
+            'alasan_masalah_dipantau' => trim($_POST['alasan_masalah_dipantau'] ?? ''),
+            'mon_ttv_jam' => trim($_POST['mon_ttv_jam'] ?? ''),
+            'mon_news2_jam' => trim($_POST['mon_news2_jam'] ?? ''),
+            'mon_target_spo2' => trim($_POST['mon_target_spo2'] ?? ''),
+            'tanda_bahaya_eskalasi' => trim($_POST['tanda_bahaya_eskalasi'] ?? ''),
+            'rencana_terapi_tindakan' => trim($_POST['rencana_terapi_tindakan'] ?? ''),
+            'h_verif_1' => isset($_POST['h_verif_1']) ? 1 : 0,
+            'h_verif_2' => isset($_POST['h_verif_2']) ? 1 : 0,
+            'h_verif_3' => isset($_POST['h_verif_3']) ? 1 : 0,
+            'dpjp_keluar_nama' => trim($_POST['dpjp_keluar_nama'] ?? ''),
+            'dpjp_keluar_tgljam' => trim($_POST['dpjp_keluar_tgljam'] ?? ''),
+            'ttd_dpjp_keluar' => !empty($_POST['ttd_dpjp_keluar']) ? $_POST['ttd_dpjp_keluar'] : null,
+            'petugas_penerima_nama' => trim($_POST['petugas_penerima_nama'] ?? ''),
+            'petugas_penerima_tgljam' => trim($_POST['petugas_penerima_tgljam'] ?? ''),
+            'ttd_petugas_penerima' => !empty($_POST['ttd_petugas_penerima']) ? $_POST['ttd_petugas_penerima'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        for ($i = 1; $i <= 9; $i++) {
+            $data['f' . $i . '_status'] = trim($_POST['f' . $i . '_status'] ?? '');
+            $data['f' . $i . '_catatan'] = trim($_POST['f' . $i . '_catatan'] ?? '');
+        }
+        for ($i = 1; $i <= 11; $i++) {
+            $data['d' . $i . '_status'] = trim($_POST['d' . $i . '_status'] ?? '');
+            $data['d' . $i . '_catatan'] = trim($_POST['d' . $i . '_catatan'] ?? '');
+        }
+
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_keluar')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Lembar Penilaian Kriteria Keluar ICU berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_icu_kriteria_keluar')->save($data);
+            $latestSaved = $this->db('rm_icu_kriteria_keluar')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Lembar Penilaian Kriteria Keluar ICU berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'icukeluarmanage']));
+    }
+
+    public function anyIcukeluarsave()
+    {
+        return $this->postIcukeluarsave();
+    }
+
+    public function anyIcukeluarhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_icu_kriteria_keluar')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Keluar ICU berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'icukeluarmanage']));
+    }
+
+    public function getIcukeluarhapus()
+    {
+        return $this->anyIcukeluarhapus();
+    }
+
+    public function anyIcukeluarcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('icukeluarcetak');
+        }
+
+        $data = $this->db('rm_icu_kriteria_keluar')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('icukeluarcetak');
+        }
+
+        foreach (['ttd_dpjp_keluar', 'ttd_petugas_penerima'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dpjp_keluar'] = $this->sanitizeSignatureValue($data['ttd_dpjp_keluar'] ?? '', true);
+        $tte_ttd_dpjp_keluar = $this->resolveEsignature('icu_keluar_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP ICU', $data['ttd_dpjp_keluar'] ?? '');
+        $data['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($data['ttd_petugas_penerima'] ?? '', true);
+        $tte_ttd_petugas_penerima = $this->resolveEsignature('icu_keluar_penerima', [$id, $data['no_rawat'] ?? ''], 'Petugas Penerima', $data['ttd_petugas_penerima'] ?? '');
+
+        $html = $this->draw('icu_kriteria_keluar/cetak.html', [
+            'data' => $data,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dpjp_keluar' => $tte_ttd_dpjp_keluar['qr_data_uri'] ?? '',
+            'qr_petugas_penerima' => $tte_ttd_petugas_penerima['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Keluar_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIcukeluarcetak()
+    {
+        return $this->anyIcukeluarcetak();
+    }
+
+    public function postIcukeluarcetak()
+    {
+        return $this->anyIcukeluarcetak();
+    }
+
+    // ============================================================
+    // RUANG ISOLASI 1 - FORMULIR PENILAIAN KRITERIA MASUK RUANG ISOLASI
+    // ============================================================
+
+    private function getDefaultIsolasiMasukDetail()
+    {
+        return [
+            'rf_stridor' => 0, 'rf_hipoksemia' => 0, 'rf_syok' => 0, 'rf_penurunan_kesadaran' => 0, 'rf_lainnya' => 0, 'rf_lainnya_ket' => '',
+            'ind_terapi_iv' => 0, 'ind_bedah_mendesak' => 0, 'ind_pascaoperasi' => 0, 'ind_lainnya' => 0, 'ind_lainnya_ket' => '', 'ind_tidak_ada' => 0,
+            'gej_batuk' => 0, 'gej_demam' => 0, 'gej_ruam' => 0, 'gej_diare' => 0, 'gej_drainase' => 0, 'gej_lainnya' => 0, 'gej_lainnya_ket' => '',
+            'onset' => '', 'pajanan_riwayat' => '', 'status_imun' => '',
+            'tb_batuk' => 0, 'tb_batuk_durasi' => '', 'tb_batuk_darah' => 0, 'tb_demam' => 0, 'tb_keringat_malam' => 0,
+            'tb_bb_turun' => 0, 'tb_kontak_erat' => 0, 'tb_riwayat_oat' => 0, 'tb_hasil' => 'Belum dinilai',
+            'pin_demam_ispa' => 0, 'pin_ruam' => 0, 'pin_pajanan_wabah' => 0, 'pin_perjalanan' => 0, 'pin_suspek' => 'Belum dinilai',
+            'hiv_riwayat' => 0, 'hiv_pajanan' => 0, 'hiv_kandidiasis' => 0, 'hiv_tidak_ada' => 0, 'hiv_belum' => 1, 'hiv_tes' => 'Belum tes',
+            'lain_diare' => 0, 'lain_ruam' => 0, 'lain_sekret' => 0, 'lain_hepatitis' => 0, 'lain_lainnya' => 0, 'lain_ket' => '',
+            'lain_tidak_ada' => 0, 'lain_belum' => 1,
+            'tl_pemeriksaan' => 0, 'tl_konsultasi_ppi' => 0, 'tl_kewaspadaan' => 0, 'tl_standar' => 0,
+            'rute_kontak' => 0, 'rute_droplet' => 0, 'rute_airborne' => 0, 'rute_kombinasi' => 0, 'rute_kombinasi_ket' => '', 'rute_standar' => 0,
+            'lab_tgl' => '', 'lab_hasil' => '', 'lab_status' => '',
+            'rad_tgl' => '', 'rad_hasil' => '', 'rad_status' => '',
+            'terapi_tgl' => '', 'terapi_hasil' => '', 'terapi_status' => '',
+            'c1_status' => 'Ya', 'c1_catatan' => '',
+            'c2_status' => 'Ya', 'c2_catatan' => '',
+            'c3_status' => 'Ya', 'c3_catatan' => '',
+            'c4_status' => 'Ya', 'c4_catatan' => '',
+            'c5_status' => 'Ya', 'c5_catatan' => '',
+            'preop' => 'Tidak relevan'
+        ];
+    }
+
+    public function anyIsolasimasukmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_kriteria_masuk_isolasi');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('kriteria_masuk_isolasi/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIsolasimasukmanage()
+    {
+        return $this->anyIsolasimasukmanage();
+    }
+
+    public function anyIsolasimasukform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_kriteria_masuk_isolasi')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+        $detDefault = $this->getDefaultIsolasiMasukDetail();
+
+        if (!empty($id)) {
+            $data = $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->oneArray();
+            $parsed = !empty($data['detail_json']) ? json_decode($data['detail_json'], true) : [];
+            $det = array_merge($detDefault, is_array($parsed) ? $parsed : []);
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam' => date('d-m-Y H:i'),
+                'asal_unit' => 'UGD',
+                'dpjp' => '',
+                'dokter_penilai' => '',
+                'diagnosis_gigi_mulut' => '',
+                'diagnosis_infeksi' => '',
+                'status_diagnosis_infeksi' => 'Suspek',
+                'kesadaran' => 'Compos Mentis',
+                'td' => '',
+                'gcs' => '15 (E4V5M6)',
+                'nadi' => '',
+                'rr' => '',
+                'suhu' => '',
+                'spo2' => '',
+                'kebutuhan_oksigen' => 'Tidak',
+                'jalan_napas' => 'Paten',
+                'aliran_oksigen' => '',
+                'skor_ews' => '0',
+                'red_flag_status' => 'Tidak',
+                'jam_penilaian_ews' => date('H:i') . ' WITA',
+                'keputusan_masuk' => 'Masuk isolasi',
+                'alasan_jenis_ruang' => '',
+                'jam_masuk' => date('H:i') . ' WITA',
+                'target_evaluasi' => '24 jam',
+                'edukasi_sbar_rme' => 1,
+                'dokter_penilai_nama' => '',
+                'dokter_penilai_jam' => date('H:i') . ' WITA',
+                'ttd_dokter_penilai' => '',
+                'dpjp_nama' => '',
+                'dpjp_jam' => date('H:i') . ' WITA',
+                'ttd_dpjp' => '',
+                'ppi_nama' => '',
+                'ppi_jam' => date('H:i') . ' WITA',
+                'ppi_catatan' => ''
+            ];
+            $det = $detDefault;
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('kriteria_masuk_isolasi/form.html', [
+            'data' => $data,
+            'det' => $det,
+            'dokter' => $dokter,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getIsolasimasukform()
+    {
+        return $this->anyIsolasimasukform();
+    }
+
+    public function postIsolasimasukgetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function anyIsolasimasukgetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIsolasimasuksave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $boolKeys = [
+            'rf_stridor','rf_hipoksemia','rf_syok','rf_penurunan_kesadaran','rf_lainnya',
+            'ind_terapi_iv','ind_bedah_mendesak','ind_pascaoperasi','ind_lainnya','ind_tidak_ada',
+            'gej_batuk','gej_demam','gej_ruam','gej_diare','gej_drainase','gej_lainnya',
+            'tb_batuk','tb_batuk_darah','tb_demam','tb_keringat_malam','tb_bb_turun','tb_kontak_erat','tb_riwayat_oat',
+            'pin_demam_ispa','pin_ruam','pin_pajanan_wabah','pin_perjalanan',
+            'hiv_riwayat','hiv_pajanan','hiv_kandidiasis','hiv_tidak_ada','hiv_belum',
+            'lain_diare','lain_ruam','lain_sekret','lain_hepatitis','lain_lainnya','lain_tidak_ada','lain_belum',
+            'tl_pemeriksaan','tl_konsultasi_ppi','tl_kewaspadaan','tl_standar',
+            'rute_kontak','rute_droplet','rute_airborne','rute_kombinasi','rute_standar'
+        ];
+        $strKeys = [
+            'rf_lainnya_ket','ind_lainnya_ket','gej_lainnya_ket','onset','pajanan_riwayat','status_imun',
+            'tb_batuk_durasi','tb_hasil','pin_suspek','hiv_tes','lain_ket','rute_kombinasi_ket',
+            'lab_tgl','lab_hasil','lab_status','rad_tgl','rad_hasil','rad_status','terapi_tgl','terapi_hasil','terapi_status',
+            'c1_status','c1_catatan','c2_status','c2_catatan','c3_status','c3_catatan','c4_status','c4_catatan','c5_status','c5_catatan',
+            'preop'
+        ];
+
+        $det = [];
+        foreach ($boolKeys as $k) {
+            $det[$k] = isset($_POST[$k]) ? 1 : 0;
+        }
+        foreach ($strKeys as $k) {
+            $det[$k] = trim($_POST[$k] ?? '');
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam' => trim($_POST['tgl_jam'] ?? ''),
+            'asal_unit' => trim($_POST['asal_unit'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'dokter_penilai' => trim($_POST['dokter_penilai'] ?? ''),
+            'diagnosis_gigi_mulut' => trim($_POST['diagnosis_gigi_mulut'] ?? ''),
+            'diagnosis_infeksi' => trim($_POST['diagnosis_infeksi'] ?? ''),
+            'status_diagnosis_infeksi' => trim($_POST['status_diagnosis_infeksi'] ?? ''),
+            'kesadaran' => trim($_POST['kesadaran'] ?? ''),
+            'td' => trim($_POST['td'] ?? ''),
+            'gcs' => trim($_POST['gcs'] ?? ''),
+            'nadi' => trim($_POST['nadi'] ?? ''),
+            'rr' => trim($_POST['rr'] ?? ''),
+            'suhu' => trim($_POST['suhu'] ?? ''),
+            'spo2' => trim($_POST['spo2'] ?? ''),
+            'kebutuhan_oksigen' => trim($_POST['kebutuhan_oksigen'] ?? ''),
+            'jalan_napas' => trim($_POST['jalan_napas'] ?? ''),
+            'aliran_oksigen' => trim($_POST['aliran_oksigen'] ?? ''),
+            'skor_ews' => trim($_POST['skor_ews'] ?? ''),
+            'red_flag_status' => trim($_POST['red_flag_status'] ?? ''),
+            'jam_penilaian_ews' => trim($_POST['jam_penilaian_ews'] ?? ''),
+            'detail_json' => json_encode($det),
+            'keputusan_masuk' => trim($_POST['keputusan_masuk'] ?? ''),
+            'alasan_jenis_ruang' => trim($_POST['alasan_jenis_ruang'] ?? ''),
+            'jam_masuk' => trim($_POST['jam_masuk'] ?? ''),
+            'target_evaluasi' => trim($_POST['target_evaluasi'] ?? ''),
+            'edukasi_sbar_rme' => isset($_POST['edukasi_sbar_rme']) ? 1 : 0,
+            'dokter_penilai_nama' => trim($_POST['dokter_penilai_nama'] ?? ''),
+            'dokter_penilai_jam' => trim($_POST['dokter_penilai_jam'] ?? ''),
+            'ttd_dokter_penilai' => !empty($_POST['ttd_dokter_penilai']) ? $_POST['ttd_dokter_penilai'] : null,
+            'dpjp_nama' => trim($_POST['dpjp_nama'] ?? ''),
+            'dpjp_jam' => trim($_POST['dpjp_jam'] ?? ''),
+            'ttd_dpjp' => !empty($_POST['ttd_dpjp']) ? $_POST['ttd_dpjp'] : null,
+            'ppi_nama' => trim($_POST['ppi_nama'] ?? ''),
+            'ppi_jam' => trim($_POST['ppi_jam'] ?? ''),
+            'ppi_catatan' => trim($_POST['ppi_catatan'] ?? ''),
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Formulir Kriteria Masuk Ruang Isolasi berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_kriteria_masuk_isolasi')->save($data);
+            $latestSaved = $this->db('rm_kriteria_masuk_isolasi')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Formulir Kriteria Masuk Ruang Isolasi berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'isolasimasukmanage']));
+    }
+
+    public function anyIsolasimasuksave()
+    {
+        return $this->postIsolasimasuksave();
+    }
+
+    public function anyIsolasimasukhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Masuk Ruang Isolasi berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'isolasimasukmanage']));
+    }
+
+    public function getIsolasimasukhapus()
+    {
+        return $this->anyIsolasimasukhapus();
+    }
+
+    public function anyIsolasimasukcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('isolasimasukcetak');
+        }
+
+        $data = $this->db('rm_kriteria_masuk_isolasi')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('isolasimasukcetak');
+        }
+
+        $parsed = !empty($data['detail_json']) ? json_decode($data['detail_json'], true) : [];
+        $det = array_merge($this->getDefaultIsolasiMasukDetail(), is_array($parsed) ? $parsed : []);
+
+        foreach (['ttd_dokter_penilai', 'ttd_dpjp'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dokter_penilai'] = $this->sanitizeSignatureValue($data['ttd_dokter_penilai'] ?? '', true);
+        $tte_ttd_dokter_penilai = $this->resolveEsignature('isolasi_masuk_penilai', [$id, $data['no_rawat'] ?? ''], 'Dokter Penilai', $data['ttd_dokter_penilai'] ?? '');
+        $data['ttd_dpjp'] = $this->sanitizeSignatureValue($data['ttd_dpjp'] ?? '', true);
+        $tte_ttd_dpjp = $this->resolveEsignature('isolasi_masuk_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP', $data['ttd_dpjp'] ?? '');
+
+        $html = $this->draw('kriteria_masuk_isolasi/cetak.html', [
+            'data' => $data,
+            'det' => $det,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dokter_penilai' => $tte_ttd_dokter_penilai['qr_data_uri'] ?? '',
+            'qr_dpjp' => $tte_ttd_dpjp['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Masuk_Isolasi_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIsolasimasukcetak()
+    {
+        return $this->anyIsolasimasukcetak();
+    }
+
+    public function postIsolasimasukcetak()
+    {
+        return $this->anyIsolasimasukcetak();
+    }
+
+    // ============================================================
+    // RUANG ISOLASI 2 - LEMBAR PENILAIAN KRITERIA KELUAR RUANG ISOLASI
+    // ============================================================
+
+    private function getIsolasiKeluarParamLabels()
+    {
+        return [
+            'Tekanan darah (mmHg)',
+            'Nadi (x/menit)',
+            'RR (x/menit)',
+            'SpO₂ (%)',
+            'Suhu (°C)',
+            'Kesadaran/GCS',
+            'Skor EWS sesuai usia',
+            'Tren EWS',
+            'Kebutuhan oksigen',
+            'Onset gejala',
+            'Ruam',
+            'Diare terakhir',
+            'Terapi efektif sejak',
+            'Respons klinis',
+            'Hasil diagnostik relevan',
+            'Status imun',
+            'Faktor perpanjangan isolasi',
+            'Acuan penyakit',
+            'Batas penghentian isolasi'
+        ];
+    }
+
+    private function getDefaultIsolasiKeluarChecklist()
+    {
+        return [
+            'e1_status' => 'Ya', 'e1_catatan' => '',
+            'e2_status' => 'Ya', 'e2_catatan' => '',
+            'e3_status' => 'Ya', 'e3_catatan' => '',
+            'e4_status' => 'Ya', 'e4_catatan' => '',
+            'e5_status' => 'Ya', 'e5_catatan' => '',
+            'e6_status' => 'Ya', 'e6_catatan' => '',
+            'e7_status' => 'Ya', 'e7_catatan' => ''
+        ];
+    }
+
+    public function anyIsolasikeluarmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_kriteria_keluar_isolasi');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('kriteria_keluar_isolasi/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getIsolasikeluarmanage()
+    {
+        return $this->anyIsolasikeluarmanage();
+    }
+
+    public function anyIsolasikeluarform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_kriteria_keluar_isolasi')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+        $labels = $this->getIsolasiKeluarParamLabels();
+        $chkDefault = $this->getDefaultIsolasiKeluarChecklist();
+
+        if (!empty($id)) {
+            $data = $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->oneArray();
+            $parsedEval = !empty($data['evaluasi_json']) ? json_decode($data['evaluasi_json'], true) : [];
+            $parsedChk = !empty($data['checklist_json']) ? json_decode($data['checklist_json'], true) : [];
+            $chk = array_merge($chkDefault, is_array($parsedChk) ? $parsedChk : []);
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'tgl_jam_evaluasi' => date('d-m-Y H:i'),
+                'tgl_masuk' => '',
+                'dpjp' => '',
+                'diagnosis_rute_transmisi' => '',
+                'keputusan_keluar' => 'Hentikan isolasi, pindah rawat biasa',
+                'status_kewaspadaan' => 'Dihentikan',
+                'status_kewaspadaan_ket' => '',
+                'tujuan' => '',
+                'dasar_keputusan' => '',
+                'instruksi_target_evaluasi' => '',
+                'tl_edukasi' => 1,
+                'tl_sbar' => 1,
+                'tl_cppt' => 1,
+                'tl_pembersihan_terminal' => 1,
+                'dpjp_nama' => '',
+                'dpjp_jam' => date('H:i') . ' WITA',
+                'ttd_dpjp' => '',
+                'ppi_nama' => '',
+                'ppi_jam' => date('H:i') . ' WITA',
+                'ppi_catatan' => '',
+                'petugas_penerima_nama' => '',
+                'petugas_penerima_jam' => date('H:i') . ' WITA',
+                'ttd_petugas_penerima' => ''
+            ];
+            $parsedEval = [];
+            $chk = $chkDefault;
+        }
+
+        $evalRows = [];
+        foreach ($labels as $idx => $lbl) {
+            $evalRows[] = [
+                'idx' => $idx,
+                'label' => $lbl,
+                'hasil' => $parsedEval[$idx]['hasil'] ?? '',
+                'tgljam' => $parsedEval[$idx]['tgljam'] ?? '',
+                'catatan' => $parsedEval[$idx]['catatan'] ?? ''
+            ];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('kriteria_keluar_isolasi/form.html', [
+            'data' => $data,
+            'evalRows' => $evalRows,
+            'chk' => $chk,
+            'dokter' => $dokter,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getIsolasikeluarform()
+    {
+        return $this->anyIsolasikeluarform();
+    }
+
+    public function postIsolasikeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function anyIsolasikeluargetpasien()
+    {
+        return $this->postIcumasukgetpasien();
+    }
+
+    public function postIsolasikeluarsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+        $labels = $this->getIsolasiKeluarParamLabels();
+        $hasilArr = $_POST['eval_hasil'] ?? [];
+        $tglArr = $_POST['eval_tgljam'] ?? [];
+        $catArr = $_POST['eval_catatan'] ?? [];
+
+        $evalSave = [];
+        foreach ($labels as $idx => $lbl) {
+            $evalSave[] = [
+                'hasil' => trim($hasilArr[$idx] ?? ''),
+                'tgljam' => trim($tglArr[$idx] ?? ''),
+                'catatan' => trim($catArr[$idx] ?? '')
+            ];
+        }
+
+        $chkSave = [];
+        for ($i = 1; $i <= 7; $i++) {
+            $chkSave['e' . $i . '_status'] = trim($_POST['e' . $i . '_status'] ?? '');
+            $chkSave['e' . $i . '_catatan'] = trim($_POST['e' . $i . '_catatan'] ?? '');
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'tgl_jam_evaluasi' => trim($_POST['tgl_jam_evaluasi'] ?? ''),
+            'tgl_masuk' => trim($_POST['tgl_masuk'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'diagnosis_rute_transmisi' => trim($_POST['diagnosis_rute_transmisi'] ?? ''),
+            'evaluasi_json' => json_encode($evalSave),
+            'checklist_json' => json_encode($chkSave),
+            'keputusan_keluar' => trim($_POST['keputusan_keluar'] ?? ''),
+            'status_kewaspadaan' => trim($_POST['status_kewaspadaan'] ?? ''),
+            'status_kewaspadaan_ket' => trim($_POST['status_kewaspadaan_ket'] ?? ''),
+            'tujuan' => trim($_POST['tujuan'] ?? ''),
+            'dasar_keputusan' => trim($_POST['dasar_keputusan'] ?? ''),
+            'instruksi_target_evaluasi' => trim($_POST['instruksi_target_evaluasi'] ?? ''),
+            'tl_edukasi' => isset($_POST['tl_edukasi']) ? 1 : 0,
+            'tl_sbar' => isset($_POST['tl_sbar']) ? 1 : 0,
+            'tl_cppt' => isset($_POST['tl_cppt']) ? 1 : 0,
+            'tl_pembersihan_terminal' => isset($_POST['tl_pembersihan_terminal']) ? 1 : 0,
+            'dpjp_nama' => trim($_POST['dpjp_nama'] ?? ''),
+            'dpjp_jam' => trim($_POST['dpjp_jam'] ?? ''),
+            'ttd_dpjp' => !empty($_POST['ttd_dpjp']) ? $_POST['ttd_dpjp'] : null,
+            'ppi_nama' => trim($_POST['ppi_nama'] ?? ''),
+            'ppi_jam' => trim($_POST['ppi_jam'] ?? ''),
+            'ppi_catatan' => trim($_POST['ppi_catatan'] ?? ''),
+            'petugas_penerima_nama' => trim($_POST['petugas_penerima_nama'] ?? ''),
+            'petugas_penerima_jam' => trim($_POST['petugas_penerima_jam'] ?? ''),
+            'ttd_petugas_penerima' => !empty($_POST['ttd_petugas_penerima']) ? $_POST['ttd_petugas_penerima'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Lembar Penilaian Kriteria Keluar Ruang Isolasi berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_kriteria_keluar_isolasi')->save($data);
+            $latestSaved = $this->db('rm_kriteria_keluar_isolasi')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Lembar Penilaian Kriteria Keluar Ruang Isolasi berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'isolasikeluarmanage']));
+    }
+
+    public function anyIsolasikeluarsave()
+    {
+        return $this->postIsolasikeluarsave();
+    }
+
+    public function anyIsolasikeluarhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->delete();
+            $this->notify('success', 'Data Kriteria Keluar Ruang Isolasi berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'isolasikeluarmanage']));
+    }
+
+    public function getIsolasikeluarhapus()
+    {
+        return $this->anyIsolasikeluarhapus();
+    }
+
+    public function anyIsolasikeluarcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('isolasikeluarcetak');
+        }
+
+        $data = $this->db('rm_kriteria_keluar_isolasi')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('isolasikeluarcetak');
+        }
+
+        $labels = $this->getIsolasiKeluarParamLabels();
+        $parsedEval = !empty($data['evaluasi_json']) ? json_decode($data['evaluasi_json'], true) : [];
+        $parsedChk = !empty($data['checklist_json']) ? json_decode($data['checklist_json'], true) : [];
+        $chk = array_merge($this->getDefaultIsolasiKeluarChecklist(), is_array($parsedChk) ? $parsedChk : []);
+
+        $evalRows1 = [];
+        $evalRows2 = [];
+        foreach ($labels as $idx => $lbl) {
+            $row = [
+                'label' => $lbl,
+                'hasil' => $parsedEval[$idx]['hasil'] ?? '',
+                'tgljam' => $parsedEval[$idx]['tgljam'] ?? '',
+                'catatan' => $parsedEval[$idx]['catatan'] ?? ''
+            ];
+            if ($idx < 18) {
+                $evalRows1[] = $row;
+            } else {
+                $evalRows2[] = $row;
+            }
+        }
+
+        foreach (['ttd_dpjp', 'ttd_petugas_penerima'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $norm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
+        $norm = str_pad($norm, 6, '0', STR_PAD_LEFT);
+        $rm = [
+            'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+            'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+            'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+        ];
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dpjp'] = $this->sanitizeSignatureValue($data['ttd_dpjp'] ?? '', true);
+        $tte_ttd_dpjp = $this->resolveEsignature('isolasi_keluar_dpjp', [$id, $data['no_rawat'] ?? ''], 'DPJP', $data['ttd_dpjp'] ?? '');
+        $data['ttd_petugas_penerima'] = $this->sanitizeSignatureValue($data['ttd_petugas_penerima'] ?? '', true);
+        $tte_ttd_petugas_penerima = $this->resolveEsignature('isolasi_keluar_penerima', [$id, $data['no_rawat'] ?? ''], 'Petugas Penerima', $data['ttd_petugas_penerima'] ?? '');
+
+        $html = $this->draw('kriteria_keluar_isolasi/cetak.html', [
+            'data' => $data,
+            'evalRows1' => $evalRows1,
+            'evalRows2' => $evalRows2,
+            'chk' => $chk,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dpjp' => $tte_ttd_dpjp['qr_data_uri'] ?? '',
+            'qr_petugas_penerima' => $tte_ttd_petugas_penerima['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 8,
+                'margin_bottom' => 12,
+                'margin_footer' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'Kriteria_Keluar_Isolasi_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getIsolasikeluarcetak()
+    {
+        return $this->anyIsolasikeluarcetak();
+    }
+
+    public function postIsolasikeluarcetak()
+    {
+        return $this->anyIsolasikeluarcetak();
+    }
+
+    // ============================================================
+    // RM.RI 05B - INTERVENSI DAN PENGKAJIAN ULANG NYERI
+    // ============================================================
+
+    public function anyRi05bmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_ri05b_intervensi_nyeri');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%');
+        }
+
+        $rows = $query->desc('id')->toArray();
+        foreach ($rows as &$r) {
+            $recs = !empty($r['records_json']) ? json_decode($r['records_json'], true) : [];
+            $recs = is_array($recs) ? $recs : [];
+            $r['jumlah_baris'] = count($recs);
+            $last = !empty($recs) ? end($recs) : [];
+            $r['skor_terakhir'] = $last['skor_nyeri'] ?? '-';
+            $r['tgl_terakhir'] = $last['tgl_jam'] ?? '-';
+        }
+
+        return $this->draw('ri05b_intervensi_nyeri/manage.html', [
+            'data' => $rows,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getRi05bmanage()
+    {
+        return $this->anyRi05bmanage();
+    }
+
+    public function anyRi05bform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_ri05b_intervensi_nyeri')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->oneArray();
+            $records = !empty($data['records_json']) ? json_decode($data['records_json'], true) : [];
+            if (!is_array($records) || empty($records)) {
+                $records = [[
+                    'tgl_jam' => date('d/m/y H:i'), 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                    'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                    'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                    'waktu_kaji_ulang' => ''
+                ]];
+            }
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('kamar_inap', 'kamar_inap.no_rawat = reg_periksa.no_rawat')
+                    ->leftJoin('kamar', 'kamar.kd_kamar = kamar_inap.kd_kamar')
+                    ->leftJoin('bangsal', 'bangsal.kd_bangsal = kamar.kd_bangsal')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir',
+                        'bangsal.nm_bangsal'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'instalasi_unit' => !empty($pasien['nm_bangsal']) ? $pasien['nm_bangsal'] : 'Instalasi Rawat Inap',
+                'ttd_perawat' => ''
+            ];
+            $records = [[
+                'tgl_jam' => date('d/m/y H:i'), 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                'waktu_kaji_ulang' => ''
+            ]];
+        }
+
+        $petugas = $this->db('petugas')->where('status', '1')->toArray();
+
+        return $this->draw('ri05b_intervensi_nyeri/form.html', [
+            'data' => $data,
+            'records' => $records,
+            'petugas' => $petugas
+        ]);
+    }
+
+    public function getRi05bform()
+    {
+        return $this->anyRi05bform();
+    }
+
+    public function postRi05bgetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->leftJoin('kamar_inap', 'kamar_inap.no_rawat = reg_periksa.no_rawat')
+            ->leftJoin('kamar', 'kamar.kd_kamar = kamar_inap.kd_kamar')
+            ->leftJoin('bangsal', 'bangsal.kd_bangsal = kamar.kd_bangsal')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.tgl_lahir',
+                'bangsal.nm_bangsal'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyRi05bgetpasien()
+    {
+        return $this->postRi05bgetpasien();
+    }
+
+    public function postRi05bsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+        $tglJamArr = $_POST['rec_tgl_jam'] ?? [];
+        $skorArr = $_POST['rec_skor_nyeri'] ?? [];
+        $tdArr = $_POST['rec_td'] ?? [];
+        $nadiArr = $_POST['rec_nadi'] ?? [];
+        $napasArr = $_POST['rec_napas'] ?? [];
+        $suhuArr = $_POST['rec_suhu'] ?? [];
+        $obatArr = $_POST['rec_nama_obat'] ?? [];
+        $dosisArr = $_POST['rec_dosis_frekuensi'] ?? [];
+        $ruteArr = $_POST['rec_rute'] ?? [];
+        $nonFarmArr = $_POST['rec_non_farmakologi'] ?? [];
+        $perawatArr = $_POST['rec_perawat_nama'] ?? [];
+        $parafArr = $_POST['rec_perawat_paraf'] ?? [];
+        $kajiUlangArr = $_POST['rec_waktu_kaji_ulang'] ?? [];
+
+        $records = [];
+        if (is_array($tglJamArr)) {
+            foreach ($tglJamArr as $i => $tj) {
+                $row = [
+                    'tgl_jam' => trim($tj ?? ''),
+                    'skor_nyeri' => trim($skorArr[$i] ?? ''),
+                    'td' => trim($tdArr[$i] ?? ''),
+                    'nadi' => trim($nadiArr[$i] ?? ''),
+                    'napas' => trim($napasArr[$i] ?? ''),
+                    'suhu' => trim($suhuArr[$i] ?? ''),
+                    'nama_obat' => trim($obatArr[$i] ?? ''),
+                    'dosis_frekuensi' => trim($dosisArr[$i] ?? ''),
+                    'rute' => trim($ruteArr[$i] ?? ''),
+                    'non_farmakologi' => trim($nonFarmArr[$i] ?? ''),
+                    'perawat_nama' => trim($perawatArr[$i] ?? ''),
+                    'perawat_paraf' => trim($parafArr[$i] ?? ''),
+                    'waktu_kaji_ulang' => trim($kajiUlangArr[$i] ?? '')
+                ];
+                if (implode('', $row) !== '') {
+                    $records[] = $row;
+                }
+            }
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'instalasi_unit' => trim($_POST['instalasi_unit'] ?? ''),
+            'records_json' => json_encode($records),
+            'ttd_perawat' => !empty($_POST['ttd_perawat']) ? $_POST['ttd_perawat'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'RM.RI 05B Intervensi dan Pengkajian Ulang Nyeri berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_ri05b_intervensi_nyeri')->save($data);
+            $latestSaved = $this->db('rm_ri05b_intervensi_nyeri')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'RM.RI 05B Intervensi dan Pengkajian Ulang Nyeri berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'ri05bmanage']));
+    }
+
+    public function anyRi05bsave()
+    {
+        return $this->postRi05bsave();
+    }
+
+    public function anyRi05bhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->delete();
+            $this->notify('success', 'Data RM.RI 05B berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'ri05bmanage']));
+    }
+
+    public function getRi05bhapus()
+    {
+        return $this->anyRi05bhapus();
+    }
+
+    public function anyRi05bcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('ri05bcetak');
+        }
+
+        $data = $this->db('rm_ri05b_intervensi_nyeri')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('ri05bcetak');
+        }
+
+        if (!empty($data['ttd_perawat']) && strpos($data['ttd_perawat'], 'data:image/svg+xml;utf8,') === 0) {
+            $svgRaw = substr($data['ttd_perawat'], strlen('data:image/svg+xml;utf8,'));
+            $data['ttd_perawat'] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+        }
+
+        $records = !empty($data['records_json']) ? json_decode($data['records_json'], true) : [];
+        if (!is_array($records)) {
+            $records = [];
+        }
+
+        $totalRows = max(16, count($records));
+        $paddedRows = [];
+        for ($i = 0; $i < $totalRows; $i++) {
+            if (isset($records[$i])) {
+                $r = $records[$i];
+                $r['has_data'] = true;
+                $paddedRows[] = $r;
+            } else {
+                $paddedRows[] = [
+                    'has_data' => false,
+                    'tgl_jam' => '', 'skor_nyeri' => '', 'td' => '', 'nadi' => '',
+                    'napas' => '', 'suhu' => '', 'nama_obat' => '', 'dosis_frekuensi' => '',
+                    'rute' => '', 'non_farmakologi' => '', 'perawat_nama' => '', 'perawat_paraf' => '',
+                    'waktu_kaji_ulang' => ''
+                ];
+            }
+        }
+
+        $rawRm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($rawRm !== '') {
+            $norm = str_pad($rawRm, 6, '0', STR_PAD_LEFT);
+            $rm = [
+                'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+                'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+                'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+            ];
+        } else {
+            $rm = ['rm0' => '', 'rm1' => '', 'rm2' => '', 'rm3' => '', 'rm4' => '', 'rm5' => ''];
+        }
+
+        if (!empty($data['tgl_lahir']) && $data['tgl_lahir'] !== '0000-00-00') {
+            $data['tgl_lahir_fmt'] = date('d-m-Y', strtotime($data['tgl_lahir']));
+        } else {
+            $data['tgl_lahir_fmt'] = $data['tgl_lahir'] ?? '';
+        }
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_perawat'] = $this->sanitizeSignatureValue($data['ttd_perawat'] ?? '', true);
+        $tte_ttd_perawat = $this->resolveEsignature('ri05b_perawat', [$id, $data['no_rawat'] ?? ''], 'Perawat Pelaksana', $data['ttd_perawat'] ?? '');
+
+        $html = $this->draw('ri05b_intervensi_nyeri/cetak.html', [
+            'data' => $data,
+            'paddedRows' => $paddedRows,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_perawat' => $tte_ttd_perawat['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 8,
+                'margin_right' => 8,
+                'margin_top' => 6,
+                'margin_bottom' => 8,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'RM_RI05B_Intervensi_Nyeri_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getRi05bcetak()
+    {
+        return $this->anyRi05bcetak();
+    }
+
+    public function postRi05bcetak()
+    {
+        return $this->anyRi05bcetak();
+    }
+
+    // ============================================================
+    // FORM DOKTER PENANGGUNG JAWAB PELAYANAN (DPJP)
+    // ============================================================
+
+    public function anyFormdpjpmanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_form_dpjp_pelayanan');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('dpjp', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('form_dpjp_pelayanan/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getFormdpjpmanage()
+    {
+        return $this->anyFormdpjpmanage();
+    }
+
+    public function anyFormdpjpform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_form_dpjp_pelayanan')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->oneArray();
+            $tim = !empty($data['tim_dpjp_json']) ? json_decode($data['tim_dpjp_json'], true) : [];
+            $rb = !empty($data['rawat_bersama_json']) ? json_decode($data['rawat_bersama_json'], true) : [];
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.tgl_lahir',
+                        'dokter.nm_dokter'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'tgl_lahir' => $pasien['tgl_lahir'] ?? '',
+                'diagnosa' => '',
+                'dpjp' => $pasien['nm_dokter'] ?? '',
+                'ttd_dpjp' => '',
+                'rawat_dpjp_utama' => $pasien['nm_dokter'] ?? '',
+                'rawat_dpjp_utama_tgl' => date('d-m-Y'),
+                'peralihan_dpjp_utama' => '',
+                'ttd_peralihan_utama' => '',
+                'peralihan_dpjp_baru' => '',
+                'ttd_peralihan_baru' => '',
+                'peralihan_tanggal' => '',
+                'peralihan_alasan' => ''
+            ];
+            $tim = [];
+            $rb = [];
+        }
+
+        if (!is_array($tim)) { $tim = []; }
+        while (count($tim) < 2) {
+            $tim[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        if (!is_array($rb)) { $rb = []; }
+        while (count($rb) < 4) {
+            $rb[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+        return $this->draw('form_dpjp_pelayanan/form.html', [
+            'data' => $data,
+            'tim' => $tim,
+            'rb' => $rb,
+            'dokter' => $dokter
+        ]);
+    }
+
+    public function getFormdpjpform()
+    {
+        return $this->anyFormdpjpform();
+    }
+
+    public function postFormdpjpgetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.tgl_lahir',
+                'dokter.nm_dokter'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyFormdpjpgetpasien()
+    {
+        return $this->postFormdpjpgetpasien();
+    }
+
+    public function postFormdpjpsave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $timNama = $_POST['tim_nama'] ?? [];
+        $timTgl = $_POST['tim_tanggal'] ?? [];
+        $timList = [];
+        if (is_array($timNama)) {
+            foreach ($timNama as $i => $nm) {
+                $timList[] = [
+                    'nama' => trim($nm ?? ''),
+                    'tanggal' => trim($timTgl[$i] ?? '')
+                ];
+            }
+        }
+
+        $rbNama = $_POST['rb_nama'] ?? [];
+        $rbTgl = $_POST['rb_tanggal'] ?? [];
+        $rbList = [];
+        if (is_array($rbNama)) {
+            foreach ($rbNama as $i => $nm) {
+                $rbList[] = [
+                    'nama' => trim($nm ?? ''),
+                    'tanggal' => trim($rbTgl[$i] ?? '')
+                ];
+            }
+        }
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
+            'diagnosa' => trim($_POST['diagnosa'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'ttd_dpjp' => !empty($_POST['ttd_dpjp']) ? $_POST['ttd_dpjp'] : null,
+            'tim_dpjp_json' => json_encode($timList),
+            'rawat_dpjp_utama' => trim($_POST['rawat_dpjp_utama'] ?? ''),
+            'rawat_dpjp_utama_tgl' => trim($_POST['rawat_dpjp_utama_tgl'] ?? ''),
+            'rawat_bersama_json' => json_encode($rbList),
+            'peralihan_dpjp_utama' => trim($_POST['peralihan_dpjp_utama'] ?? ''),
+            'ttd_peralihan_utama' => !empty($_POST['ttd_peralihan_utama']) ? $_POST['ttd_peralihan_utama'] : null,
+            'peralihan_dpjp_baru' => trim($_POST['peralihan_dpjp_baru'] ?? ''),
+            'ttd_peralihan_baru' => !empty($_POST['ttd_peralihan_baru']) ? $_POST['ttd_peralihan_baru'] : null,
+            'peralihan_tanggal' => trim($_POST['peralihan_tanggal'] ?? ''),
+            'peralihan_alasan' => trim($_POST['peralihan_alasan'] ?? ''),
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Form Dokter Penanggung Jawab Pelayanan (DPJP) berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_form_dpjp_pelayanan')->save($data);
+            $latestSaved = $this->db('rm_form_dpjp_pelayanan')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Form Dokter Penanggung Jawab Pelayanan (DPJP) berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'formdpjpmanage']));
+    }
+
+    public function anyFormdpjpsave()
+    {
+        return $this->postFormdpjpsave();
+    }
+
+    public function anyFormdpjphapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->delete();
+            $this->notify('success', 'Data Form DPJP berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'formdpjpmanage']));
+    }
+
+    public function getFormdpjphapus()
+    {
+        return $this->anyFormdpjphapus();
+    }
+
+    public function anyFormdpjpcetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('formdpjpcetak');
+        }
+
+        $data = $this->db('rm_form_dpjp_pelayanan')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('formdpjpcetak');
+        }
+
+        foreach (['ttd_dpjp', 'ttd_peralihan_utama', 'ttd_peralihan_baru'] as $ttdField) {
+            if (!empty($data[$ttdField]) && strpos($data[$ttdField], 'data:image/svg+xml;utf8,') === 0) {
+                $svgRaw = substr($data[$ttdField], strlen('data:image/svg+xml;utf8,'));
+                $data[$ttdField] = 'data:image/svg+xml;base64,' . base64_encode($svgRaw);
+            }
+        }
+
+        $tim = !empty($data['tim_dpjp_json']) ? json_decode($data['tim_dpjp_json'], true) : [];
+        if (!is_array($tim)) { $tim = []; }
+        while (count($tim) < 2) {
+            $tim[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        $rb = !empty($data['rawat_bersama_json']) ? json_decode($data['rawat_bersama_json'], true) : [];
+        if (!is_array($rb)) { $rb = []; }
+        while (count($rb) < 4) {
+            $rb[] = ['nama' => '', 'tanggal' => ''];
+        }
+
+        $rawRm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($rawRm !== '') {
+            $norm = str_pad($rawRm, 6, '0', STR_PAD_LEFT);
+            $rm = [
+                'rm0' => $norm[0] ?? '', 'rm1' => $norm[1] ?? '',
+                'rm2' => $norm[2] ?? '', 'rm3' => $norm[3] ?? '',
+                'rm4' => $norm[4] ?? '', 'rm5' => $norm[5] ?? ''
+            ];
+        } else {
+            $rm = ['rm0' => '', 'rm1' => '', 'rm2' => '', 'rm3' => '', 'rm4' => '', 'rm5' => ''];
+        }
+
+        if (!empty($data['tgl_lahir']) && $data['tgl_lahir'] !== '0000-00-00') {
+            $data['tgl_lahir_fmt'] = date('d-m-Y', strtotime($data['tgl_lahir']));
+        } else {
+            $data['tgl_lahir_fmt'] = $data['tgl_lahir'] ?? '';
+        }
+
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+        $kop_img = $is_pdf ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+
+        $data['ttd_dpjp'] = $this->sanitizeSignatureValue($data['ttd_dpjp'] ?? '', true);
+        $tte_ttd_dpjp = $this->resolveEsignature('form_dpjp_utama', [$id, $data['no_rawat'] ?? ''], 'DPJP Utama', $data['ttd_dpjp'] ?? '');
+        $data['ttd_peralihan_utama'] = $this->sanitizeSignatureValue($data['ttd_peralihan_utama'] ?? '', true);
+        $tte_ttd_peralihan_utama = $this->resolveEsignature('form_dpjp_peralihan_utama', [$id, $data['no_rawat'] ?? ''], 'DPJP Sebelumnya', $data['ttd_peralihan_utama'] ?? '');
+        $data['ttd_peralihan_baru'] = $this->sanitizeSignatureValue($data['ttd_peralihan_baru'] ?? '', true);
+        $tte_ttd_peralihan_baru = $this->resolveEsignature('form_dpjp_peralihan_baru', [$id, $data['no_rawat'] ?? ''], 'DPJP Peralihan', $data['ttd_peralihan_baru'] ?? '');
+
+        $html = $this->draw('form_dpjp_pelayanan/cetak.html', [
+            'data' => $data,
+            'tim' => $tim,
+            'rb' => $rb,
+            'rm' => $rm,
+            'kop_img' => $kop_img,
+            'qr_dpjp' => $tte_ttd_dpjp['qr_data_uri'] ?? '',
+            'qr_peralihan_utama' => $tte_ttd_peralihan_utama['qr_data_uri'] ?? '',
+            'qr_peralihan_baru' => $tte_ttd_peralihan_baru['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ]);
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 14,
+                'margin_right' => 14,
+                'margin_top' => 10,
+                'margin_bottom' => 10,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'Form_DPJP_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getFormdpjpcetak()
+    {
+        return $this->anyFormdpjpcetak();
+    }
+
+    public function postFormdpjpcetak()
+    {
+        return $this->anyFormdpjpcetak();
+    }
+
+    // ============================================================
+    // FORM LEMBAR OBSERVASI INTENSIVE CARE UNIT (ICU) - 2 HALAMAN
+    // ============================================================
+
+    private function getObservasiIcuDefinitions()
+    {
+        $hours = ['07','08','09','10','11','12','13','14','15','16','17','18','19','20','21','22','23','00','01','02','03','04','05','06'];
+
+        $p1Sections = [
+            'top' => [
+                'title' => '',
+                'rows' => [
+                    ['key' => 'gambaran_ekg', 'label' => 'GAMBARAN EKG', 'custom_label' => false, 'red_text' => true],
+                    ['key' => 'spo2', 'label' => 'SATURASI OKSIGEN / SpO₂ (%)', 'custom_label' => false, 'red_text' => true],
+                ]
+            ],
+            'neuro' => [
+                'title' => 'NEUROLOGIS DAN NYERI',
+                'rows' => [
+                    ['key' => 'gcs_e', 'label' => 'GLASGOW COMA SCALE - E :', 'custom_label' => false],
+                    ['key' => 'gcs_v', 'label' => 'GLASGOW COMA SCALE - V :', 'custom_label' => false],
+                    ['key' => 'gcs_m', 'label' => 'GLASGOW COMA SCALE - M :', 'custom_label' => false],
+                    ['key' => 'kesadaran', 'label' => 'KESADARAN', 'custom_label' => false],
+                    ['key' => 'skala_nyeri_cvp', 'label' => 'SKALA NYERI / CVP', 'custom_label' => false],
+                ]
+            ],
+            'ventilasi' => [
+                'title' => 'VENTILASI',
+                'rows' => [
+                    ['key' => 'vent_tipe', 'label' => 'TIPE', 'custom_label' => false],
+                    ['key' => 'vent_rr', 'label' => 'RR (x/menit)', 'custom_label' => false],
+                    ['key' => 'vent_ie', 'label' => 'I:E RATIO', 'custom_label' => false],
+                    ['key' => 'vent_tv', 'label' => 'TV (mL)', 'custom_label' => false],
+                    ['key' => 'vent_mv', 'label' => 'MV (L/menit)', 'custom_label' => false],
+                    ['key' => 'vent_ipl', 'label' => 'IPL', 'custom_label' => false],
+                    ['key' => 'vent_peep', 'label' => 'PEEP (cmH₂O)', 'custom_label' => false],
+                    ['key' => 'vent_fio2', 'label' => 'FiO₂ (%)', 'custom_label' => false],
+                    ['key' => 'vent_peak', 'label' => 'PEAK PRESSURE (cmH₂O)', 'custom_label' => false],
+                    ['key' => 'ett_diameter', 'label' => 'ETT : DIAMETER (mm)', 'custom_label' => false],
+                    ['key' => 'ett_kedalaman', 'label' => 'ETT : KEDALAMAN (cm)', 'custom_label' => false],
+                ]
+            ],
+            'intake' => [
+                'title' => 'INTAKE | Cairan, nutrisi, transfusi, dan obat',
+                'rows' => [
+                    ['key' => 'transfusi_1', 'label' => 'TRANSFUSI I', 'custom_label' => true],
+                    ['key' => 'transfusi_2', 'label' => 'TRANSFUSI II', 'custom_label' => true],
+                    ['key' => 'transfusi_3', 'label' => 'TRANSFUSI III', 'custom_label' => true],
+                    ['key' => 'nutrisi_1', 'label' => 'NUTRISI 1', 'custom_label' => true],
+                    ['key' => 'nutrisi_2', 'label' => 'NUTRISI 2', 'custom_label' => true],
+                    ['key' => 'nutrisi_3', 'label' => 'NUTRISI 3', 'custom_label' => true],
+                    ['key' => 'ivfd_1', 'label' => 'IVFD 1', 'custom_label' => true],
+                    ['key' => 'ivfd_2', 'label' => 'IVFD 2', 'custom_label' => true],
+                    ['key' => 'ivfd_3', 'label' => 'IVFD 3', 'custom_label' => true],
+                    ['key' => 'ivfd_4', 'label' => 'IVFD 4', 'custom_label' => true],
+                    ['key' => 'syringe_1', 'label' => 'OBAT SYRINGE P. 1', 'custom_label' => true],
+                    ['key' => 'syringe_2', 'label' => 'OBAT SYRINGE P. 2', 'custom_label' => true],
+                    ['key' => 'syringe_3', 'label' => 'OBAT SYRINGE P. 3', 'custom_label' => true],
+                    ['key' => 'syringe_4', 'label' => 'OBAT SYRINGE P. 4', 'custom_label' => true],
+                    ['key' => 'syringe_5', 'label' => 'OBAT SYRINGE P. 5', 'custom_label' => true],
+                    ['key' => 'syringe_6', 'label' => 'OBAT SYRINGE P. 6', 'custom_label' => true],
+                    ['key' => 'obat_1', 'label' => 'OBAT-OBATAN 1', 'custom_label' => true],
+                    ['key' => 'obat_2', 'label' => 'OBAT-OBATAN 2', 'custom_label' => true],
+                    ['key' => 'obat_3', 'label' => 'OBAT-OBATAN 3', 'custom_label' => true],
+                    ['key' => 'obat_4', 'label' => 'OBAT-OBATAN 4', 'custom_label' => true],
+                    ['key' => 'kumulatif_intake', 'label' => 'KUMULATIF INTAKE (mL)', 'custom_label' => false, 'highlight' => true],
+                ]
+            ],
+            'output' => [
+                'title' => 'OUTPUT | Seluruh pengeluaran cairan (mL)',
+                'rows' => [
+                    ['key' => 'out_urine', 'label' => 'URINE', 'custom_label' => false],
+                    ['key' => 'out_ngt', 'label' => 'NGT', 'custom_label' => false],
+                    ['key' => 'out_bab', 'label' => 'BAB', 'custom_label' => false],
+                    ['key' => 'out_drain_1', 'label' => 'DRAIN I', 'custom_label' => false],
+                    ['key' => 'out_drain_2', 'label' => 'DRAIN II', 'custom_label' => false],
+                    ['key' => 'out_drain_3', 'label' => 'DRAIN III', 'custom_label' => false],
+                    ['key' => 'out_iwl', 'label' => 'IWL', 'custom_label' => false],
+                    ['key' => 'out_m', 'label' => 'M', 'custom_label' => false],
+                    ['key' => 'out_jumlah_1jam', 'label' => 'JUMLAH 1 JAM', 'custom_label' => false],
+                    ['key' => 'out_jumlah_kumulatif', 'label' => 'JUMLAH KUMULATIF', 'custom_label' => false],
+                    ['key' => 'total_output_24jam', 'label' => 'TOTAL OUTPUT 24 JAM (mL)', 'custom_label' => false, 'highlight' => true],
+                    ['key' => 'keseimbangan_cairan', 'label' => 'KESEIMBANGAN CAIRAN (INTAKE - OUTPUT)', 'custom_label' => false, 'highlight' => true],
+                ]
+            ]
+        ];
+
+        $tindakanItems = [
+            1 => 'Head up 30–45° (sesuai indikasi)',
+            2 => 'Oral hygiene dengan chlorhexidine sesuai indikasi',
+            3 => 'Evaluasi sedasi / analgesia',
+            4 => 'Profilaksis DVT sesuai indikasi',
+            5 => 'Profilaksis stress ulcer sesuai indikasi',
+            6 => 'Memandikan pasien',
+            7 => 'Miring kanan / kiri',
+            8 => 'Memasang / merawat akses invasif',
+            9 => 'Suction / bronchial washing sesuai indikasi',
+            10 => 'Perawatan ETT / NGT / kateter',
+            11 => 'Memberikan injeksi / obat IV / SC / IC',
+            12 => 'Memberikan diet oral / enteral / parenteral',
+            13 => 'Perawatan luka',
+            14 => 'Melakukan nebulizer'
+        ];
+
+        $labSerialDefaults = [
+            1 => 'Gula darah',
+            2 => 'Darah rutin',
+            3 => 'Analisis gas darah',
+            4 => '',
+            5 => '',
+            6 => ''
+        ];
+
+        $penunjangDefaults = [
+            1 => 'EKG serial',
+            2 => 'Pemeriksaan Radiologi',
+            3 => '',
+            4 => 'Kultur',
+            5 => 'Pemeriksaan lain',
+            6 => 'Data laboratorium hasil / nilai kritis',
+            7 => 'Data laboratorium hasil / nilai kritis'
+        ];
+
+        $bundleIskItems = [
+            1 => 'Pemasangan kateter sesuai indikasi',
+            2 => 'Teknik aseptik dan APD yang tepat',
+            3 => 'Evaluasi kebutuhan kateter setiap hari',
+            4 => 'Posisi urine bag di bawah kandung kemih',
+            5 => 'Hindari kontak urine bag dengan lantai',
+            6 => 'Kebersihan tangan saat manipulasi',
+            7 => 'Perawatan meatus secara rutin',
+            8 => 'Fiksasi kateter dan aliran urine lancar',
+            9 => 'Kosongkan urine bag sebelum 2/3 penuh',
+            10 => 'Pertahankan sistem drainase tertutup'
+        ];
+
+        $bundleCvcItems = [
+            1 => 'Kebersihan tangan sebelum tindakan',
+            2 => 'Teknik aseptik dan barriere maksimal',
+            3 => 'Antisepsis kulit sesuai protokol',
+            4 => 'Evaluasi kebutuhan CVC setiap hari',
+            5 => 'Inspeksi lokasi insersi: nyeri/merah/pus',
+            6 => 'Perawatan balutan dan dressing',
+            7 => 'Disinfeksi konektor sebelum akses',
+            8 => 'Penggantian set sesuai indikasi'
+        ];
+
+        return [
+            'hours' => $hours,
+            'p1Sections' => $p1Sections,
+            'tindakanItems' => $tindakanItems,
+            'labSerialDefaults' => $labSerialDefaults,
+            'penunjangDefaults' => $penunjangDefaults,
+            'bundleIskItems' => $bundleIskItems,
+            'bundleCvcItems' => $bundleCvcItems
+        ];
+    }
+
+    private function buildHemodinamikSvg($hemo, $hours)
+    {
+        $w = 576; // 24 * 24
+        $hTop = 120; // 10 bands * 12
+        $hBot = 72;  // 6 bands * 12
+        $hTotal = $hTop + $hBot;
+        $colW = 24;
+
+        $svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' . $w . '" height="' . $hTotal . '" viewBox="0 0 ' . $w . ' ' . $hTotal . '">';
+        $svg .= '<rect x="0" y="0" width="' . $w . '" height="' . $hTotal . '" fill="#ffffff"/>';
+
+        // Fine sub-grid lines (4 subdivisions per hour = every 6px, vertical; 3 subdivisions per band = every 4px, horizontal)
+        for ($x = 6; $x < $w; $x += 6) {
+            if ($x % $colW !== 0) {
+                $svg .= '<line x1="' . $x . '" y1="0" x2="' . $x . '" y2="' . $hTotal . '" stroke="#e6ece8" stroke-width="0.4"/>';
+            }
+        }
+        for ($y = 4; $y < $hTotal; $y += 4) {
+            if ($y % 12 !== 0) {
+                $svg .= '<line x1="0" y1="' . $y . '" x2="' . $w . '" y2="' . $y . '" stroke="#e6ece8" stroke-width="0.4"/>';
+            }
+        }
+        // Main band horizontal lines (every 12px)
+        for ($y = 12; $y < $hTotal; $y += 12) {
+            $sw = ($y === $hTop) ? '1.1' : '0.6';
+            $sc = ($y === $hTop) ? '#333333' : '#b8c2bc';
+            $svg .= '<line x1="0" y1="' . $y . '" x2="' . $w . '" y2="' . $y . '" stroke="' . $sc . '" stroke-width="' . $sw . '"/>';
+        }
+        // Main hour vertical lines (every 24px)
+        for ($i = 1; $i < 24; $i++) {
+            $x = $i * $colW;
+            $svg .= '<line x1="' . $x . '" y1="0" x2="' . $x . '" y2="' . $hTotal . '" stroke="#777777" stroke-width="0.65"/>';
+        }
+        $svg .= '<rect x="0" y="0" width="' . $w . '" height="' . $hTotal . '" fill="none" stroke="#111111" stroke-width="0.9"/>';
+
+        // Helper functions to map clinical values onto Y coordinates
+        // Top chart: Y=0 -> HR 200 / T 42 / RR 100; Y=120 -> HR 0 / T 32 / RR 0
+        $mapHr = function ($v) use ($hTop) {
+            $val = max(0, min(200, (float)$v));
+            return round($hTop - ($val / 200.0) * $hTop, 1);
+        };
+        $mapSuhu = function ($v) use ($hTop) {
+            $val = max(32, min(42, (float)$v));
+            return round($hTop - (($val - 32.0) / 10.0) * $hTop, 1);
+        };
+        $mapRr = function ($v) use ($hTop) {
+            $val = max(0, min(100, (float)$v));
+            return round($hTop - ($val / 100.0) * $hTop, 1);
+        };
+        // Bottom chart: Y=120 -> BP/MAP 300; Y=192 -> BP/MAP 0 (6 bands of 50 = 300)
+        $mapBp = function ($v) use ($hTop, $hBot) {
+            $val = max(0, min(300, (float)$v));
+            return round($hTop + $hBot - ($val / 300.0) * $hBot, 1);
+        };
+
+        $drawSeries = function ($seriesMap, $mapper, $color, $markerType = 'circle') use (&$svg, $hours, $colW) {
+            $pts = [];
+            foreach ($hours as $idx => $hr) {
+                $raw = isset($seriesMap[$hr]) ? trim((string)$seriesMap[$hr]) : '';
+                if ($raw !== '' && is_numeric($raw)) {
+                    $cx = round($idx * $colW + ($colW / 2), 1);
+                    $cy = $mapper((float)$raw);
+                    $pts[] = ['x' => $cx, 'y' => $cy];
+                }
+            }
+            if (count($pts) > 1) {
+                $poly = [];
+                foreach ($pts as $p) {
+                    $poly[] = $p['x'] . ',' . $p['y'];
+                }
+                $svg .= '<polyline points="' . implode(' ', $poly) . '" fill="none" stroke="' . $color . '" stroke-width="1.2"/>';
+            }
+            foreach ($pts as $p) {
+                if ($markerType === 'v_down') {
+                    $svg .= '<polyline points="' . ($p['x'] - 2.5) . ',' . ($p['y'] - 2.5) . ' ' . $p['x'] . ',' . ($p['y'] + 1.5) . ' ' . ($p['x'] + 2.5) . ',' . ($p['y'] - 2.5) . '" fill="none" stroke="' . $color . '" stroke-width="1.2"/>';
+                } elseif ($markerType === 'v_up') {
+                    $svg .= '<polyline points="' . ($p['x'] - 2.5) . ',' . ($p['y'] + 2.5) . ' ' . $p['x'] . ',' . ($p['y'] - 1.5) . ' ' . ($p['x'] + 2.5) . ',' . ($p['y'] + 2.5) . '" fill="none" stroke="' . $color . '" stroke-width="1.2"/>';
+                } elseif ($markerType === 'cross') {
+                    $svg .= '<line x1="' . ($p['x'] - 2) . '" y1="' . ($p['y'] - 2) . '" x2="' . ($p['x'] + 2) . '" y2="' . ($p['y'] + 2) . '" stroke="' . $color . '" stroke-width="1.1"/>';
+                    $svg .= '<line x1="' . ($p['x'] - 2) . '" y1="' . ($p['y'] + 2) . '" x2="' . ($p['x'] + 2) . '" y2="' . ($p['y'] - 2) . '" stroke="' . $color . '" stroke-width="1.1"/>';
+                } else {
+                    $svg .= '<circle cx="' . $p['x'] . '" cy="' . $p['y'] . '" r="2" fill="' . $color . '"/>';
+                }
+            }
+        };
+
+        $drawSeries($hemo['hr'] ?? [], $mapHr, '#c0392b', 'circle');
+        $drawSeries($hemo['suhu'] ?? [], $mapSuhu, '#1f618d', 'cross');
+        $drawSeries($hemo['rr'] ?? [], $mapRr, '#1e8449', 'circle');
+        $drawSeries($hemo['td_sistolik'] ?? [], $mapBp, '#111111', 'v_down');
+        $drawSeries($hemo['td_diastolik'] ?? [], $mapBp, '#111111', 'v_up');
+        $drawSeries($hemo['map'] ?? [], $mapBp, '#1e8449', 'circle');
+
+        // Connect systolic and diastolic vertical bar per hour if both exist
+        foreach ($hours as $idx => $hr) {
+            $sys = isset($hemo['td_sistolik'][$hr]) ? trim((string)$hemo['td_sistolik'][$hr]) : '';
+            $dia = isset($hemo['td_diastolik'][$hr]) ? trim((string)$hemo['td_diastolik'][$hr]) : '';
+            if ($sys !== '' && $dia !== '' && is_numeric($sys) && is_numeric($dia)) {
+                $cx = round($idx * $colW + ($colW / 2), 1);
+                $y1 = $mapBp((float)$sys);
+                $y2 = $mapBp((float)$dia);
+                $svg .= '<line x1="' . $cx . '" y1="' . $y1 . '" x2="' . $cx . '" y2="' . $y2 . '" stroke="#555555" stroke-width="0.7" stroke-dasharray="1.5,1.5"/>';
+            }
+        }
+
+        $svg .= '</svg>';
+        return 'data:image/svg+xml;base64,' . base64_encode($svg);
+    }
+
+    public function anyObservasiicumanage()
+    {
+        $cari = trim($_GET['cari'] ?? '');
+        $query = $this->db('rm_lembar_observasi_icu');
+
+        if (!empty($cari)) {
+            $query->where('no_rawat', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('no_rkm_medis', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('nama_pasien', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('dpjp', 'LIKE', '%' . $cari . '%')
+                  ->orWhere('ruang_bed', 'LIKE', '%' . $cari . '%');
+        }
+
+        $data = $query->desc('id')->toArray();
+
+        return $this->draw('lembar_observasi_icu/manage.html', [
+            'data' => $data,
+            'cari' => $cari
+        ]);
+    }
+
+    public function getObservasiicumanage()
+    {
+        return $this->anyObservasiicumanage();
+    }
+
+    private function prepareObservasiIcuViewData($data)
+    {
+        $defs = $this->getObservasiIcuDefinitions();
+        $hours = $defs['hours'];
+
+        $p1Raw = !empty($data['page1_json']) ? json_decode($data['page1_json'], true) : [];
+        if (!is_array($p1Raw)) { $p1Raw = []; }
+        $p2Raw = !empty($data['page2_json']) ? json_decode($data['page2_json'], true) : [];
+        if (!is_array($p2Raw)) { $p2Raw = []; }
+
+        $hemoKeys = [
+            'td_sistolik' => 'TD Sistolik (mmHg)',
+            'td_diastolik' => 'TD Diastolik (mmHg)',
+            'map' => 'MAP (mmHg)',
+            'hr' => 'HR / Nadi (x/mnt)',
+            'suhu' => 'Suhu / T (°C)',
+            'rr' => 'RR (x/mnt)',
+            'cvp' => 'CVP (cmH₂O)'
+        ];
+        $hemoRows = [];
+        foreach ($hemoKeys as $hKey => $hLabel) {
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = [
+                    'hr' => $hr,
+                    'val' => $p1Raw['hemodinamik'][$hKey][$hr] ?? ''
+                ];
+            }
+            $hemoRows[] = [
+                'key' => $hKey,
+                'label' => $hLabel,
+                'cells' => $cells
+            ];
+        }
+
+        $p1Sections = [];
+        foreach ($defs['p1Sections'] as $secKey => $sec) {
+            $rowsOut = [];
+            foreach ($sec['rows'] as $r) {
+                $rKey = $r['key'];
+                $savedRow = $p1Raw['rows'][$rKey] ?? [];
+                $customName = $savedRow['label'] ?? '';
+                $displayLabel = $r['label'];
+                if (!empty($r['custom_label']) && $customName !== '') {
+                    $displayLabel = $r['label'] . ': ' . $customName;
+                }
+                $cells = [];
+                foreach ($hours as $hr) {
+                    $cells[] = [
+                        'hr' => $hr,
+                        'val' => $savedRow[$hr] ?? ''
+                    ];
+                }
+                $rowsOut[] = [
+                    'key' => $rKey,
+                    'base_label' => $r['label'],
+                    'custom_name' => $customName,
+                    'display_label' => $displayLabel,
+                    'has_custom_label' => !empty($r['custom_label']),
+                    'highlight' => !empty($r['highlight']),
+                    'red_text' => !empty($r['red_text']),
+                    'cells' => $cells
+                ];
+            }
+            $p1Sections[] = [
+                'key' => $secKey,
+                'title' => $sec['title'],
+                'has_title' => ($sec['title'] !== ''),
+                'rows' => $rowsOut
+            ];
+        }
+
+        $tindakanRows = [];
+        foreach ($defs['tindakanItems'] as $idx => $tLabel) {
+            $saved = $p2Raw['tindakan'][(string)$idx] ?? [];
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = ['hr' => $hr, 'val' => $saved[$hr] ?? ''];
+            }
+            $tindakanRows[] = [
+                'no' => $idx,
+                'label' => $tLabel,
+                'cells' => $cells,
+                'jam' => $saved['jam'] ?? '',
+                'paraf' => $saved['paraf'] ?? ''
+            ];
+        }
+
+        $labSerialRows = [];
+        foreach ($defs['labSerialDefaults'] as $idx => $defLabel) {
+            $saved = $p2Raw['lab_serial'][(string)$idx] ?? [];
+            $lbl = isset($saved['label']) && $saved['label'] !== '' ? $saved['label'] : $defLabel;
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = ['hr' => $hr, 'val' => $saved[$hr] ?? ''];
+            }
+            $labSerialRows[] = [
+                'no' => $idx,
+                'label' => $lbl,
+                'is_editable_label' => ($idx >= 4),
+                'cells' => $cells,
+                'jam' => $saved['jam'] ?? ''
+            ];
+        }
+
+        $penunjangRows = [];
+        foreach ($defs['penunjangDefaults'] as $idx => $defLabel) {
+            $saved = $p2Raw['penunjang'][(string)$idx] ?? [];
+            $lbl = isset($saved['label']) && $saved['label'] !== '' ? $saved['label'] : $defLabel;
+            $cells = [];
+            foreach ($hours as $hr) {
+                $cells[] = ['hr' => $hr, 'val' => $saved[$hr] ?? ''];
+            }
+            $penunjangRows[] = [
+                'no' => $idx,
+                'label' => $lbl,
+                'is_editable_label' => ($idx === 3 || $idx >= 5),
+                'cells' => $cells
+            ];
+        }
+
+        $cairanDefault = [
+            'masalah' => '', 'status_nutrisi' => '', 'bb' => '', 'total_kalori' => '',
+            'target_cairan' => '', 'balance_cairan' => '',
+            'enteral_vol' => '', 'enteral_kalori' => '', 'enteral_protein' => '', 'enteral_lemak' => '',
+            'parenteral_vol' => '', 'parenteral_kalori' => '', 'parenteral_protein' => '', 'parenteral_lemak' => '',
+            'alat_terpasang' => '', 'ukuran' => '', 'lokasi' => '', 'tanggal' => ''
+        ];
+        $cairan = array_merge($cairanDefault, is_array($p2Raw['cairan_nutrisi'] ?? null) ? $p2Raw['cairan_nutrisi'] : []);
+
+        $catatanSaved = is_array($p2Raw['catatan'] ?? null) ? $p2Raw['catatan'] : [];
+        $catatanPrint = [];
+        for ($i = 0; $i < 22; $i++) {
+            $row = $catatanSaved[$i] ?? [];
+            $catatanPrint[] = [
+                'idx' => $i,
+                'jam_dokter' => $row['jam_dokter'] ?? '',
+                'instruksi_dokter' => $row['instruksi_dokter'] ?? '',
+                'jam_p1' => $row['jam_p1'] ?? '',
+                'catatan_p1' => $row['catatan_p1'] ?? '',
+                'jam_p2' => $row['jam_p2'] ?? '',
+                'catatan_p2' => $row['catatan_p2'] ?? '',
+                'jam_p3' => $row['jam_p3'] ?? '',
+                'catatan_p3' => $row['catatan_p3'] ?? ''
+            ];
+        }
+        $catatanForm = array_slice($catatanPrint, 0, max(6, count($catatanSaved)));
+
+        $apache = array_merge(['aps' => '', 'usia' => '', 'kronis' => '', 'total' => ''], is_array($p2Raw['apache'] ?? null) ? $p2Raw['apache'] : []);
+        $bps = array_merge(['wajah' => '', 'ekstremitas' => '', 'ventilator' => '', 'total' => ''], is_array($p2Raw['bps'] ?? null) ? $p2Raw['bps'] : []);
+        $morse = array_merge([
+            'riwayat_jatuh' => '', 'diagnosis_sekunder' => '', 'alat_bantu' => '',
+            'terapi_iv' => '', 'gaya_berjalan' => '', 'status_mental' => '', 'total' => ''
+        ], is_array($p2Raw['morse'] ?? null) ? $p2Raw['morse'] : []);
+        $ccpot = array_merge([
+            'wajah' => '', 'tubuh' => '', 'ventilator' => '', 'vokalisasi' => '', 'otot' => '', 'total' => ''
+        ], is_array($p2Raw['ccpot'] ?? null) ? $p2Raw['ccpot'] : []);
+
+        $bundleIsk = [];
+        foreach ($defs['bundleIskItems'] as $idx => $lbl) {
+            $val = $p2Raw['bundle_isk'][(string)$idx] ?? '';
+            $bundleIsk[] = ['no' => $idx, 'label' => $lbl, 'val' => $val];
+        }
+        $bundleCvc = [];
+        foreach ($defs['bundleCvcItems'] as $idx => $lbl) {
+            $val = $p2Raw['bundle_cvc'][(string)$idx] ?? '';
+            $bundleCvc[] = ['no' => $idx, 'label' => $lbl, 'val' => $val];
+        }
+
+        $gcsRingkasan = array_merge(['e' => '', 'v' => '', 'm' => '', 'total' => ''], is_array($p2Raw['gcs_ringkasan'] ?? null) ? $p2Raw['gcs_ringkasan'] : []);
+        $nrsSedasi = $p2Raw['nrs_sedasi'] ?? '';
+
+        $hemoSvg = $this->buildHemodinamikSvg($p1Raw['hemodinamik'] ?? [], $hours);
+
+        return [
+            'hours' => $hours,
+            'hemoRows' => $hemoRows,
+            'hemoSvg' => $hemoSvg,
+            'p1Sections' => $p1Sections,
+            'tindakanRows' => $tindakanRows,
+            'labSerialRows' => $labSerialRows,
+            'penunjangRows' => $penunjangRows,
+            'cairan' => $cairan,
+            'catatanPrint' => $catatanPrint,
+            'catatanForm' => $catatanForm,
+            'apache' => $apache,
+            'bps' => $bps,
+            'morse' => $morse,
+            'ccpot' => $ccpot,
+            'bundleIsk' => $bundleIsk,
+            'bundleCvc' => $bundleCvc,
+            'gcsRingkasan' => $gcsRingkasan,
+            'nrsSedasi' => $nrsSedasi
+        ];
+    }
+
+    public function anyObservasiicuform()
+    {
+        $id = trim($_GET['id'] ?? '');
+        $no_rawat = trim($_GET['no_rawat'] ?? '');
+        if (empty($id) && !empty($no_rawat) && empty($_GET['new'])) {
+            $existingRow = $this->db('rm_lembar_observasi_icu')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+            if ($existingRow && !empty($existingRow['id'])) {
+                $id = (string)$existingRow['id'];
+            }
+        }
+
+        if (!empty($id)) {
+            $data = $this->db('rm_lembar_observasi_icu')->where('id', $id)->oneArray();
+        } else {
+            $pasien = [];
+            if (!empty($no_rawat)) {
+                $pasien = $this->db('reg_periksa')
+                    ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->select([
+                        'reg_periksa.no_rawat',
+                        'reg_periksa.no_rkm_medis',
+                        'reg_periksa.tgl_registrasi',
+                        'reg_periksa.umurdaftar',
+                        'pasien.nm_pasien',
+                        'pasien.jk',
+                        'pasien.alamat',
+                        'pasien.gol_darah',
+                        'dokter.nm_dokter'
+                    ])->oneArray() ?: [];
+            }
+
+            $data = [
+                'id' => '',
+                'no_rawat' => $pasien['no_rawat'] ?? $no_rawat,
+                'no_rkm_medis' => $pasien['no_rkm_medis'] ?? '',
+                'nama_pasien' => $pasien['nm_pasien'] ?? '',
+                'jk' => $pasien['jk'] ?? '',
+                'umur' => $pasien['umurdaftar'] ?? '',
+                'alamat' => $pasien['alamat'] ?? '',
+                'tb' => '',
+                'bb' => '',
+                'tbw' => '',
+                'tanggal' => date('Y-m-d'),
+                'tanggal_mrs' => $pasien['tgl_registrasi'] ?? date('Y-m-d'),
+                'tanggal_masuk_icu' => date('Y-m-d'),
+                'hari_icu' => '1',
+                'golongan_darah' => $pasien['gol_darah'] ?? '',
+                'risiko_jatuh' => 'Sedang',
+                'diagnosa' => '',
+                'dpjp' => $pasien['nm_dokter'] ?? '',
+                'kiriman_dari' => '',
+                'kelas' => 'ICU',
+                'tanggal_observasi' => date('Y-m-d'),
+                'jam_mulai' => '07:00',
+                'ruang_bed' => 'ICU / Bed 01',
+                'keterangan' => '',
+                'page1_json' => '',
+                'page2_json' => '',
+                'nama_petugas' => '',
+                'ttd_petugas' => ''
+            ];
+        }
+
+        $viewVars = $this->prepareObservasiIcuViewData($data);
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+        return $this->draw('lembar_observasi_icu/form.html', array_merge([
+            'data' => $data,
+            'dokter' => $dokter
+        ], $viewVars));
+    }
+
+    public function getObservasiicuform()
+    {
+        return $this->anyObservasiicuform();
+    }
+
+    public function postObservasiicugetpasien()
+    {
+        header('Content-Type: application/json');
+        $keyword = trim($_POST['no_rawat'] ?? '');
+
+        if (empty($keyword)) {
+            echo json_encode(['status' => 'error', 'message' => 'No. Rawat / No. RM kosong']);
+            exit();
+        }
+
+        $query = $this->db('reg_periksa')
+            ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+            ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+            ->select([
+                'reg_periksa.no_rawat',
+                'reg_periksa.no_rkm_medis',
+                'reg_periksa.tgl_registrasi',
+                'reg_periksa.umurdaftar',
+                'pasien.nm_pasien',
+                'pasien.jk',
+                'pasien.alamat',
+                'pasien.gol_darah',
+                'dokter.nm_dokter'
+            ]);
+
+        if (strpos($keyword, '/') !== false) {
+            $pasien = $query->where('reg_periksa.no_rawat', $keyword)->oneArray();
+        } else {
+            $pasien = $query->where('reg_periksa.no_rkm_medis', $keyword)->desc('reg_periksa.tgl_registrasi')->oneArray();
+        }
+
+        if ($pasien) {
+            echo json_encode(['status' => 'success', 'data' => $pasien]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+        }
+        exit();
+    }
+
+    public function anyObservasiicugetpasien()
+    {
+        return $this->postObservasiicugetpasien();
+    }
+
+    public function postObservasiicusave()
+    {
+        $id = trim($_POST['id'] ?? '');
+
+        $hemoIn = $_POST['hemo'] ?? [];
+        $p1RowsIn = $_POST['p1_rows'] ?? [];
+        $p1Data = [
+            'hemodinamik' => is_array($hemoIn) ? $hemoIn : [],
+            'rows' => is_array($p1RowsIn) ? $p1RowsIn : []
+        ];
+
+        $catatanList = [];
+        $catIn = $_POST['catatan'] ?? [];
+        if (is_array($catIn)) {
+            foreach ($catIn as $cRow) {
+                if (!is_array($cRow)) { continue; }
+                $cleanRow = [
+                    'jam_dokter' => trim($cRow['jam_dokter'] ?? ''),
+                    'instruksi_dokter' => trim($cRow['instruksi_dokter'] ?? ''),
+                    'jam_p1' => trim($cRow['jam_p1'] ?? ''),
+                    'catatan_p1' => trim($cRow['catatan_p1'] ?? ''),
+                    'jam_p2' => trim($cRow['jam_p2'] ?? ''),
+                    'catatan_p2' => trim($cRow['catatan_p2'] ?? ''),
+                    'jam_p3' => trim($cRow['jam_p3'] ?? ''),
+                    'catatan_p3' => trim($cRow['catatan_p3'] ?? '')
+                ];
+                if (implode('', $cleanRow) !== '') {
+                    $catatanList[] = $cleanRow;
+                }
+            }
+        }
+
+        $p2Data = [
+            'tindakan' => is_array($_POST['tindakan'] ?? null) ? $_POST['tindakan'] : [],
+            'lab_serial' => is_array($_POST['lab_serial'] ?? null) ? $_POST['lab_serial'] : [],
+            'penunjang' => is_array($_POST['penunjang'] ?? null) ? $_POST['penunjang'] : [],
+            'cairan_nutrisi' => is_array($_POST['cairan'] ?? null) ? $_POST['cairan'] : [],
+            'catatan' => $catatanList,
+            'apache' => is_array($_POST['apache'] ?? null) ? $_POST['apache'] : [],
+            'bps' => is_array($_POST['bps'] ?? null) ? $_POST['bps'] : [],
+            'morse' => is_array($_POST['morse'] ?? null) ? $_POST['morse'] : [],
+            'ccpot' => is_array($_POST['ccpot'] ?? null) ? $_POST['ccpot'] : [],
+            'bundle_isk' => is_array($_POST['bundle_isk'] ?? null) ? $_POST['bundle_isk'] : [],
+            'bundle_cvc' => is_array($_POST['bundle_cvc'] ?? null) ? $_POST['bundle_cvc'] : [],
+            'gcs_ringkasan' => is_array($_POST['gcs_ringkasan'] ?? null) ? $_POST['gcs_ringkasan'] : [],
+            'nrs_sedasi' => trim($_POST['nrs_sedasi'] ?? '')
+        ];
+
+        $nullIfEmptyDate = function ($v) {
+            $v = trim((string)$v);
+            return ($v === '' || $v === '0000-00-00') ? null : $v;
+        };
+
+        $data = [
+            'no_rawat' => trim($_POST['no_rawat'] ?? ''),
+            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
+            'jk' => trim($_POST['jk'] ?? ''),
+            'umur' => trim($_POST['umur'] ?? ''),
+            'alamat' => trim($_POST['alamat'] ?? ''),
+            'tb' => trim($_POST['tb'] ?? ''),
+            'bb' => trim($_POST['bb'] ?? ''),
+            'tbw' => trim($_POST['tbw'] ?? ''),
+            'tanggal' => $nullIfEmptyDate($_POST['tanggal'] ?? ''),
+            'tanggal_mrs' => $nullIfEmptyDate($_POST['tanggal_mrs'] ?? ''),
+            'tanggal_masuk_icu' => $nullIfEmptyDate($_POST['tanggal_masuk_icu'] ?? ''),
+            'hari_icu' => trim($_POST['hari_icu'] ?? ''),
+            'golongan_darah' => trim($_POST['golongan_darah'] ?? ''),
+            'risiko_jatuh' => trim($_POST['risiko_jatuh'] ?? ''),
+            'diagnosa' => trim($_POST['diagnosa'] ?? ''),
+            'dpjp' => trim($_POST['dpjp'] ?? ''),
+            'kiriman_dari' => trim($_POST['kiriman_dari'] ?? ''),
+            'kelas' => trim($_POST['kelas'] ?? ''),
+            'tanggal_observasi' => $nullIfEmptyDate($_POST['tanggal_observasi'] ?? ''),
+            'jam_mulai' => trim($_POST['jam_mulai'] ?? ''),
+            'ruang_bed' => trim($_POST['ruang_bed'] ?? ''),
+            'keterangan' => trim($_POST['keterangan'] ?? ''),
+            'page1_json' => json_encode($p1Data),
+            'page2_json' => json_encode($p2Data),
+            'nama_petugas' => trim($_POST['nama_petugas'] ?? ''),
+            'ttd_petugas' => !empty($_POST['ttd_petugas']) ? $_POST['ttd_petugas'] : null,
+            'updated_at' => date('Y-m-d H:i:s')
+        ];
+
+        if (!empty($id)) {
+            $this->db('rm_lembar_observasi_icu')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $msg = 'Form Lembar Observasi ICU berhasil diperbarui.';
+        } else {
+            $data['created_at'] = date('Y-m-d H:i:s');
+            $this->db('rm_lembar_observasi_icu')->save($data);
+            $latestSaved = $this->db('rm_lembar_observasi_icu')->where('no_rawat', $data['no_rawat'] ?? '')->desc('id')->oneArray();
+            $savedId = (int)($latestSaved['id'] ?? 0);
+            $msg = 'Form Lembar Observasi ICU berhasil disimpan.';
+        }
+
+        $isAjaxSave = !empty($_POST['ajax_save']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjaxSave) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'success', 'last_id' => $savedId, 'message' => $msg], JSON_UNESCAPED_UNICODE);
+            exit();
+        }
+        $this->notify('success', $msg);
+        redirect(url([ADMIN, 'form_rme', 'observasiicumanage']));
+    }
+
+    public function anyObservasiicusave()
+    {
+        return $this->postObservasiicusave();
+    }
+
+    public function anyObservasiicuhapus()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($id)) {
+            $this->db('rm_lembar_observasi_icu')->where('id', $id)->delete();
+            $this->notify('success', 'Data Lembar Observasi ICU berhasil dihapus.');
+        }
+        redirect(url([ADMIN, 'form_rme', 'observasiicumanage']));
+    }
+
+    public function getObservasiicuhapus()
+    {
+        return $this->anyObservasiicuhapus();
+    }
+
+    public function anyObservasiicucetak()
+    {
+        $id = trim($_GET['id'] ?? '');
+        if (!empty($_POST) || empty($id)) {
+            return $this->renderLiveCetakPreview('observasiicucetak');
+        }
+
+        $data = $this->db('rm_lembar_observasi_icu')->where('id', $id)->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('observasiicucetak');
+        }
+
+        if (!empty($data['ttd_petugas']) && strpos($data['ttd_petugas'], 'data:image/svg+xml;utf8,') === 0) {
+            $svgRaw = substr($data['ttd_petugas'], strlen('data:image/svg+xml;utf8,'));
+            $data['ttd_petugas'] = 'data:image/svg+xml;base64,' . base64_encode(rawurldecode($svgRaw));
+        }
+
+        foreach (['tanggal', 'tanggal_mrs', 'tanggal_masuk_icu', 'tanggal_observasi'] as $dtField) {
+            if (!empty($data[$dtField]) && $data[$dtField] !== '0000-00-00') {
+                $data[$dtField . '_fmt'] = date('d-m-Y', strtotime($data[$dtField]));
+            } else {
+                $data[$dtField . '_fmt'] = '';
+            }
+        }
+
+        $viewVars = $this->prepareObservasiIcuViewData($data);
+        $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
+
+        $logo_left = $is_pdf
+            ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_pemprov_kalsel.png' : url('assets/img/logo_pemprov_kalsel.png'))
+            : url('assets/img/logo_pemprov_kalsel.png');
+        $logo_right = $is_pdf
+            ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/logo_gha_rsgm.png' : url('assets/img/logo_gha_rsgm.png'))
+            : url('assets/img/logo_gha_rsgm.png');
+
+        $data['ttd_petugas'] = $this->sanitizeSignatureValue($data['ttd_petugas'] ?? '', true);
+        $tte_ttd_petugas = $this->resolveEsignature('observasi_icu_petugas', [$id, $data['no_rawat'] ?? ''], 'Perawat ICU', $data['ttd_petugas'] ?? '');
+
+        $html = $this->draw('lembar_observasi_icu/cetak.html', array_merge([
+            'data' => $data,
+            'logo_left' => $logo_left,
+            'logo_right' => $logo_right,
+            'qr_petugas' => $tte_ttd_petugas['qr_data_uri'] ?? '',
+            'is_mpdf' => $is_pdf
+        ], $viewVars));
+
+        if ($is_pdf) {
+            @ini_set('display_errors', '0');
+            $autoloadPath = (defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2)) . '/vendor/autoload.php';
+            if (file_exists($autoloadPath)) { require_once $autoloadPath; }
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => [210, 330], // F4 / Folio portrait so full 24h ICU chart fits cleanly per page
+                'orientation' => 'P',
+                'margin_left' => 6,
+                'margin_right' => 6,
+                'margin_top' => 5,
+                'margin_bottom' => 5,
+                'default_font' => 'arial'
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $clean_no_rawat = str_replace('/', '_', $data['no_rawat']);
+            if ($this->finishMpdfOutput($mpdf, 'Lembar_Observasi_ICU_' . $clean_no_rawat . '.pdf', 'I')) return;
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function getObservasiicucetak()
+    {
+        return $this->anyObservasiicucetak();
+    }
+
+    public function postObservasiicucetak()
+    {
+        return $this->anyObservasiicucetak();
+    }
+
 
 }

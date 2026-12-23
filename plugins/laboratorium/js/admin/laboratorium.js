@@ -114,6 +114,13 @@ $("#rincian").on("click","#cetak_hasil", function(event){
   window.open(baseURL + '/laboratorium/cetakhasil?no_rawat=' + encodeURIComponent(no_rawat) + '&status=' + encodeURIComponent(status) + '&t=' + mlite.token);
 });
 
+$("#rincian").on("click","#cetak_kuitansi_lab", function(event){
+  var baseURL = mlite.url + '/' + mlite.admin;
+  event.preventDefault();
+  var no_rawat = $('input:text[name=no_rawat]').val() || $('input[name=no_rawat]').val();
+  window.open(baseURL + '/laboratorium/cetakkuitansi?no_rawat=' + encodeURIComponent(no_rawat) + '&t=' + mlite.token);
+});
+
 $("#rincian").on("click",".cetak_hasil", function(event){
   var baseURL = mlite.url + '/' + mlite.admin;
   event.preventDefault();

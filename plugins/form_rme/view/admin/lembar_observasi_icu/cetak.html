@@ -1,0 +1,759 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="utf-8">
+    <title>LEMBAR OBSERVASI INTENSIVE CARE UNIT (ICU) - {$data.no_rawat}</title>
+    <style>
+        @page {
+            size: 210mm 330mm;
+            margin: 5mm 6mm 5mm 6mm;
+        }
+        * {
+            box-sizing: border-box;
+        }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 6.2pt;
+            line-height: 1.15;
+            color: #000;
+            margin: 0;
+            padding: 0;
+        }
+        {if: empty($is_mpdf)}
+        @media screen {
+            body {
+                background-color: #e9ecef !important;
+                padding: 15px 0 !important;
+            }
+            .page {
+                background: #fff !important;
+                width: 210mm;
+                min-height: 320mm;
+                margin: 0 auto 20px auto !important;
+                padding: 5mm 6mm !important;
+                box-shadow: 0 2px 12px rgba(0,0,0,0.18) !important;
+            }
+        }
+        {/if}
+        .no-print-toolbar {
+            width: 100%;
+            max-width: 210mm;
+            margin: 0 auto 12px auto;
+            padding: 8px 14px;
+            background: #1b4332;
+            color: #fff;
+            border-radius: 4px;
+        }
+        .btn-toolbar {
+            padding: 5px 12px;
+            border-radius: 3px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 11px;
+            text-decoration: none;
+            display: inline-block;
+        }
+        .btn-print { background: #2d6a4f; color: #fff; }
+        .btn-pdf { background: #d62828; color: #fff; margin-left: 5px; }
+        .btn-close { background: #6c757d; color: #fff; margin-left: 5px; }
+        {if: empty($is_mpdf)}
+        @media print {
+            .no-print-toolbar { display: none !important; }
+            body { background: transparent !important; padding: 0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+            .page { box-shadow: none !important; margin: 0 !important; padding: 0 !important; width: 100% !important; }
+            .page-break { page-break-before: always; }
+        }
+        {/if}
+
+        table.tbl-full {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        table.tbl-id td {
+            border: 0.7px solid #444;
+            padding: 2px 4px;
+            font-size: 6.2pt;
+            vertical-align: middle;
+        }
+        .u-line {
+            border-bottom: 0.6px solid #333;
+            display: inline-block;
+            min-width: 55px;
+            padding: 0 2px;
+            font-weight: bold;
+        }
+        table.tbl-obs {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+        table.tbl-obs td, table.tbl-obs th {
+            border: 0.55px solid #555;
+            padding: 1.1px 2px;
+            font-size: 5.4pt;
+            line-height: 1.08;
+            vertical-align: middle;
+            overflow: hidden;
+        }
+        table.tbl-obs tr.green-hdr td {
+            background-color: #146c43;
+            color: #ffffff;
+            font-weight: bold;
+            font-size: 5.8pt;
+            padding: 1.8px 4px;
+        }
+        table.tbl-obs tr.mint-row td {
+            background-color: #e2f0e8;
+            font-weight: bold;
+        }
+        table.tbl-p2 {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+        table.tbl-p2 th {
+            border: 0.55px solid #333;
+            background-color: #d8eadf;
+            font-weight: bold;
+            font-size: 5.1pt;
+            padding: 1.2px 2px;
+            text-align: center;
+        }
+        table.tbl-p2 td {
+            border: 0.55px solid #444;
+            font-size: 5.1pt;
+            padding: 1px 2px;
+            line-height: 1.08;
+            vertical-align: middle;
+        }
+        .p2-sec-title {
+            text-align: center;
+            font-weight: bold;
+            font-size: 6.1pt;
+            margin: 2.5px 0 1px 0;
+            letter-spacing: 0.2px;
+        }
+        table.tbl-ref {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        table.tbl-ref th, table.tbl-ref td {
+            border: 0.55px solid #333;
+            padding: 1px 2px;
+            font-size: 4.7pt;
+            line-height: 1.06;
+            vertical-align: middle;
+        }
+        table.tbl-ref th {
+            background-color: #eef5f0;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+
+    {if: empty($is_mpdf)}
+    <div class="no-print-toolbar">
+        <button onclick="window.print()" class="btn-toolbar btn-print">Cetak Dokumen (2 Halaman)</button>
+        <a href="{?=url([ADMIN, 'form_rme', 'observasiicucetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf">Export PDF</a>
+        <button onclick="window.close()" class="btn-toolbar btn-close">Tutup</button>
+    </div>
+    {/if}
+
+    <!-- ================================================================== -->
+    <!-- HALAMAN 1 (DEPAN): LEMBAR OBSERVASI INTENSIVE CARE UNIT (ICU)      -->
+    <!-- ================================================================== -->
+    <div class="page">
+        <!-- HEADER LOGO & JUDUL -->
+        <table class="tbl-full" style="margin-bottom: 3px;">
+            <tr>
+                <td width="16%" align="center" style="vertical-align: middle;">
+                    <img src="{$logo_left}" alt="Logo Pemprov" style="height: 44px; width: auto;">
+                </td>
+                <td width="68%" align="center" style="vertical-align: middle;">
+                    <div style="font-size: 8pt; font-weight: bold;">PEMERINTAH PROVINSI KALIMANTAN SELATAN</div>
+                    <div style="font-size: 8.5pt; font-weight: bold;">RUMAH SAKIT GIGI DAN MULUT GUSTI HASAN AMAN</div>
+                    <div style="font-size: 10.5pt; font-weight: bold; margin-top: 2px;">LEMBAR OBSERVASI INTENSIVE CARE UNIT (ICU)</div>
+                </td>
+                <td width="16%" align="center" style="vertical-align: middle;">
+                    <img src="{$logo_right}" alt="Logo RSGM" style="height: 42px; width: auto;">
+                </td>
+            </tr>
+        </table>
+
+        <!-- KOTAK IDENTITAS PASIEN (5 BARIS x 4 KOLOM) -->
+        <table class="tbl-full tbl-id" style="margin-bottom: 3px;">
+            <tr>
+                <td width="25%">No. RM : <strong>{$data.no_rkm_medis}</strong></td>
+                <td width="27%">Nama Pasien : <strong>{$data.nama_pasien}</strong></td>
+                <td width="24%">
+                    Jenis Kelamin :
+                    {if: $data.jk == 'L'}&#9745;{else}&#9744;{/if} L &nbsp;
+                    {if: $data.jk == 'P'}&#9745;{else}&#9744;{/if} P
+                </td>
+                <td width="24%">Umur : <strong>{$data.umur}</strong> tahun</td>
+            </tr>
+            <tr>
+                <td>Alamat : {$data.alamat}</td>
+                <td>TB : <strong>{$data.tb}</strong> cm &nbsp; BB : <strong>{$data.bb}</strong> kg &nbsp; TBW : <strong>{$data.tbw}</strong> kg</td>
+                <td>Tanggal : <strong>{$data.tanggal_fmt}</strong></td>
+                <td>Tanggal MRS : <strong>{$data.tanggal_mrs_fmt}</strong></td>
+            </tr>
+            <tr>
+                <td>Tanggal Masuk ICU : <strong>{$data.tanggal_masuk_icu_fmt}</strong></td>
+                <td>Hari ICU : <strong>{$data.hari_icu}</strong></td>
+                <td>Golongan Darah : <strong>{$data.golongan_darah}</strong></td>
+                <td>
+                    Risiko Jatuh :
+                    {if: $data.risiko_jatuh == 'Rendah'}&#9745;{else}&#9744;{/if} Rendah &nbsp;
+                    {if: $data.risiko_jatuh == 'Sedang'}&#9745;{else}&#9744;{/if} Sedang &nbsp;
+                    {if: $data.risiko_jatuh == 'Tinggi'}&#9745;{else}&#9744;{/if} Tinggi
+                </td>
+            </tr>
+            <tr>
+                <td>Diagnosa : <strong>{$data.diagnosa}</strong></td>
+                <td>Nama Dokter Penanggung Jawab : <strong>{$data.dpjp}</strong></td>
+                <td>Kiriman dari : <strong>{$data.kiriman_dari}</strong></td>
+                <td>Kelas : <strong>{$data.kelas}</strong></td>
+            </tr>
+            <tr>
+                <td>Tanggal observasi : <strong>{$data.tanggal_observasi_fmt}</strong></td>
+                <td>Jam mulai : <strong>{$data.jam_mulai}</strong></td>
+                <td>Ruang / Bed : <strong>{$data.ruang_bed}</strong></td>
+                <td>Keterangan : {$data.keterangan}</td>
+            </tr>
+        </table>
+
+        <div style="font-size: 6.2pt; font-weight: bold; margin: 2px 0 2px 0;">
+            PEMANTAUAN 24 JAM (07.00 - 06.00) &nbsp;|&nbsp; Tulis hasil observasi pada kolom jam terkait.
+        </div>
+
+        <!-- TABEL UTAMA PEMANTAUAN 24 JAM + GRAFIK HEMODINAMIK -->
+        <table class="tbl-obs">
+            <!-- Header Jam -->
+            <tr style="background-color: #f4f6f5;">
+                <th width="20.8%" style="text-align: left; padding-left: 4px; font-size: 5.5pt;">JAM</th>
+                {loop: $hours}
+                <th width="3.3%" style="text-align: center; font-size: 5.3pt;">{$value}</th>
+                {/loop}
+            </tr>
+
+            <!-- Area Skala Hemodinamik (Kiri) + Kertas Grafik SVG 24 Jam (Kanan) -->
+            <tr>
+                <td style="padding: 0; vertical-align: top;">
+                    <!-- Bagian Atas: CVP | HR | T | RR (10 pita) -->
+                    <table style="width: 100%; border-collapse: collapse; font-size: 4.6pt; text-align: center;">
+                        <tr style="height: 11px; font-weight: bold; border-bottom: 0.4px solid #aaa;">
+                            <td width="16%" style="border-right: 0.5px solid #666;">CVP</td>
+                            <td width="28%" style="border-right: 0.5px solid #666; color: #c0392b;">HR<br>200</td>
+                            <td width="24%" style="border-right: 0.5px solid #666; color: #1f618d;">T<br>41</td>
+                            <td width="32%" style="color: #1e8449;">RR<br>100</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">20</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">180</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">40</td>
+                            <td style="color: #1e8449;">90</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">&nbsp;</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">160</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">39</td>
+                            <td style="color: #1e8449;">80</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">16</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">140</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">38</td>
+                            <td style="color: #1e8449;">70</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">&nbsp;</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">120</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">37</td>
+                            <td style="color: #1e8449;">60</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">12</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">100</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">36</td>
+                            <td style="color: #1e8449;">50</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">&nbsp;</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">80</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">35</td>
+                            <td style="color: #1e8449;">40</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">8</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">60</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">34</td>
+                            <td style="color: #1e8449;">30</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">&nbsp;</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">40</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">33</td>
+                            <td style="color: #1e8449;">20</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.7px solid #333;">
+                            <td style="border-right: 0.5px solid #666;">4</td>
+                            <td style="border-right: 0.5px solid #666; color: #c0392b;">20</td>
+                            <td style="border-right: 0.5px solid #666; color: #1f618d;">32</td>
+                            <td style="color: #1e8449;">10</td>
+                        </tr>
+                    </table>
+                    <!-- Bagian Bawah: CVP | BP | MAP (6 pita) -->
+                    <table style="width: 100%; border-collapse: collapse; font-size: 4.6pt; text-align: center;">
+                        <tr style="height: 11px; font-weight: bold; border-bottom: 0.4px solid #ccc;">
+                            <td width="16%" style="border-right: 0.5px solid #666;">0</td>
+                            <td width="42%" style="border-right: 0.5px solid #666;">BP<br>250</td>
+                            <td width="42%" style="color: #1e8449;">MAP<br>250</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">&nbsp;</td>
+                            <td style="border-right: 0.5px solid #666;">200</td>
+                            <td style="color: #1e8449;">200</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">-4</td>
+                            <td style="border-right: 0.5px solid #666;">150</td>
+                            <td style="color: #1e8449;">150</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">&nbsp;</td>
+                            <td style="border-right: 0.5px solid #666;">100</td>
+                            <td style="color: #1e8449;">100</td>
+                        </tr>
+                        <tr style="height: 10px; border-bottom: 0.4px solid #ccc;">
+                            <td style="border-right: 0.5px solid #666;">-8</td>
+                            <td style="border-right: 0.5px solid #666;">50</td>
+                            <td style="color: #1e8449;">50</td>
+                        </tr>
+                        <tr style="height: 10px;">
+                            <td style="border-right: 0.5px solid #666;">&nbsp;</td>
+                            <td style="border-right: 0.5px solid #666;">0</td>
+                            <td style="color: #1e8449;">0</td>
+                        </tr>
+                    </table>
+                </td>
+                <td colspan="24" style="padding: 0; vertical-align: bottom;">
+                    <img src="{$hemoSvg}" alt="Grafik Hemodinamik 24 Jam" style="width: 156.8mm; height: 174px; display: block;">
+                </td>
+            </tr>
+
+            <!-- BARIS-BARIS SEKSI PEMANTAUAN HALAMAN 1 -->
+            {loop: $p1Sections}
+            {if: $value.has_title}
+            <tr class="green-hdr">
+                <td colspan="25">{$value.title}</td>
+            </tr>
+            {/if}
+            {loop: $value.rows as $r}
+            <tr {if: $r.highlight}class="mint-row"{/if}>
+                <td style="padding-left: 3px; {if: $r.red_text}color: #b02a37; font-weight: bold;{/if}">{$r.display_label}</td>
+                {loop: $r.cells as $c}
+                <td style="text-align: center;">{$c.val}</td>
+                {/loop}
+            </tr>
+            {/loop}
+            {/loop}
+        </table>
+
+        <div style="font-size: 5.5pt; margin-top: 2px; color: #222;">
+            Keterangan: Lembar muka observasi ICU, pencatatan per jam selama 24 jam. Grafik hemodinamik diisi dengan titik/garis dan diberi legenda parameter; semua volume cairan dalam mL.
+        </div>
+    </div>
+
+    <!-- ================================================================== -->
+    <!-- HALAMAN 2 (BELAKANG): TINDAKAN, LAB, CATATAN & SKOR KLINIS         -->
+    <!-- ================================================================== -->
+    {if: !empty($is_mpdf)}<pagebreak />{/if}
+    <div class="page page-break">
+        <!-- HEADER HALAMAN BELAKANG -->
+        <div style="text-align: center; font-weight: bold; font-size: 8.5pt; margin-bottom: 1px;">
+            RSGM GUSTI HASAN AMAN &nbsp;|&nbsp; LEMBAR OBSERVASI RAWAT INTENSIF — HALAMAN BELAKANG
+        </div>
+        <div style="text-align: center; font-size: 6pt; margin-bottom: 3px;">
+            No. RM: <span class="u-line">{$data.no_rkm_medis}</span> &nbsp;&nbsp;
+            Nama pasien: <span class="u-line" style="min-width: 110px;">{$data.nama_pasien}</span> &nbsp;&nbsp;
+            Tanggal: <span class="u-line">{$data.tanggal_observasi_fmt}</span> &nbsp;&nbsp;
+            Hari ICU: <span class="u-line" style="min-width: 28px;">{$data.hari_icu}</span>
+        </div>
+
+        <!-- 1. TINDAKAN KEPERAWATAN — JAM PELAKSANAAN -->
+        <div class="p2-sec-title">TINDAKAN KEPERAWATAN — JAM PELAKSANAAN</div>
+        <table class="tbl-p2">
+            <tr>
+                <th width="2.8%">No</th>
+                <th width="21.2%" style="text-align: left; padding-left: 3px;">Tindakan keperawatan</th>
+                {loop: $hours}
+                <th width="2.8%">{$value}</th>
+                {/loop}
+                <th width="4.4%">Jam</th>
+                <th width="4.4%">Paraf</th>
+            </tr>
+            {loop: $tindakanRows}
+            <tr>
+                <td style="text-align: center;">{$value.no}</td>
+                <td style="padding-left: 3px;">{$value.label}</td>
+                {loop: $value.cells as $c}
+                <td style="text-align: center;">{$c.val}</td>
+                {/loop}
+                <td style="text-align: center;">{$value.jam}</td>
+                <td style="text-align: center;">{$value.paraf}</td>
+            </tr>
+            {/loop}
+        </table>
+
+        <!-- 2. LABORATORIUM SERIAL -->
+        <div class="p2-sec-title">LABORATORIUM SERIAL</div>
+        <table class="tbl-p2" style="width: 95.6%;">
+            <tr>
+                <th width="2.9%">No</th>
+                <th width="22.2%" style="text-align: left; padding-left: 3px;">LABORATORIUM SERIAL</th>
+                {loop: $hours}
+                <th width="2.93%">{$value}</th>
+                {/loop}
+                <th width="4.6%">Jam</th>
+            </tr>
+            {loop: $labSerialRows}
+            <tr>
+                <td style="text-align: center;">{$value.no}</td>
+                <td style="padding-left: 3px;">{$value.label}</td>
+                {loop: $value.cells as $c}
+                <td style="text-align: center;">{$c.val}</td>
+                {/loop}
+                <td style="text-align: center;">{$value.jam}</td>
+            </tr>
+            {/loop}
+        </table>
+
+        <!-- 3. PEMERIKSAAN PENUNJANG DAN DATA LABORATORIUM -->
+        <div class="p2-sec-title">PEMERIKSAAN PENUNJANG DAN DATA LABORATORIUM</div>
+        <table class="tbl-p2">
+            <tr>
+                <th width="2.8%">No</th>
+                <th width="24.4%" style="text-align: left; padding-left: 3px;">Pemeriksaan / Hasil / Tanggal-Jam</th>
+                {loop: $hours}
+                <th width="3.03%">{$value}</th>
+                {/loop}
+            </tr>
+            {loop: $penunjangRows}
+            <tr>
+                <td style="text-align: center;">{$value.no}</td>
+                <td style="padding-left: 3px;">{$value.label}</td>
+                {loop: $value.cells as $c}
+                <td style="text-align: center;">{$c.val}</td>
+                {/loop}
+            </tr>
+            {/loop}
+        </table>
+
+        <!-- 4. CAIRAN DAN NUTRISI / ALAT TERPASANG -->
+        <div class="p2-sec-title">CAIRAN DAN NUTRISI / ALAT TERPASANG</div>
+        <table class="tbl-p2">
+            <tr>
+                <th width="26%" style="text-align: left; padding-left: 3px;">Masalah / status nutrisi</th>
+                <th width="14%" style="text-align: left; padding-left: 3px;">Enteral</th>
+                <th width="14%" style="text-align: left; padding-left: 3px;">Parenteral</th>
+                <th width="26%" style="text-align: left; padding-left: 3px;">Alat terpasang</th>
+                <th width="6.5%">Ukuran</th>
+                <th width="7%">Lokasi</th>
+                <th width="6.5%">Tanggal</th>
+            </tr>
+            <tr>
+                <td style="padding: 2px 4px; vertical-align: top;">
+                    Masalah: <strong>{$cairan.masalah}</strong> &nbsp; Status nutrisi: <strong>{$cairan.status_nutrisi}</strong><br>
+                    BB: <strong>{$cairan.bb}</strong> kg &nbsp; Total kalori: <strong>{$cairan.total_kalori}</strong> kkal/24 jam<br>
+                    Target cairan: <strong>{$cairan.target_cairan}</strong> mL/24 jam<br>
+                    Balance cairan: <strong>{$cairan.balance_cairan}</strong> mL/24 jam
+                </td>
+                <td style="padding: 2px 4px; vertical-align: top;">
+                    Volume: <strong>{$cairan.enteral_vol}</strong> mL<br>
+                    Kalori: <strong>{$cairan.enteral_kalori}</strong> kkal<br>
+                    Protein: <strong>{$cairan.enteral_protein}</strong> g<br>
+                    Lemak: <strong>{$cairan.enteral_lemak}</strong> g
+                </td>
+                <td style="padding: 2px 4px; vertical-align: top;">
+                    Volume: <strong>{$cairan.parenteral_vol}</strong> mL<br>
+                    Kalori: <strong>{$cairan.parenteral_kalori}</strong> kkal<br>
+                    Protein: <strong>{$cairan.parenteral_protein}</strong> g<br>
+                    Lemak: <strong>{$cairan.parenteral_lemak}</strong> g
+                </td>
+                <td style="padding: 2px 4px; vertical-align: top;">
+                    {if: !empty($cairan.alat_terpasang)}
+                    <strong>{$cairan.alat_terpasang}</strong>
+                    {else}
+                    IV line / CVC / CDL / arterial line<br>
+                    NGT / OGT / ETT / trakeostomi<br>
+                    Kateter urine / drain / luka
+                    {/if}
+                </td>
+                <td style="text-align: center; vertical-align: middle;">{$cairan.ukuran}</td>
+                <td style="text-align: center; vertical-align: middle;">{$cairan.lokasi}</td>
+                <td style="text-align: center; vertical-align: middle;">{$cairan.tanggal}</td>
+            </tr>
+        </table>
+
+        <!-- 5. INSTRUKSI DOKTER & CATATAN KEPERAWATAN -->
+        <table class="tbl-full" style="margin-top: 2px;">
+            <tr>
+                <td width="38%" style="text-align: right; font-weight: bold; font-size: 6.1pt; padding-right: 18px;">INSTRUKSI DOKTER</td>
+                <td width="62%" style="text-align: left; font-weight: bold; font-size: 6.1pt; padding-left: 25px;">CATATAN KEPERAWATAN</td>
+            </tr>
+        </table>
+        <table class="tbl-p2">
+            <tr>
+                <th width="3.5%">Jam</th>
+                <th width="21.5%" style="text-align: left; padding-left: 3px;">Instruksi dokter / nama / paraf</th>
+                <th width="3.5%">Jam</th>
+                <th width="21.5%" style="text-align: left; padding-left: 3px;">Catatan perawat / nama / paraf</th>
+                <th width="3.5%">Jam</th>
+                <th width="21.5%" style="text-align: left; padding-left: 3px;">Catatan perawat / nama / paraf</th>
+                <th width="3.5%">Jam</th>
+                <th width="21.5%" style="text-align: left; padding-left: 3px;">Catatan perawat / nama / paraf</th>
+            </tr>
+            {loop: $catatanPrint}
+            <tr style="height: 10.5px;">
+                <td style="text-align: center;">{if: !empty($value.jam_dokter)}{$value.jam_dokter}{else}&nbsp;{/if}</td>
+                <td>{$value.instruksi_dokter}</td>
+                <td style="text-align: center;">{$value.jam_p1}</td>
+                <td>{$value.catatan_p1}</td>
+                <td style="text-align: center;">{$value.jam_p2}</td>
+                <td>{$value.catatan_p2}</td>
+                <td style="text-align: center;">{$value.jam_p3}</td>
+                <td>{$value.catatan_p3}</td>
+            </tr>
+            {/loop}
+        </table>
+
+        <!-- 6. PANEL SKOR KLINIS BAWAH (3 KOLOM: APACHE II | BPS+MORSE+CCPOT | BUNDLE CARE+GCS+SEDASI) -->
+        <table class="tbl-full" style="margin-top: 3px;">
+            <tr>
+                <!-- KOLOM KIRI: APACHE II SCORE -->
+                <td width="35.5%" style="vertical-align: top; padding-right: 3px;">
+                    <div style="text-align: center; font-weight: bold; font-size: 5.4pt;">APACHE II SCORE</div>
+                    <div style="font-size: 4.3pt; line-height: 1.05; margin-bottom: 1px;">
+                        HIGH ABNORMAL RANGE (+4 s.d. +1) | NORMAL (0) | LOW ABNORMAL RANGE (+1 s.d. +4)<br>
+                        A. Acute Physiology Score (APS) = jumlah skor 12 variabel fisiologis:
+                    </div>
+                    <table class="tbl-ref" style="text-align: center;">
+                        <tr>
+                            <th width="16%" style="text-align:left;">PHYSIOLOGIC VARIABLE</th>
+                            <th width="9%">HIGH +4</th>
+                            <th width="9%">+3</th>
+                            <th width="9%">+2</th>
+                            <th width="9%">+1</th>
+                            <th width="11%">NORMAL 0</th>
+                            <th width="9%">LOW +1</th>
+                            <th width="9%">+2</th>
+                            <th width="9%">+3</th>
+                            <th width="10%">+4</th>
+                        </tr>
+                        <tr><td style="text-align:left;">Suhu inti °C</td><td>&ge;41</td><td>39–40,9</td><td>—</td><td>38,5–38,9</td><td>36–38,4</td><td>34–35,9</td><td>32–33,9</td><td>30–31,9</td><td>&le;29,9</td></tr>
+                        <tr><td style="text-align:left;">MAP mmHg</td><td>&ge;160</td><td>130–159</td><td>110–129</td><td>—</td><td>70–109</td><td>—</td><td>50–69</td><td>—</td><td>&le;49</td></tr>
+                        <tr><td style="text-align:left;">Nadi /menit</td><td>&ge;180</td><td>140–179</td><td>110–139</td><td>—</td><td>70–109</td><td>—</td><td>55–69</td><td>40–54</td><td>&le;39</td></tr>
+                        <tr><td style="text-align:left;">RR /menit</td><td>&ge;50</td><td>35–49</td><td>—</td><td>25–34</td><td>12–24</td><td>10–11</td><td>6–9</td><td>—</td><td>&le;5</td></tr>
+                        <tr><td style="text-align:left;">Oksigenasi*</td><td>A–a &ge;500</td><td>350–499</td><td>200–349</td><td>—</td><td>A–a &lt;200 / PaO₂ &gt;70</td><td>PaO₂ 61–70</td><td>—</td><td>PaO₂ 55–60</td><td>PaO₂ &lt;55</td></tr>
+                        <tr><td style="text-align:left;">pH arteri</td><td>&ge;7,70</td><td>7,60–7,69</td><td>—</td><td>7,50–7,59</td><td>7,33–7,49</td><td>—</td><td>7,25–7,32</td><td>7,15–7,24</td><td>&lt;7,15</td></tr>
+                        <tr><td style="text-align:left;">Na mmol/L</td><td>&ge;180</td><td>160–179</td><td>155–159</td><td>150–154</td><td>130–149</td><td>—</td><td>120–129</td><td>111–119</td><td>&le;110</td></tr>
+                        <tr><td style="text-align:left;">K mmol/L</td><td>&ge;7,0</td><td>6,0–6,9</td><td>—</td><td>5,5–5,9</td><td>3,5–5,4</td><td>3,0–3,4</td><td>2,5–2,9</td><td>—</td><td>&lt;2,5</td></tr>
+                        <tr><td style="text-align:left;">Kreatinin mg/dL&dagger;</td><td>&ge;3,5</td><td>2,0–3,4</td><td>1,5–1,9</td><td>—</td><td>0,6–1,4</td><td>—</td><td>&lt;0,6</td><td>—</td><td>—</td></tr>
+                        <tr><td style="text-align:left;">Hematokrit %</td><td>&ge;60</td><td>—</td><td>50–59,9</td><td>46–49,9</td><td>30–45,9</td><td>—</td><td>20–29,9</td><td>—</td><td>&lt;20</td></tr>
+                        <tr><td style="text-align:left;">Leukosit 10³/uL</td><td>&ge;40</td><td>—</td><td>20–39,9</td><td>15–19,9</td><td>3–14,9</td><td>—</td><td>1–2,9</td><td>—</td><td>&lt;1</td></tr>
+                        <tr><td style="text-align:left;">12. GCS (Skor = 15 - GCS aktual)</td><td colspan="9" style="text-align:left; padding-left:4px;">15 &minus; GCS aktual</td></tr>
+                    </table>
+                    <div style="font-size: 4.1pt; margin: 1px 0;">
+                        *FiO₂ &ge;0,5: gunakan gradien A–a O₂; FiO₂ &lt;0,5: gunakan PaO₂. &dagger;Gagal ginjal akut: skor kreatinin dikalikan 2.
+                    </div>
+                    <div style="text-align: center; font-weight: bold; font-size: 5.2pt; margin: 1px 0;">SKOR USIA DAN PENYAKIT KRONIS</div>
+                    <table class="tbl-ref">
+                        <tr>
+                            <th width="29%">B. AGE POINTS (USIA)</th>
+                            <th width="42%">C. CHRONIC HEALTH POINTS</th>
+                            <th width="29%">APACHE II = A + B + C</th>
+                        </tr>
+                        <tr>
+                            <td>&le;44 tahun : 0 poin</td>
+                            <td>Kriteria: penyakit organ berat sebelumnya / imunokompromais</td>
+                            <td>A. APS : <strong>{$apache.aps}</strong></td>
+                        </tr>
+                        <tr>
+                            <td>45–54 tahun : 2 poin</td>
+                            <td>Nonoperatif / pascaoperasi emergensi: 5 poin</td>
+                            <td>B. Usia : <strong>{$apache.usia}</strong></td>
+                        </tr>
+                        <tr>
+                            <td>55–64 tahun : 3 poin</td>
+                            <td>Pascaoperasi elektif: 2 poin</td>
+                            <td>C. Kronis : <strong>{$apache.kronis}</strong></td>
+                        </tr>
+                        <tr>
+                            <td>65–74 tahun : 5 poin</td>
+                            <td>Jika tidak memenuhi kriteria: 0 poin</td>
+                            <td><strong>TOTAL : {$apache.total}</strong></td>
+                        </tr>
+                        <tr>
+                            <td>&ge;75 tahun : 6 poin</td>
+                            <td>Sesuai definisi penyakit kronis APACHE II</td>
+                            <td>Jumlah A + B + C</td>
+                        </tr>
+                    </table>
+                </td>
+
+                <!-- KOLOM TENGAH: BPS + MORSE FALL SCALE + CCPOT + INTERPRETASI NRS -->
+                <td width="38%" style="vertical-align: top; padding: 0 3px;">
+                    <div style="text-align: center; font-weight: bold; font-size: 5.2pt;">NYERI PASIEN TIDAK SADAR (BPS — BEHAVIOURAL PAIN SCALE)</div>
+                    <table class="tbl-ref">
+                        <tr>
+                            <th width="55%">INDIKATOR / DASAR PENILAIAN</th>
+                            <th width="20%" style="text-align:center;">SKOR</th>
+                            <th width="25%" style="text-align:center;">NILAI</th>
+                        </tr>
+                        <tr><td>Ekspresi wajah (rileks s.d. meringis)</td><td style="text-align:center;">1 – 4</td><td style="text-align:center;"><strong>{$bps.wajah}</strong></td></tr>
+                        <tr><td>Gerak ekstremitas atas (tidak bergerak s.d. retraksi)</td><td style="text-align:center;">1 – 4</td><td style="text-align:center;"><strong>{$bps.ekstremitas}</strong></td></tr>
+                        <tr><td>Kepatuhan ventilator (toleransi s.d. tidak dapat dikontrol)</td><td style="text-align:center;">1 – 4</td><td style="text-align:center;"><strong>{$bps.ventilator}</strong></td></tr>
+                        <tr><td colspan="2"><strong>TOTAL BPS (3–12)</strong></td><td style="text-align:center;"><strong>{$bps.total}</strong></td></tr>
+                    </table>
+                    <div style="font-size: 4.2pt; margin: 1px 0 2px 0;">
+                        INTERPRETASI BPS (total 3–12): 3 = tidak tampak respons perilaku nyeri; 4–5 = respons meningkat; &ge;6 = kemungkinan nyeri bermakna, perlu evaluasi klinis.
+                    </div>
+
+                    <div style="text-align: center; font-weight: bold; font-size: 5.2pt;">MORSE FALL SCALE — DEWASA</div>
+                    <table class="tbl-ref">
+                        <tr>
+                            <th width="42%">Indikator</th>
+                            <th width="44%">Pilihan dan poin</th>
+                            <th width="14%" style="text-align:center;">Nilai</th>
+                        </tr>
+                        <tr><td>Riwayat jatuh</td><td>Ya 25 / Tidak 0</td><td style="text-align:center;">{$morse.riwayat_jatuh}</td></tr>
+                        <tr><td>Diagnosis sekunder (&ge;2)</td><td>Ya 15 / Tidak 0</td><td style="text-align:center;">{$morse.diagnosis_sekunder}</td></tr>
+                        <tr><td>Alat bantu berjalan</td><td>Perabot 30 / tongkat/kruk/walker 15 / tidak ada/kursi roda/tirah baring 0</td><td style="text-align:center;">{$morse.alat_bantu}</td></tr>
+                        <tr><td>Terapi IV / akses heparin lock</td><td>Ya 20 / Tidak 0</td><td style="text-align:center;">{$morse.terapi_iv}</td></tr>
+                        <tr><td>Gaya berjalan</td><td>Terganggu 20 / lemah 10 / normal/tirah baring 0</td><td style="text-align:center;">{$morse.gaya_berjalan}</td></tr>
+                        <tr><td>Status mental</td><td>Lupa keterbatasan 15 / sadar kemampuan 0</td><td style="text-align:center;">{$morse.status_mental}</td></tr>
+                    </table>
+                    <div style="font-size: 4.4pt; margin: 1px 0 2px 0;">
+                        <strong>TOTAL MORSE: <span class="u-line" style="min-width:22px;">{$morse.total}</span></strong> | Risiko rendah 0–24 &bull; sedang 25–44 &bull; tinggi &ge;45.
+                    </div>
+
+                    <div style="text-align: center; font-weight: bold; font-size: 5.1pt;">SKALA CCPOT — CRITICAL CARE PAIN OBSERVATION TOOL (PENGKAJIAN NYERI ICU)</div>
+                    <table class="tbl-ref">
+                        <tr>
+                            <th width="25%">Komponen</th>
+                            <th width="25%">0</th>
+                            <th width="25%">1</th>
+                            <th width="25%">2</th>
+                        </tr>
+                        <tr><td>Ekspresi wajah</td><td>Rileks/netral</td><td>Tegang</td><td>Meringis</td></tr>
+                        <tr><td>Gerak tubuh</td><td>Tidak bergerak</td><td>Proteksi</td><td>Gelisah/agitasi</td></tr>
+                        <tr><td>Ventilator (intubasi)</td><td>Toleran</td><td>Batuk tetapi toleran</td><td>Melawan ventilator</td></tr>
+                        <tr><td>Vokalisasi (tanpa ETT)</td><td>Bicara normal / diam</td><td>Mengeluh / mengerang</td><td>Menangis / berteriak</td></tr>
+                        <tr><td>Ketegangan otot</td><td>Rileks</td><td>Tegang/kaku</td><td>Sangat tegang/kaku</td></tr>
+                    </table>
+                    <div style="font-size: 4.3pt; margin: 1px 0 2px 0;">
+                        Pilih SATU baris ventilator ATAU vokalisasi. <strong>TOTAL CCPOT: <span class="u-line" style="min-width:18px;">{$ccpot.total}</span> / 8</strong>. Skor &ge;3 mengindikasikan nyeri bermakna secara klinis.
+                    </div>
+
+                    <div style="font-weight: bold; font-size: 4.7pt;">INTERPRETASI SKALA NYERI NRS (0–10) — BUKAN SKOR BPS:</div>
+                    <table class="tbl-ref">
+                        <tr><td width="45%">SKOR 0</td><td width="55%">Tidak ada nyeri</td></tr>
+                        <tr><td>SKOR 1–3</td><td>Nyeri ringan</td></tr>
+                        <tr><td>SKOR 4–6</td><td>Nyeri sedang</td></tr>
+                        <tr><td>SKOR &ge;7 (7–10)</td><td>Nyeri berat / sangat berat</td></tr>
+                    </table>
+                </td>
+
+                <!-- KOLOM KANAN: BUNDLE CARE + GCS + NYERI/SEDASI -->
+                <td width="26.5%" style="vertical-align: top; padding-left: 3px;">
+                    <table class="tbl-ref">
+                        <tr>
+                            <th colspan="3" style="text-align: left; font-size: 5.2pt; padding: 2px 3px;">BUNDLE CARE - CEKLIS PENCEGAHAN INFEKSI</th>
+                        </tr>
+                        <tr>
+                            <th width="76%" style="text-align:left;">Komponen tindakan</th>
+                            <th width="12%" style="text-align:center;">Ya</th>
+                            <th width="12%" style="text-align:center;">Tidak</th>
+                        </tr>
+                        <tr><td colspan="3" style="font-weight:bold; background:#f4f7f5;">BUNDLE ISK - KATETER URINE</td></tr>
+                        {loop: $bundleIsk}
+                        <tr>
+                            <td>{$value.label}</td>
+                            <td style="text-align:center;">{if: $value.val == 'Ya'}&#10003;{/if}</td>
+                            <td style="text-align:center;">{if: $value.val == 'Tidak'}&#10003;{/if}</td>
+                        </tr>
+                        {/loop}
+                        <tr><td colspan="3" style="font-weight:bold; background:#f4f7f5;">BUNDLE CVC - AKSES VENA SENTRAL</td></tr>
+                        {loop: $bundleCvc}
+                        <tr>
+                            <td>{$value.label}</td>
+                            <td style="text-align:center;">{if: $value.val == 'Ya'}&#10003;{/if}</td>
+                            <td style="text-align:center;">{if: $value.val == 'Tidak'}&#10003;{/if}</td>
+                        </tr>
+                        {/loop}
+                    </table>
+                    <div style="font-size: 4.8pt; margin: 2px 0;">
+                        Nama / paraf petugas:
+                        <strong>{$data.nama_petugas}</strong>
+                        {if: !empty($qr_petugas)}
+                        <img src="{$qr_petugas}" alt="QR TTE Perawat ICU" style="width: 20px; height: 20px; vertical-align: middle; margin-left: 4px;">
+                    {elseif: !empty($data.ttd_petugas)}
+                        {if: strlen($data.ttd_petugas) == 64}
+                            <barcode code="{?=url(['esignature', 'verify', $data.ttd_petugas])?}" type="QR" class="barcode" size="0.45" error="M" disableborder="1" />
+                        {else}
+                            <img src="{$data.ttd_petugas}" style="max-height: 20px; max-width: 90px; vertical-align: middle; margin-left: 4px;" alt="Perawat ICU">
+                        {/if}
+                    {/if}
+                    </div>
+
+                    <table class="tbl-ref" style="margin-top: 2px;">
+                        <tr>
+                            <th colspan="3" style="text-align:left; font-size:5.1pt;">GLASGOW COMA SCALE (GCS) - E / V / M</th>
+                        </tr>
+                        <tr>
+                            <th width="36%" style="text-align:left;">Komponen</th>
+                            <th width="48%" style="text-align:left;">Respons</th>
+                            <th width="16%" style="text-align:center;">Skor</th>
+                        </tr>
+                        <tr><td rowspan="4" style="vertical-align:top; font-weight:bold;">E - Membuka mata</td><td>Spontan</td><td style="text-align:center;">4</td></tr>
+                        <tr><td>Terhadap suara</td><td style="text-align:center;">3</td></tr>
+                        <tr><td>Terhadap nyeri</td><td style="text-align:center;">2</td></tr>
+                        <tr><td>Tidak ada</td><td style="text-align:center;">1</td></tr>
+                        <tr><td rowspan="5" style="vertical-align:top; font-weight:bold;">V - Respons verbal</td><td>Orientasi baik</td><td style="text-align:center;">5</td></tr>
+                        <tr><td>Bingung</td><td style="text-align:center;">4</td></tr>
+                        <tr><td>Kata tidak sesuai</td><td style="text-align:center;">3</td></tr>
+                        <tr><td>Suara tidak dimengerti</td><td style="text-align:center;">2</td></tr>
+                        <tr><td>Tidak ada</td><td style="text-align:center;">1</td></tr>
+                        <tr><td rowspan="6" style="vertical-align:top; font-weight:bold;">M - Respons motorik</td><td>Mengikuti perintah</td><td style="text-align:center;">6</td></tr>
+                        <tr><td>Melokalisasi nyeri</td><td style="text-align:center;">5</td></tr>
+                        <tr><td>Menarik dari nyeri</td><td style="text-align:center;">4</td></tr>
+                        <tr><td>Fleksi abnormal</td><td style="text-align:center;">3</td></tr>
+                        <tr><td>Ekstensi abnormal</td><td style="text-align:center;">2</td></tr>
+                        <tr><td>Tidak ada</td><td style="text-align:center;">1</td></tr>
+                    </table>
+                    <div style="font-size: 5pt; font-weight: bold; margin: 2px 0;">
+                        GCS = E ( {?=htmlspecialchars($gcsRingkasan['e'] ?? '', ENT_QUOTES, 'UTF-8')?} ) + V ( {?=htmlspecialchars($gcsRingkasan['v'] ?? '', ENT_QUOTES, 'UTF-8')?} ) + M ( {?=htmlspecialchars($gcsRingkasan['m'] ?? '', ENT_QUOTES, 'UTF-8')?} ) = {$gcsRingkasan.total} / 15
+                    </div>
+
+                    <div style="border: 0.6px solid #333; padding: 1.5px 3px; font-weight: bold; font-size: 5pt; margin-bottom: 1px;">
+                        NYERI / KENYAMANAN DAN SEDASI
+                    </div>
+                    <div style="font-size: 4.3pt; line-height: 1.12;">
+                        NRS 0: tidak nyeri. 1-3: ringan. 4-6: sedang. 7-10: berat.<br>
+                        Ramsay 1: cemas/gelisah; 2: tenang dan kooperatif;<br>
+                        3: respons hanya terhadap perintah;<br>
+                        4: respons cepat terhadap ketukan dahi/suara keras;<br>
+                        5: respons lambat terhadap rangsang tersebut;<br>
+                        6: tidak ada respons terhadap rangsang.
+                        {if: !empty($nrsSedasi)}<br><strong>Catatan: {$nrsSedasi}</strong>{/if}
+                    </div>
+                </td>
+            </tr>
+        </table>
+    </div>
+
+</body>
+</html>

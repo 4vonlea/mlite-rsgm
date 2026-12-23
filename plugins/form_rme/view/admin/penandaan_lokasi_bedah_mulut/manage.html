@@ -79,7 +79,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'penandaanlokasibedahform'])?}&id={$value.id}" class="btn btn-primary" title="Edit Data">
                                             <i class="fa fa-edit"></i> Edit
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'penandaanlokasibedahhapus', $value.id])?}" class="btn btn-danger" onclick="return confirm('Apakah Anda yakin ingin menghapus data penandaan lokasi bedah ini?');" title="Hapus Data">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'penandaanlokasibedahhapus', $value.id])?}" class="btn btn-danger" data-rme-confirm="Apakah Anda yakin ingin menghapus data penandaan lokasi bedah ini?" title="Hapus Data">
                                             <i class="fa fa-trash"></i>
                                         </a>
                                     </div>

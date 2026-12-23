@@ -25,6 +25,52 @@
         </div>
       </div>
       <div class="panel-body">
+        <div class="row" style="margin-bottom: 12px;">
+          <div class="col-md-12">
+            <input type="hidden" id="active_unit_od" name="unit_od" value="{?=isset_or($rawat_jalan.unit_od, 'OD')?}">
+            <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+              {if: isset_or($rawat_jalan.od_unit_locked, '0') == '1'}
+              <div>
+                <span class="label {if: isset_or($rawat_jalan.unit_od) == 'ODI'}label-info{else}label-primary{/if}" style="font-size:12px; padding:5px 10px; display:inline-block;">
+                  <i class="fa {if: isset_or($rawat_jalan.unit_od) == 'ODI'}fa-graduation-cap{else}fa-hospital-o{/if}"></i>
+                  Unit Aktif: {?=isset_or($rawat_jalan.od_locked_label, 'OD Utama (OD)')?}
+                </span>
+              </div>
+              <small class="text-muted hidden-xs">
+                <i class="fa fa-lock"></i> Tampilan otomatis disesuaikan dengan hak akses unit akun Anda.
+              </small>
+              {else}
+              <div class="btn-group btn-group-sm" role="group" aria-label="Pilih Unit Oral Diagnostic">
+                <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'OD'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="OD">
+                  <i class="fa fa-hospital-o"></i> OD Utama (OD)
+                </button>
+                <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'ODI'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="ODI">
+                  <i class="fa fa-graduation-cap"></i> OD Integrasi / Coass (ODI)
+                </button>
+                <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'ALL'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="ALL">
+                  <i class="fa fa-th-list"></i> Semua OD
+                </button>
+              </div>
+              <small class="text-muted hidden-xs" id="od_unit_hint">
+                <i class="fa fa-info-circle"></i> Pasien baru Coass didaftarkan di tab <strong>OD Integrasi (ODI)</strong> agar tidak bercampur dengan OD Utama.
+              </small>
+              {/if}
+              <button type="button" id="btn_toggle_od_guide" class="btn btn-xs btn-default" style="border-color:#cbd5e1; color:#1e40af; background:#eff6ff; font-weight:600;" title="Tampilkan atau sembunyikan panduan perubahan alur Oral Diagnostic">
+                <i class="fa fa-book"></i> <span>Sembunyikan Panduan Alur OD</span>
+              </button>
+            </div>
+            <div id="od_workflow_guide" style="margin-top:8px; padding:9px 13px; background:#f0f9ff; border:1px solid #bae6fd; border-left:4px solid #0284c7; border-radius:6px; font-size:12px; color:#0c4a6e; line-height:1.5;">
+              <div style="font-weight:700; margin-bottom:3px; color:#0369a1;">
+                <i class="fa fa-info-circle" style="margin-right:4px; color:#0284c7;"></i>
+                Alur Singkat OD &amp; ODI
+              </div>
+              <ul style="margin:0; padding-left:18px;">
+                <li><strong>Loket Pendaftaran:</strong> Pasien baru <strong>Umum/BPJS</strong> daftar di <strong>OD Utama (OD)</strong>; pasien baru <strong>Coass</strong> daftar di <strong>OD Integrasi (ODI)</strong>. <em>(Kontrol Coass langsung ke Rawat Jalan.)</em></li>
+                <li><strong>Paramedis OD/ODI:</strong> Klik <em>Poli Tujuan Pelayanan</em> akan otomatis membuat <strong>No. Rawat baru</strong> terpisah di poli tujuan (untuk BPJS ber-SEP, poli tujuan terkunci sesuai SEP).</li>
+              </ul>
+            </div>
+          </div>
+        </div>
         <div class="row">
           <div id="notif"></div>
         </div>
@@ -82,6 +128,30 @@
        
        $('#periode_rawat_jalan').on('dp.change', function(e) {
            $('#periode_rawat_jalan_akhir').data('DateTimePicker').date(e.date);
+       });
+
+       // Toggle panduan alur OD (ingat pilihan pengguna di browser)
+       var guideKey = 'rsgm_od_workflow_guide_hidden_v1';
+       var guideBox = $('#od_workflow_guide');
+       var guideBtn = $('#btn_toggle_od_guide');
+       function syncGuideToggleUi(isHidden) {
+           if (isHidden) {
+               guideBox.hide();
+               guideBtn.find('span').text('Panduan Alur OD');
+           } else {
+               guideBox.show();
+               guideBtn.find('span').text('Sembunyikan Panduan Alur OD');
+           }
+       }
+       try {
+           syncGuideToggleUi(window.localStorage.getItem(guideKey) === '1');
+       } catch (e) {}
+       guideBtn.on('click', function() {
+           var willHide = guideBox.is(':visible');
+           syncGuideToggleUi(willHide);
+           try {
+               window.localStorage.setItem(guideKey, willHide ? '1' : '0');
+           } catch (e) {}
        });
    });
 </script>

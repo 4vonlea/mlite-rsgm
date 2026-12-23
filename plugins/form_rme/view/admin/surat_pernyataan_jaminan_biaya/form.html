@@ -200,8 +200,8 @@
                                                 {if: !empty($data.ttd_pembuat_pernyataan)}
                                                     <img src="{$data.ttd_pembuat_pernyataan}" id="img_preview_ttd_pembuat" style="max-height: 75px; max-width: 100%; border-radius: 4px;">
                                                 {else}
-                                                    <div id="placeholder_ttd_pembuat" style="color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;">
-                                                        <i class="fa fa-pencil-square-o fa-2x" style="display: block; margin-bottom: 4px; color: #cbd5e1;"></i>
+                                                    <div id="placeholder_ttd_pembuat" style="color: #475569; font-size: 12px; font-style: italic; padding: 10px;">
+                                                        <i class="fa fa-pencil-square-o fa-2x" style="display: block; margin-bottom: 4px; color: #475569;"></i>
                                                         Belum ada tanda tangan pembuat pernyataan
                                                     </div>
                                                 {/if}
@@ -221,7 +221,7 @@
                                                     <i class="fa fa-tablet"></i> {if: !empty($data.ttd_pembuat_pernyataan)}Buka TTD Ulang (Tablet){else}Buka Canvas TTD Pasien/Penjamin (Tablet){/if}
                                                 </button>
                                                 {if: !empty($data.ttd_pembuat_pernyataan)}
-                                                <button type="button" class="btn btn-default btn-sm" onclick="$('#ttd_pembuat_pernyataan').val(''); $('#preview_box_ttd_pembuat').html('<div style=\'color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;\'><i class=\'fa fa-pencil-square-o fa-2x\' style=\'display: block; margin-bottom: 4px; color: #cbd5e1;\'></i>Belum ada tanda tangan</div>');" title="Hapus Tanda Tangan" style="border-radius: 6px;">
+                                                <button type="button" class="btn btn-default btn-sm" onclick="$('#ttd_pembuat_pernyataan').val(''); $('#preview_box_ttd_pembuat').html('<div style=\'color: #475569; font-size: 12px; font-style: italic; padding: 10px;\'><i class=\'fa fa-pencil-square-o fa-2x\' style=\'display: block; margin-bottom: 4px; color: #475569;\'></i>Belum ada tanda tangan</div>');" title="Hapus Tanda Tangan" style="border-radius: 6px;">
                                                     <i class="fa fa-trash text-danger"></i>
                                                 </button>
                                                 {/if}
@@ -277,8 +277,8 @@
                                                         <img src="{$data.ttd_saksi}" style="max-height: 75px; max-width: 100%;">
                                                     {/if}
                                                 {else}
-                                                    <div style="color: #94a3b8; font-size: 12px; font-style: italic; padding: 10px;">
-                                                        <i class="fa fa-clock-o fa-2x" style="display: block; margin-bottom: 4px; color: #cbd5e1;"></i>
+                                                    <div style="color: #475569; font-size: 12px; font-style: italic; padding: 10px;">
+                                                        <i class="fa fa-clock-o fa-2x" style="display: block; margin-bottom: 4px; color: #475569;"></i>
                                                         Belum Ditandatangani Saksi RS
                                                     </div>
                                                 {/if}
@@ -346,7 +346,7 @@ $(document).ready(function() {
         var ap = $('#alamat_pasien').val();
         var tp = $('#tgl_lahir_pasien').val();
         if(!np) {
-            alert('Pilih pasien terlebih dahulu.');
+            window.rmeNotify('Pilih pasien terlebih dahulu.', 'error');
             return;
         }
         $('#nama_penanggung_jawab').val(np);

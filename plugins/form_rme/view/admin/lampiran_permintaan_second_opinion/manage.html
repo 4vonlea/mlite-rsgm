@@ -38,7 +38,7 @@
                                 </td>
                                 <td>
                                     <strong>{$value.nm_pasien}</strong>
-                                    <div style="font-size: 11px; color: #777;">
+                                    <div style="font-size: 11px; color: #475569;">
                                         {if: $value.jk == 'L'}Laki-laki{elseif: $value.jk == 'P'}Perempuan{else}-{/if} / {$value.tgl_lahir}
                                     </div>
                                 </td>
@@ -55,7 +55,7 @@
                                     {if: !empty($value.rs_tujuan)}
                                     <div style="font-size: 11px; color: #555;"><strong>RS:</strong> {$value.rs_tujuan}</div>
                                     {else}
-                                    <div style="font-size: 11px; color: #999;">-</div>
+                                    <div style="font-size: 11px; color: #475569;">-</div>
                                     {/if}
                                 </td>
                                 <td style="text-align: center;">
@@ -72,7 +72,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'secondopinionform', $value.id])?}" class="btn btn-default btn-xs" title="Edit Data">
                                             <i class="fa fa-edit text-warning"></i>
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'secondopinionhapus', $value.id])?}" class="btn btn-default btn-xs" onclick="return confirm('Apakah Anda yakin ingin menghapus surat permintaan second opinion ini?');" title="Hapus">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'secondopinionhapus', $value.id])?}" class="btn btn-default btn-xs" data-rme-confirm="Apakah Anda yakin ingin menghapus surat permintaan second opinion ini?" title="Hapus">
                                             <i class="fa fa-trash text-danger"></i>
                                         </a>
                                     </div>

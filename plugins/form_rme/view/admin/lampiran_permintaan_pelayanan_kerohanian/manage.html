@@ -14,7 +14,7 @@
             <div class="panel-body">
 
                 <!-- INFORMASI STANDAR PELAYANAN KEROHANIAN -->
-                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border-left: 4px solid #1abc9c;">
+                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border: 1px solid #bae6fd;">
                     <div class="row">
                         <div class="col-md-9">
                             <strong><i class="fa fa-info-circle"></i> Hak Pasien atas Pelayanan & Pendampingan Kerohanian:</strong><br>
@@ -94,7 +94,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'pelayanankerohanianform', $value.id])?}" class="btn btn-warning btn-xs" title="Edit Permintaan">
                                             <i class="fa fa-edit"></i>
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'pelayanankerohanihapus', $value.id])?}" onclick="return confirm('Apakah Anda yakin ingin menghapus data permintaan pelayanan kerohanian ini?');" class="btn btn-danger btn-xs" title="Hapus Data">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'pelayanankerohanihapus', $value.id])?}" data-rme-confirm="Apakah Anda yakin ingin menghapus data permintaan pelayanan kerohanian ini?" class="btn btn-danger btn-xs" title="Hapus Data">
                                             <i class="fa fa-trash"></i>
                                         </a>
                                     </div>
@@ -103,7 +103,7 @@
                             {/loop}
                             {else}
                             <tr>
-                                <td colspan="8" class="text-center" style="padding: 30px; color: #999;">
+                                <td colspan="8" class="text-center" style="padding: 30px; color: #475569;">
                                     <i class="fa fa-folder-open-o fa-3x" style="margin-bottom: 10px; display: block;"></i>
                                     Belum ada data permintaan pelayanan kerohanian.<br>
                                     <a href="{?=url([ADMIN, 'form_rme', 'pelayanankerohanianform'])?}" class="btn btn-primary btn-sm" style="margin-top: 10px;">

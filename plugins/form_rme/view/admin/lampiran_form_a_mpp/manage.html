@@ -38,7 +38,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'formamppcetak'])?}&id={$value.id}" target="_blank" class="btn btn-xs btn-success" title="Cetak / Preview"><i class="fa fa-print"></i> Cetak</a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'formamppcetak'])?}&id={$value.id}&pdf=1" target="_blank" class="btn btn-xs btn-danger" title="Download PDF"><i class="fa fa-file-pdf-o"></i> PDF</a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'formamppform'])?}&id={$value.id}" class="btn btn-xs btn-primary" title="Edit Data"><i class="fa fa-edit"></i> Edit</a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'formampphapus'])?}&id={$value.id}" class="btn btn-xs btn-default text-danger" onclick="return confirm('Apakah Anda yakin ingin menghapus data ini?');" title="Hapus"><i class="fa fa-trash text-danger"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'formampphapus'])?}&id={$value.id}" class="btn btn-xs btn-default text-danger" data-rme-confirm="Apakah Anda yakin ingin menghapus data ini?" title="Hapus"><i class="fa fa-trash text-danger"></i></a>
                                     </div>
                                 </td>
                             </tr>

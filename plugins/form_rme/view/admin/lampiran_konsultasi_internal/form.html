@@ -167,8 +167,8 @@
                                 </div>
                                 <div>
                                     <select name="status_konsul" id="status_konsul" class="form-control input-sm" style="display: inline-block; width: 175px; font-weight: 700; height: 30px;">
-                                        <option value="Menunggu Jawaban" {if: $data.status_konsul == 'Menunggu Jawaban'}selected{/if}>⏳ Menunggu Jawaban</option>
-                                        <option value="Sudah Dijawab" {if: $data.status_konsul == 'Sudah Dijawab'}selected{/if}>✅ Sudah Dijawab</option>
+                                        <option value="Menunggu Jawaban" {if: $data.status_konsul == 'Menunggu Jawaban'}selected{/if}>Menunggu Jawaban</option>
+                                        <option value="Sudah Dijawab" {if: $data.status_konsul == 'Sudah Dijawab'}selected{/if}>Sudah Dijawab</option>
                                     </select>
                                 </div>
                             </div>
@@ -230,7 +230,7 @@ $(document).ready(function() {
     $('#btn-cari-pasien').on('click', function() {
         var noRawat = $('#no_rawat').val().trim();
         if (!noRawat) {
-            alert('Masukkan Nomor Rawat atau Nomor Rekam Medis terlebih dahulu!');
+            window.rmeNotify('Masukkan Nomor Rawat atau Nomor Rekam Medis terlebih dahulu!', 'error');
             return;
         }
 
@@ -253,10 +253,10 @@ $(document).ready(function() {
                     $('#nama_dokter_pengirim').val(d.nm_dokter);
                 }
             } else {
-                alert('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan.');
+                window.rmeNotify('Data pasien dengan No. Rawat/RM tersebut tidak ditemukan.', 'error');
             }
         }).fail(function() {
-            alert('Terjadi kesalahan koneksi saat mencari data pasien.');
+            window.rmeNotify('Terjadi kesalahan koneksi saat mencari data pasien.', 'error');
         });
     });
 

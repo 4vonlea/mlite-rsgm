@@ -105,7 +105,7 @@
                     <div style="font-size: 9px; color: #15803d; font-family: monospace;">{?=substr($tte_perawat['signature_hash'], 0, 14)?}...</div>
                   </div>
                 {else}
-                  <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE</span>
+                  <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE</span>
                 {/if}
               </div>
               <input type="hidden" id="input_tte_rj10_perawat" value="{if: !empty($data.form_data.tte_perawat)}{$data.form_data.tte_perawat}{elseif: !empty($tte_perawat.signature_hash)}{$tte_perawat.signature_hash}{/if}">
@@ -436,7 +436,7 @@
               <input type="text" id="m_nama_pemberi" class="form-control" placeholder="Nama edukator / pemeriksa">
               <div style="margin-top: 8px;">
                 <div id="sign_container_rj10_modal_pemberi" style="border: 1px solid #bfdbfe; border-radius: 6px; background: #fafafa; min-height: 52px; display: flex; align-items: center; justify-content: center; padding: 4px; margin-bottom: 5px; text-align: center;">
-                  <span style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTE Edukator</span>
+                  <span style="color: #475569; font-size: 11px; font-style: italic;">Belum TTE Edukator</span>
                 </div>
                 <input type="hidden" id="modal_rj10_tte_pemberi" value="">
                 <button type="button" class="btn btn-primary btn-xs btn-block btn-tte-rme" id="btn_tte_rj10_modal_pemberi"
@@ -457,7 +457,7 @@
               <div style="margin-top: 8px;">
                 <div id="preview_box_rj10_modal_penerima" style="border: 1px dashed #cbd5e1; border-radius: 6px; background: #fafafa; min-height: 52px; display: flex; align-items: center; justify-content: center; padding: 4px; margin-bottom: 5px; text-align: center;">
                   <img id="img_preview_rj10_modal_penerima" src="" alt="TTD Penerima" style="display:none; max-height: 44px; max-width: 100%;">
-                  <span id="status_rj10_modal_penerima" style="color: #94a3b8; font-size: 11px; font-style: italic;">Belum TTD Digital</span>
+                  <span id="status_rj10_modal_penerima" style="color: #475569; font-size: 11px; font-style: italic;">Belum TTD Digital</span>
                 </div>
                 <input type="hidden" id="modal_rj10_ttd_penerima" value="">
                 <button type="button" class="btn btn-default btn-xs btn-block btn-buka-ttd-pasien" id="btn_ttd_rj10_modal_penerima"
@@ -897,12 +897,12 @@ $(document).ready(function() {
         var isi = $('#m_isi_kebutuhan').val().trim();
 
         if (!tgl) {
-            alert('Silakan pilih tanggal dan jam pelaksanaan edukasi.');
+            window.rmeNotify('Silakan pilih tanggal dan jam pelaksanaan edukasi.', 'error');
             $('#m_tgl_jam').focus();
             return;
         }
         if (!isi) {
-            alert('Silakan tuliskan isi materi / kebutuhan edukasi.');
+            window.rmeNotify('Silakan tuliskan isi materi / kebutuhan edukasi.', 'error');
             $('#m_isi_kebutuhan').focus();
             return;
         }
@@ -939,11 +939,12 @@ $(document).ready(function() {
     // Hapus Baris
     $(document).on('click', '.btn-hapus-row', function(e) {
         e.preventDefault();
-        if (confirm('Yakin ingin menghapus baris pelaksanaan edukasi ini?')) {
-            $(this).closest('tr').remove();
+        var $row = $(this).closest('tr');
+        window.rmeConfirm('Yakin ingin menghapus baris pelaksanaan edukasi ini?', function() {
+            $row.remove();
             renumberRows();
             packFormData();
-        }
+        });
     });
 
     // Paket Edukasi Gigi
@@ -1126,9 +1127,7 @@ $(document).ready(function() {
         renumberRows();
         packFormData();
 
-        if (typeof alert !== 'undefined') {
-            alert('Contoh data pengkajian dan pelaksanaan edukasi berhasil dimuat.');
-        }
+        window.rmeNotify('Contoh data pengkajian dan pelaksanaan edukasi berhasil dimuat.', 'success');
     });
 
 });

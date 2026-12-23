@@ -62,7 +62,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'rmgd3cetak'])?}&id={$value.id_triase}" target="_blank" class="btn btn-default btn-xs" title="Cetak Lembar Triase"><i class="fa fa-print"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'rmgd3cetak'])?}&id={$value.id_triase}&pdf=1" target="_blank" class="btn btn-primary btn-xs" title="Download PDF"><i class="fa fa-file-pdf-o"></i></a>
                                         <a href="{?=url([ADMIN, 'form_rme', 'rmgd3form'])?}&id={$value.id_triase}" class="btn btn-warning btn-xs" title="Edit"><i class="fa fa-pencil"></i></a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'rmgd3hapus'])?}&id={$value.id_triase}" class="btn btn-danger btn-xs" onclick="return confirm('Apakah Anda yakin ingin menghapus data triase ini?')" title="Hapus"><i class="fa fa-trash"></i></a>
+                                        <a href="{?=url([ADMIN, 'form_rme', 'rmgd3hapus'])?}&id={$value.id_triase}" class="btn btn-danger btn-xs" data-rme-confirm="Apakah Anda yakin ingin menghapus data triase ini?" title="Hapus"><i class="fa fa-trash"></i></a>
                                     </div>
                                 </td>
                             </tr>

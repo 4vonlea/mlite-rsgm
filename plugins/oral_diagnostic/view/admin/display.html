@@ -46,7 +46,7 @@
               {if: $this->core->getUserInfo('role') == 'admin' || $this->core->getUserInfo('role') == 'medis' || $this->core->getUserInfo('role') == 'paramedis'}
               <li><a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-umur="{?=isset_or($value.umurdaftar)?} {?=isset_or($value.sttsumur)?}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-stts_daftar="{?=isset_or($value.stts_daftar)?}" data-status_poli="{?=isset_or($value.status_poli)?}"><i class="fa fa-stethoscope rsgm-ico-blue"></i> SOAPIE &amp; Pemeriksaan</a></li>
               <li><a href="#layanan_obat" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-kd_dokter="{?=isset_or($value.kd_dokter)?}" data-nm_dokter="{?=isset_or($value.nm_dokter)?}"><i class="fa fa-medkit rsgm-ico-teal"></i> Layanan &amp; Obat</a></li>
-              <li><a href="#set_poli_tujuan" data-no_rawat="{?=isset_or($value.no_rawat)?}"><i class="fa fa-share-alt rsgm-ico-amber"></i> Poli Tujuan Pelayanan</a></li>
+              <li><a href="#set_poli_tujuan" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-od_unit="{?=isset_or($value.kd_poli)?}" data-sep_locked="{?=isset_or($value.sep_locked)?}" data-sep_no="{?=isset_or($value.no_sep)?}" data-sep_kd_poli_rs="{?=isset_or($value.sep_kd_poli_rs)?}" data-sep_kd_poli_list="{?=isset_or($value.sep_kd_poli_rs_list)?}" data-sep_nm_poli="{?=isset_or($value.sep_nm_poli)?}" data-sep_kd_dokter_rs="{?=isset_or($value.sep_kd_dokter_rs)?}" data-kd_poli_rujukan="{?=isset_or($value.kd_poli_rujukan)?}" data-kd_dokter_rujukan="{?=isset_or($value.kd_dokter_rujukan)?}"><i class="fa fa-share-alt rsgm-ico-amber"></i> Poli Tujuan Pelayanan</a></li>
               <li class="dropdown-submenu">
                 <a href="#" class="dropdown-toggle" data-toggle="dropdown" role="button" aria-haspopup="true" aria-expanded="false"><i class="fa fa-envelope-o rsgm-ico-indigo"></i><span>Surat-Surat</span></a>
                 <ul class="dropdown-menu">
@@ -96,6 +96,9 @@
           </td>
           <td class="edit rsgm-cell-wrap" data-no_rawat="{?=isset_or($value.no_rawat)?}">
             <span>{?=isset_or($value.nm_poli)?}</span>
+            {if: isset_or($value.is_od_integrasi) == '1'}
+            <div><span class="label label-info" style="font-size:10px;font-weight:normal;"><i class="fa fa-graduation-cap"></i> Coass / Integrasi</span></div>
+            {/if}
             {if: $value.poli_rujukan != ''}
             <div><span class="rsgm-cell-sub-alert"><i class="fa fa-share"></i> {$value.poli_rujukan}</span></div>
             {/if}
@@ -117,7 +120,7 @@
               <button type="button" name="button" class="btn btn-xs btn-primary sep"
                 data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}"
                 data-nm_pasien="{?=isset_or($value.nm_pasien)?}"
-                data-no_rawat="{?=isset_or($value.no_rawat)?}"
+                data-no_rawat="{?=!empty($value.no_rawat_rujukan) ? $value.no_rawat_rujukan : isset_or($value.no_rawat)?}"
                 data-no_peserta="{?=isset_or($value.no_peserta)?}"
                 data-kd_dokter="{?=!empty($value.kd_dokter_rujukan) ? $value.kd_dokter_rujukan : (!empty($value.kd_dokter) && $value.kd_dokter != '199403032202201' ? $value.kd_dokter : '')?}"
                 data-nm_dokter="{?=!empty($value.dokter_rujukan) ? $value.dokter_rujukan : (!empty($value.nm_dokter) && $value.kd_dokter != '199403032202201' ? $value.nm_dokter : '')?}"
@@ -223,8 +226,9 @@
     var cari = $('input:text[name=cari]').val();
     var tgl_awal = $('input:text[name=periode_rawat_jalan]').val();
     var tgl_akhir = $('input:text[name=periode_rawat_jalan_akhir]').val();
+    var unit_od = $('#active_unit_od').val() || 'OD';
 
-    $.post(url, {cari: cari, tgl_awal: tgl_awal, tgl_akhir: tgl_akhir} ,function(data) {
+    $.post(url, {cari: cari, tgl_awal: tgl_awal, tgl_akhir: tgl_akhir, unit_od: unit_od} ,function(data) {
       //window.open(baseURL + '/rawat_jalan/cetakpdf?t=' + mlite.token);
       $("#printModal").modal('show').html('<div style="text-align:center;margin:20px auto;width:90%;height:95%;"><iframe src="' + baseURL + '/oral_diagnostic/cetakpdf?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe></div>');
     });
@@ -777,12 +781,36 @@
     var baseURL = mlite.url + '/' + mlite.admin;
     event.preventDefault();
     var url = baseURL + '/oral_diagnostic/setpolitujuan?t=' + mlite.token;
-    var no_rawat = $(this).attr("data-no_rawat");
+    var triggerEl = $(this);
+    var no_rawat = triggerEl.attr("data-no_rawat");
+    var odUnit = (triggerEl.attr("data-od_unit") || '').toUpperCase();
+    var sepLocked = triggerEl.attr("data-sep_locked") === '1';
+    var sepNo = triggerEl.attr("data-sep_no") || '';
+    var sepKdPoliRs = triggerEl.attr("data-sep_kd_poli_rs") || '';
+    var sepKdPoliListRaw = triggerEl.attr("data-sep_kd_poli_list") || '';
+    var sepKdPoliList = sepKdPoliListRaw ? sepKdPoliListRaw.split(',').filter(function(x){ return x !== ''; }) : [];
+    var sepNmPoli = triggerEl.attr("data-sep_nm_poli") || '';
+    var sepKdDokterRs = triggerEl.attr("data-sep_kd_dokter_rs") || '';
+    var curPoliRujukan = triggerEl.attr("data-kd_poli_rujukan") || '';
+    var curDokterRujukan = triggerEl.attr("data-kd_dokter_rujukan") || '';
+
+    var infoBannerHtml = '';
+    if (sepLocked && sepKdPoliList.length > 0) {
+      infoBannerHtml = '<div class="alert alert-warning" style="font-size:12px; line-height:1.45; margin-bottom:12px; padding:10px 12px; background-color:#fffbeb; border:1px solid #fde68a; border-left:4px solid #d97706; color:#92400e; border-radius:4px;">'
+        + '<i class="fa fa-lock"></i> <strong>Poli Tujuan Dikunci Sesuai SEP:</strong> SEP <strong>' + $('<div>').text(sepNo).html() + '</strong> sudah terbit untuk poli <strong>' + $('<div>').text(sepNmPoli).html() + '</strong>. Silakan pilih dokter pada poli tersebut. Jika ingin pindah poli, ubah/hapus SEP di menu VClaim terlebih dahulu.'
+        + '</div>';
+    } else if (odUnit === 'ODI') {
+      infoBannerHtml = '<div class="alert alert-info" style="font-size:12px; line-height:1.45; margin-bottom:12px; padding:10px 12px; background-color:#ecfeff; border:1px solid #a5f3fc; border-left:4px solid #0891b2; color:#155e75; border-radius:4px;">'
+        + '<i class="fa fa-graduation-cap"></i> <strong>Alih Rawat OD Integrasi (Coass):</strong> Pasien baru Coass akan dibuatkan nomor rawat baru terpisah ke Poli Integrasi tujuan (biaya registrasi Rp 0). Pilihan Poli Integrasi diprioritaskan di bagian atas daftar.'
+        + '</div>';
+    } else {
+      infoBannerHtml = '<div class="alert alert-info" style="font-size:12px; line-height:1.45; margin-bottom:12px; padding:10px 12px; background-color:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #3b82f6; color:#1e40af; border-radius:4px;">'
+        + '<i class="fa fa-info-circle"></i> <strong>Informasi Alih Rawat:</strong> Pasien hasil skrining Oral Diagnosa akan dibuatkan nomor rawat baru terpisah ke poli spesialis tujuan (biaya registrasi Rp 0). Tombol <strong>BPJS</strong> otomatis mengarah ke nomor rawat &amp; poli spesialis tujuan ini.'
+        + '</div>';
+    }
 
     var set_poli_tujuan = ''
-        + '<div class="alert alert-info" style="font-size:12px; line-height:1.45; margin-bottom:12px; padding:10px 12px; background-color:#eff6ff; border:1px solid #bfdbfe; border-left:4px solid #3b82f6; color:#1e40af; border-radius:4px;">'
-        + '<i class="fa fa-info-circle"></i> <strong>Informasi Alih Rawat:</strong> Pasien hasil skrining Oral Diagnosa dialihkan ke poli spesialis tujuan. Tombol <strong>BPJS</strong> otomatis menggunakan kode poli & dokter spesialis rujukan ini.'
-        + '</div>'
+        + infoBannerHtml
         + '<div class="form-group">'
         + '<label for="kd_poli">Pilih Poliklinik Tujuan</label>'
         + '<select name="kd_poli" id="kd_poli" class="form-control" data-use-dimmer="false" data-use-search="true">'
@@ -858,12 +886,18 @@
                     });
                   } else if (res.code === 'QUOTA_FULL' || res.code === 'OVERRIDE_FORBIDDEN') {
                     bootbox.alert('<div class="alert alert-danger" style="margin-bottom:0;">' + (res.message || 'Kuota dokter spesialis penuh.') + '<br><small class="text-muted">Untuk kasus Cito/Darurat, hanya Admin atau Dokter/Medis yang berwenang melakukan Override.</small></div>');
+                  } else if (res.code === 'SEP_POLI_LOCKED') {
+                    bootbox.alert('<div class="alert alert-warning" style="margin-bottom:0;"><i class="fa fa-lock"></i> ' + (res.message || 'Poli tujuan dikunci sesuai SEP.') + '</div>');
                   } else {
                     bootbox.alert(res.message || 'Gagal menyimpan Poli Tujuan Pelayanan!');
                   }
                   return;
                 }
-                $("#display").load(baseURL + '/oral_diagnostic/display?t=' + mlite.token);
+                if ($('#submit_periode_rawat_jalan').length) {
+                  $('#submit_periode_rawat_jalan').trigger('click');
+                } else {
+                  $("#display").load(baseURL + '/oral_diagnostic/display?unit_od=' + encodeURIComponent($('#active_unit_od').val() || 'OD') + '&t=' + mlite.token);
+                }
                 $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
                 (res.message || "Set Poli Tujuan Pelayanan telah disimpan!")+
                 "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
@@ -875,13 +909,64 @@
         }
       }
     });
-    $('.bootbox select').selectator({
-      useDimmer: false,
-      useSearch: true,
-      labels: {
-        search: 'Cari...'
+
+    if (sepLocked && sepKdPoliList.length > 0) {
+      $('#kd_poli option').each(function(){
+        var v = $(this).val();
+        if (v !== '' && sepKdPoliList.indexOf(v) === -1) {
+          $(this).remove();
+        }
+      });
+      var defaultPoli = (curPoliRujukan && sepKdPoliList.indexOf(curPoliRujukan) !== -1) ? curPoliRujukan : sepKdPoliRs;
+      if (defaultPoli) {
+        $('#kd_poli').val(defaultPoli);
       }
-    });
+      if (sepKdPoliList.length === 1) {
+        $('#kd_poli').prop('disabled', true);
+      }
+      var defaultDokter = curDokterRujukan || sepKdDokterRs;
+      if (defaultDokter) {
+        $('#kd_dokter').val(defaultDokter);
+      }
+      $('.bootbox select:not(:disabled)').selectator({
+        useDimmer: false,
+        useSearch: true,
+        labels: {
+          search: 'Cari...'
+        }
+      });
+    } else {
+      if (odUnit === 'ODI') {
+        var poliSel = $('#kd_poli');
+        var integrasiOpts = [];
+        var otherOpts = [];
+        poliSel.find('option').each(function() {
+          var optVal = $(this).val();
+          if (optVal === '') return;
+          var optTxt = $(this).text() || '';
+          if (/integrasi/i.test(optTxt) && optVal !== 'ODI') {
+            integrasiOpts.push(this);
+          } else {
+            otherOpts.push(this);
+          }
+        });
+        $.each(integrasiOpts, function(_, el) { poliSel.append(el); });
+        $.each(otherOpts, function(_, el) { poliSel.append(el); });
+      }
+      if (curPoliRujukan) {
+        $('#kd_poli').val(curPoliRujukan);
+      }
+      if (curDokterRujukan) {
+        $('#kd_dokter').val(curDokterRujukan);
+      }
+      $('.bootbox select').selectator({
+        useDimmer: false,
+        useSearch: true,
+        labels: {
+          search: 'Cari...'
+        }
+      });
+    }
     event.stopPropagation();
     return false;
   });

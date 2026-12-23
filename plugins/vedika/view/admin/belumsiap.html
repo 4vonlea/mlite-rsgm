@@ -79,6 +79,12 @@
           {if: $total_all > $total}
           <span class="badge" style="background:#e53e3e;margin-left:5px;">Menampilkan {?=$total?} data ({if: $order == 'DESC'}terkini{else}terlama{/if})</span>
           {/if}
+          {if: !empty($satusehat_summary)}
+          <span class="label label-success" style="margin-left:6px;" title="Pasien dengan RME SATUSEHAT lengkap pada halaman ini"><i class="fa fa-heartbeat"></i> SATUSEHAT Lengkap: {?=$satusehat_summary.lengkap?}</span>
+          {if: ($satusehat_summary.parsial + $satusehat_summary.belum) > 0}
+          <span class="label label-warning" style="margin-left:3px;" title="Parsial: {?=$satusehat_summary.parsial?} | Belum: {?=$satusehat_summary.belum?}">Belum Lengkap: {?=$satusehat_summary.parsial + $satusehat_summary.belum?}</span>
+          {/if}
+          {/if}
         </h3>
       </div>
       <div class="col-md-5 text-right">
@@ -101,6 +107,7 @@
           <th>Tgl Reg / Poli</th>
           <th>Dokter DPJP</th>
           <th>No. SEP</th>
+          <th>SATUSEHAT</th>
           <th>Kesiapan</th>
           <th>Item Belum Lengkap</th>
           <th class="text-center">Tindakan Cepat</th>
@@ -133,6 +140,16 @@
                 <i class="fa fa-cloud-download"></i> Tarik SEP
               </button>
             </div>
+            {/if}
+          </td>
+          <td style="white-space:nowrap;">
+            <a href="{?=$value.satusehat_url?}" target="_blank" title="{?=$value.satusehat_title?} (Klik untuk buka Data Response SATUSEHAT)" style="text-decoration:none;">
+              <span class="label {?=$value.satusehat_badge?}"><i class="fa fa-heartbeat"></i> {?=$value.satusehat_label?}</span>
+            </a>
+            {if: $value.satusehat_status == 'lengkap' && $value.satusehat_finished}
+              <br><small class="text-success" style="font-size:10px;">finished</small>
+            {elseif: !empty($value.satusehat_missing)}
+              <br><small class="text-muted" style="font-size:10px;">{?=$value.satusehat_missing?}</small>
             {/if}
           </td>
           <td class="col-readiness">
@@ -175,7 +192,7 @@
         {/loop}
         {else}
         <tr>
-          <td colspan="8" class="text-center" style="padding:30px;">
+          <td colspan="9" class="text-center" style="padding:30px;">
             <i class="fa fa-check-circle-o fa-3x text-success"></i><br>
             <b style="font-size:16px;color:#2f855a;">Tidak ada pasien BPJS yang belum lengkap pada filter ini!</b><br>
             <span class="text-muted">Semua berkas pasien pada periode ini sudah memenuhi persyaratan atau belum terdata.</span>
@@ -415,6 +432,8 @@
               var actionBtn = '-';
               if (item.name.indexOf('SEP') !== -1 && !item.is_ready) {
                 actionBtn = '<button type="button" class="btn btn-xs btn-primary btn-modal-tarik-sep" data-norawat="' + res.no_rawat + '" title="Tarik nomor SEP langsung dari server BPJS Kesehatan"><i class="fa fa-cloud-download"></i> Tarik SEP BPJS</button>';
+              } else if (item.action_url && item.action_target === '_blank') {
+                actionBtn = '<a href="' + item.action_url + '" target="_blank" class="btn btn-xs btn-info"><i class="fa fa-external-link"></i> ' + item.action_label + '</a>';
               } else if (item.action_url && !item.is_ready) {
                 actionBtn = '<a href="' + item.action_url + '" class="btn btn-xs btn-primary btn-open-modal-action">' + item.action_label + '</a>';
               }

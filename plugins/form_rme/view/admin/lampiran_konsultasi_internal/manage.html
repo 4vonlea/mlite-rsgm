@@ -14,7 +14,7 @@
             <div class="panel-body">
 
                 <!-- INFORMASI STANDAR PELAYANAN MEDIS -->
-                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border-left: 4px solid #16a085;">
+                <div class="alert alert-info" style="font-size: 12px; margin-bottom: 20px; border: 1px solid #bae6fd;">
                     <div class="row">
                         <div class="col-md-9">
                             <strong><i class="fa fa-info-circle"></i> Standar Akreditasi KARS PAP & MKE - Konsultasi Internal Antar Disiplin Klinis:</strong><br>
@@ -102,7 +102,7 @@
                                         <a href="{?=url([ADMIN, 'form_rme', 'konsultasiinternalform', $value.id])?}" class="btn btn-warning btn-xs" title="Edit Permintaan / Input Jawaban">
                                             <i class="fa fa-edit"></i>
                                         </a>
-                                        <a href="{?=url([ADMIN, 'form_rme', 'konsultasiinternalhapus', $value.id])?}" onclick="return confirm('Apakah Anda yakin ingin menghapus data konsultasi internal ini?');" class="btn btn-danger btn-xs" title="Hapus Data">
+                                        <a href="{?=url([ADMIN, 'form_rme', 'konsultasiinternalhapus', $value.id])?}" data-rme-confirm="Apakah Anda yakin ingin menghapus data konsultasi internal ini?" class="btn btn-danger btn-xs" title="Hapus Data">
                                             <i class="fa fa-trash"></i>
                                         </a>
                                     </div>

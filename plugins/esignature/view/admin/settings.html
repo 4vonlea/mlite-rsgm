@@ -1,41 +1,227 @@
-<div class="panel panel-default">
-    <div class="panel-heading">
-        <h3 class="panel-title">Pengaturan E-Signature</h3>
+<style>
+.rsgm-esig-wrap { max-width: 1020px; margin: 0 auto 30px auto; }
+.rsgm-esig-card {
+  background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05); overflow: hidden; margin-bottom: 18px;
+}
+.rsgm-esig-head {
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+  color: #fff; padding: 16px 22px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+}
+.rsgm-esig-head h3 { margin: 0; font-size: 16px; font-weight: 800; letter-spacing: 0.2px; }
+.rsgm-esig-sub { font-size: 12px; color: #cbd5e1; margin-top: 2px; }
+.rsgm-esig-body { padding: 20px 22px; }
+.rsgm-esig-pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px;
+  font-size: 11.5px; font-weight: 700;
+}
+.rsgm-pill-info { background: rgba(59, 130, 246, 0.2); color: #bfdbfe; border: 1px solid rgba(147, 197, 253, 0.35); }
+.rsgm-esig-sec {
+  font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.5px;
+  color: #1e40af; border-bottom: 1px solid #e2e8f0; padding-bottom: 6px; margin: 18px 0 14px 0;
+}
+.rsgm-esig-sec:first-child { margin-top: 0; }
+.rsgm-esig-note {
+  background: #eff6ff; border: 1px solid #bfdbfe; border-left: 4px solid #2563eb;
+  border-radius: 8px; padding: 10px 14px; font-size: 12.5px; color: #1e3a8a; margin-bottom: 14px; line-height: 1.5;
+}
+.rsgm-esig-stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 14px; }
+.rsgm-esig-stat {
+  background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px;
+}
+.rsgm-esig-stat-lbl { font-size: 11px; color: #64748b; font-weight: 700; text-transform: uppercase; }
+.rsgm-esig-stat-val { font-size: 18px; font-weight: 800; color: #0f172a; margin-top: 4px; }
+</style>
+
+<div class="rsgm-esig-wrap">
+  <div class="rsgm-esig-card">
+    <div class="rsgm-esig-head">
+      <div>
+        <h3><i class="fa fa-shield"></i> Pengaturan E-Signature &amp; Integrasi BSrE (BSSN)</h3>
+        <div class="rsgm-esig-sub">Konfigurasi mode penandatanganan elektronik, gateway BSrE, dan Signed PDF Vault</div>
+      </div>
+      <span class="rsgm-esig-pill rsgm-pill-info">
+        <i class="fa fa-lock"></i> Passphrase Penandatangan Tidak Pernah Disimpan
+      </span>
     </div>
-    <div class="panel-body">
-        <form method="post" action="{?=url([ADMIN, 'esignature', 'settings'])?}" class="form-horizontal">
-            <div class="form-group">
-                <label class="col-sm-2 control-label">Mode Tanda Tangan</label>
-                <div class="col-sm-10">
-                    <select name="mode" class="form-control">
-                        <option value="internal">Internal (Hash & Audit Trail)</option>
-                        <option value="bsre">BSrE (Balai Sertifikasi Elektronik)</option>
-                        <option value="privy">PrivyID (PSrE)</option>
-                    </select>
-                    <p class="help-block">Pilih penyedia layanan sertifikasi elektronik.</p>
-                </div>
+    <div class="rsgm-esig-body">
+      <div class="rsgm-esig-note">
+        <strong>Arsitektur BSrE RSGM:</strong> Saat mode <b>BSrE Sandbox</b> atau <b>BSrE Produksi</b> aktif, sistem merender PDF final (lengkap dengan QR metadata offline), mengirim file PDF ke BSrE bersama NIK 16 digit &amp; passphrase sekali pakai, lalu mengarsipkan file <code>signed.pdf</code> secara permanen di <b>Signed PDF Vault</b> tanpa pernah dirender ulang.
+      </div>
+
+      <form method="post" action="{?=url([ADMIN, 'esignature', 'settings'])?}" class="form-horizontal">
+        <div class="rsgm-esig-sec">1. Mode Penandatanganan Elektronik</div>
+
+        <div class="form-group">
+          <label class="col-sm-3 control-label">Mode TTE Aktif</label>
+          <div class="col-sm-9">
+            <select name="esignature[mode]" id="esig_mode" class="form-control">
+              <option value="internal" {if: $cfg.mode == 'internal'}selected{/if}>TTE Internal RS (QR Metadata Offline + Signed Vault)</option>
+              <option value="bsre_sandbox" {if: $cfg.mode == 'bsre_sandbox'}selected{/if}>BSrE Sandbox / Simulasi (Uji Alur NIK 16 Digit + Vault + Audit Log)</option>
+              <option value="bsre" {if: $cfg.mode == 'bsre'}selected{/if}>BSrE BSSN Produksi (Tersertifikasi PAdES via Gateway Diskominfo/BSrE)</option>
+            </select>
+            <p class="help-block">Gunakan <b>BSrE Sandbox</b> untuk uji coba penuh sebelum kredensial produksi dari Diskominfo/BSrE aktif.</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="col-sm-3 control-label">Kode Berkas Digital</label>
+          <div class="col-sm-9">
+            <select name="esignature[kode_berkasdigital]" class="form-control">
+              <option value="">-- Pilih Kode Berkas --</option>
+              {loop: $master_berkas_digital}
+              <option value="{?=isset_or($value.kode)?}" {if: $value.kode == $settings.kode_berkasdigital}selected{/if}>{?=isset_or($value.kode)?} - {?=isset_or($value.nama)?}</option>
+              {/loop}
+            </select>
+          </div>
+        </div>
+
+        <div class="rsgm-esig-sec">2. Konfigurasi API Gateway BSrE (BSSN / Diskominfo)</div>
+
+        <div class="form-group">
+          <label class="col-sm-3 control-label">Base URL Gateway BSrE</label>
+          <div class="col-sm-9">
+            <input type="url" name="esignature[bsre_base_url]" class="form-control" value="{?=htmlspecialchars($cfg.bsre_base_url, ENT_QUOTES, 'UTF-8')?}" placeholder="Contoh: https://esign.kalselprov.go.id">
+            <p class="help-block">Tanpa garis miring di akhir. Endpoint yang dipanggil: <code>/api/user/status/{nik}</code> dan <code>/api/sign/pdf</code>.</p>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="col-sm-3 control-label">Metode Autentikasi API</label>
+          <div class="col-sm-4">
+            <select name="esignature[bsre_auth_type]" class="form-control">
+              <option value="basic" {if: $cfg.bsre_auth_type == 'basic'}selected{/if}>HTTP Basic Auth (Standar BSrE)</option>
+              <option value="bearer" {if: $cfg.bsre_auth_type == 'bearer'}selected{/if}>Bearer Token</option>
+            </select>
+          </div>
+          <label class="col-sm-2 control-label">Timeout (detik)</label>
+          <div class="col-sm-3">
+            <input type="number" min="5" max="60" name="esignature[bsre_timeout]" class="form-control" value="{?=(int)$cfg.bsre_timeout?}">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="col-sm-3 control-label">Client Username API</label>
+          <div class="col-sm-4">
+            <input type="text" name="esignature[bsre_username]" class="form-control" value="{?=htmlspecialchars($cfg.bsre_username, ENT_QUOTES, 'UTF-8')?}" placeholder="Username client aplikasi BSrE" autocomplete="off">
+          </div>
+          <label class="col-sm-2 control-label">Client Secret</label>
+          <div class="col-sm-3">
+            <input type="password" name="esignature[bsre_password]" class="form-control" value="" placeholder="{if: $has_bsre_password}•••••••• (tersimpan){else}Password/Token API{/if}" autocomplete="new-password">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="col-sm-3 control-label">Mode Visual PDF BSrE</label>
+          <div class="col-sm-9">
+            <select name="esignature[bsre_tampilan]" class="form-control">
+              <option value="invisible" {if: $cfg.bsre_tampilan == 'invisible'}selected{/if}>Invisible (Disarankan — QR Metadata sudah rapi dari template A4 mPDF)</option>
+              <option value="visible" {if: $cfg.bsre_tampilan == 'visible'}selected{/if}>Visible (Stempel visual BSrE dengan tag koordinat)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="col-sm-3 control-label">Opsi Keamanan &amp; Transisi</label>
+          <div class="col-sm-9">
+            <div class="checkbox">
+              <label>
+                <input type="checkbox" name="esignature[bsre_verify_ssl]" value="1" {if: $cfg.bsre_verify_ssl}checked{/if}>
+                Wajibkan Verifikasi Sertifikat SSL/TLS (HTTPS) Server BSrE
+              </label>
             </div>
-            <div class="form-group">
-                <label class="col-sm-2 control-label">Passphrase P12 (Jika BSrE)</label>
-                <div class="col-sm-10">
-                    <input type="password" name="passphrase" class="form-control">
-                </div>
+            <div class="checkbox">
+              <label>
+                <input type="checkbox" name="esignature[bsre_fallback_internal]" value="1" {if: $cfg.bsre_fallback_internal}checked{/if}>
+                Izinkan Fallback ke TTE Internal RS jika pegawai belum memiliki NIK 16 digit (masa transisi)
+              </label>
             </div>
-            <div class="form-group">
-                <label class="col-sm-2 control-label">Kode Berkas Digital</label>
-                <div class="col-sm-10">
-                    <select name="esignature[kode_berkasdigital]" class="form-control">
-                        {loop: $master_berkas_digital}
-                        <option value="{?=isset_or($value.kode)?}" {if: $value.kode == $settings.kode_berkasdigital} selected="selected"{/if}>{?=isset_or($value.nama)?}</option>
-                        {/loop}
-                    </select>   
-                </div>
-            </div>
-            <div class="form-group">
-                <div class="col-sm-offset-2 col-sm-10">
-                    <button type="submit" class="btn btn-primary">Simpan Pengaturan</button>
-                </div>
-            </div>
-        </form>
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-top: 18px;">
+          <div class="col-sm-offset-3 col-sm-9">
+            <button type="submit" class="btn btn-primary" style="font-weight:700; padding:8px 20px; border-radius:8px;">
+              <i class="fa fa-save"></i> Simpan Pengaturan E-Signature
+            </button>
+            <a href="{?=url([ADMIN, 'esignature', 'manage'])?}" class="btn btn-default" style="border-radius:8px;">
+              <i class="fa fa-archive"></i> Lihat Signed Vault &amp; Audit Log
+            </a>
+          </div>
+        </div>
+      </form>
     </div>
+  </div>
+
+  <!-- Kesiapan NIK Pegawai & Uji Koneksi BSrE -->
+  <div class="rsgm-esig-card">
+    <div class="rsgm-esig-body">
+      <div class="rsgm-esig-sec">3. Kesiapan NIK 16 Digit &amp; Uji Status Sertifikat BSrE</div>
+      <div class="rsgm-esig-stat-grid">
+        <div class="rsgm-esig-stat">
+          <div class="rsgm-esig-stat-lbl">Pegawai Siap NIK 16 Digit</div>
+          <div class="rsgm-esig-stat-val">{?=(int)$ready_nik?} <span style="font-size:13px; color:#64748b; font-weight:600;">/ {?=(int)$total_pegawai?} pegawai</span></div>
+        </div>
+        <div class="rsgm-esig-stat">
+          <div class="rsgm-esig-stat-lbl">NIK Akun Anda Saat Ini</div>
+          <div class="rsgm-esig-stat-val" style="font-size:15px;">
+            {if: $my_nik_ready}
+              <span style="color:#047857;"><i class="fa fa-check-circle"></i> {?=htmlspecialchars($my_nik_masked, ENT_QUOTES, 'UTF-8')?}</span>
+            {else}
+              <span style="color:#b45309;"><i class="fa fa-exclamation-triangle"></i> Belum terisi 16 digit</span>
+            {/if}
+          </div>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top: 8px;">
+        <div class="col-sm-6">
+          <div class="input-group">
+            <input type="text" id="bsre_test_nik" class="form-control" maxlength="16" placeholder="Kosongkan untuk cek NIK akun Anda, atau isi NIK 16 digit uji">
+            <span class="input-group-btn">
+              <button type="button" id="btn_test_bsre" class="btn btn-info" style="font-weight:700;">
+                <i class="fa fa-plug"></i> Cek Sertifikat BSrE
+              </button>
+            </span>
+          </div>
+        </div>
+        <div class="col-sm-6">
+          <div id="bsre_test_result" style="display:none; padding:8px 12px; border-radius:8px; font-size:12.5px; font-weight:600;"></div>
+        </div>
+      </div>
+    </div>
+  </div>
 </div>
+
+<script>
+(function($) {
+  $('#btn_test_bsre').on('click', function() {
+    var $btn = $(this);
+    var $res = $('#bsre_test_result');
+    var nik = $.trim($('#bsre_test_nik').val() || '');
+    $btn.prop('disabled', true);
+    $res.show().css({ background: '#f1f5f9', color: '#334155', border: '1px solid #cbd5e1' }).text('Memeriksa status sertifikat BSrE...');
+
+    $.ajax({
+      url: '{?=url([ADMIN, "esignature", "checkbsrestatus"])?}',
+      type: 'POST',
+      dataType: 'json',
+      data: { nik: nik },
+      success: function(r) {
+        $btn.prop('disabled', false);
+        if (r && r.status === 'success') {
+          $res.css({ background: '#ecfdf5', color: '#047857', border: '1px solid #6ee7b7' }).text('✓ ' + (r.message || 'Aktif'));
+        } else {
+          $res.css({ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }).text('✕ ' + ((r && r.message) ? r.message : 'Gagal cek sertifikat.'));
+        }
+      },
+      error: function(xhr) {
+        $btn.prop('disabled', false);
+        var msg = 'Gagal menghubungi endpoint cek BSrE.';
+        try { var j = JSON.parse(xhr.responseText || '{}'); if (j.message) msg = j.message; } catch(e) {}
+        $res.css({ background: '#fef2f2', color: '#b91c1c', border: '1px solid #fecaca' }).text('✕ ' + msg);
+      }
+    });
+  });
+})(jQuery);
+</script>
