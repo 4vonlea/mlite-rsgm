@@ -500,6 +500,25 @@ class Admin extends AdminModule
         $stmt->execute();
         $rows = $stmt->fetchAll();
 
+        $riNoRawats = array_values(array_unique(array_filter(array_column($rows, 'no_rawat'))));
+        $riSsEncMap = [];
+        if (!empty($riNoRawats)) {
+          $pdoRi = $this->db()->pdo();
+          foreach (array_chunk($riNoRawats, 500) as $chunk) {
+            $ph = implode(',', array_fill(0, count($chunk), '?'));
+            try {
+              $stSs = $pdoRi->prepare("SELECT DISTINCT no_rawat FROM mlite_satu_sehat_response WHERE no_rawat IN ($ph) AND COALESCE(id_encounter, '') != ''");
+              $stSs->execute($chunk);
+              foreach ($stSs->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                $riSsEncMap[$nr] = true;
+              }
+            } catch (\Throwable $e) {
+            }
+          }
+        }
+
+        $riBelumClosingPulang = 0;
+
         $this->assign['list'] = [];
         foreach ($rows as $row) {
           $row['status_billing'] = 'Sudah Bayar';
@@ -517,8 +536,17 @@ class Admin extends AdminModule
           if(!$dpjp_ranap) {
             $row['nm_dokter'] = '---';
           }
+
+          $isPulangUnpaid = (($row['stts_pulang'] ?? '-') !== '-') && ($row['status_billing'] === 'Belum Bayar');
+          $row['ss_siap_closing'] = $isPulangUnpaid ? '1' : '0';
+          $row['ss_terkirim'] = !empty($riSsEncMap[$row['no_rawat']]) ? '1' : '0';
+          if ($isPulangUnpaid) {
+            $riBelumClosingPulang++;
+          }
+
           $this->assign['list'][] = $row;
         }
+        $this->assign['ss_belum_closing_pulang'] = $riBelumClosingPulang;
 
     }
 

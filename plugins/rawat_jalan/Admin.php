@@ -1113,10 +1113,47 @@ class Admin extends AdminModule
         if($status_periksa == 'lunas') {
           $sql .= " AND reg_periksa.status_bayar = 'Sudah Bayar'";
         }
+        if($status_periksa == 'belum_rme') {
+          $sql .= " AND reg_periksa.stts != 'Batal' AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = reg_periksa.no_rawat AND (TRIM(COALESCE(pr.tensi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.nadi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.suhu_tubuh,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.respirasi,'')) NOT IN ('','-'))))";
+        }
 
         $stmt = $this->db()->pdo()->prepare($sql);
         $stmt->execute();
         $rows = $stmt->fetchAll();
+
+        // Batch lookup status SOAP/TTV untuk penanda RME/SATUSEHAT (hindari N+1)
+        $rjNoRawats = [];
+        foreach ($rows as $r) {
+          if (!empty($r['no_rawat'])) {
+            $rjNoRawats[$r['no_rawat']] = $r['no_rawat'];
+          }
+        }
+        $rjSoapSet = [];
+        $rjTtvSet = [];
+        if (!empty($rjNoRawats)) {
+          $pdoRj = $this->db()->pdo();
+          foreach (array_chunk(array_values($rjNoRawats), 500) as $chunk) {
+            $ph = implode(',', array_fill(0, count($chunk), '?'));
+            try {
+              $stS = $pdoRj->prepare(
+                "SELECT no_rawat,
+                        MAX(CASE WHEN TRIM(COALESCE(tensi,'')) NOT IN ('','-') OR TRIM(COALESCE(nadi,'')) NOT IN ('','-') OR TRIM(COALESCE(suhu_tubuh,'')) NOT IN ('','-') OR TRIM(COALESCE(respirasi,'')) NOT IN ('','-') OR TRIM(COALESCE(spo2,'')) NOT IN ('','-') THEN 1 ELSE 0 END) AS has_ttv
+                 FROM pemeriksaan_ralan WHERE no_rawat IN ($ph) GROUP BY no_rawat"
+              );
+              $stS->execute($chunk);
+              foreach ($stS->fetchAll(\PDO::FETCH_ASSOC) as $sr) {
+                $rjSoapSet[$sr['no_rawat']] = true;
+                if (!empty($sr['has_ttv'])) {
+                  $rjTtvSet[$sr['no_rawat']] = true;
+                }
+              }
+            } catch (\Throwable $e) {
+            }
+          }
+        }
+
+        $rjBelumTtvCount = 0;
+        $rjNikInvalidCount = 0;
 
         $this->assign['list'] = [];
         foreach ($rows as $row) {
@@ -1133,9 +1170,25 @@ class Admin extends AdminModule
             $row['checkin_time'] = !empty($antrian_loket['end_time']) ? $antrian_loket['end_time'] : $antrian_loket['start_time'];
           }
 
+          $nr = $row['no_rawat'];
+          $hasSoap = !empty($rjSoapSet[$nr]);
+          $hasTtv = !empty($rjTtvSet[$nr]);
+          $nikDigits = preg_replace('/\D+/', '', (string) isset_or($row['no_ktp'], ''));
+          $nikOk = (strlen($nikDigits) === 16);
+          $row['rme_soap'] = $hasSoap ? '1' : '0';
+          $row['rme_ttv'] = $hasTtv ? '1' : '0';
+          $row['rme_nik_ok'] = $nikOk ? '1' : '0';
+          if (($row['stts'] ?? '') !== 'Batal') {
+            if (!$hasTtv) $rjBelumTtvCount++;
+            if (!$nikOk) $rjNikInvalidCount++;
+          }
+
           $row['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$row['kd_poli'], (string)$row['no_reg']);
           $this->assign['list'][] = $row;
         }
+        $this->assign['rme_belum_ttv_count'] = $rjBelumTtvCount;
+        $this->assign['rme_nik_invalid_count'] = $rjNikInvalidCount;
+        $this->assign['status_periksa_aktif'] = $status_periksa;
 
         $sql_rujukan_internal = "SELECT 
             reg_periksa.no_rkm_medis,

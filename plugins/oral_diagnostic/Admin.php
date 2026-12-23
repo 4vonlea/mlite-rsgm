@@ -223,10 +223,47 @@ class Admin extends AdminModule
     if ($status_periksa == 'lunas') {
       $sql .= " AND mlite_pendaftaran_oral_diagnostic.status_bayar = 'Sudah Bayar'";
     }
+    if ($status_periksa == 'belum_rme') {
+      $sql .= " AND mlite_pendaftaran_oral_diagnostic.stts != 'Batal' AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = mlite_pendaftaran_oral_diagnostic.no_rawat AND (TRIM(COALESCE(pr.tensi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.nadi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.suhu_tubuh,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.respirasi,'')) NOT IN ('','-'))))";
+    }
 
     $stmt = $this->db()->pdo()->prepare($sql);
     $stmt->execute();
     $rows = $stmt->fetchAll();
+
+    // Batch lookup status SOAP/TTV untuk penanda RME/SATUSEHAT di OD/ODI
+    $odNoRawats = [];
+    foreach ($rows as $r) {
+      if (!empty($r['no_rawat'])) {
+        $odNoRawats[$r['no_rawat']] = $r['no_rawat'];
+      }
+    }
+    $odSoapSet = [];
+    $odTtvSet = [];
+    if (!empty($odNoRawats)) {
+      $pdoOd = $this->db()->pdo();
+      foreach (array_chunk(array_values($odNoRawats), 500) as $chunk) {
+        $ph = implode(',', array_fill(0, count($chunk), '?'));
+        try {
+          $stS = $pdoOd->prepare(
+            "SELECT no_rawat,
+                    MAX(CASE WHEN TRIM(COALESCE(tensi,'')) NOT IN ('','-') OR TRIM(COALESCE(nadi,'')) NOT IN ('','-') OR TRIM(COALESCE(suhu_tubuh,'')) NOT IN ('','-') OR TRIM(COALESCE(respirasi,'')) NOT IN ('','-') OR TRIM(COALESCE(spo2,'')) NOT IN ('','-') THEN 1 ELSE 0 END) AS has_ttv
+             FROM pemeriksaan_ralan WHERE no_rawat IN ($ph) GROUP BY no_rawat"
+          );
+          $stS->execute($chunk);
+          foreach ($stS->fetchAll(\PDO::FETCH_ASSOC) as $sr) {
+            $odSoapSet[$sr['no_rawat']] = true;
+            if (!empty($sr['has_ttv'])) {
+              $odTtvSet[$sr['no_rawat']] = true;
+            }
+          }
+        } catch (\Throwable $e) {
+        }
+      }
+    }
+
+    $odBelumTtvCount = 0;
+    $odNikInvalidCount = 0;
 
     $this->assign['list'] = [];
     foreach ($rows as $row) {
@@ -341,8 +378,25 @@ class Admin extends AdminModule
       $row['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $targetDisplayPoli, $displayNoRegVal, (string)$row['kd_poli_bpjs']);
       $row['is_od_integrasi'] = (strtoupper(trim((string)($row['kd_poli'] ?? ''))) === $this->oral_diagnostic_integrasi) ? '1' : '0';
 
+      $nr = $row['no_rawat'];
+      $hasSoap = !empty($odSoapSet[$nr]);
+      $hasTtv = !empty($odTtvSet[$nr]);
+      $nikDigits = preg_replace('/\D+/', '', (string) isset_or($row['no_ktp'], ''));
+      $nikOk = (strlen($nikDigits) === 16);
+      $row['rme_soap'] = $hasSoap ? '1' : '0';
+      $row['rme_ttv'] = $hasTtv ? '1' : '0';
+      $row['rme_nik_ok'] = $nikOk ? '1' : '0';
+      if (($row['stts'] ?? '') !== 'Batal') {
+        if (!$hasTtv) $odBelumTtvCount++;
+        if (!$nikOk) $odNikInvalidCount++;
+      }
+
       $this->assign['list'][] = $row;
     }
+
+    $this->assign['rme_belum_ttv_count'] = $odBelumTtvCount;
+    $this->assign['rme_nik_invalid_count'] = $odNikInvalidCount;
+    $this->assign['status_periksa_aktif'] = $status_periksa;
 
     if (isset($_POST['no_rawat'])) {
       $this->assign['mlite_pendaftaran_oral_diagnostic'] = $this->db('mlite_pendaftaran_oral_diagnostic')

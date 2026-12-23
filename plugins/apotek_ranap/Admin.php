@@ -118,6 +118,64 @@ class Admin extends AdminModule
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
 
+        // Batch lookup resep ranap (belum diserahkan & belum mapping KFA) untuk penanda SATUSEHAT
+        $aptRiNoRawats = array_values(array_unique(array_filter(array_column($rows, 'no_rawat'))));
+        $aptRiHasResep = [];
+        $aptRiBelumSerah = [];
+        $aptRiUnmappedKfa = [];
+        if (!empty($aptRiNoRawats)) {
+          $pdoAptRi = $this->db()->pdo();
+          foreach (array_chunk($aptRiNoRawats, 500) as $chunk) {
+            $ph = implode(',', array_fill(0, count($chunk), '?'));
+            try {
+              $stR = $pdoAptRi->prepare(
+                "SELECT no_rawat,
+                        SUM(CASE WHEN tgl_penyerahan IS NULL OR YEAR(tgl_penyerahan) < 1970 THEN 1 ELSE 0 END) AS jml_belum_serah
+                 FROM resep_obat WHERE status = 'ranap' AND no_rawat IN ($ph) GROUP BY no_rawat"
+              );
+              $stR->execute($chunk);
+              foreach ($stR->fetchAll(\PDO::FETCH_ASSOC) as $rr) {
+                $aptRiHasResep[$rr['no_rawat']] = true;
+                if ((int) $rr['jml_belum_serah'] > 0) {
+                  $aptRiBelumSerah[$rr['no_rawat']] = true;
+                }
+              }
+            } catch (\Throwable $e) {
+            }
+            try {
+              $stK = $pdoAptRi->prepare(
+                "SELECT DISTINCT ro.no_rawat
+                 FROM resep_obat ro
+                 JOIN resep_dokter rd ON rd.no_resep = ro.no_resep
+                 LEFT JOIN mlite_satu_sehat_mapping_obat mo ON mo.kode_brng = rd.kode_brng AND COALESCE(mo.kode_kfa, '') != ''
+                 WHERE ro.status = 'ranap' AND ro.no_rawat IN ($ph) AND mo.kode_brng IS NULL"
+              );
+              $stK->execute($chunk);
+              foreach ($stK->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                $aptRiUnmappedKfa[$nr] = true;
+              }
+            } catch (\Throwable $e) {
+            }
+            try {
+              $stKr = $pdoAptRi->prepare(
+                "SELECT DISTINCT ro.no_rawat
+                 FROM resep_obat ro
+                 JOIN resep_dokter_racikan_detail rdr ON rdr.no_resep = ro.no_resep
+                 LEFT JOIN mlite_satu_sehat_mapping_obat mo ON mo.kode_brng = rdr.kode_brng AND COALESCE(mo.kode_kfa, '') != ''
+                 WHERE ro.status = 'ranap' AND ro.no_rawat IN ($ph) AND mo.kode_brng IS NULL"
+              );
+              $stKr->execute($chunk);
+              foreach ($stKr->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                $aptRiUnmappedKfa[$nr] = true;
+              }
+            } catch (\Throwable $e) {
+            }
+          }
+        }
+
+        $aptRiBelumSerahCount = 0;
+        $aptRiUnmappedKfaCount = 0;
+
         $this->assign['list'] = [];
         foreach ($rows as $row) {
           $dpjp_ranap = $this->db('dpjp_ranap')
@@ -125,8 +183,21 @@ class Admin extends AdminModule
             ->where('no_rawat', $row['no_rawat'])
             ->toArray();
           $row['dokter'] = $dpjp_ranap;
+
+          $nr = $row['no_rawat'];
+          $hasResep = !empty($aptRiHasResep[$nr]);
+          $belumSerah = ($hasResep && !empty($aptRiBelumSerah[$nr]));
+          $unmapKfa = ($hasResep && !empty($aptRiUnmappedKfa[$nr]));
+          $row['ss_apt_active'] = $hasResep ? '1' : '0';
+          $row['ss_apt_belum_serah'] = $belumSerah ? '1' : '0';
+          $row['ss_apt_unmapped_kfa'] = $unmapKfa ? '1' : '0';
+          if ($belumSerah) $aptRiBelumSerahCount++;
+          if ($unmapKfa) $aptRiUnmappedKfaCount++;
+
           $this->assign['list'][] = $row;
         }
+        $this->assign['ss_apt_belum_serah_count'] = $aptRiBelumSerahCount;
+        $this->assign['ss_apt_unmapped_kfa_count'] = $aptRiUnmappedKfaCount;
 
     }
 

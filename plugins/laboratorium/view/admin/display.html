@@ -1,4 +1,18 @@
 <div id="display">
+  {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0 || isset_or($rawat_jalan.ss_lab_unmapped, 0) > 0}
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
+    <span>
+      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+      <strong>Pengingat SATUSEHAT Laboratorium:</strong>
+      {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0}
+      <b>{$rawat_jalan.ss_lab_belum_nilai}</b> pemeriksaan belum diisi nilai hasil (DiagnosticReport)
+      {/if}
+      {if: isset_or($rawat_jalan.ss_lab_unmapped, 0) > 0}
+      {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0} &middot; {/if}<b>{$rawat_jalan.ss_lab_unmapped}</b> pemeriksaan belum mapping LOINC
+      {/if}
+    </span>
+  </div>
+  {/if}
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -58,7 +72,21 @@
             </ul>
           </td>
           <td class="rsgm-cell-wrap"><a href="#" onclick="openPdfTteModal('{?=isset_or($value.no_rkm_medis)?}','{?=isset_or($value.no_rawat)?}')" class="rsgm-patient-link">{?=isset_or($value.nm_pasien)?}</a></td>
-          <td class="edit rsgm-visit-id" data-no_rawat="{?=isset_or($value.no_rawat)?}">{?=isset_or($value.no_rawat)?}</td>
+          <td class="edit rsgm-visit-id" data-no_rawat="{?=isset_or($value.no_rawat)?}">
+            <div>{?=isset_or($value.no_rawat)?}</div>
+            {if: isset_or($value.ss_lab_active) == '1'}
+            <div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px;">
+              {if: isset_or($value.ss_lab_nilai) == '1'}
+                <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Nilai hasil lab sudah diisi (DiagnosticReport siap)"><i class="fa fa-check"></i> Hasil Terisi</span>
+              {else}
+                <a href="#layanan_obat" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-jk="{?=isset_or($value.jk)?}" data-tgl_lahir="{?=isset_or($value.tgl_lahir)?}" data-umurdaftar="{?=isset_or($value.umurdaftar)?}" data-sttsumur="{?=isset_or($value.sttsumur)?}" data-no_tlp="{?=isset_or($value.no_tlp)?}" data-nm_poli="{?=isset_or($value.nm_poli)?}" data-alamat="{?=isset_or($value.alamat)?}" style="text-decoration:none;"><span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Nilai hasil lab masih kosong - menghambat kirim DiagnosticReport SATUSEHAT">Nilai Kosong</span></a>
+              {/if}
+              {if: isset_or($value.ss_lab_unmapped) == '1'}
+                <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada jenis pemeriksaan lab belum di-mapping kode LOINC SATUSEHAT">Belum Mapping LOINC</span>
+              {/if}
+            </div>
+            {/if}
+          </td>
           {if: $type == 'ranap'}
           {else}
           <td style="white-space: nowrap;">

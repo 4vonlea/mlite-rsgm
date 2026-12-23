@@ -160,6 +160,30 @@ $('#manage').on('click', '#lunas_periode_rawat_inap', function(event){
 
 });
 
+$('#manage').on('click', '#belum_rme_periode_rawat_inap', function(event){
+  var baseURL = mlite.url + '/' + mlite.admin;
+  event.preventDefault();
+  var url    = baseURL + '/dokter_ranap/display?t=' + mlite.token;
+  var periode_rawat_inap  = $('input:text[name=periode_rawat_inap]').val();
+  var periode_rawat_inap_akhir  = $('input:text[name=periode_rawat_inap_akhir]').val();
+  var status_periksa = 'belum_rme';
+  var status_pulang = '';
+
+  $.post(url, {periode_rawat_inap: periode_rawat_inap, periode_rawat_inap_akhir: periode_rawat_inap_akhir, status_periksa: status_periksa, status_pulang: status_pulang} ,function(data) {
+    $("#form").show();
+    $("#display").html(data).show();
+    $("#form_rincian").hide();
+    $("#form_soap").hide();
+    $("#form_sep").hide();
+    $("#notif").hide();
+    $("#rincian").hide();
+    $("#sep").hide();
+    $("#soap").hide();
+    $('.periode_rawat_inap').datetimepicker('remove');
+  });
+
+});
+
 // ketika tombol simpan diklik
 $("#form_soap").on("click", "#simpan_soap", function(event){
   {if: !$cek_role}

@@ -1,4 +1,21 @@
 <div id="display">
+  {if: isset_or($rawat_jalan.ss_rad_belum_expertise, 0) > 0 || isset_or($rawat_jalan.ss_rad_belum_dicom, 0) > 0 || isset_or($rawat_jalan.ss_rad_unmapped, 0) > 0}
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
+    <span>
+      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+      <strong>Pengingat SATUSEHAT Radiologi:</strong>
+      {if: isset_or($rawat_jalan.ss_rad_belum_expertise, 0) > 0}
+      <b>{$rawat_jalan.ss_rad_belum_expertise}</b> belum diisi teks expertise (DiagnosticReport)
+      {/if}
+      {if: isset_or($rawat_jalan.ss_rad_belum_dicom, 0) > 0}
+      {if: isset_or($rawat_jalan.ss_rad_belum_expertise, 0) > 0} &middot; {/if}<b>{$rawat_jalan.ss_rad_belum_dicom}</b> foto DICOM/PACS belum masuk (ImagingStudy)
+      {/if}
+      {if: isset_or($rawat_jalan.ss_rad_unmapped, 0) > 0}
+      &middot; <b>{$rawat_jalan.ss_rad_unmapped}</b> pemeriksaan belum mapping SATUSEHAT
+      {/if}
+    </span>
+  </div>
+  {/if}
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -49,7 +66,26 @@
             </ul>
           </td>
           <td class="rsgm-cell-wrap"><a href="{?=url([ADMIN, 'pasien', 'riwayatperawatan', $value.no_rkm_medis])?}" data-toggle="modal" data-target="#riwayatModal" class="rsgm-patient-link">{?=isset_or($value.nm_pasien)?}</a></td>
-          <td class="edit rsgm-visit-id" data-no_rawat="{?=isset_or($value.no_rawat)?}">{?=isset_or($value.no_rawat)?}</td>
+          <td class="edit rsgm-visit-id" data-no_rawat="{?=isset_or($value.no_rawat)?}">
+            <div>{?=isset_or($value.no_rawat)?}</div>
+            {if: isset_or($value.ss_rad_active) == '1'}
+            <div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px;">
+              {if: isset_or($value.ss_rad_expertise) == '1'}
+                <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Teks expertise Radiologi sudah terisi (DiagnosticReport siap)"><i class="fa fa-check"></i> Expertise</span>
+              {else}
+                <a href="#layanan_obat" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" style="text-decoration:none;"><span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Teks bacaan/expertise belum diisi - menghambat kirim DiagnosticReport SATUSEHAT">Belum Expertise</span></a>
+              {/if}
+              {if: isset_or($value.ss_rad_dicom) == '1'}
+                <span class="label label-info" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Foto DICOM sudah masuk PACS / SATUSEHAT"><i class="fa fa-check"></i> DICOM</span>
+              {else}
+                <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Foto DICOM belum masuk ke Mini PACS / ImagingStudy belum terkirim">DICOM Kosong</span>
+              {/if}
+              {if: isset_or($value.ss_rad_unmapped) == '1'}
+                <span class="label label-default" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada jenis pemeriksaan radiologi yang belum di-mapping di SATUSEHAT">Belum Mapping</span>
+              {/if}
+            </div>
+            {/if}
+          </td>
           {if: $type == 'ranap'}
           {else}
           <td style="white-space: nowrap;">

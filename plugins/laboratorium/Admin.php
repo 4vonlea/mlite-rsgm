@@ -879,6 +879,9 @@ class Admin extends AdminModule
     $rows = $stmt->fetchAll();
 
     $permintaan_by_rawat = [];
+    $labHasPeriksa = [];
+    $labHasNilai = [];
+    $labUnmapped = [];
     $no_rawat_list = [];
     foreach ($rows as $r) {
       if (!empty($r['no_rawat'])) {
@@ -887,15 +890,51 @@ class Admin extends AdminModule
     }
     if (!empty($no_rawat_list)) {
       $no_rawat_values = array_values($no_rawat_list);
-      $placeholders = implode(',', array_fill(0, count($no_rawat_values), '?'));
-      $stmt_permintaan = $this->db()->pdo()->prepare(
-        "SELECT no_rawat, tgl_sampel, tgl_hasil FROM permintaan_lab WHERE no_rawat IN ($placeholders)"
-      );
-      $stmt_permintaan->execute($no_rawat_values);
-      foreach ($stmt_permintaan->fetchAll(\PDO::FETCH_ASSOC) as $p) {
-        $permintaan_by_rawat[$p['no_rawat']][] = $p;
+      $pdoLab = $this->db()->pdo();
+      foreach (array_chunk($no_rawat_values, 500) as $chunk) {
+        $placeholders = implode(',', array_fill(0, count($chunk), '?'));
+        $stmt_permintaan = $pdoLab->prepare(
+          "SELECT no_rawat, tgl_sampel, tgl_hasil FROM permintaan_lab WHERE no_rawat IN ($placeholders)"
+        );
+        $stmt_permintaan->execute($chunk);
+        foreach ($stmt_permintaan->fetchAll(\PDO::FETCH_ASSOC) as $p) {
+          $permintaan_by_rawat[$p['no_rawat']][] = $p;
+        }
+        try {
+          $stPl = $pdoLab->prepare("SELECT DISTINCT no_rawat FROM periksa_lab WHERE no_rawat IN ($placeholders)");
+          $stPl->execute($chunk);
+          foreach ($stPl->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $labHasPeriksa[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stDn = $pdoLab->prepare("SELECT DISTINCT no_rawat FROM detail_periksa_lab WHERE no_rawat IN ($placeholders) AND TRIM(COALESCE(nilai, '')) != ''");
+          $stDn->execute($chunk);
+          foreach ($stDn->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $labHasNilai[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stMl = $pdoLab->prepare(
+            "SELECT DISTINCT pl.no_rawat
+             FROM permintaan_lab pl
+             JOIN permintaan_pemeriksaan_lab ppl ON ppl.noorder = pl.noorder
+             LEFT JOIN (SELECT DISTINCT kd_jenis_prw FROM mlite_satu_sehat_mapping_lab WHERE COALESCE(code, '') != '') ml ON ml.kd_jenis_prw = ppl.kd_jenis_prw
+             WHERE pl.no_rawat IN ($placeholders) AND ml.kd_jenis_prw IS NULL"
+          );
+          $stMl->execute($chunk);
+          foreach ($stMl->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $labUnmapped[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
       }
     }
+
+    $labBelumNilaiCount = 0;
+    $labUnmappedCount = 0;
 
     $this->assign['list'] = [];
     foreach ($rows as $row) {
@@ -941,8 +980,23 @@ class Admin extends AdminModule
       $row['status_laboratorium_prioritas'] = $status_prioritas;
       $row['status_laboratorium_warna'] = $status_warna;
 
+      $nr = $row['no_rawat'];
+      $hasLabActivity = !empty($cek_permintaan) || !empty($labHasPeriksa[$nr]);
+      $hasNilai = !empty($labHasNilai[$nr]);
+      $isUnmap = !empty($labUnmapped[$nr]);
+      $row['ss_lab_active'] = $hasLabActivity ? '1' : '0';
+      $row['ss_lab_nilai'] = $hasNilai ? '1' : '0';
+      $row['ss_lab_unmapped'] = $isUnmap ? '1' : '0';
+      if ($hasLabActivity && ($row['stts'] ?? '') !== 'Batal') {
+        if (!$hasNilai) $labBelumNilaiCount++;
+        if ($isUnmap) $labUnmappedCount++;
+      }
+
       $this->assign['list'][] = $row;
     }
+
+    $this->assign['ss_lab_belum_nilai'] = $labBelumNilaiCount;
+    $this->assign['ss_lab_unmapped'] = $labUnmappedCount;
 
     usort($this->assign['list'], function ($a, $b) {
       $pa = isset($a['status_laboratorium_prioritas']) ? $a['status_laboratorium_prioritas'] : 0;

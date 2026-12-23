@@ -1,4 +1,15 @@
 <div id="display">
+  {if: isset_or($rawat_jalan.rme_belum_count, 0) > 0}
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
+    <span>
+      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+      <strong>Pengingat RME IGD:</strong> Ada <b>{$rawat_jalan.rme_belum_count}</b> kunjungan belum lengkap SOAP/ICD-10 (batas pengisian 1x24 jam untuk SATUSEHAT).
+    </span>
+    {if: isset_or($rawat_jalan.status_periksa_aktif) != 'belum_rme'}
+    <button type="button" class="btn btn-xs btn-warning" onclick="$('#belum_rme_periode_rawat_jalan').trigger('click');"><i class="fa fa-filter"></i> Filter Belum Lengkap</button>
+    {/if}
+  </div>
+  {/if}
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -11,6 +22,7 @@
           <th>Dokter</th>
           <th style="white-space: nowrap;">Penjamin</th>
           <th style="white-space: nowrap;">Kunjungan</th>
+          <th style="white-space: nowrap;" title="Kelengkapan RME (SOAP, ICD-10, ICD-9-CM)">RME</th>
           <th style="white-space: nowrap;" title="Status Periksa">Periksa</th>
           <th style="white-space: nowrap;" title="Status Lanjut">Lanjut</th>
           <th style="white-space: nowrap;" title="Status Bayar">Bayar</th>
@@ -59,6 +71,16 @@
           <td style="white-space: nowrap;">
             <span>{?=isset_or($value.tgl_registrasi)?}</span>
             <span class="rsgm-cell-sub">{?=isset_or($value.jam_reg)?}</span>
+          </td>
+          <td style="white-space: nowrap;">
+            <a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-umur="{?=isset_or($value.umurdaftar)?} {?=isset_or($value.sttsumur)?}" style="text-decoration:none;display:inline-flex;flex-wrap:wrap;gap:3px;" title="Klik untuk melengkapi SOAP, ICD-10, dan ICD-9-CM">
+              <span class="label {if: isset_or($value.rme_soap) == '1'}label-success{else}label-danger{/if}" style="font-size:9.5px;padding:2px 5px;font-weight:600;">SOAP</span>
+              <span class="label {if: isset_or($value.rme_icd10) == '1'}label-success{else}label-danger{/if}" style="font-size:9.5px;padding:2px 5px;font-weight:600;">ICD10</span>
+              <span class="label {if: isset_or($value.rme_icd9) == '1'}label-success{else}label-default{/if}" style="font-size:9.5px;padding:2px 5px;font-weight:600;">ICD9</span>
+              {if: isset_or($value.rme_overdue) == '1'}
+              <span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:700;" title="Melewati batas pengisian RME 1x24 jam">&gt;24 jam</span>
+              {/if}
+            </a>
           </td>
           <td style="white-space: nowrap;">
             {if: $value.stts == 'Sudah'}

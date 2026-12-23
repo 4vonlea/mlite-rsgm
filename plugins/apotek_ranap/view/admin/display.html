@@ -1,4 +1,18 @@
 <div id="display">
+  {if: isset_or($rawat_inap.ss_apt_belum_serah_count, 0) > 0 || isset_or($rawat_inap.ss_apt_unmapped_kfa_count, 0) > 0}
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
+    <span>
+      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+      <strong>Pengingat SATUSEHAT Apotek Ranap:</strong>
+      {if: isset_or($rawat_inap.ss_apt_belum_serah_count, 0) > 0}
+      <b>{$rawat_inap.ss_apt_belum_serah_count}</b> pasien ada resep belum klik penyerahan obat (MedicationDispense)
+      {/if}
+      {if: isset_or($rawat_inap.ss_apt_unmapped_kfa_count, 0) > 0}
+      {if: isset_or($rawat_inap.ss_apt_belum_serah_count, 0) > 0} &middot; {/if}<b>{$rawat_inap.ss_apt_unmapped_kfa_count}</b> pasien ada obat belum mapping KFA (MedicationRequest)
+      {/if}
+    </span>
+  </div>
+  {/if}
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -20,7 +34,22 @@
         <tr class="layanan_obat{if: $value.stts_pulang != '-'} rsgm-row-done{/if}" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}">
           <td style="white-space: nowrap;"><span class="rsgm-rm-plain">{?=isset_or($value.no_rkm_medis)?}</span></td>
           <td class="rsgm-cell-wrap"><span class="rsgm-patient-name">{?=isset_or($value.nm_pasien)?}</span></td>
-          <td class="rsgm-visit-id">{?=isset_or($value.no_rawat)?}</td>
+          <td class="rsgm-visit-id">
+            <div>{?=isset_or($value.no_rawat)?}</div>
+            {if: isset_or($value.ss_apt_active) == '1'}
+            <div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px;">
+              {if: isset_or($value.ss_apt_belum_serah) == '1'}
+                <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada resep ranap yang belum diklik penyerahan obat (MedicationDispense)">Belum Diserahkan</span>
+              {/if}
+              {if: isset_or($value.ss_apt_unmapped_kfa) == '1'}
+                <span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada item obat pada resep ranap yang belum di-mapping kode KFA SATUSEHAT">Belum Mapping KFA</span>
+              {/if}
+              {if: isset_or($value.ss_apt_belum_serah) != '1' && isset_or($value.ss_apt_unmapped_kfa) != '1'}
+                <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Obat ter-mapping KFA &amp; sudah diserahkan (siap SATUSEHAT)"><i class="fa fa-check"></i> KFA &amp; Serah</span>
+              {/if}
+            </div>
+            {/if}
+          </td>
           <td style="white-space: nowrap; text-align: center;">
             <button type="button"
               class="btn btn-xs btn-warning apotek-panggil-ranap"

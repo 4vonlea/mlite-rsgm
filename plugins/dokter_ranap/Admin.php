@@ -206,11 +206,50 @@ class Admin extends AdminModule
           $params[] = $tgl_masuk;
           $params[] = $tgl_masuk_akhir;
         }
+        if($status_periksa == 'belum_rme') {
+          $sql .= " AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ranap pr WHERE pr.no_rawat = reg_periksa.no_rawat) OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = reg_periksa.no_rawat))";
+        }
         // Removed GROUP BY clause since we're using DISTINCT
 
         $stmt = $this->db()->pdo()->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
+
+        // Batch lookup status RME Ranap (SOAP pemeriksaan_ranap, ICD-10, ICD-9-CM, SATUSEHAT)
+        $drNoRawats = array_values(array_unique(array_filter(array_column($rows, 'no_rawat'))));
+        $drSoapSet = [];
+        $drIcd10Set = [];
+        $drIcd9Set = [];
+        $drSsSet = [];
+        if (!empty($drNoRawats)) {
+          $pdoDr = $this->db()->pdo();
+          foreach (array_chunk($drNoRawats, 500) as $chunk) {
+            $ph = implode(',', array_fill(0, count($chunk), '?'));
+            try {
+              $st = $pdoDr->prepare("SELECT DISTINCT no_rawat FROM pemeriksaan_ranap WHERE no_rawat IN ($ph)");
+              $st->execute($chunk);
+              foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $nr) $drSoapSet[$nr] = true;
+            } catch (\Throwable $e) {}
+            try {
+              $st = $pdoDr->prepare("SELECT DISTINCT no_rawat FROM diagnosa_pasien WHERE no_rawat IN ($ph)");
+              $st->execute($chunk);
+              foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $nr) $drIcd10Set[$nr] = true;
+            } catch (\Throwable $e) {}
+            try {
+              $st = $pdoDr->prepare("SELECT DISTINCT no_rawat FROM prosedur_pasien WHERE no_rawat IN ($ph)");
+              $st->execute($chunk);
+              foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $nr) $drIcd9Set[$nr] = true;
+            } catch (\Throwable $e) {}
+            try {
+              $st = $pdoDr->prepare("SELECT DISTINCT no_rawat FROM mlite_satu_sehat_response WHERE no_rawat IN ($ph) AND COALESCE(id_encounter, '') != '' AND COALESCE(id_condition, '') != ''");
+              $st->execute($chunk);
+              foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $nr) $drSsSet[$nr] = true;
+            } catch (\Throwable $e) {}
+          }
+        }
+
+        $nowTs = time();
+        $rmeBelumCount = 0;
 
         $this->assign['list'] = [];
         foreach ($rows as $row) {
@@ -226,8 +265,33 @@ class Admin extends AdminModule
             ->where('no_rawat', $row['no_rawat'])
             ->toArray();
           $row['dokter'] = $dpjp_ranap;
+
+          $nr = $row['no_rawat'];
+          $hasSoap = !empty($drSoapSet[$nr]);
+          $hasIcd10 = !empty($drIcd10Set[$nr]);
+          $hasIcd9 = !empty($drIcd9Set[$nr]);
+          $hasSs = !empty($drSsSet[$nr]);
+          $lengkap = ($hasSoap && $hasIcd10);
+          $tglRef = (!empty($row['tgl_keluar']) && $row['tgl_keluar'] !== '0000-00-00')
+            ? trim($row['tgl_keluar'] . ' ' . ($row['jam_keluar'] ?? '00:00:00'))
+            : trim(($row['tgl_masuk'] ?? '') . ' ' . ($row['jam_masuk'] ?? '00:00:00'));
+          $refTs = strtotime($tglRef);
+          $overdue = (!$lengkap && $refTs && (($nowTs - $refTs) > 172800));
+
+          $row['rme_soap'] = $hasSoap ? '1' : '0';
+          $row['rme_icd10'] = $hasIcd10 ? '1' : '0';
+          $row['rme_icd9'] = $hasIcd9 ? '1' : '0';
+          $row['rme_ss'] = $hasSs ? '1' : '0';
+          $row['rme_lengkap'] = $lengkap ? '1' : '0';
+          $row['rme_overdue'] = $overdue ? '1' : '0';
+          if (!$lengkap) {
+            $rmeBelumCount++;
+          }
+
           $this->assign['list'][] = $row;
         }
+        $this->assign['rme_belum_count'] = $rmeBelumCount;
+        $this->assign['status_periksa_aktif'] = $status_periksa;
 
     }
 

@@ -465,16 +465,39 @@ class Admin extends AdminModule
 
         $this->assign['list'] = [];
         $pdo = $this->db()->pdo();
-        $no_rawats = array_filter(array_column($rows, 'no_rawat'));
+        $no_rawats = array_values(array_unique(array_filter(array_column($rows, 'no_rawat'))));
         $billing_map = [];
+        $soap_map = [];
+        $ss_enc_map = [];
         if (!empty($no_rawats)) {
-          $inClause = implode(',', array_fill(0, count($no_rawats), '?'));
-          $bStmt = $pdo->prepare("SELECT no_rawat, jumlah_bayar, keterangan FROM mlite_billing WHERE kd_billing LIKE 'RJ%' AND no_rawat IN ($inClause)");
-          $bStmt->execute(array_values($no_rawats));
-          while ($b = $bStmt->fetch(\PDO::FETCH_ASSOC)) {
-            $billing_map[$b['no_rawat']][] = $b;
+          foreach (array_chunk($no_rawats, 500) as $chunk) {
+            $inClause = implode(',', array_fill(0, count($chunk), '?'));
+            $bStmt = $pdo->prepare("SELECT no_rawat, jumlah_bayar, keterangan FROM mlite_billing WHERE kd_billing LIKE 'RJ%' AND no_rawat IN ($inClause)");
+            $bStmt->execute($chunk);
+            while ($b = $bStmt->fetch(\PDO::FETCH_ASSOC)) {
+              $billing_map[$b['no_rawat']][] = $b;
+            }
+            try {
+              $sStmt = $pdo->prepare("SELECT DISTINCT no_rawat FROM pemeriksaan_ralan WHERE no_rawat IN ($inClause)");
+              $sStmt->execute($chunk);
+              foreach ($sStmt->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                $soap_map[$nr] = true;
+              }
+            } catch (\Throwable $e) {
+            }
+            try {
+              $ssStmt = $pdo->prepare("SELECT DISTINCT no_rawat FROM mlite_satu_sehat_response WHERE no_rawat IN ($inClause) AND COALESCE(id_encounter, '') != ''");
+              $ssStmt->execute($chunk);
+              foreach ($ssStmt->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                $ss_enc_map[$nr] = true;
+              }
+            } catch (\Throwable $e) {
+            }
           }
         }
+
+        $belumClosingTotal = 0;
+        $belumClosingSiap = 0;
 
         foreach ($rows as $row) {
           $billings = $billing_map[$row['no_rawat']] ?? [];
@@ -505,8 +528,24 @@ class Admin extends AdminModule
           }
           $row['kd_billing'] = 'RJ.'.date('d.m.Y.H.i.s');
           $row['tgl_billing'] = date('Y-m-d H:i');
+
+          $nr = $row['no_rawat'];
+          $hasSoap = !empty($soap_map[$nr]);
+          $hasSsEnc = !empty($ss_enc_map[$nr]);
+          $isUnpaid = (($row['status_bayar'] ?? '') !== 'Sudah Bayar') && (($row['stts'] ?? '') !== 'Batal');
+          $row['ss_siap_closing'] = ($isUnpaid && ($hasSoap || ($row['stts'] ?? '') === 'Sudah')) ? '1' : '0';
+          $row['ss_terkirim'] = $hasSsEnc ? '1' : '0';
+          if ($isUnpaid) {
+            $belumClosingTotal++;
+            if ($row['ss_siap_closing'] === '1') {
+              $belumClosingSiap++;
+            }
+          }
+
           $this->assign['list'][] = $row;
         }
+        $this->assign['ss_belum_closing_total'] = $belumClosingTotal;
+        $this->assign['ss_belum_closing_siap'] = $belumClosingSiap;
 
     }
 

@@ -739,6 +739,75 @@ class Admin extends AdminModule
     $stmt->execute($params);
     $rows = $stmt->fetchAll();
 
+    // Batch lookup kesiapan SATUSEHAT Radiologi (expertise hasil_radiologi, DICOM Mini PACS, mapping LOINC)
+    $radNoRawats = [];
+    foreach ($rows as $r) {
+      if (!empty($r['no_rawat'])) {
+        $radNoRawats[$r['no_rawat']] = $r['no_rawat'];
+      }
+    }
+    $radNoRawatVals = array_values($radNoRawats);
+    $radHasPeriksa = [];
+    $radHasHasil = [];
+    $radHasDicom = [];
+    $radUnmapped = [];
+    if (!empty($radNoRawatVals)) {
+      $pdoRad = $this->db()->pdo();
+      foreach (array_chunk($radNoRawatVals, 500) as $chunk) {
+        $ph = implode(',', array_fill(0, count($chunk), '?'));
+        try {
+          $stP = $pdoRad->prepare("SELECT DISTINCT no_rawat FROM periksa_radiologi WHERE no_rawat IN ($ph)");
+          $stP->execute($chunk);
+          foreach ($stP->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $radHasPeriksa[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stH = $pdoRad->prepare("SELECT DISTINCT no_rawat FROM hasil_radiologi WHERE no_rawat IN ($ph) AND TRIM(COALESCE(hasil, '')) != ''");
+          $stH->execute($chunk);
+          foreach ($stH->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $radHasHasil[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stD = $pdoRad->prepare("SELECT DISTINCT no_rawat FROM mlite_mini_pacs_study WHERE no_rawat IN ($ph)");
+          $stD->execute($chunk);
+          foreach ($stD->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $radHasDicom[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stSs = $pdoRad->prepare("SELECT DISTINCT no_rawat FROM mlite_satu_sehat_response WHERE no_rawat IN ($ph) AND COALESCE(id_imaging_study, '') != ''");
+          $stSs->execute($chunk);
+          foreach ($stSs->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $radHasDicom[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stM = $pdoRad->prepare(
+            "SELECT DISTINCT pr.no_rawat
+             FROM permintaan_radiologi pr
+             JOIN permintaan_pemeriksaan_radiologi ppr ON ppr.noorder = pr.noorder
+             LEFT JOIN mlite_satu_sehat_mapping_rad mr ON mr.kd_jenis_prw = ppr.kd_jenis_prw AND COALESCE(mr.code, '') != ''
+             WHERE pr.no_rawat IN ($ph) AND mr.kd_jenis_prw IS NULL"
+          );
+          $stM->execute($chunk);
+          foreach ($stM->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $radUnmapped[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+      }
+    }
+
+    $radBelumExpertiseCount = 0;
+    $radBelumDicomCount = 0;
+    $radUnmappedCount = 0;
+
     $this->assign['list'] = [];
     foreach ($rows as $row) {
       $dpjp_ranap = $this->db('dpjp_ranap')
@@ -782,9 +851,28 @@ class Admin extends AdminModule
       $row['status_radiologi'] = $status_rad;
       $row['status_radiologi_prioritas'] = $status_prioritas;
       $row['status_radiologi_warna'] = $status_warna;
+
+      $nr = $row['no_rawat'];
+      $hasRadActivity = !empty($cek_permintaan) || !empty($radHasPeriksa[$nr]);
+      $hasExp = !empty($radHasHasil[$nr]);
+      $hasDcm = !empty($radHasDicom[$nr]);
+      $isUnmap = !empty($radUnmapped[$nr]);
+      $row['ss_rad_active'] = $hasRadActivity ? '1' : '0';
+      $row['ss_rad_expertise'] = $hasExp ? '1' : '0';
+      $row['ss_rad_dicom'] = $hasDcm ? '1' : '0';
+      $row['ss_rad_unmapped'] = $isUnmap ? '1' : '0';
+      if ($hasRadActivity && ($row['stts'] ?? '') !== 'Batal') {
+        if (!$hasExp) $radBelumExpertiseCount++;
+        if (!$hasDcm) $radBelumDicomCount++;
+        if ($isUnmap) $radUnmappedCount++;
+      }
       
       $this->assign['list'][] = $row;
     }
+
+    $this->assign['ss_rad_belum_expertise'] = $radBelumExpertiseCount;
+    $this->assign['ss_rad_belum_dicom'] = $radBelumDicomCount;
+    $this->assign['ss_rad_unmapped'] = $radUnmappedCount;
 
     usort($this->assign['list'], function ($a, $b) {
       $pa = isset($a['status_radiologi_prioritas']) ? $a['status_radiologi_prioritas'] : 0;

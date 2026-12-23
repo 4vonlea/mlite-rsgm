@@ -250,6 +250,46 @@ class Admin extends AdminModule
       }
     }
 
+    // Batch lookup obat belum mapping KFA untuk penanda SATUSEHAT Apotek Ralan
+    $aptUnmappedKfa = [];
+    if (!empty($no_rawats)) {
+      $pdoApt = $this->db()->pdo();
+      foreach (array_chunk($no_rawats, 500) as $chunk) {
+        $ph = implode(',', array_fill(0, count($chunk), '?'));
+        try {
+          $stKfa = $pdoApt->prepare(
+            "SELECT DISTINCT ro.no_rawat
+             FROM resep_obat ro
+             JOIN resep_dokter rd ON rd.no_resep = ro.no_resep
+             LEFT JOIN mlite_satu_sehat_mapping_obat mo ON mo.kode_brng = rd.kode_brng AND COALESCE(mo.kode_kfa, '') != ''
+             WHERE ro.status = 'ralan' AND ro.no_rawat IN ($ph) AND mo.kode_brng IS NULL"
+          );
+          $stKfa->execute($chunk);
+          foreach ($stKfa->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $aptUnmappedKfa[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stKfaR = $pdoApt->prepare(
+            "SELECT DISTINCT ro.no_rawat
+             FROM resep_obat ro
+             JOIN resep_dokter_racikan_detail rdr ON rdr.no_resep = ro.no_resep
+             LEFT JOIN mlite_satu_sehat_mapping_obat mo ON mo.kode_brng = rdr.kode_brng AND COALESCE(mo.kode_kfa, '') != ''
+             WHERE ro.status = 'ralan' AND ro.no_rawat IN ($ph) AND mo.kode_brng IS NULL"
+          );
+          $stKfaR->execute($chunk);
+          foreach ($stKfaR->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $aptUnmappedKfa[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+      }
+    }
+
+    $aptBelumSerahCount = 0;
+    $aptUnmappedKfaCount = 0;
+
     $this->assign['list'] = [];
     foreach ($rows as $row) {
       $st = $apotek_status[$row['no_rawat']] ?? null;
@@ -263,8 +303,22 @@ class Admin extends AdminModule
       $row['apotek_orders'] = $orders;
       $row['apotek_no_order'] = !empty($nomor_order) ? implode(', ', $nomor_order) : null;
       $row['apotek_orders_b64'] = !empty($orders) ? base64_encode(json_encode($orders)) : '';
+
+      $hasResep = ($st !== null);
+      $belumSerah = ($hasResep && $st['status'] !== 'Selesai');
+      $unmapKfa = ($hasResep && !empty($aptUnmappedKfa[$row['no_rawat']]));
+      $row['ss_apt_active'] = $hasResep ? '1' : '0';
+      $row['ss_apt_belum_serah'] = $belumSerah ? '1' : '0';
+      $row['ss_apt_unmapped_kfa'] = $unmapKfa ? '1' : '0';
+      if ($hasResep && ($row['stts'] ?? '') !== 'Batal') {
+        if ($belumSerah) $aptBelumSerahCount++;
+        if ($unmapKfa) $aptUnmappedKfaCount++;
+      }
+
       $this->assign['list'][] = $row;
     }
+    $this->assign['ss_apt_belum_serah_count'] = $aptBelumSerahCount;
+    $this->assign['ss_apt_unmapped_kfa_count'] = $aptUnmappedKfaCount;
     usort($this->assign['list'], function ($a, $b) {
       if ($a['apotek_prioritas'] != $b['apotek_prioritas']) {
         return $b['apotek_prioritas'] - $a['apotek_prioritas'];

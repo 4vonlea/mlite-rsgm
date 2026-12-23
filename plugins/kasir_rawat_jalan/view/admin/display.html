@@ -1,4 +1,16 @@
 <div id="display">
+  {if: isset_or($rawat_jalan.ss_belum_closing_total, 0) > 0}
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
+    <span>
+      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
+      <strong>Pengingat Closing &amp; SATUSEHAT:</strong>
+      <b>{$rawat_jalan.ss_belum_closing_total}</b> kunjungan belum closing/billing
+      {if: isset_or($rawat_jalan.ss_belum_closing_siap, 0) > 0}
+      (<b>{$rawat_jalan.ss_belum_closing_siap}</b> di antaranya sudah diperiksa/SOAP dan menunggu closing agar otomatis terkirim ke SATUSEHAT)
+      {/if}.
+    </span>
+  </div>
+  {/if}
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -22,7 +34,14 @@
         <tr class="layanan_obat{if: $value.status_bayar == 'Belum Bayar'} rsgm-row-unpaid{else} rsgm-row-done{/if}" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-jam_reg="{?=isset_or($value.jam_reg)?}">
           <td style="white-space: nowrap;"><span class="rsgm-rm-plain">{?=isset_or($value.no_rkm_medis)?}</span></td>
           <td class="rsgm-cell-wrap"><span class="rsgm-patient-name">{?=isset_or($value.nm_pasien)?}</span></td>
-          <td class="rsgm-visit-id">{?=isset_or($value.no_rawat)?}</td>
+          <td class="rsgm-visit-id">
+            <div>{?=isset_or($value.no_rawat)?}</div>
+            {if: isset_or($value.ss_siap_closing) == '1'}
+            <div style="margin-top:2px;"><span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Pasien sudah diperiksa/SOAP - perlu closing agar auto-send SATUSEHAT berjalan">Siap Closing</span></div>
+            {elseif: $value.status_bayar == 'Sudah Bayar' && isset_or($value.ss_terkirim) == '1'}
+            <div style="margin-top:2px;"><span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Encounter sudah terkirim ke SATUSEHAT"><i class="fa fa-check"></i> SATUSEHAT</span></div>
+            {/if}
+          </td>
           <td style="white-space: nowrap;"><span class="rsgm-queue-pill">{?=isset_or($value.no_reg)?}</span></td>
           <td class="rsgm-cell-wrap">{?=isset_or($value.nm_poli)?}</td>
           <td class="rsgm-cell-wrap">{?=isset_or($value.nm_dokter)?}</td>
