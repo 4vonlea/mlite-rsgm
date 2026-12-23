@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daftar Induk Formulir RME - {$instansi}</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 10mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 9pt;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      background: #f1f5f9;
+    }
+    .toolbar {
+      max-width: 297mm;
+      margin: 0 auto 10px auto;
+      padding: 10px 16px;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-radius: 0 0 8px 8px;
+    }
+    .toolbar-title {
+      font-size: 13px;
+      font-weight: 700;
+    }
+    .toolbar-sub {
+      font-size: 11.5px;
+      color: #cbd5e1;
+    }
+    .toolbar-actions {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    .btn-tool {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      font-family: inherit;
+    }
+    .btn-tool:focus-visible {
+      outline: 2px solid #38bdf8;
+      outline-offset: 2px;
+    }
+    .btn-print { background: #0f766e; color: #ffffff; border-color: #14b8a6; }
+    .btn-print:hover { background: #115e59; }
+    .btn-pdf { background: #1d4ed8; color: #ffffff; border-color: #3b82f6; }
+    .btn-pdf:hover { background: #1e40af; }
+    .sheet {
+      max-width: 297mm;
+      margin: 0 auto 24px auto;
+      background: #ffffff;
+      padding: 12mm 12mm;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+    }
+    .kop-wrap {
+      text-align: center;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+    .kop-wrap img {
+      max-height: 76px;
+      width: auto;
+      display: block;
+      margin: 0 auto;
+    }
+    .doc-head {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .doc-head h1 {
+      font-size: 13pt;
+      margin: 0 0 3px 0;
+      color: #0f172a;
+      letter-spacing: 0.2px;
+    }
+    .doc-head p {
+      font-size: 8.5pt;
+      margin: 0;
+      color: #475569;
+    }
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      font-size: 8.5pt;
+    }
+    .summary-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 8px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .master-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8pt;
+    }
+    .master-table th {
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #94a3b8;
+      padding: 6px 6px;
+      text-align: left;
+      font-weight: 700;
+    }
+    .master-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 6px;
+      vertical-align: top;
+      color: #0f172a;
+    }
+    .master-table tr:nth-child(even) td {
+      background: #f8fafc;
+    }
+    .code-mono {
+      font-family: "Courier New", Courier, monospace;
+      font-weight: 700;
+      color: #0f172a;
+    }
+    .status-aktif {
+      color: #065f46;
+      font-weight: 700;
+    }
+    .status-nonaktif {
+      color: #92400e;
+      font-weight: 700;
+    }
+    .sign-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 18px;
+      page-break-inside: avoid;
+      font-size: 8.5pt;
+    }
+    .sign-table td {
+      width: 50%;
+      text-align: center;
+      vertical-align: top;
+      padding: 4px 12px;
+    }
+    .sign-space {
+      height: 54px;
+    }
+    @media print {
+      body { background: #ffffff; }
+      .toolbar { display: none !important; }
+      .sheet {
+        max-width: none;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  {if: empty($is_mpdf)}
+  <div class="toolbar no-print">
+    <div>
+      <div class="toolbar-title">Daftar Induk Formulir Rekam Medis Elektronik (Master List RME)</div>
+      <div class="toolbar-sub">Bukti pengendalian dokumen, versi revisi, dan SK penetapan formulir RME ({$count_total} formulir)</div>
+    </div>
+    <div class="toolbar-actions">
+      <button type="button" class="btn-tool btn-print" onclick="window.print()">Cetak Halaman</button>
+      <a href="{?=url([ADMIN, 'form_rme', 'masterlistrme'])?}&pdf=1" target="_blank" rel="noopener" class="btn-tool btn-pdf">Unduh PDF (A4 Landscape)</a>
+    </div>
+  </div>
+  {/if}
+
+  <div class="sheet">
+    <div class="kop-wrap">
+      <img src="{$kop_img}" alt="Kop Surat {$instansi}" width="640" height="76">
+    </div>
+
+    <div class="doc-head">
+      <h1>DAFTAR INDUK FORMULIR REKAM MEDIS ELEKTRONIK (RME)</h1>
+      <p>Pengendalian Dokumen, Kode Revisi, dan SK Penetapan &middot; Dicetak: {$tanggal_cetak} WITA</p>
+    </div>
+
+    <table class="summary-table">
+      <tr>
+        <td><strong>Total Formulir:</strong> {$count_total}</td>
+        <td><strong>Aktif Dipublikasikan:</strong> {$count_aktif}</td>
+        <td><strong>Nonaktif / Arsip:</strong> {$count_nonaktif}</td>
+        <td><strong>Sudah Tercatat Versi / SK:</strong> {$count_ber_sk} dari {$count_total}</td>
+      </tr>
+    </table>
+
+    <table class="master-table">
+      <thead>
+        <tr>
+          <th style="width: 30px; text-align: center;">No</th>
+          <th style="width: 96px;">Kode Form</th>
+          <th>Nama Formulir Rekam Medis Elektronik</th>
+          <th style="width: 82px;">Kategori</th>
+          <th style="width: 115px;">Peran Pengisi</th>
+          <th style="width: 82px;">Versi / Revisi</th>
+          <th style="width: 145px;">Nomor SK Penetapan</th>
+          <th style="width: 68px; text-align: center;">Tgl Berlaku</th>
+          <th style="width: 64px; text-align: center;">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        {loop: $forms as $f}
+        <tr>
+          <td style="text-align: center;">{$f.no}</td>
+          <td class="code-mono">{$f.kode_form}</td>
+          <td>
+            <strong>{$f.nama_form}</strong>
+            {if: !empty($f.ringkasan_revisi)}
+            <div style="font-size: 7.5pt; color: #475569; margin-top: 2px;">Revisi: {$f.ringkasan_revisi}</div>
+            {/if}
+          </td>
+          <td>{$f.kategori}</td>
+          <td>{$f.aktor_label}</td>
+          <td>{if: !empty($f.versi_form)}{$f.versi_form}{else}<span style="color:#475569;">-</span>{/if}</td>
+          <td>{if: !empty($f.nomor_sk)}{$f.nomor_sk}{else}<span style="color:#475569;">-</span>{/if}</td>
+          <td style="text-align: center;">{$f.tgl_berlaku_fmt}</td>
+          <td style="text-align: center;">
+            {if: $f.is_aktif}
+              <span class="status-aktif">Aktif</span>
+            {else}
+              <span class="status-nonaktif">Arsip</span>
+            {/if}
+          </td>
+        </tr>
+        {/loop}
+      </tbody>
+    </table>
+
+    <table class="sign-table">
+      <tr>
+        <td>
+          <div>Mengetahui,</div>
+          <div><strong>Direktur {$instansi}</strong></div>
+          <div class="sign-space"></div>
+          <div>( ................................................................ )</div>
+          <div style="font-size: 7.5pt; color: #475569;">NIP. ....................................................</div>
+        </td>
+        <td>
+          <div>{$kota}, {$tanggal_cetak}</div>
+          <div><strong>Kepala Instalasi / Unit Rekam Medis</strong></div>
+          <div class="sign-space"></div>
+          <div>( ................................................................ )</div>
+          <div style="font-size: 7.5pt; color: #475569;">NIP. ....................................................</div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>

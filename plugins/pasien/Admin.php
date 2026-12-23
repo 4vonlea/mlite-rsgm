@@ -1175,8 +1175,8 @@ class Admin extends AdminModule
         }
 
         if (!empty($existingTables['mlite_rme_form'])) {
+          // Ambil seluruh master form (aktif maupun nonaktif/arsip) agar riwayat pengisian lama tetap tampil & dapat dicetak
           $rmeMetaList = $this->db('mlite_rme_form')
-            ->where('status', '1')
             ->asc('kategori')
             ->asc('urutan')
             ->toArray();
@@ -1264,6 +1264,9 @@ class Admin extends AdminModule
                 'is_voided'        => !empty($lastRow['is_voided']) ? '1' : '',
                 'is_tte_outdated'  => !empty($lastRow['is_tte_outdated']) ? '1' : '',
                 'has_tte'          => $hasTte ? '1' : '',
+                'is_archived_form' => ((string)($mf['status'] ?? '1') !== '1') ? '1' : '',
+                'versi_form'       => (string)($mf['versi_form'] ?? ''),
+                'nomor_sk'         => (string)($mf['nomor_sk'] ?? ''),
                 'last_revised_at'  => (string)($lastRow['last_revised_at_fmt'] ?? ''),
                 'last_revised_by'  => (string)($lastRow['last_revised_by'] ?? ''),
                 'url_form'         => $urlForm,
@@ -2757,7 +2760,8 @@ class Admin extends AdminModule
 
     if (!empty($tbls['mlite_rme_form'])) {
       try {
-        $rmeMeta = $pdo->query("SELECT DISTINCT nama_tabel FROM mlite_rme_form WHERE status = '1'")->fetchAll(\PDO::FETCH_COLUMN);
+        // Hitung seluruh form RME terisi termasuk versi arsip/nonaktif agar angka riwayat akurat
+        $rmeMeta = $pdo->query("SELECT DISTINCT nama_tabel FROM mlite_rme_form")->fetchAll(\PDO::FETCH_COLUMN);
         foreach ($rmeMeta as $tblName) {
           $tblName = trim((string)$tblName);
           if ($tblName === '' || !preg_match('/^[a-zA-Z0-9_]+$/', $tblName) || empty($tbls[$tblName])) {

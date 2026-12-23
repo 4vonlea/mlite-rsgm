@@ -1318,3 +1318,33 @@ WHERE f.kode_form IN ('ICU_MASUK','ISO_MASUK')
   AND NOT EXISTS (
     SELECT 1 FROM `mlite_rme_unit_form` x WHERE x.kd_poli = 'UGD' AND x.form_id = f.id
   );
+
+-- =========================================================================
+-- KENDALI DOKUMEN, VERSI SK, & RIWAYAT REVISI FORMULIR RME (STARKES MRMIK)
+-- Catatan: ensureRmeKategoriSchema() di plugins/form_rme/Admin.php juga
+-- otomatis menjalankan migrasi ini saat halaman Manajemen Form RME dibuka.
+-- =========================================================================
+
+ALTER TABLE `mlite_rme_form`
+  ADD COLUMN `versi_form` VARCHAR(50) NOT NULL DEFAULT '' AFTER `nama_tabel`,
+  ADD COLUMN `nomor_sk` VARCHAR(120) NOT NULL DEFAULT '' AFTER `versi_form`,
+  ADD COLUMN `tgl_berlaku` DATE NULL DEFAULT NULL AFTER `nomor_sk`,
+  ADD COLUMN `ringkasan_revisi` TEXT NULL AFTER `tgl_berlaku`;
+
+CREATE TABLE IF NOT EXISTS `mlite_rme_form_revisi` (
+  `id` INT(11) NOT NULL AUTO_INCREMENT,
+  `form_id` INT(11) NOT NULL,
+  `kode_form` VARCHAR(60) NOT NULL DEFAULT '',
+  `versi_lama` VARCHAR(50) NOT NULL DEFAULT '',
+  `versi_baru` VARCHAR(50) NOT NULL DEFAULT '',
+  `nomor_sk` VARCHAR(120) NOT NULL DEFAULT '',
+  `tgl_berlaku` DATE NULL DEFAULT NULL,
+  `ringkasan_perubahan` TEXT NULL,
+  `diubah_oleh` VARCHAR(60) NOT NULL DEFAULT '',
+  `diubah_nama` VARCHAR(150) NOT NULL DEFAULT '',
+  `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`id`),
+  KEY `idx_form_id` (`form_id`),
+  KEY `idx_created_at` (`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+

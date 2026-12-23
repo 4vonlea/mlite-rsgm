@@ -1285,9 +1285,12 @@
         <p class="rme-mgmt-subtitle">Atur status publikasi formulir klinis, hak akses peran pengisi, serta pemetaan formulir untuk setiap poliklinik dan unit.</p>
       </div>
       <div class="rme-mgmt-header-actions">
-        <button type="button" id="btnQuickAddForm" class="btn btn-sm rme-mgmt-btn-primary">
-          <i class="fa fa-plus" aria-hidden="true"></i> Daftarkan Formulir Baru
-        </button>
+        <a href="{?=url([ADMIN, 'form_rme', 'rekaprevisirme'])?}" target="_blank" rel="noopener" class="btn btn-sm rme-mgmt-btn-secondary">
+          <i class="fa fa-history" aria-hidden="true"></i> Cetak Rekap Revisi ({$count_revised})
+        </a>
+        <a href="{?=url([ADMIN, 'form_rme', 'masterlistrme'])?}" target="_blank" rel="noopener" class="btn btn-sm rme-mgmt-btn-primary">
+          <i class="fa fa-print" aria-hidden="true"></i> Cetak Daftar Induk (SK)
+        </a>
       </div>
     </div>
 
@@ -1342,11 +1345,6 @@
               <span class="rme-mgmt-tab-count">{?=count($units)?}</span>
             </a>
           </li>
-          <li role="presentation" class="{if: $tab == 'tambah'}active{/if}">
-            <a href="#tab-tambah" aria-controls="tab-tambah" role="tab" data-toggle="tab">
-              Daftarkan Formulir Baru
-            </a>
-          </li>
         </ul>
 
         <div class="tab-content" style="margin-top: 0;">
@@ -1361,6 +1359,7 @@
                   <button type="button" class="active" data-filter-status="all">Semua ({$count_total})</button>
                   <button type="button" data-filter-status="1">Aktif ({$count_active})</button>
                   <button type="button" data-filter-status="0">Nonaktif ({$count_inactive})</button>
+                  <button type="button" data-filter-status="revised">Direvisi ({$count_revised})</button>
                 </div>
                 <select id="selectAktorFilter" aria-label="Filter role pengisi formulir" class="form-control rme-mgmt-select" data-use-search="false" data-use-dimmer="false" style="width: 195px;">
                   <option value="all">Semua Role ({$count_total})</option>
@@ -1451,6 +1450,7 @@
                     <tr class="master-form-row" id="form-row-{$f.id}"
                         data-id="{$f.id}"
                         data-status-filter="{$f.status}"
+                        data-revised="{if: $f.revisi_count > 0}1{else}0{/if}"
                         data-kategori-filter="{$f.kategori}"
                         data-aktor-filter="{$f.target_aktor}"
                         data-search="{$f.search_text}">
@@ -1469,6 +1469,12 @@
                           <span class="rme-mgmt-meta-mono"><i class="fa fa-database" aria-hidden="true" style="margin-right: 3px;"></i>{$f.nama_tabel}</span>
                           <span aria-hidden="true" style="color: #cbd5e1;">&middot;</span>
                           <span class="rme-mgmt-meta-mono"><i class="fa fa-code-fork" aria-hidden="true" style="margin-right: 3px;"></i>{$f.route_form}</span>
+                          {if: !empty($f.versi_form) || !empty($f.nomor_sk)}
+                          <span aria-hidden="true" style="color: #cbd5e1;">&middot;</span>
+                          <span class="rme-mgmt-meta-mono" style="color: #0f766e; font-weight: 700;" title="SK: {$f.nomor_sk} | Berlaku: {$f.tgl_berlaku_fmt}">
+                            <i class="fa fa-file-text-o" aria-hidden="true" style="margin-right: 3px;"></i>{if: !empty($f.versi_form)}{$f.versi_form}{else}Ber-SK{/if}{if: !empty($f.nomor_sk)} ({$f.nomor_sk}){/if}
+                          </span>
+                          {/if}
                         </div>
                         {if: !empty($f.catatan)}
                         <div class="rme-mgmt-note" title="{$f.catatan}">
@@ -1599,8 +1605,20 @@
                                 data-aktor="{$f.target_aktor}"
                                 data-urutan="{$f.urutan}"
                                 data-status="{$f.status}"
-                                data-catatan="{$f.catatan}">
-                                <i class="fa fa-pencil text-warning" style="width: 16px;"></i> Edit Formulir
+                                data-catatan="{$f.catatan}"
+                                data-versi="{$f.versi_form}"
+                                data-sk="{$f.nomor_sk}"
+                                data-tgl-berlaku="{$f.tgl_berlaku}"
+                                data-ringkasan-revisi="{$f.ringkasan_revisi}">
+                                <i class="fa fa-pencil text-warning" style="width: 16px;"></i> Edit &amp; Revisi SK
+                              </a>
+                            </li>
+                            <li>
+                              <a href="#" class="btn-riwayat-revisi"
+                                data-id="{$f.id}"
+                                data-kode="{$f.kode_form}"
+                                data-nama="{$f.nama_form}">
+                                <i class="fa fa-history text-info" style="width: 16px;"></i> Riwayat Revisi{if: $f.revisi_count > 0} ({$f.revisi_count}){/if}
                               </a>
                             </li>
                             <li>
@@ -1694,98 +1712,6 @@
               </table>
             </div>
           </div>
-
-          <!-- ======================================================== -->
-          <!-- TAB 3: DAFTARKAN FORMULIR RME BARU                      -->
-          <!-- ======================================================== -->
-          <div role="tabpanel" class="tab-pane fade {if: $tab == 'tambah'}in active{/if}" id="tab-tambah">
-            <div class="rme-mgmt-form-wrap">
-              <form action="{?=url([ADMIN, 'form_rme', 'tambahformrme'])?}" method="POST">
-                <input type="hidden" name="t" value="{$token}">
-
-                <div class="rme-mgmt-form-section">
-                  <h2 class="rme-mgmt-section-title">Identitas &amp; Klasifikasi Formulir</h2>
-                  <p class="rme-mgmt-section-desc">Tentukan kode unik, nama dokumen, kategori unit layanan, dan peran petugas yang berwenang mengisi.</p>
-
-                  <div class="rme-mgmt-field-grid">
-                    <div class="rme-mgmt-field">
-                      <label for="add_kode_form">Kode Formulir <span class="text-danger">*</span></label>
-                      <input type="text" id="add_kode_form" name="kode_form" class="form-control" placeholder="Contoh: L_EWS, ANS5, RI21" required style="text-transform: uppercase; font-weight: 700; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">
-                      <span class="rme-mgmt-help">Kode unik dokumen tanpa spasi.</span>
-                    </div>
-
-                    <div class="rme-mgmt-field">
-                      <label for="add_nama_form">Nama Formulir RME <span class="text-danger">*</span></label>
-                      <input type="text" id="add_nama_form" name="nama_form" class="form-control" placeholder="Contoh: Lampiran - Early Warning System (EWS) Dewasa & Anak" required>
-                    </div>
-
-                    <div class="rme-mgmt-field rme-mgmt-field-full">
-                      <label>Kategori Unit <span class="text-danger">*</span></label>
-                      <div class="rme-mgmt-check-grid">
-                        {loop: $kategori_list}
-                        <label class="rme-mgmt-check-item">
-                          <input type="checkbox" name="kategori_items[]" value="{$value}" {if: $value == 'Rajal'}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
-                          <span>{$value}</span>
-                        </label>
-                        {/loop}
-                      </div>
-                      <input type="text" name="kategori_custom" aria-label="Kategori custom tambahan" class="form-control" placeholder="Kategori custom tambahan, pisahkan koma (cth: Anastesi, Poli Gigi)">
-                      <span class="rme-mgmt-help">Dapat memilih lebih dari 1 kategori atau menambahkan kategori baru.</span>
-                    </div>
-
-                    <div class="rme-mgmt-field rme-mgmt-field-full">
-                      <label>Hak Akses Pengisian <span class="text-danger">*</span></label>
-                      <div class="rme-mgmt-check-grid is-2col">
-                        {loop: $available_roles}
-                        <label class="rme-mgmt-check-item">
-                          <input type="checkbox" name="target_aktor[]" value="{$value.role}" {if: $value.role == 'medis' || $value.role == 'paramedis'}checked{/if} style="width: 15px; height: 15px; margin: 0; accent-color: #0f766e;">
-                          <span class="badge" style="background: {$value.bg}; color: {$value.color}; border: 1px solid {$value.border}; font-size: 11px; font-weight: 600; border-radius: 4px;">
-                            <i class="{$value.icon}" aria-hidden="true"></i> {$value.name}
-                          </span>
-                        </label>
-                        {/loop}
-                      </div>
-                      <span class="rme-mgmt-help">Centang seluruh peran yang berwenang mengisi formulir ini.</span>
-                    </div>
-                  </div>
-                </div>
-
-                <div class="rme-mgmt-form-section">
-                  <h2 class="rme-mgmt-section-title">Integrasi Database &amp; Rute Modul</h2>
-                  <p class="rme-mgmt-section-desc">Hubungkan entri katalog dengan tabel database dan rute controller pada modul Form RME.</p>
-
-                  <div class="rme-mgmt-field-grid">
-                    <div class="rme-mgmt-field">
-                      <label for="add_nama_tabel">Tabel Database</label>
-                      <input type="text" id="add_nama_tabel" name="nama_tabel" class="form-control" placeholder="Contoh: rm_lampiran_ews">
-                      <span class="rme-mgmt-help">Nama tabel penyimpanan data formulir di database SIMRS.</span>
-                    </div>
-
-                    <div class="rme-mgmt-field">
-                      <label for="add_route_manage">Rute Kelola (Manage) <span class="text-danger">*</span></label>
-                      <input type="text" id="add_route_manage" name="route_manage" class="form-control" placeholder="Contoh: ewsmanage" required>
-                    </div>
-
-                    <div class="rme-mgmt-field">
-                      <label for="add_route_form">Rute Pengisian (Form) <span class="text-danger">*</span></label>
-                      <input type="text" id="add_route_form" name="route_form" class="form-control" placeholder="Contoh: ewsform" required>
-                    </div>
-
-                    <div class="rme-mgmt-field">
-                      <label for="add_route_cetak">Rute Format Cetak</label>
-                      <input type="text" id="add_route_cetak" name="route_cetak" class="form-control" placeholder="Contoh: ewscetak">
-                    </div>
-                  </div>
-                </div>
-
-                <div style="display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding-top: 12px; border-top: 1px solid #e2e8f0;">
-                  <button type="submit" class="btn btn-sm rme-mgmt-btn-primary">
-                    <i class="fa fa-save" aria-hidden="true"></i> Daftarkan Formulir ke Master Katalog
-                  </button>
-                </div>
-              </form>
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -1861,9 +1787,40 @@
                 <span class="rme-mgmt-help">Centang seluruh peran yang berwenang mengisi dokumen ini.</span>
               </div>
 
-              <div class="form-group rme-mgmt-field" style="margin-bottom: 0;">
+              <div class="form-group rme-mgmt-field">
                 <label for="edit_catatan">Catatan Perbaikan / Alasan Penonaktifan</label>
-                <textarea name="catatan" id="edit_catatan" class="form-control" rows="3" placeholder="Contoh: Sedang dalam penambahan parameter isian atau revisi format cetak."></textarea>
+                <textarea name="catatan" id="edit_catatan" class="form-control" rows="2" placeholder="Contoh: Sedang dalam penambahan parameter isian atau revisi format cetak."></textarea>
+              </div>
+
+              <div style="margin-top: 14px; padding-top: 14px; border-top: 1px solid #e2e8f0;">
+                <div style="font-size: 12.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px;">
+                  Pengendalian Dokumen &amp; Revisi SK
+                </div>
+                <div style="font-size: 11.5px; color: #475569; margin-bottom: 10px;">
+                  Setiap perubahan versi atau nomor SK otomatis dicatat ke riwayat revisi formulir dan tampil pada Daftar Induk serta footer cetak A4.
+                </div>
+                <div class="row">
+                  <div class="col-sm-6">
+                    <div class="form-group rme-mgmt-field">
+                      <label for="edit_versi_form">Versi / Kode Revisi</label>
+                      <input type="text" name="versi_form" id="edit_versi_form" class="form-control" maxlength="50" placeholder="Contoh: Rev.02 / 2026">
+                    </div>
+                  </div>
+                  <div class="col-sm-6">
+                    <div class="form-group rme-mgmt-field">
+                      <label for="edit_tgl_berlaku">Tanggal Berlaku SK</label>
+                      <input type="date" name="tgl_berlaku" id="edit_tgl_berlaku" class="form-control">
+                    </div>
+                  </div>
+                </div>
+                <div class="form-group rme-mgmt-field">
+                  <label for="edit_nomor_sk">Nomor SK Penetapan Direktur</label>
+                  <input type="text" name="nomor_sk" id="edit_nomor_sk" class="form-control" maxlength="120" placeholder="Contoh: SK Dir No. 445/012/RSGM/2026">
+                </div>
+                <div class="form-group rme-mgmt-field" style="margin-bottom: 0;">
+                  <label for="edit_ringkasan_revisi">Ringkasan Perubahan Revisi</label>
+                  <textarea name="ringkasan_revisi" id="edit_ringkasan_revisi" class="form-control" rows="2" placeholder="Jelaskan singkat apa yang berubah pada revisi ini (untuk jejak audit akreditasi)."></textarea>
+                </div>
               </div>
             </div>
             <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 12px 20px; display: flex; justify-content: flex-end; gap: 8px;">
@@ -1873,6 +1830,30 @@
               </button>
             </div>
           </form>
+        </div>
+      </div>
+    </div>
+
+    <!-- ======================================================== -->
+    <!-- MODAL RIWAYAT REVISI & SK FORMULIR RME                   -->
+    <!-- ======================================================== -->
+    <div class="modal fade" id="modalRiwayatRevisiForm" tabindex="-1" role="dialog" aria-labelledby="modalRiwayatRevisiLabel">
+      <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content" style="border-radius: 8px; overflow: hidden; box-shadow: 0 18px 40px rgba(15, 23, 42, 0.22); border: 1px solid #cbd5e1;">
+          <div class="modal-header" style="background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 15px 20px;">
+            <button type="button" class="close" data-dismiss="modal" aria-label="Tutup jendela riwayat revisi" style="font-size: 22px; opacity: 0.7;">&times;</button>
+            <h4 class="modal-title" id="modalRiwayatRevisiLabel" style="font-weight: 700; font-size: 15px; color: #0f172a; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              Riwayat Revisi &amp; SK Formulir <span id="rev_modal_kode_title" class="rme-mgmt-code"></span>
+            </h4>
+          </div>
+          <div class="modal-body" style="padding: 18px 20px;">
+            <div id="rev_modal_form_name" style="font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px;"></div>
+            <div id="rev_modal_current_meta" style="font-size: 12px; color: #475569; margin-bottom: 14px;"></div>
+            <div id="rev_modal_body_state" style="min-height: 90px;"></div>
+          </div>
+          <div class="modal-footer" style="background: #f8fafc; border-top: 1px solid #e2e8f0; padding: 12px 20px; display: flex; justify-content: flex-end;">
+            <button type="button" class="btn btn-sm rme-mgmt-btn-secondary" data-dismiss="modal">Tutup</button>
+          </div>
         </div>
       </div>
     </div>
@@ -1922,13 +1903,6 @@
           document.querySelectorAll('#table-master-forms .rme-mgmt-tag-list').forEach(compactTagList);
         }
         compactAllTagLists();
-
-        $('#btnQuickAddForm').on('click', function() {
-          $('a[href="#tab-tambah"]').tab('show');
-          setTimeout(function() {
-            $('#add_kode_form').focus();
-          }, 180);
-        });
 
         if ($.fn.DataTable) {
           var tableUnit = $('#table-unit-simrs').DataTable({
@@ -2013,11 +1987,14 @@
           $('.master-form-row').each(function() {
             var row = $(this);
             var rowStatus = String(row.attr('data-status-filter') || '1');
+            var rowRevised = String(row.attr('data-revised') || '0');
             var rowCategory = String(row.attr('data-kategori-filter') || '');
             var rowAktor = String(row.attr('data-aktor-filter') || 'kolaboratif');
             var rowSearch = String(row.attr('data-search') || '').toLowerCase();
 
-            var matchStatus = (currentStatusFilter === 'all') || (rowStatus === currentStatusFilter);
+            var matchStatus = (currentStatusFilter === 'all')
+              || (currentStatusFilter === 'revised' && rowRevised === '1')
+              || (rowStatus === currentStatusFilter);
             var rowCategoryTokens = rowCategory.split(',').map(function(s) { return s.trim().toLowerCase(); }).filter(Boolean);
             var filterCatLower = String(currentCategoryFilter || '').trim().toLowerCase();
             var matchCategory = (currentCategoryFilter === 'all') || (rowCategoryTokens.indexOf(filterCatLower) !== -1);
@@ -2589,8 +2566,119 @@
           $('#edit_urutan').val(btn.data('urutan'));
           $('#edit_status').val(String(btn.data('status')));
           $('#edit_catatan').val(btn.data('catatan'));
+          $('#edit_versi_form').val(String(btn.attr('data-versi') || ''));
+          $('#edit_nomor_sk').val(String(btn.attr('data-sk') || ''));
+          $('#edit_tgl_berlaku').val(String(btn.attr('data-tgl-berlaku') || ''));
+          $('#edit_ringkasan_revisi').val(String(btn.attr('data-ringkasan-revisi') || ''));
 
           $('#modalEditForm').modal('show');
+        });
+
+        // ==========================================
+        // 5. MODAL RIWAYAT REVISI & SK FORMULIR
+        // ==========================================
+        var riwayatRevisiUrl = "{?=url([ADMIN, 'form_rme', 'riwayatrevisiform'])?}";
+        $(document).on('click', '.btn-riwayat-revisi', function(e) {
+          e.preventDefault();
+          var btn = $(this);
+          var formId = btn.data('id');
+          var kode = String(btn.data('kode') || '');
+          var nama = String(btn.data('nama') || '');
+
+          $('#rev_modal_kode_title').text(kode);
+          $('#rev_modal_form_name').text(nama);
+          $('#rev_modal_current_meta').text('Memuat informasi versi dan SK...');
+
+          var stateEl = document.getElementById('rev_modal_body_state');
+          stateEl.replaceChildren();
+          var loadingBox = document.createElement('div');
+          loadingBox.style.cssText = 'padding:20px;text-align:center;color:#475569;font-size:12.5px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;';
+          loadingBox.textContent = 'Memuat riwayat revisi formulir...';
+          stateEl.appendChild(loadingBox);
+
+          $('#modalRiwayatRevisiForm').modal('show');
+
+          $.ajax({
+            url: riwayatRevisiUrl,
+            method: 'GET',
+            dataType: 'json',
+            data: { form_id: formId, t: '{$token}' },
+            success: function(res) {
+              stateEl.replaceChildren();
+              if (!res || res.status !== 'success') {
+                var errBox = document.createElement('div');
+                errBox.style.cssText = 'padding:14px 16px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:6px;font-size:12.5px;font-weight:600;';
+                errBox.textContent = (res && res.message) ? res.message : 'Gagal memuat riwayat revisi formulir.';
+                stateEl.appendChild(errBox);
+                return;
+              }
+              var curMeta = 'Versi aktif: ' + (res.versi_form || 'Belum diisi') + ' | Nomor SK: ' + (res.nomor_sk || 'Belum diisi') + ' | Berlaku: ' + (res.tgl_berlaku || '-');
+              $('#rev_modal_current_meta').text(curMeta);
+
+              var list = Array.isArray(res.revisions) ? res.revisions : [];
+              if (list.length === 0) {
+                var emptyBox = document.createElement('div');
+                emptyBox.style.cssText = 'padding:22px 16px;text-align:center;background:#f8fafc;border:1px solid #e2e8f0;border-radius:6px;';
+                var t1 = document.createElement('div');
+                t1.style.cssText = 'font-weight:700;color:#0f172a;font-size:13px;margin-bottom:4px;';
+                t1.textContent = 'Belum ada catatan riwayat revisi SK untuk formulir ini';
+                var t2 = document.createElement('div');
+                t2.style.cssText = 'color:#475569;font-size:12px;';
+                t2.textContent = 'Buka menu "Edit & Revisi SK" pada baris formulir untuk menetapkan versi dan nomor SK pertama kali.';
+                emptyBox.appendChild(t1);
+                emptyBox.appendChild(t2);
+                stateEl.appendChild(emptyBox);
+                return;
+              }
+
+              var wrap = document.createElement('div');
+              wrap.className = 'table-responsive';
+              var tbl = document.createElement('table');
+              tbl.className = 'table table-bordered';
+              tbl.style.cssText = 'margin:0;font-size:12px;background:#ffffff;';
+
+              var thead = document.createElement('thead');
+              var hr = document.createElement('tr');
+              ['Waktu Catat', 'Perubahan Versi', 'Nomor SK', 'Tgl Berlaku', 'Ringkasan Perubahan', 'Petugas'].forEach(function(lbl) {
+                var th = document.createElement('th');
+                th.style.cssText = 'background:#f8fafc;color:#334155;font-weight:700;white-space:nowrap;';
+                th.textContent = lbl;
+                hr.appendChild(th);
+              });
+              thead.appendChild(hr);
+              tbl.appendChild(thead);
+
+              var tbody = document.createElement('tbody');
+              list.forEach(function(item) {
+                var tr = document.createElement('tr');
+                var cells = [
+                  item.created_at_fmt || '-',
+                  (item.versi_lama ? (item.versi_lama + ' -> ') : '') + (item.versi_baru || '-'),
+                  item.nomor_sk || '-',
+                  item.tgl_berlaku_fmt || '-',
+                  item.ringkasan_perubahan || '-',
+                  item.diubah_nama || '-'
+                ];
+                cells.forEach(function(val, idx) {
+                  var td = document.createElement('td');
+                  if (idx === 1) td.style.fontWeight = '700';
+                  td.textContent = val;
+                  tr.appendChild(td);
+                });
+                tbody.appendChild(tr);
+              });
+              tbl.appendChild(tbody);
+              wrap.appendChild(tbl);
+              stateEl.appendChild(wrap);
+            },
+            error: function() {
+              stateEl.replaceChildren();
+              var errBox = document.createElement('div');
+              errBox.style.cssText = 'padding:14px 16px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:6px;font-size:12.5px;font-weight:600;';
+              errBox.textContent = 'Terjadi gangguan koneksi saat mengambil riwayat revisi formulir.';
+              stateEl.appendChild(errBox);
+            }
+          });
         });
       });
     </script>

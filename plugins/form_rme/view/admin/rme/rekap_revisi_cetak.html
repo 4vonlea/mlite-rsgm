@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rekap Riwayat Revisi Formulir RME - {$instansi|e}</title>
+  <style>
+    @page {
+      size: A4 landscape;
+      margin: 10mm;
+    }
+    * { box-sizing: border-box; }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 9pt;
+      color: #0f172a;
+      margin: 0;
+      padding: 0;
+      background: #f1f5f9;
+    }
+    .toolbar {
+      max-width: 297mm;
+      margin: 0 auto 10px auto;
+      padding: 10px 16px;
+      background: #0f172a;
+      color: #f8fafc;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      border-radius: 0 0 8px 8px;
+    }
+    .toolbar-title { font-size: 13px; font-weight: 700; }
+    .toolbar-sub { font-size: 11.5px; color: #cbd5e1; }
+    .toolbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .toolbar-filter {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .toolbar-filter label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #e2e8f0;
+      margin: 0;
+    }
+    .toolbar-select {
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #ffffff;
+      color: #0f172a;
+      font-size: 12px;
+      font-family: inherit;
+      font-weight: 600;
+      min-width: 220px;
+      max-width: 320px;
+      cursor: pointer;
+    }
+    .toolbar-select:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+    .btn-tool {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      text-decoration: none;
+      font-family: inherit;
+    }
+    .btn-tool:focus-visible { outline: 2px solid #38bdf8; outline-offset: 2px; }
+    .btn-print { background: #0f766e; color: #ffffff; border-color: #14b8a6; }
+    .btn-print:hover { background: #115e59; }
+    .btn-pdf { background: #1d4ed8; color: #ffffff; border-color: #3b82f6; }
+    .btn-pdf:hover { background: #1e40af; }
+    .sheet {
+      max-width: 297mm;
+      margin: 0 auto 24px auto;
+      background: #ffffff;
+      padding: 12mm;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+    }
+    .kop-wrap {
+      text-align: center;
+      border-bottom: 2px solid #0f172a;
+      padding-bottom: 6px;
+      margin-bottom: 10px;
+    }
+    .kop-wrap img {
+      max-height: 76px;
+      width: auto;
+      display: block;
+      margin: 0 auto;
+    }
+    .doc-head {
+      text-align: center;
+      margin-bottom: 10px;
+    }
+    .doc-head h1 {
+      font-size: 13pt;
+      margin: 0 0 3px 0;
+      color: #0f172a;
+    }
+    .doc-head p {
+      font-size: 8.5pt;
+      margin: 0;
+      color: #475569;
+    }
+    .summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-bottom: 10px;
+      font-size: 8.5pt;
+    }
+    .summary-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 8px;
+      background: #f8fafc;
+      color: #0f172a;
+    }
+    .rev-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8pt;
+    }
+    .rev-table th {
+      background: #f1f5f9;
+      color: #0f172a;
+      border: 1px solid #94a3b8;
+      padding: 6px 6px;
+      text-align: left;
+      font-weight: 700;
+    }
+    .rev-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 6px;
+      vertical-align: top;
+      color: #0f172a;
+    }
+    .rev-table tr:nth-child(even) td { background: #f8fafc; }
+    .code-mono {
+      font-family: "Courier New", Courier, monospace;
+      font-weight: 700;
+    }
+    .empty-box {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      padding: 20px;
+      text-align: center;
+      color: #475569;
+      font-size: 9pt;
+    }
+    .sign-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 18px;
+      page-break-inside: avoid;
+      font-size: 8.5pt;
+    }
+    .sign-table td {
+      width: 50%;
+      text-align: center;
+      vertical-align: top;
+      padding: 4px 12px;
+    }
+    .sign-space { height: 54px; }
+    @media print {
+      body { background: #ffffff; }
+      .toolbar { display: none !important; }
+      .sheet { max-width: none; margin: 0; padding: 0; box-shadow: none; }
+    }
+  </style>
+</head>
+<body>
+  {if: empty($is_mpdf)}
+  <div class="toolbar no-print">
+    <div>
+      <div class="toolbar-title">Rekap Riwayat Revisi Formulir RME</div>
+      <div class="toolbar-sub">
+        {if: !empty($selected_sk_label)}
+          Filter SK: <strong>{$selected_sk_label|e}</strong> ({$total_form_direvisi} formulir, {$total_revisi} catatan revisi)
+        {else}
+          Khusus formulir yang mengalami revisi ({$total_form_direvisi} formulir, {$total_revisi} catatan revisi)
+        {/if}
+      </div>
+    </div>
+    <div class="toolbar-actions">
+      <form method="GET" action="{$filter_action_url|e}" class="toolbar-filter">
+        {if: !empty($token)}<input type="hidden" name="t" value="{$token|e}">{/if}
+        <label for="filterNomorSk">Filter SK:</label>
+        <select id="filterNomorSk" name="nomor_sk" class="toolbar-select" onchange="this.form.submit()">
+          <option value="">Semua SK ({$all_revisi_count} catatan)</option>
+          {loop: $sk_list as $sk}
+          <option value="{$sk.nomor_sk|e}"{if: $sk.is_selected} selected{/if}>{$sk.nomor_sk|e} ({$sk.jumlah_form} form, {$sk.jumlah_revisi} rev)</option>
+          {/loop}
+          {if: $tanpa_sk_count > 0}
+          <option value="__NONE__"{if: $is_selected_none} selected{/if}>Tanpa Nomor SK ({$tanpa_sk_count} catatan)</option>
+          {/if}
+        </select>
+      </form>
+      <button type="button" class="btn-tool btn-print" onclick="window.print()">Cetak Halaman</button>
+      <a href="{$pdf_url|e}" target="_blank" rel="noopener" class="btn-tool btn-pdf">Unduh PDF (A4 Landscape)</a>
+    </div>
+  </div>
+  {/if}
+
+  <div class="sheet">
+    <div class="kop-wrap">
+      <img src="{$kop_img|e}" alt="Kop Surat {$instansi|e}" width="640" height="76">
+    </div>
+
+    <div class="doc-head">
+      <h1>REKAP RIWAYAT REVISI FORMULIR REKAM MEDIS ELEKTRONIK (RME)</h1>
+      {if: !empty($selected_sk_label)}
+      <p>Lampiran Perubahan Formulir RME Berdasarkan SK: <strong>{$selected_sk_label|e}</strong> &middot; Dicetak: {$tanggal_cetak|e} WITA</p>
+      {else}
+      <p>Lampiran Pengendalian Perubahan &amp; Revisi SK Formulir RME &middot; Dicetak: {$tanggal_cetak|e} WITA</p>
+      {/if}
+    </div>
+
+    <table class="summary-table">
+      <tr>
+        {if: !empty($selected_sk_label)}
+        <td><strong>Dasar / Nomor SK:</strong> {$selected_sk_label|e}</td>
+        {/if}
+        <td><strong>Total Formulir Direvisi:</strong> {$total_form_direvisi}</td>
+        <td><strong>Total Catatan Revisi:</strong> {$total_revisi}</td>
+        <td><strong>Dicetak pada:</strong> {$tanggal_cetak|e} WITA</td>
+      </tr>
+    </table>
+
+    {if: empty($revisions)}
+    <div class="empty-box">
+      {if: !empty($selected_sk_label)}
+      <strong>Tidak ada catatan revisi untuk SK "{$selected_sk_label|e}".</strong><br>
+      Pilih nomor SK lain pada dropdown filter di atas atau tampilkan <em>Semua SK</em>.
+      {else}
+      <strong>Belum ada formulir yang tercatat mengalami revisi.</strong><br>
+      Gunakan menu <em>Edit &amp; Revisi SK</em> pada halaman Manajemen Form RME ketika ada perubahan formulir.
+      {/if}
+    </div>
+    {else}
+    <table class="rev-table">
+      <thead>
+        <tr>
+          <th style="width: 28px; text-align: center;">No</th>
+          <th style="width: 88px;">Kode Form</th>
+          <th style="width: 195px;">Nama Formulir</th>
+          <th style="width: 112px;">Perubahan Versi</th>
+          <th style="width: 145px;">Nomor SK / Dasar</th>
+          <th style="width: 68px; text-align: center;">Tgl Berlaku</th>
+          <th>Ringkasan Perubahan</th>
+          <th style="width: 96px;">Petugas &amp; Waktu</th>
+        </tr>
+      </thead>
+      <tbody>
+        {loop: $revisions as $r}
+        <tr>
+          <td style="text-align: center;">{$r.no}</td>
+          <td class="code-mono">{$r.kode_form|e}</td>
+          <td>
+            <strong>{$r.nama_form|e}</strong>
+            <div style="font-size: 7.5pt; color: #475569;">{$r.kategori|e} &middot; {if: $r.is_aktif}Aktif{else}Arsip{/if}</div>
+          </td>
+          <td>
+            <strong>{if: !empty($r.versi_lama)}{$r.versi_lama|e} &rarr; {/if}{if: !empty($r.versi_baru)}{$r.versi_baru|e}{else}-{/if}</strong>
+          </td>
+          <td>{if: !empty($r.nomor_sk)}{$r.nomor_sk|e}{else}-{/if}</td>
+          <td style="text-align: center;">{$r.tgl_berlaku_fmt|e}</td>
+          <td>{if: !empty($r.ringkasan_perubahan)}{$r.ringkasan_perubahan|e}{else}-{/if}</td>
+          <td>
+            <div>{$r.petugas|e}</div>
+            <div style="font-size: 7pt; color: #475569;">{$r.created_at_fmt|e}</div>
+          </td>
+        </tr>
+        {/loop}
+      </tbody>
+    </table>
+    {/if}
+
+    <table class="sign-table">
+      <tr>
+        <td>
+          <div>Mengetahui,</div>
+          <div><strong>Direktur {$instansi|e}</strong></div>
+          <div class="sign-space"></div>
+          <div>( ................................................................ )</div>
+          <div style="font-size: 7.5pt; color: #475569;">NIP. ....................................................</div>
+        </td>
+        <td>
+          <div>{$kota|e}, {$tanggal_cetak|e}</div>
+          <div><strong>Kepala Instalasi / Unit Rekam Medis</strong></div>
+          <div class="sign-space"></div>
+          <div>( ................................................................ )</div>
+          <div style="font-size: 7.5pt; color: #475569;">NIP. ....................................................</div>
+        </td>
+      </tr>
+    </table>
+  </div>
+</body>
+</html>

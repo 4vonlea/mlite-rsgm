@@ -869,9 +869,15 @@
                     </button>
                     {/if}
                     {if: !empty($rf.is_tte_outdated)}
-                    <span class="erm-chip erm-chip-rose" title="Formulir dikoreksi setelah TTE dibubuhkan"><i class="fa fa-exclamation-triangle"></i> TTE Kedaluwarsa</span>
+                    <span class="erm-chip erm-chip-rose" title="Formulir dikoreksi setelah TTE dibubuhkan"><i class="fa fa-exclamation-triangle" aria-hidden="true"></i> TTE Kedaluwarsa</span>
                     {elseif: !empty($rf.has_tte)}
-                    <span class="erm-chip erm-chip-emerald"><i class="fa fa-lock"></i> TTE Terverifikasi</span>
+                    <span class="erm-chip erm-chip-emerald"><i class="fa fa-lock" aria-hidden="true"></i> TTE Terverifikasi</span>
+                    {/if}
+                    {if: !empty($rf.is_archived_form)}
+                    <span class="erm-chip erm-chip-amber" title="Formulir nonaktif untuk input baru, tetapi riwayat lama tetap dapat dilihat dan dicetak"><i class="fa fa-archive" aria-hidden="true"></i> Arsip / Versi Lama</span>
+                    {/if}
+                    {if: !empty($rf.versi_form)}
+                    <span class="erm-chip" style="background:#f1f5f9;color:#334155;border:1px solid #cbd5e1;" title="SK Penetapan: {$rf.nomor_sk}">{$rf.versi_form}</span>
                     {/if}
                   </div>
                 </div>

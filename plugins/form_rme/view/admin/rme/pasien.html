@@ -314,7 +314,12 @@
                               {/if}
                               {if: !empty($ff.is_tte_outdated)}
                               <span class="rsgm-soap-tte-warn-badge" style="font-size:9.5px; padding:1px 6px;" title="Formulir dikoreksi setelah TTE dibubuhkan">
-                                <i class="fa fa-exclamation-triangle"></i> TTE Ulang
+                                <i class="fa fa-exclamation-triangle" aria-hidden="true"></i> TTE Ulang
+                              </span>
+                              {/if}
+                              {if: !empty($ff.is_archived_form)}
+                              <span class="rsgm-badge rsgm-badge-amber" style="font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 4px;" title="Formulir versi lama (nonaktif untuk input baru, tetap dapat dilihat dan dicetak)">
+                                <i class="fa fa-archive" aria-hidden="true"></i> Arsip / Versi Lama
                               </span>
                               {/if}
                             </div>

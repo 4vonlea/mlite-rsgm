@@ -433,6 +433,16 @@ class Admin extends AdminModule
                     }
                 }
 
+                // Sisipkan strip pengendalian dokumen (Versi / Kode Revisi & Nomor SK) bila terdaftar di master katalog RME
+                $docCtrlHtml = $this->buildRmeDocControlFooterHtml((string)($signCfg['route_cetak'] ?? ''));
+                if ($docCtrlHtml !== '') {
+                    if (stripos($rendered, '</body>') !== false) {
+                        $rendered = preg_replace('/<\/body>/i', $docCtrlHtml . "\n</body>", $rendered, 1);
+                    } else {
+                        $rendered .= $docCtrlHtml;
+                    }
+                }
+
                 // Injeksi bar & modal TTE Petugas + TTD Pasien (Tablet Canvas) khusus pada pratinjau HTML A4 (*cetak)
                 if (!$isMpdfRender && !$this->capturePdfMode && !empty($_SESSION['mlite_user'])) {
                     $tok = $_SESSION['token'] ?? '';
@@ -7020,6 +7030,38 @@ public function getPatientContext($no_rawat)
                 ->toArray();
         }
 
+        // Pastikan formulir versi lama/nonaktif atau di luar mapping unit yang SUDAH memiliki data isian
+        // pada kunjungan ini tetap dimuat sebagai arsip agar riwayat pasien tidak hilang.
+        $loadedFormIds = array_flip(array_map('intval', array_column($forms, 'id')));
+        try {
+            $allCatalogForms = $this->db('mlite_rme_form')
+                ->asc('kategori')
+                ->asc('urutan')
+                ->toArray();
+            $pdoCheck = $this->db()->pdo();
+            foreach ($allCatalogForms as $cf) {
+                $cfId = (int)($cf['id'] ?? 0);
+                if (isset($loadedFormIds[$cfId])) {
+                    continue;
+                }
+                $tbl = trim((string)($cf['nama_tabel'] ?? ''));
+                if ($tbl === '' || !preg_match('/^[a-zA-Z0-9_]+$/', $tbl)) {
+                    continue;
+                }
+                try {
+                    $stChk = $pdoCheck->prepare("SELECT COUNT(*) FROM `{$tbl}` WHERE `no_rawat` = ?");
+                    $stChk->execute([$patient['no_rawat']]);
+                    if ((int)$stChk->fetchColumn() > 0) {
+                        $cf['_is_history_only'] = true;
+                        $forms[] = $cf;
+                        $loadedFormIds[$cfId] = true;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+
         // Periksa status pengisian untuk setiap form berdasarkan tabel database masing-masing
         $processedForms = [];
         $totalFilled = 0;
@@ -7082,6 +7124,7 @@ public function getPatientContext($no_rawat)
             $fillBadgeClass = $fillPct >= 80 ? 'rsgm-badge-emerald' : ($fillPct >= 50 ? 'rsgm-badge-sky' : 'rsgm-badge-amber');
 
             $f['is_filled'] = ($fillCount > 0);
+            $f['is_archived_form'] = ((string)($f['status'] ?? '1') !== '1');
             $f['fill_count'] = $fillCount;
             $f['record_id'] = (int)($lastRow['id'] ?? ($lastRow['id_triase'] ?? 0));
             $f['fill_pct'] = $fillPct;
@@ -7131,7 +7174,7 @@ public function getPatientContext($no_rawat)
             $pf['assigned_roles_meta'] = $assigned;
             $actorPerm = $this->checkFormActorPermission($pf['target_aktor']);
             $hasUnitAccess = $isItAdmin || ($hasVisitUnitAccess && isset($userAllowedFormIds[(int)($pf['id'] ?? 0)]));
-            $pf['can_write'] = $isItAdmin || ($hasUnitAccess && !empty($actorPerm['can_edit']));
+            $pf['can_write'] = empty($pf['is_archived_form']) && ($isItAdmin || ($hasUnitAccess && !empty($actorPerm['can_edit'])));
         }
         unset($pf);
 
@@ -7415,8 +7458,8 @@ public function getPatientContext($no_rawat)
 
         $timeline = $this->getTimelineData($patient['no_rawat']);
 
-        // Ambil form RME yang terisi
-        $allForms = $this->db('mlite_rme_form')->where('status', '1')->toArray();
+        // Ambil seluruh form RME yang terisi (termasuk form versi lama/nonaktif agar berkas riwayat tetap utuh)
+        $allForms = $this->db('mlite_rme_form')->asc('kategori')->asc('urutan')->toArray();
         $filledForms = [];
         foreach ($allForms as $f) {
             if (!empty($f['nama_tabel'])) {
@@ -22013,15 +22056,136 @@ if (ob_get_length()) {
         $checked = true;
         try {
             $pdo = $this->db()->pdo();
-            $stmt = $pdo->query("SHOW COLUMNS FROM `mlite_rme_form` LIKE 'kategori'");
-            $col = $stmt ? $stmt->fetch(\PDO::FETCH_ASSOC) : null;
-            if ($col && isset($col['Type']) && preg_match('/varchar\((\d+)\)/i', $col['Type'], $m)) {
+            $cols = [];
+            $stmtAll = $pdo->query("SHOW COLUMNS FROM `mlite_rme_form`");
+            if ($stmtAll) {
+                foreach ($stmtAll->fetchAll(\PDO::FETCH_ASSOC) as $c) {
+                    $cols[$c['Field']] = $c;
+                }
+            }
+            if (isset($cols['kategori']['Type']) && preg_match('/varchar\((\d+)\)/i', $cols['kategori']['Type'], $m)) {
                 if ((int)$m[1] < 255) {
                     $pdo->exec("ALTER TABLE `mlite_rme_form` MODIFY COLUMN `kategori` VARCHAR(255) NOT NULL DEFAULT 'Bedah'");
                 }
             }
+            if (!isset($cols['versi_form'])) {
+                $pdo->exec("ALTER TABLE `mlite_rme_form` ADD COLUMN `versi_form` VARCHAR(50) NOT NULL DEFAULT '' AFTER `nama_tabel`");
+            }
+            if (!isset($cols['nomor_sk'])) {
+                $pdo->exec("ALTER TABLE `mlite_rme_form` ADD COLUMN `nomor_sk` VARCHAR(120) NOT NULL DEFAULT '' AFTER `versi_form`");
+            }
+            if (!isset($cols['tgl_berlaku'])) {
+                $pdo->exec("ALTER TABLE `mlite_rme_form` ADD COLUMN `tgl_berlaku` DATE NULL DEFAULT NULL AFTER `nomor_sk`");
+            }
+            if (!isset($cols['ringkasan_revisi'])) {
+                $pdo->exec("ALTER TABLE `mlite_rme_form` ADD COLUMN `ringkasan_revisi` TEXT NULL AFTER `tgl_berlaku`");
+            }
+
+            $pdo->exec("
+                CREATE TABLE IF NOT EXISTS `mlite_rme_form_revisi` (
+                    `id` INT(11) NOT NULL AUTO_INCREMENT,
+                    `form_id` INT(11) NOT NULL,
+                    `kode_form` VARCHAR(60) NOT NULL DEFAULT '',
+                    `versi_lama` VARCHAR(50) NOT NULL DEFAULT '',
+                    `versi_baru` VARCHAR(50) NOT NULL DEFAULT '',
+                    `nomor_sk` VARCHAR(120) NOT NULL DEFAULT '',
+                    `tgl_berlaku` DATE NULL DEFAULT NULL,
+                    `ringkasan_perubahan` TEXT NULL,
+                    `diubah_oleh` VARCHAR(60) NOT NULL DEFAULT '',
+                    `diubah_nama` VARCHAR(150) NOT NULL DEFAULT '',
+                    `created_at` TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    KEY `idx_form_id` (`form_id`),
+                    KEY `idx_created_at` (`created_at`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci
+            ");
         } catch (\Throwable $e) {
         }
+    }
+
+    private function recordRmeFormRevision(
+        int $formId,
+        string $kodeForm,
+        string $versiLama,
+        string $versiBaru,
+        string $nomorSk,
+        ?string $tglBerlaku,
+        string $ringkasan
+    ): void {
+        if ($formId <= 0) {
+            return;
+        }
+        try {
+            $pdo = $this->db()->pdo();
+            $username = (string)($this->core->getUserInfo('username') ?: 'admin');
+            $fullname = (string)($this->core->getUserInfo('fullname') ?: $username);
+            $st = $pdo->prepare("
+                INSERT INTO `mlite_rme_form_revisi`
+                (`form_id`, `kode_form`, `versi_lama`, `versi_baru`, `nomor_sk`, `tgl_berlaku`, `ringkasan_perubahan`, `diubah_oleh`, `diubah_nama`)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $st->execute([
+                $formId,
+                mb_substr($kodeForm, 0, 60),
+                mb_substr($versiLama, 0, 50),
+                mb_substr($versiBaru, 0, 50),
+                mb_substr($nomorSk, 0, 120),
+                ($tglBerlaku !== null && $tglBerlaku !== '') ? $tglBerlaku : null,
+                $ringkasan,
+                mb_substr($username, 0, 60),
+                mb_substr($fullname, 0, 150),
+            ]);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    private function buildRmeDocControlFooterHtml(string $routeCetak): string
+    {
+        $key = strtolower(trim($routeCetak));
+        if ($key === '') {
+            return '';
+        }
+        static $docMetaByRoute = null;
+        if ($docMetaByRoute === null) {
+            $docMetaByRoute = [];
+            try {
+                $pdo = $this->db()->pdo();
+                $st = $pdo->query("SELECT `kode_form`, `route_cetak`, `versi_form`, `nomor_sk`, `tgl_berlaku` FROM `mlite_rme_form`");
+                if ($st) {
+                    foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                        $rc = strtolower(trim((string)($r['route_cetak'] ?? '')));
+                        if ($rc !== '') {
+                            $docMetaByRoute[$rc] = $r;
+                        }
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+        if (empty($docMetaByRoute[$key])) {
+            return '';
+        }
+        $meta = $docMetaByRoute[$key];
+        $versi = trim((string)($meta['versi_form'] ?? ''));
+        $sk = trim((string)($meta['nomor_sk'] ?? ''));
+        $tgl = trim((string)($meta['tgl_berlaku'] ?? ''));
+        if ($versi === '' && $sk === '') {
+            return '';
+        }
+        $parts = ['Pengendalian Dokumen RME: ' . htmlspecialchars((string)($meta['kode_form'] ?? ''), ENT_QUOTES, 'UTF-8')];
+        if ($versi !== '') {
+            $parts[] = 'Versi: ' . htmlspecialchars($versi, ENT_QUOTES, 'UTF-8');
+        }
+        if ($sk !== '') {
+            $parts[] = 'SK: ' . htmlspecialchars($sk, ENT_QUOTES, 'UTF-8');
+        }
+        if ($tgl !== '' && $tgl !== '0000-00-00') {
+            $ts = strtotime($tgl);
+            $parts[] = 'Berlaku: ' . htmlspecialchars($ts ? date('d/m/Y', $ts) : $tgl, ENT_QUOTES, 'UTF-8');
+        }
+        return '<div class="rsgm-doc-control-footer" style="max-width:210mm;margin:6px auto 2px auto;padding:4px 2px 0 2px;border-top:1px solid #cbd5e1;font-family:Arial,Helvetica,sans-serif;font-size:7.5pt;color:#475569;text-align:right;page-break-inside:avoid;">'
+            . implode(' &nbsp;|&nbsp; ', $parts)
+            . '</div>';
     }
 
     private function parseRmeCategories($raw, $fallbackDefault = false)
@@ -22129,6 +22293,7 @@ if (ob_get_length()) {
         $count_total = count($all_forms);
         $count_active = 0;
         $count_inactive = 0;
+        $count_revised = 0;
         $roles_meta = $this->getAvailableClinicalRoles();
         $role_counts = [];
         foreach (array_keys($roles_meta) as $rk) {
@@ -22136,6 +22301,17 @@ if (ob_get_length()) {
         }
         $kategori_list = ['UGD', 'Rajal', 'Ranap', 'Bedah', 'Penunjang'];
         $seenKategoriLower = array_map('strtolower', $kategori_list);
+
+        $revisiCountMap = [];
+        try {
+            $stRevCnt = $this->db()->pdo()->query("SELECT `form_id`, COUNT(*) AS total FROM `mlite_rme_form_revisi` GROUP BY `form_id`");
+            if ($stRevCnt) {
+                foreach ($stRevCnt->fetchAll(\PDO::FETCH_ASSOC) as $rcRow) {
+                    $revisiCountMap[(int)$rcRow['form_id']] = (int)$rcRow['total'];
+                }
+            }
+        } catch (\Throwable $e) {
+        }
 
         $no = 1;
         foreach ($all_forms as &$f) {
@@ -22150,6 +22326,16 @@ if (ob_get_length()) {
             $f['catatan'] = (string)($f['catatan'] ?? '');
             $f['deskripsi'] = (string)($f['deskripsi'] ?? '');
             $f['nama_tabel'] = (string)($f['nama_tabel'] ?? '');
+            $f['versi_form'] = trim((string)($f['versi_form'] ?? ''));
+            $f['nomor_sk'] = trim((string)($f['nomor_sk'] ?? ''));
+            $rawTglBerlaku = trim((string)($f['tgl_berlaku'] ?? ''));
+            $f['tgl_berlaku'] = ($rawTglBerlaku !== '' && $rawTglBerlaku !== '0000-00-00') ? $rawTglBerlaku : '';
+            $f['tgl_berlaku_fmt'] = $f['tgl_berlaku'] !== '' ? date('d/m/Y', strtotime($f['tgl_berlaku'])) : '';
+            $f['ringkasan_revisi'] = trim((string)($f['ringkasan_revisi'] ?? ''));
+            $f['revisi_count'] = (int)($revisiCountMap[(int)($f['id'] ?? 0)] ?? 0);
+            if ($f['revisi_count'] > 0) {
+                $count_revised++;
+            }
 
             $fCats = $this->parseRmeCategories($f['kategori'] ?? '', true);
             $f['kategori'] = implode(',', $fCats);
@@ -22163,7 +22349,7 @@ if (ob_get_length()) {
                 }
             }
 
-            $f['search_text'] = strtolower(($f['kode_form'] ?? '') . ' ' . ($f['nama_form'] ?? '') . ' ' . $f['kategori'] . ' ' . $f['target_aktor'] . ' ' . $f['nama_tabel'] . ' ' . $f['catatan'] . ' ' . $f['deskripsi']);
+            $f['search_text'] = strtolower(($f['kode_form'] ?? '') . ' ' . ($f['nama_form'] ?? '') . ' ' . $f['kategori'] . ' ' . $f['target_aktor'] . ' ' . $f['nama_tabel'] . ' ' . $f['versi_form'] . ' ' . $f['nomor_sk'] . ' ' . $f['catatan'] . ' ' . $f['deskripsi']);
 
             if ($f['status'] === '1') {
                 $count_active++;
@@ -22264,6 +22450,7 @@ if (ob_get_length()) {
             'count_total'       => $count_total,
             'count_active'      => $count_active,
             'count_inactive'    => $count_inactive,
+            'count_revised'     => $count_revised,
             'available_roles'   => $roles_meta,
             'role_counts'       => $role_counts,
             'kategori_list'     => $kategori_list,
@@ -22487,34 +22674,353 @@ if (ob_get_length()) {
     public function postEditformrme()
     {
         $this->ensureRmeKategoriSchema();
-        $id          = (int)($_POST['id'] ?? 0);
-        $nama        = trim($_POST['nama_form'] ?? '');
-        $kategori    = $this->collectPostedKategoriString($_POST, 'Bedah');
-        $rawTarget   = $_POST['target_aktor'] ?? [];
-        $targetAktor = is_array($rawTarget) ? implode(',', $rawTarget) : trim($rawTarget);
+        $id              = (int)($_POST['id'] ?? 0);
+        $nama            = trim($_POST['nama_form'] ?? '');
+        $kategori        = $this->collectPostedKategoriString($_POST, 'Bedah');
+        $rawTarget       = $_POST['target_aktor'] ?? [];
+        $targetAktor     = is_array($rawTarget) ? implode(',', $rawTarget) : trim($rawTarget);
         if (empty($targetAktor)) {
             $targetAktor = 'medis,paramedis';
         }
-        $status      = ($_POST['status'] ?? '1') === '1' ? '1' : '0';
-        $urutan      = (int)($_POST['urutan'] ?? 0);
-        $catatan     = trim($_POST['catatan'] ?? '');
+        $status          = ($_POST['status'] ?? '1') === '1' ? '1' : '0';
+        $urutan          = (int)($_POST['urutan'] ?? 0);
+        $catatan         = trim($_POST['catatan'] ?? '');
+        $versiForm       = mb_substr(trim((string)($_POST['versi_form'] ?? '')), 0, 50);
+        $nomorSk         = mb_substr(trim((string)($_POST['nomor_sk'] ?? '')), 0, 120);
+        $rawTglBerlaku   = trim((string)($_POST['tgl_berlaku'] ?? ''));
+        $tglBerlaku      = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawTglBerlaku) ? $rawTglBerlaku : null;
+        $ringkasanRevisi = trim((string)($_POST['ringkasan_revisi'] ?? ''));
 
         if ($id > 0 && !empty($nama)) {
+            $existing = $this->db('mlite_rme_form')->where('id', $id)->oneArray();
+            $oldVersi = trim((string)($existing['versi_form'] ?? ''));
+            $oldSk    = trim((string)($existing['nomor_sk'] ?? ''));
+            $oldTgl   = trim((string)($existing['tgl_berlaku'] ?? ''));
+            if ($oldTgl === '0000-00-00') {
+                $oldTgl = '';
+            }
+            $oldRingk = trim((string)($existing['ringkasan_revisi'] ?? ''));
+
             $this->db('mlite_rme_form')->where('id', $id)->save([
-                'nama_form'    => $nama,
-                'kategori'     => $kategori,
-                'target_aktor' => $targetAktor,
-                'status'       => $status,
-                'urutan'       => $urutan,
-                'catatan'      => $catatan,
-                'deskripsi'    => $catatan
+                'nama_form'        => $nama,
+                'kategori'         => $kategori,
+                'target_aktor'     => $targetAktor,
+                'status'           => $status,
+                'urutan'           => $urutan,
+                'catatan'          => $catatan,
+                'deskripsi'        => $catatan,
+                'versi_form'       => $versiForm,
+                'nomor_sk'         => $nomorSk,
+                'tgl_berlaku'      => $tglBerlaku,
+                'ringkasan_revisi' => $ringkasanRevisi
             ]);
-            $this->notify('success', 'Pengaturan formulir berhasil diperbarui!');
+
+            $docControlChanged = ($versiForm !== $oldVersi)
+                || ($nomorSk !== $oldSk)
+                || ((string)$tglBerlaku !== $oldTgl)
+                || ($ringkasanRevisi !== '' && $ringkasanRevisi !== $oldRingk);
+            if ($docControlChanged && ($versiForm !== '' || $nomorSk !== '' || $ringkasanRevisi !== '')) {
+                $this->recordRmeFormRevision(
+                    $id,
+                    (string)($existing['kode_form'] ?? ''),
+                    $oldVersi,
+                    $versiForm,
+                    $nomorSk,
+                    $tglBerlaku,
+                    $ringkasanRevisi !== '' ? $ringkasanRevisi : 'Pembaruan versi / SK penetapan formulir'
+                );
+            }
+
+            $this->notify('success', 'Pengaturan dan pengendalian versi formulir berhasil diperbarui!');
         } else {
             $this->notify('danger', 'Nama formulir tidak boleh kosong!');
         }
 
         redirect(url([ADMIN, 'form_rme', 'manajemenrme']).'&tab=status');
+    }
+
+    public function anyRiwayatrevisiform()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        if (!$this->core->getUserInfo('id')) {
+            http_response_code(401);
+            echo json_encode(['status' => 'error', 'message' => 'Sesi login tidak valid.']);
+            exit();
+        }
+        $this->ensureRmeKategoriSchema();
+        $formId = (int)($_GET['form_id'] ?? ($_POST['form_id'] ?? 0));
+        if ($formId <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'ID formulir tidak valid.']);
+            exit();
+        }
+        $form = $this->db('mlite_rme_form')->where('id', $formId)->oneArray();
+        if (!$form) {
+            echo json_encode(['status' => 'error', 'message' => 'Formulir tidak ditemukan.']);
+            exit();
+        }
+        $rows = [];
+        try {
+            $st = $this->db()->pdo()->prepare("SELECT * FROM `mlite_rme_form_revisi` WHERE `form_id` = ? ORDER BY `id` DESC LIMIT 50");
+            $st->execute([$formId]);
+            foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                $tb = trim((string)($r['tgl_berlaku'] ?? ''));
+                $ca = trim((string)($r['created_at'] ?? ''));
+                $rows[] = [
+                    'id'                  => (int)$r['id'],
+                    'versi_lama'          => (string)($r['versi_lama'] ?? ''),
+                    'versi_baru'          => (string)($r['versi_baru'] ?? ''),
+                    'nomor_sk'            => (string)($r['nomor_sk'] ?? ''),
+                    'tgl_berlaku_fmt'     => ($tb !== '' && $tb !== '0000-00-00') ? date('d/m/Y', strtotime($tb)) : '-',
+                    'ringkasan_perubahan' => (string)($r['ringkasan_perubahan'] ?? ''),
+                    'diubah_nama'         => (string)($r['diubah_nama'] ?: ($r['diubah_oleh'] ?? '')),
+                    'created_at_fmt'      => $ca !== '' ? date('d/m/Y H:i', strtotime($ca)) : '-',
+                ];
+            }
+        } catch (\Throwable $e) {
+        }
+        echo json_encode([
+            'status'      => 'success',
+            'kode_form'   => (string)($form['kode_form'] ?? ''),
+            'nama_form'   => (string)($form['nama_form'] ?? ''),
+            'versi_form'  => (string)($form['versi_form'] ?? ''),
+            'nomor_sk'    => (string)($form['nomor_sk'] ?? ''),
+            'tgl_berlaku' => (!empty($form['tgl_berlaku']) && $form['tgl_berlaku'] !== '0000-00-00') ? date('d/m/Y', strtotime($form['tgl_berlaku'])) : '-',
+            'revisions'   => $rows,
+        ], JSON_UNESCAPED_UNICODE);
+        exit();
+    }
+
+    public function anyMasterlistrme()
+    {
+        $this->ensureRmeKategoriSchema();
+        $forms = $this->db('mlite_rme_form')
+            ->asc('urutan')
+            ->asc('kategori')
+            ->asc('nama_form')
+            ->toArray();
+
+        $rolesMeta = $this->getAvailableClinicalRoles();
+        $countAktif = 0;
+        $countNonaktif = 0;
+        $countBerSk = 0;
+        $no = 1;
+
+        foreach ($forms as &$f) {
+            $f['no'] = $no++;
+            $f['is_aktif'] = ((string)($f['status'] ?? '1') === '1');
+            if ($f['is_aktif']) {
+                $countAktif++;
+            } else {
+                $countNonaktif++;
+            }
+            $f['versi_form'] = trim((string)($f['versi_form'] ?? ''));
+            $f['nomor_sk'] = trim((string)($f['nomor_sk'] ?? ''));
+            if ($f['nomor_sk'] !== '' || $f['versi_form'] !== '') {
+                $countBerSk++;
+            }
+            $rawTb = trim((string)($f['tgl_berlaku'] ?? ''));
+            $f['tgl_berlaku_fmt'] = ($rawTb !== '' && $rawTb !== '0000-00-00') ? date('d/m/Y', strtotime($rawTb)) : '-';
+
+            $roleLabels = [];
+            foreach (array_filter(array_map('trim', explode(',', (string)($f['target_aktor'] ?? '')))) as $rk) {
+                $roleLabels[] = $rolesMeta[$rk]['name'] ?? ucfirst($rk);
+            }
+            $f['aktor_label'] = !empty($roleLabels) ? implode(', ', $roleLabels) : '-';
+        }
+        unset($f);
+
+        $isPdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
+        $kopImg = $isPdf
+            ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png'))
+            : url('assets/img/KOP-SURAT.png');
+
+        $html = $this->draw('rme/masterlist_cetak.html', [
+            'forms'          => $forms,
+            'count_total'    => count($forms),
+            'count_aktif'    => $countAktif,
+            'count_nonaktif' => $countNonaktif,
+            'count_ber_sk'   => $countBerSk,
+            'instansi'       => (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman'),
+            'kota'           => (string)($this->settings->get('settings.kota') ?: 'Banjarmasin'),
+            'tanggal_cetak'  => date('d/m/Y H:i'),
+            'kop_img'        => $kopImg,
+            'is_mpdf'        => $isPdf,
+        ]);
+
+        if ($isPdf && class_exists('\Mpdf\Mpdf')) {
+            @ini_set('display_errors', '0');
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4-L',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 10,
+                'margin_bottom' => 10,
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            if ($this->finishMpdfOutput($mpdf, 'Master_List_Formulir_RME_' . date('Ymd') . '.pdf', 'I')) {
+                return;
+            }
+        }
+
+        echo $html;
+        exit();
+    }
+
+    public function anyRekaprevisirme()
+    {
+        $this->ensureRmeKategoriSchema();
+        $pdo = $this->db()->pdo();
+        $selectedSk = trim((string)($_GET['nomor_sk'] ?? ''));
+        $rows = [];
+        $uniqueForms = [];
+        $skList = [];
+        $allRevisiCount = 0;
+        $tanpaSkCount = 0;
+
+        try {
+            $stSk = $pdo->query("
+                SELECT
+                    TRIM(COALESCE(`nomor_sk`, '')) AS sk_val,
+                    COUNT(*) AS jumlah_revisi,
+                    COUNT(DISTINCT `form_id`) AS jumlah_form,
+                    MAX(`id`) AS last_id
+                FROM `mlite_rme_form_revisi`
+                GROUP BY TRIM(COALESCE(`nomor_sk`, ''))
+                ORDER BY last_id DESC
+            ");
+            if ($stSk) {
+                foreach ($stSk->fetchAll(\PDO::FETCH_ASSOC) as $skRow) {
+                    $cnt = (int)($skRow['jumlah_revisi'] ?? 0);
+                    $allRevisiCount += $cnt;
+                    $val = trim((string)($skRow['sk_val'] ?? ''));
+                    if ($val === '') {
+                        $tanpaSkCount += $cnt;
+                    } else {
+                        $skList[] = [
+                            'nomor_sk'      => $val,
+                            'jumlah_revisi' => $cnt,
+                            'jumlah_form'   => (int)($skRow['jumlah_form'] ?? 0),
+                            'is_selected'   => ($selectedSk === $val),
+                        ];
+                    }
+                }
+            }
+
+            $baseSql = "
+                SELECT r.*, f.nama_form, f.kategori, f.status AS form_status
+                FROM `mlite_rme_form_revisi` r
+                LEFT JOIN `mlite_rme_form` f ON f.id = r.form_id
+            ";
+            $params = [];
+            if ($selectedSk === '__NONE__') {
+                $baseSql .= " WHERE TRIM(COALESCE(r.nomor_sk, '')) = '' ";
+            } elseif ($selectedSk !== '') {
+                $baseSql .= " WHERE TRIM(COALESCE(r.nomor_sk, '')) = ? ";
+                $params[] = $selectedSk;
+            }
+            $baseSql .= " ORDER BY r.id DESC ";
+
+            $st = $pdo->prepare($baseSql);
+            $st->execute($params);
+            $no = 1;
+            foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                $rawTb = trim((string)($r['tgl_berlaku'] ?? ''));
+                $rawCa = trim((string)($r['created_at'] ?? ''));
+                $r['no'] = $no++;
+                $r['tgl_berlaku_fmt'] = ($rawTb !== '' && $rawTb !== '0000-00-00') ? date('d/m/Y', strtotime($rawTb)) : '-';
+                $r['created_at_fmt'] = $rawCa !== '' ? date('d/m/Y H:i', strtotime($rawCa)) : '-';
+                $r['nama_form'] = (string)($r['nama_form'] ?? '-');
+                $r['kategori'] = (string)($r['kategori'] ?? '-');
+                $r['is_aktif'] = ((string)($r['form_status'] ?? '1') === '1');
+                $r['petugas'] = (string)($r['diubah_nama'] ?: ($r['diubah_oleh'] ?? '-'));
+                $uniqueForms[(int)$r['form_id']] = true;
+                $rows[] = $r;
+            }
+        } catch (\Throwable $e) {
+        }
+
+        $isPdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
+        $kopImg = $isPdf
+            ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png'))
+            : url('assets/img/KOP-SURAT.png');
+
+        $token = (string)($_SESSION['token'] ?? ($_GET['t'] ?? ''));
+        $rawActionUrl = url([ADMIN, 'form_rme', 'rekaprevisirme']);
+        $cleanActionUrl = strpos($rawActionUrl, '?') !== false
+            ? substr($rawActionUrl, 0, strpos($rawActionUrl, '?'))
+            : $rawActionUrl;
+        $pdfQuery = [];
+        if ($token !== '') {
+            $pdfQuery['t'] = $token;
+        }
+        $pdfQuery['pdf'] = '1';
+        if ($selectedSk !== '') {
+            $pdfQuery['nomor_sk'] = $selectedSk;
+        }
+        $pdfUrl = $cleanActionUrl . '?' . http_build_query($pdfQuery);
+
+        $selectedSkLabel = '';
+        if ($selectedSk === '__NONE__') {
+            $selectedSkLabel = 'Tanpa Nomor SK';
+        } elseif ($selectedSk !== '') {
+            $selectedSkLabel = $selectedSk;
+        }
+
+        $html = $this->draw('rme/rekap_revisi_cetak.html', [
+            'revisions'           => $rows,
+            'sk_list'             => $skList,
+            'selected_sk'         => $selectedSk,
+            'selected_sk_label'   => $selectedSkLabel,
+            'is_selected_none'    => ($selectedSk === '__NONE__'),
+            'all_revisi_count'    => $allRevisiCount,
+            'tanpa_sk_count'      => $tanpaSkCount,
+            'filter_action_url'   => $cleanActionUrl,
+            'token'               => $token,
+            'pdf_url'             => $pdfUrl,
+            'total_revisi'        => count($rows),
+            'total_form_direvisi' => count($uniqueForms),
+            'instansi'            => (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman'),
+            'kota'                => (string)($this->settings->get('settings.kota') ?: 'Banjarmasin'),
+            'tanggal_cetak'       => date('d/m/Y H:i'),
+            'kop_img'             => $kopImg,
+            'is_mpdf'             => $isPdf,
+        ]);
+
+        if ($isPdf && class_exists('\Mpdf\Mpdf')) {
+            @ini_set('display_errors', '0');
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4-L',
+                'margin_left' => 10,
+                'margin_right' => 10,
+                'margin_top' => 10,
+                'margin_bottom' => 10,
+            ]);
+            $mpdf->WriteHTML($html);
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            $fileSuffix = '';
+            if ($selectedSk !== '' && $selectedSk !== '__NONE__') {
+                $safeSk = trim((string)preg_replace('/[^A-Za-z0-9_-]+/', '_', $selectedSk), '_');
+                if ($safeSk !== '') {
+                    $fileSuffix = '_' . mb_substr($safeSk, 0, 48);
+                }
+            }
+            if ($this->finishMpdfOutput($mpdf, 'Rekap_Revisi_Formulir_RME' . $fileSuffix . '_' . date('Ymd') . '.pdf', 'I')) {
+                return;
+            }
+        }
+
+        echo $html;
+        exit();
     }
 
     public function postBatchstatusform()
@@ -22576,36 +23082,57 @@ if (ob_get_length()) {
         if (empty($targetAktor)) {
             $targetAktor = 'medis,paramedis';
         }
-        $routeManage = trim($_POST['route_manage'] ?? '');
-        $routeForm   = trim($_POST['route_form'] ?? '');
-        $routeCetak  = trim($_POST['route_cetak'] ?? '');
-        $namaTabel   = trim($_POST['nama_tabel'] ?? '');
+        $routeManage     = trim($_POST['route_manage'] ?? '');
+        $routeForm       = trim($_POST['route_form'] ?? '');
+        $routeCetak      = trim($_POST['route_cetak'] ?? '');
+        $namaTabel       = trim($_POST['nama_tabel'] ?? '');
+        $versiForm       = mb_substr(trim((string)($_POST['versi_form'] ?? '')), 0, 50);
+        $nomorSk         = mb_substr(trim((string)($_POST['nomor_sk'] ?? '')), 0, 120);
+        $rawTglBerlaku   = trim((string)($_POST['tgl_berlaku'] ?? ''));
+        $tglBerlaku      = preg_match('/^\d{4}-\d{2}-\d{2}$/', $rawTglBerlaku) ? $rawTglBerlaku : null;
+        $ringkasanRevisi = trim((string)($_POST['ringkasan_revisi'] ?? ''));
 
         if (!empty($kode) && !empty($nama) && !empty($routeManage)) {
             $check = $this->db('mlite_rme_form')->where('kode_form', $kode)->oneArray();
             if ($check) {
+                $oldVersi = trim((string)($check['versi_form'] ?? ''));
                 $this->db('mlite_rme_form')->where('kode_form', $kode)->save([
-                    'nama_form'    => $nama,
-                    'kategori'     => $kategori,
-                    'target_aktor' => $targetAktor,
-                    'route_manage' => $routeManage,
-                    'route_form'   => $routeForm,
-                    'route_cetak'  => $routeCetak,
-                    'nama_tabel'   => $namaTabel
+                    'nama_form'        => $nama,
+                    'kategori'         => $kategori,
+                    'target_aktor'     => $targetAktor,
+                    'route_manage'     => $routeManage,
+                    'route_form'       => $routeForm,
+                    'route_cetak'      => $routeCetak,
+                    'nama_tabel'       => $namaTabel,
+                    'versi_form'       => $versiForm,
+                    'nomor_sk'         => $nomorSk,
+                    'tgl_berlaku'      => $tglBerlaku,
+                    'ringkasan_revisi' => $ringkasanRevisi
                 ]);
+                if ($versiForm !== '' || $nomorSk !== '' || $ringkasanRevisi !== '') {
+                    $this->recordRmeFormRevision((int)$check['id'], $kode, $oldVersi, $versiForm, $nomorSk, $tglBerlaku, $ringkasanRevisi !== '' ? $ringkasanRevisi : 'Pembaruan registrasi formulir');
+                }
                 $this->notify('success', 'Data form berhasil diperbarui!');
             } else {
                 $this->db('mlite_rme_form')->save([
-                    'kode_form'    => $kode,
-                    'nama_form'    => $nama,
-                    'kategori'     => $kategori,
-                    'target_aktor' => $targetAktor,
-                    'route_manage' => $routeManage,
-                    'route_form'   => $routeForm,
-                    'route_cetak'  => $routeCetak,
-                    'nama_tabel'   => $namaTabel,
-                    'status'       => '1'
+                    'kode_form'        => $kode,
+                    'nama_form'        => $nama,
+                    'kategori'         => $kategori,
+                    'target_aktor'     => $targetAktor,
+                    'route_manage'     => $routeManage,
+                    'route_form'       => $routeForm,
+                    'route_cetak'      => $routeCetak,
+                    'nama_tabel'       => $namaTabel,
+                    'versi_form'       => $versiForm,
+                    'nomor_sk'         => $nomorSk,
+                    'tgl_berlaku'      => $tglBerlaku,
+                    'ringkasan_revisi' => $ringkasanRevisi,
+                    'status'           => '1'
                 ]);
+                $inserted = $this->db('mlite_rme_form')->where('kode_form', $kode)->oneArray();
+                if ($inserted && ($versiForm !== '' || $nomorSk !== '' || $ringkasanRevisi !== '')) {
+                    $this->recordRmeFormRevision((int)$inserted['id'], $kode, '', $versiForm !== '' ? $versiForm : 'Rev.00', $nomorSk, $tglBerlaku, $ringkasanRevisi !== '' ? $ringkasanRevisi : 'Penetapan awal formulir RME');
+                }
                 $this->notify('success', 'Form baru berhasil ditambahkan!');
             }
         } else {
