@@ -4,6 +4,7 @@ namespace Plugins\Satu_Sehat;
 
 use SatuSehat\Src\CarePlan;
 use Systems\AdminModule;
+use Throwable;
 use SatuSehat\Src\ClinicalImpression;
 use SatuSehat\Src\Composition;
 use SatuSehat\Src\Condition;
@@ -2384,7 +2385,8 @@ class Admin extends AdminModule
         $specimen_lab = new Specimen($uuid_specimen_lab, $this->organizationid, $ihs_patient, $nama_pasien, $uuid_service_request_lab, $no_rawat, $time_sampled, $identifier_value_lab);
         $specimen_json[] = $specimen_lab->toJsonBundle();
 
-        $cek_hasil_lab = $this->db('detail_periksa_lab')->where('no_rawat', $no_rawat)->where('kd_jenis_prw', $value['kd_jenis_prw'])->where('tgl_periksa', $value['tgl_hasil'])->where('jam', $value['jam_hasil'])->oneArray();
+        $lab_hasil_resolved = $this->_resolveDetailPeriksaLabHasil($no_rawat, $value['kd_jenis_prw'], $value);
+        $cek_hasil_lab = ['nilai' => $lab_hasil_resolved ? $lab_hasil_resolved['nilai'] : ''];
         $observation_lab = new Observation(
           $uuid_encounter,
           $uuid_observation_lab,
@@ -6864,6 +6866,151 @@ class Admin extends AdminModule
     exit();
   }
 
+  /**
+   * Ambil hasil Lab PK yang sudah memiliki nilai pada detail_periksa_lab.
+   *
+   * Catatan: di modul Laboratorium (anySaveNilai), detail_periksa_lab memakai
+   * tgl_periksa/jam milik waktu permintaan/order, sedangkan permintaan_lab.jam_hasil
+   * diisi jam saat petugas mengetik nilai. Karena itu pencarian tidak boleh hanya
+   * mengandalkan (tgl_hasil, jam_hasil), melainkan bertingkat:
+   *   1) cocok (tgl_hasil, jam_hasil)
+   *   2) cocok (tgl_permintaan, jam_permintaan)
+   *   3) cocok (tgl_sampel, jam_sampel)
+   *   4) cocok tanggal tgl_hasil / tgl_permintaan
+   *   5) baris terbaru milik no_rawat (+ kd_jenis_prw) yang nilainya terisi.
+   *
+   * @return array|null ['nilai' => string, 'tgl_hasil' => string, 'jam_hasil' => string, 'row' => array]
+   */
+  private function _resolveDetailPeriksaLabHasil($no_rawat, $kd_jenis_prw = '', $permintaan_lab = [])
+  {
+    try {
+      $q = $this->db('detail_periksa_lab')->where('no_rawat', $no_rawat);
+      if ($kd_jenis_prw !== '' && $kd_jenis_prw !== null) {
+        $q->where('kd_jenis_prw', $kd_jenis_prw);
+      }
+      $allRows = (array) $q->toArray();
+    } catch (\Throwable $e) {
+      return null;
+    }
+
+    $nonEmpty = [];
+    foreach ($allRows as $r) {
+      if (trim((string) isset_or($r['nilai'], '')) !== '') {
+        $nonEmpty[] = $r;
+      }
+    }
+    if (empty($nonEmpty)) {
+      return null;
+    }
+
+    $pl = is_array($permintaan_lab) ? $permintaan_lab : [];
+    $tglHasil = trim((string) isset_or($pl['tgl_hasil'], ''));
+    $jamHasil = trim((string) isset_or($pl['jam_hasil'], ''));
+    $tglPerm = trim((string) isset_or($pl['tgl_permintaan'], ''));
+    $jamPerm = trim((string) isset_or($pl['jam_permintaan'], ''));
+    $tglSamp = trim((string) isset_or($pl['tgl_sampel'], ''));
+    $jamSamp = trim((string) isset_or($pl['jam_sampel'], ''));
+
+    $validDate = function ($d) {
+      return $d !== '' && $d !== '0000-00-00';
+    };
+    $validTime = function ($t) {
+      return $t !== '' && $t !== '00:00:00';
+    };
+
+    $filterBy = function ($rows, $d, $t = '') {
+      $out = [];
+      foreach ($rows as $r) {
+        $rd = trim((string) isset_or($r['tgl_periksa'], ''));
+        $rt = trim((string) isset_or($r['jam'], ''));
+        if ($rd === $d && ($t === '' || $rt === $t)) {
+          $out[] = $r;
+        }
+      }
+      return $out;
+    };
+
+    $matched = [];
+    if ($validDate($tglHasil) && $validTime($jamHasil)) {
+      $matched = $filterBy($nonEmpty, $tglHasil, $jamHasil);
+    }
+    if (empty($matched) && $validDate($tglPerm) && $validTime($jamPerm)) {
+      $matched = $filterBy($nonEmpty, $tglPerm, $jamPerm);
+    }
+    if (empty($matched) && $validDate($tglSamp) && $validTime($jamSamp)) {
+      $matched = $filterBy($nonEmpty, $tglSamp, $jamSamp);
+    }
+    if (empty($matched) && $validDate($tglHasil)) {
+      $matched = $filterBy($nonEmpty, $tglHasil);
+    }
+    if (empty($matched) && $validDate($tglPerm)) {
+      $matched = $filterBy($nonEmpty, $tglPerm);
+    }
+    if (empty($matched)) {
+      // Ambil sesi terbaru (tgl_periksa + jam terbesar)
+      usort($nonEmpty, function ($a, $b) {
+        $ka = (string) isset_or($a['tgl_periksa'], '') . ' ' . (string) isset_or($a['jam'], '');
+        $kb = (string) isset_or($b['tgl_periksa'], '') . ' ' . (string) isset_or($b['jam'], '');
+        return strcmp($kb, $ka);
+      });
+      $latestDate = trim((string) isset_or($nonEmpty[0]['tgl_periksa'], ''));
+      $latestTime = trim((string) isset_or($nonEmpty[0]['jam'], ''));
+      $matched = $filterBy($nonEmpty, $latestDate, $latestTime);
+      if (empty($matched)) {
+        $matched = [$nonEmpty[0]];
+      }
+    }
+
+    // Susun ringkasan nilai (mendukung 1 baris maupun panel multi-template)
+    $parts = [];
+    if (count($matched) === 1) {
+      $parts[] = trim((string) $matched[0]['nilai']);
+    } else {
+      $tplMap = [];
+      try {
+        $tplIds = [];
+        foreach ($matched as $mr) {
+          if (!empty($mr['id_template'])) {
+            $tplIds[] = $mr['id_template'];
+          }
+        }
+        $tplIds = array_values(array_unique($tplIds));
+        if (!empty($tplIds)) {
+          foreach ((array) $this->db('template_laboratorium')->where('id_template', 'in', $tplIds)->toArray() as $tr) {
+            $tplMap[$tr['id_template']] = trim((string) isset_or($tr['Pemeriksaan'], ''));
+          }
+        }
+      } catch (\Throwable $e) {
+      }
+      foreach ($matched as $mr) {
+        $val = trim((string) isset_or($mr['nilai'], ''));
+        if ($val === '') {
+          continue;
+        }
+        $lbl = isset($mr['id_template'], $tplMap[$mr['id_template']]) ? $tplMap[$mr['id_template']] : '';
+        $parts[] = $lbl !== '' ? ($lbl . ': ' . $val) : $val;
+      }
+    }
+    $nilaiSummary = trim(implode('; ', $parts));
+    if (strlen($nilaiSummary) > 500) {
+      $nilaiSummary = substr($nilaiSummary, 0, 497) . '...';
+    }
+
+    $resDate = $validDate($tglHasil)
+      ? $tglHasil
+      : ($validDate(trim((string) isset_or($matched[0]['tgl_periksa'], ''))) ? trim((string) $matched[0]['tgl_periksa']) : date('Y-m-d'));
+    $resTime = ($validDate($tglHasil) && $validTime($jamHasil))
+      ? $jamHasil
+      : ($validTime(trim((string) isset_or($matched[0]['jam'], ''))) ? trim((string) $matched[0]['jam']) : '00:00:00');
+
+    return [
+      'nilai' => $nilaiSummary,
+      'tgl_hasil' => $resDate,
+      'jam_hasil' => $resTime,
+      'row' => $matched[0],
+    ];
+  }
+
   public function getLaboratory(string $no_rawat = '', string $tipe = 'request', $render = true)
   {
 
@@ -7178,18 +7325,17 @@ class Admin extends AdminModule
           continue;
         }
 
-        $detail_periksa_lab = $this->db('detail_periksa_lab')
-          ->where('no_rawat', $no_rawat)
-          ->where('kd_jenis_prw', $kd_jenis_prw)
-          ->where('tgl_periksa', $row['permintaan_lab']['tgl_hasil'])
-          ->where('jam', $row['permintaan_lab']['jam_hasil'])
-          ->oneArray();
+        $lab_hasil = $this->_resolveDetailPeriksaLabHasil($no_rawat, $kd_jenis_prw, $row['permintaan_lab']);
 
         // Guard: jangan kirim hasil lab kosong (belum diinput/belum divalidasi)
-        if (empty($row['permintaan_lab']['tgl_hasil']) || $row['permintaan_lab']['tgl_hasil'] === '0000-00-00' || !is_array($detail_periksa_lab) || count($detail_periksa_lab) === 0 || trim((string) isset_or($detail_periksa_lab['nilai'], '')) === '') {
+        if ($lab_hasil === null || trim((string) $lab_hasil['nilai']) === '') {
           $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Hasil pemeriksaan belum diinput/divalidasi)';
           continue;
         }
+
+        $tgl_hasil_use = $lab_hasil['tgl_hasil'];
+        $jam_hasil_use = $lab_hasil['jam_hasil'];
+        $nilai_lab_safe = str_replace(['\\', '"', "\r", "\n"], ['\\\\', '\\"', ' ', ' '], $lab_hasil['nilai']);
 
         $laboratory = '
         {
@@ -7233,14 +7379,14 @@ class Admin extends AdminModule
           ],
           "encounter": {
             "reference": "Encounter/' . $mlite_satu_sehat_response['id_encounter'] . '",
-            "display": "Hasil Pemeriksaan Lab ' . $nm_perawatan . ' dengan No.Rawat ' . $no_rawat . ', Atas Nama Pasien ' . $nm_pasien . ', Nomor RM ' . $no_rkm_medis . ', Pada Tanggal ' . $row['permintaan_lab']['tgl_hasil'] . ' jam ' . $row['permintaan_lab']['jam_hasil'] . '"
+            "display": "Hasil Pemeriksaan Lab ' . $nm_perawatan . ' dengan No.Rawat ' . $no_rawat . ', Atas Nama Pasien ' . $nm_pasien . ', Nomor RM ' . $no_rkm_medis . ', Pada Tanggal ' . $tgl_hasil_use . ' jam ' . $jam_hasil_use . '"
           },
           "specimen": {
             "reference": "Specimen/' . $detail['id_specimen'] . '"
           },
-          "effectiveDateTime": "' . $row['permintaan_lab']['tgl_hasil'] . 'T' . $row['permintaan_lab']['jam_hasil'] . $zonawaktu . '",
-          "issued": "' . $row['permintaan_lab']['tgl_hasil'] . 'T' . $row['permintaan_lab']['jam_hasil'] . $zonawaktu . '",
-          "valueString": "Hasil Lab ' . $nm_perawatan . ' dengan Nilai ' . isset_or($detail_periksa_lab['nilai'], '') . ' pada Tanggal ' . $row['permintaan_lab']['tgl_hasil'] . ' jam ' . $row['permintaan_lab']['jam_hasil'] . '"
+          "effectiveDateTime": "' . $tgl_hasil_use . 'T' . $jam_hasil_use . $zonawaktu . '",
+          "issued": "' . $tgl_hasil_use . 'T' . $jam_hasil_use . $zonawaktu . '",
+          "valueString": "Hasil Lab ' . $nm_perawatan . ' dengan Nilai ' . $nilai_lab_safe . ' pada Tanggal ' . $tgl_hasil_use . ' jam ' . $jam_hasil_use . '"
         }
         ';
 
@@ -7293,18 +7439,17 @@ class Admin extends AdminModule
           continue;
         }
 
-        $detail_periksa_lab = $this->db('detail_periksa_lab')
-          ->where('no_rawat', $no_rawat)
-          ->where('kd_jenis_prw', $kd_jenis_prw)
-          ->where('tgl_periksa', $row['permintaan_lab']['tgl_hasil'])
-          ->where('jam', $row['permintaan_lab']['jam_hasil'])
-          ->oneArray();
+        $lab_hasil = $this->_resolveDetailPeriksaLabHasil($no_rawat, $kd_jenis_prw, $row['permintaan_lab']);
 
         // Guard: jangan kirim diagnostic report lab bila hasil belum ada
-        if (empty($row['permintaan_lab']['tgl_hasil']) || $row['permintaan_lab']['tgl_hasil'] === '0000-00-00' || !is_array($detail_periksa_lab) || count($detail_periksa_lab) === 0 || trim((string) isset_or($detail_periksa_lab['nilai'], '')) === '') {
+        if ($lab_hasil === null || trim((string) $lab_hasil['nilai']) === '') {
           $hasil['skip'][] = $kd_jenis_prw . ' - ' . $nm_perawatan . ' (Hasil pemeriksaan belum diinput/divalidasi)';
           continue;
         }
+
+        $tgl_hasil_use = $lab_hasil['tgl_hasil'];
+        $jam_hasil_use = $lab_hasil['jam_hasil'];
+        $nilai_lab_safe = str_replace(['\\', '"', "\r", "\n"], ['\\\\', '\\"', ' ', ' '], $lab_hasil['nilai']);
 
         $laboratory = '
         {
@@ -7344,8 +7489,8 @@ class Admin extends AdminModule
           "encounter": {
             "reference": "Encounter/' . $mlite_satu_sehat_response['id_encounter'] . '"
           },
-          "effectiveDateTime": "' . $row['permintaan_lab']['tgl_hasil'] . 'T' . $row['permintaan_lab']['jam_hasil'] . $zonawaktu . '",
-          "issued": "' . $row['permintaan_lab']['tgl_hasil'] . 'T' . $row['permintaan_lab']['jam_hasil'] . $zonawaktu . '",
+          "effectiveDateTime": "' . $tgl_hasil_use . 'T' . $jam_hasil_use . $zonawaktu . '",
+          "issued": "' . $tgl_hasil_use . 'T' . $jam_hasil_use . $zonawaktu . '",
           "performer": [
             {
               "reference": "Practitioner/' . $id_dokter['practitioner_id'] . '",
@@ -7367,7 +7512,7 @@ class Admin extends AdminModule
               "reference": "ServiceRequest/' . $detail['id_service_request'] . '"
             }
           ],
-          "conclusion": "Hasil pemeriksaan ' . $nm_perawatan . ' (LOINC ' . $mapping_lab['code'] . '): ' . isset_or($detail_periksa_lab['nilai'], '') . '"
+          "conclusion": "Hasil pemeriksaan ' . $nm_perawatan . ' (LOINC ' . $mapping_lab['code'] . '): ' . $nilai_lab_safe . '"
         }
         ';
 
@@ -10005,7 +10150,12 @@ class Admin extends AdminModule
     $this->core->addJS(url('assets/jscripts/chart.js'));
     $dokter = $this->db('dokter')->where('status', '1')->asc('nm_dokter')->toArray();
     $poliklinik = $this->db('poliklinik')->where('status', '1')->asc('nm_poli')->toArray();
-    return $this->draw('statistik.html', ['dokter_list' => $dokter, 'poli_list' => $poliklinik]);
+    $penjab = $this->db('penjab')->where('status', '1')->asc('png_jawab')->toArray();
+    return $this->draw('statistik.html', [
+      'dokter_list' => $dokter,
+      'poli_list' => $poliklinik,
+      'penjab_list' => $penjab,
+    ]);
   }
 
   /**
@@ -12658,6 +12808,7 @@ class Admin extends AdminModule
     $filter_ket = isset($_GET['filter_ket']) && $_GET['filter_ket'] !== '' ? $_GET['filter_ket'] : '';
     $filter_bayar = isset($_GET['filter_bayar']) && $_GET['filter_bayar'] !== '' ? $_GET['filter_bayar'] : '';
     $filter_layanan = isset($_GET['filter_layanan']) && $_GET['filter_layanan'] !== '' ? $_GET['filter_layanan'] : '';
+    $filter_penjab = isset($_GET['filter_penjab']) && $_GET['filter_penjab'] !== '' ? $_GET['filter_penjab'] : '';
 
     // Status bayar default: Sudah Bayar (jika belum pernah dipilih)
     if ($filter_bayar === '') {
@@ -12696,6 +12847,7 @@ class Admin extends AdminModule
       'filter_ket' => $filter_ket,
       'filter_bayar' => $filter_bayar,
       'filter_layanan' => $filter_layanan,
+      'filter_penjab' => $filter_penjab,
     ]);
     extract($agg);
 
@@ -12792,16 +12944,20 @@ class Admin extends AdminModule
 
     $modul_rows = $this->_buildModulWajibRows($modul_wajib, $den_groups, $modul_den, $totals, $total_kunjungan);
     foreach ($modul_rows as $r) {
-      $sheetAgg[] = [['v' => $r['modul'], 's' => 4], ['v' => $r['persen'], 's' => 10], ['v' => '%', 's' => 8]];
+      if (!empty($r['na'])) {
+        $sheetAgg[] = [['v' => $r['modul'], 's' => 4], ['v' => 'Tidak ada layanan', 's' => 4], ['v' => '', 's' => 8]];
+      } else {
+        $sheetAgg[] = [['v' => $r['modul'], 's' => 4], ['v' => $r['persen'], 's' => 10], ['v' => '%', 's' => 8]];
+      }
     }
 
-    // Catatan: Encounter & Diagnostik dibanding total kunjungan; Obat/Lab/Rad dibanding kunjungan pemakai layanan tsb yang lengkap klinis
-    $sheetAgg[] = [['v' => 'Pembanding persen: Pendaftaran & Diagnostik = total kunjungan (' . $total_kunjungan . '); Obat, Laboratorium & Radiologi = kunjungan pemakai layanan tsb dengan kelengkapan klinis lengkap (Encounter + Diagnosa + Closing), yaitu ' . $kunjungan_eligible . ' kunjungan.', 's' => 4, 'm' => $AGG_COLS]];
+    // Catatan: Modul klinis inti dibanding total kunjungan; Obat/Lab/Rad dibanding kunjungan pemakai layanan tsb yang lengkap klinis
+    $sheetAgg[] = [['v' => 'Pembanding persen: Kunjungan, Status Selesai, Tanda Vital, Diagnosis, Tindakan & Resume Medis = total kunjungan (' . $total_kunjungan . '); Obat, Laboratorium & Radiologi = kunjungan pemakai layanan tsb dengan kelengkapan klinis lengkap (Encounter + Diagnosa + Closing), yaitu ' . $kunjungan_eligible . ' kunjungan.', 's' => 4, 'm' => $AGG_COLS]];
 
     $sheetAgg[] = [];
     $sheetAgg[] = [['v' => 'KETERANGAN / CATATAN', 's' => 2, 'm' => $AGG_COLS]];
     $catatan = [
-      '- Modul wajib berdasarkan surat RS Online Kemenkes: Pendaftaran (Encounter), Diagnostik (Condition), Obat (Medication Request dan Medication Dispense), Laboratorium (Specimen), dan Radiologi (Imaging Study).',
+      '- Modul wajib mengikuti 10 jenis data wajib SATUSEHAT (SE Dirjen Keslan No. RS.01.04/D/8399/2026) ditambah Resume Medis (Composition) dan status Encounter selesai (finished): Encounter, Observation (Tanda Vital), Condition (ICD-10), Procedure (ICD-9-CM), MedicationRequest, MedicationDispense, ServiceRequest (Lab/Rad), Specimen (Lab), DiagnosticReport (Lab/Rad), dan ImagingStudy (Radiologi).',
       '- Kartu "Persentase Terkirim" memakai 16 resource wajib RSGM dari Playbook_use_case Gigi SATUSEHAT (Kemkes, use case Gigi v1.5 tgl 7 Agustus 2024). Pembanding per kategori: resource klinis & Tanda Vital = total kunjungan; Obat = kunjungan pemakai resep; Imaging Study = kunjungan pemakai radiologi; Service Request/Specimen/Diagnostic Report = kunjungan pemakai Lab PK + Radiologi (semuanya dengan kelengkapan klinis lengkap).',
       '- Odontogram & OHIS (Debris-Kalkulus): tidak termasuk Modul Wajib, dipantau terpisah di menu Data Response (filter kategori "Odontogram & OHIS").',
     ];
@@ -12922,6 +13078,7 @@ class Admin extends AdminModule
     }
 
     $filter_layanan = isset($filters['filter_layanan']) ? $filters['filter_layanan'] : '';
+    $filter_penjab = isset($filters['filter_penjab']) ? $filters['filter_penjab'] : '';
     $igd = $this->settings->get('settings.igd') ?: 'UGD';
 
     // Cache hasil agregasi (TTL 5 menit). Dipakai bersama Rekap Excel & Statistik;
@@ -12929,8 +13086,8 @@ class Admin extends AdminModule
     $cache_file = null;
     try {
       if (!isset($_GET['force'])) {
-        $cache_key = md5(serialize([$start_date, $end_date, $filter_dokter, $filter_poli, $filter_ket, $filter_bayar, $filter_layanan]));
-        $cache_file = sys_get_temp_dir() . '/satu_sehat_rekap_v12_' . $cache_key . '.tmp';
+        $cache_key = md5(serialize([$start_date, $end_date, $filter_dokter, $filter_poli, $filter_ket, $filter_bayar, $filter_layanan, $filter_penjab]));
+        $cache_file = sys_get_temp_dir() . '/satu_sehat_rekap_v13_' . $cache_key . '.tmp';
         if (is_file($cache_file) && (time() - filemtime($cache_file)) < 300) {
           $cached = unserialize(file_get_contents($cache_file));
           if (is_array($cached)) {
@@ -12938,7 +13095,7 @@ class Admin extends AdminModule
           }
         }
       }
-    } catch (Throwable $e) {
+    } catch (\Throwable $e) {
       $cache_file = null;
     }
 
@@ -12995,6 +13152,30 @@ class Admin extends AdminModule
     if ($filter_bayar !== '' && strtolower($filter_bayar) !== 'semua') {
       $query->where('reg_periksa.status_bayar', $filter_bayar);
     }
+    // Filter penjamin ditaruh paling akhir agar operator IN/NOT IN tidak diikuti klausa WHERE lain
+    // (menghindari bug QueryWrapper saat kondisi sebelumnya mengandung tanda '(').
+    if ($filter_penjab !== '') {
+      if ($filter_penjab === '__bpjs__' || $filter_penjab === '__non_bpjs__') {
+        $bpjs_codes = [];
+        foreach ($this->db('penjab')->select(['kd_pj', 'png_jawab'])->toArray() as $pj) {
+          $nm_pj = strtoupper((string) isset_or($pj['png_jawab'], ''));
+          $kd_pj = strtoupper((string) isset_or($pj['kd_pj'], ''));
+          if (strpos($nm_pj, 'BPJS') !== false || strpos($nm_pj, 'JKN') !== false || $kd_pj === 'BPJ') {
+            $bpjs_codes[] = $pj['kd_pj'];
+          }
+        }
+        if (empty($bpjs_codes)) {
+          $bpjs_codes = ['BPJ'];
+        }
+        if ($filter_penjab === '__bpjs__') {
+          $query->where('reg_periksa.kd_pj', 'in', $bpjs_codes);
+        } else {
+          $query->notIn('reg_periksa.kd_pj', $bpjs_codes);
+        }
+      } else {
+        $query->where('reg_periksa.kd_pj', $filter_penjab);
+      }
+    }
 
     $query->asc('reg_periksa.tgl_registrasi')->asc('reg_periksa.jam_reg');
 
@@ -13010,6 +13191,11 @@ class Admin extends AdminModule
     // Modul dental (odontogram & OHIS) dihitung terpisah & tidak masuk persentase baris generik
     $totals['id_odontogram'] = 0;
     $totals['id_ohis_total'] = 0;
+    // Metrik gabungan 10 resource wajib SE 8399/2026 (+ Encounter finished)
+    $SE_EXTRA_KEYS = ['se_encounter_finished', 'se_observation', 'se_service_request', 'se_diagnostic_report'];
+    foreach ($SE_EXTRA_KEYS as $sek) {
+      $totals[$sek] = 0;
+    }
     $day_agg = [];
     $total_kunjungan = 0;
     $poli_agg = [];
@@ -13051,10 +13237,16 @@ class Admin extends AdminModule
     $kunjungan_eligible = 0;
     $modul_den = [
       'id_encounter' => 0,
+      'se_encounter_finished' => 0,
+      'se_observation' => 0,
       'id_condition' => 0,
+      'id_procedure' => 0,
+      'id_composition' => 0,
       'id_medication_request' => 0,
       'id_medication_dispense' => 0,
+      'se_service_request' => 0,
       'id_lab_pk_specimen' => 0,
+      'se_diagnostic_report' => 0,
       'id_imaging_study' => 0,
       'id_rad_diagnostic' => 0,
       'id_odontogram' => 0,
@@ -13063,30 +13255,36 @@ class Admin extends AdminModule
     $day_modul_den = [];
     $day_elig = [];
 
-    // Probe tabel detail (lab & obat) agar halaman rekap tidak rusak bila tabel belum dibuat di server
+    // Probe tabel detail (lab, obat, rad, gigi, encounter status) agar halaman rekap tidak rusak bila tabel belum dibuat di server
     $lab_table_ok = true;
     $med_table_ok = true;
     $rad_table_ok = true;
+    $enc_finish_table_ok = true;
     try {
       $this->db('mlite_satu_sehat_lab_response')->limit(1)->oneArray();
-    } catch (Throwable $e) {
+    } catch (\Throwable $e) {
       $lab_table_ok = false;
     }
     try {
       $this->db('mlite_satu_sehat_med_response')->limit(1)->oneArray();
-    } catch (Throwable $e) {
+    } catch (\Throwable $e) {
       $med_table_ok = false;
     }
     try {
       $this->db('mlite_satu_sehat_rad_response')->limit(1)->oneArray();
-    } catch (Throwable $e) {
+    } catch (\Throwable $e) {
       $rad_table_ok = false;
     }
     $gigi_table_ok = true;
     try {
       $this->db('mlite_satu_sehat_gigi_response')->limit(1)->oneArray();
-    } catch (Throwable $e) {
+    } catch (\Throwable $e) {
       $gigi_table_ok = false;
+    }
+    try {
+      $this->db('mlite_satu_sehat_encounter_status')->limit(1)->oneArray();
+    } catch (\Throwable $e) {
+      $enc_finish_table_ok = false;
     }
 
     // Preload massal (hindari N+1 per kunjungan): ambil data look-up satu kali
@@ -13103,6 +13301,7 @@ class Admin extends AdminModule
     $gigi_map = [];
     $gigi_has_gg = [];
     $gigi_has_ohis = [];
+    $enc_finish_set = [];
     foreach ($chunks as $chunk) {
       foreach ($this->db('mlite_satu_sehat_response')->where('no_rawat', 'in', $chunk)->toArray() as $r) {
         if (!isset($resp_map[$r['no_rawat']])) {
@@ -13154,6 +13353,15 @@ class Admin extends AdminModule
           if ($itm === 'ohis_total') {
             $gigi_has_ohis[$r['no_rawat']] = true;
           }
+        }
+      }
+      if ($enc_finish_table_ok) {
+        try {
+          foreach ($this->db('mlite_satu_sehat_encounter_status')->where('encounter_status', 'finished')->where('no_rawat', 'in', $chunk)->select(['no_rawat'])->toArray() as $r) {
+            $enc_finish_set[$r['no_rawat']] = true;
+          }
+        } catch (\Throwable $e) {
+          $enc_finish_table_ok = false;
         }
       }
     }
@@ -13233,7 +13441,9 @@ class Admin extends AdminModule
       // Agregasi per tanggal
       $date = $row['tgl_registrasi'];
       if (!isset($day_agg[$date])) {
-        $day_agg[$date] = array_fill_keys($RESOURCE_KEYS, 0) + ['kunjungan' => 0, 'total' => 0, 'status' => ['sudah' => 0, 'sebagian' => 0, 'belum' => 0]];
+        $day_agg[$date] = array_fill_keys($RESOURCE_KEYS, 0)
+          + array_fill_keys($SE_EXTRA_KEYS, 0)
+          + ['kunjungan' => 0, 'total' => 0, 'status' => ['sudah' => 0, 'sebagian' => 0, 'belum' => 0]];
       }
       $day_agg[$date]['kunjungan']++;
       $total_kunjungan++;
@@ -13437,6 +13647,60 @@ class Admin extends AdminModule
         $day_modul_den[$date]['id_ohis_total'] = isset($day_modul_den[$date]['id_ohis_total']) ? $day_modul_den[$date]['id_ohis_total'] + 1 : 1;
       }
 
+      // Agregasi metrik SE 8399/2026 (Encounter finished, Observation TTV gabungan, ServiceRequest Lab/Rad, DiagnosticReport Lab/Rad)
+      if (isset($enc_finish_set[$row['no_rawat']])) {
+        $totals['se_encounter_finished']++;
+        $day_agg[$date]['se_encounter_finished']++;
+      }
+
+      $obs_ttv_keys = [
+        'id_observation_ttvtensi', 'id_observation_ttvnadi', 'id_observation_ttvrespirasi',
+        'id_observation_ttvsuhu', 'id_observation_ttvspo2', 'id_observation_ttvgcs',
+        'id_observation_ttvtinggi', 'id_observation_ttvberat', 'id_observation_ttvperut',
+        'id_observation_ttvkesadaran',
+      ];
+      $has_obs_sent = false;
+      foreach ($obs_ttv_keys as $ok) {
+        if ($fields[$ok] !== '') {
+          $has_obs_sent = true;
+          break;
+        }
+      }
+      if ($has_obs_sent) {
+        $totals['se_observation']++;
+        $day_agg[$date]['se_observation']++;
+      }
+
+      $need_lab_se = ($bundle_ok && isset($labpk_set[$row['no_rawat']]))
+        || $fields['id_lab_pk_request'] !== ''
+        || $fields['id_lab_pk_specimen'] !== ''
+        || $fields['id_lab_pk_diagnostic'] !== '';
+      $need_rad_se = ($bundle_ok && isset($rad_set[$row['no_rawat']]))
+        || $fields['id_rad_request'] !== ''
+        || $fields['id_rad_diagnostic'] !== ''
+        || $fields['id_imaging_study'] !== '';
+      if ($need_lab_se || $need_rad_se) {
+        $modul_den['se_service_request']++;
+        $day_modul_den[$date]['se_service_request'] = isset($day_modul_den[$date]['se_service_request']) ? $day_modul_den[$date]['se_service_request'] + 1 : 1;
+        $sr_ok = (!$need_lab_se || $fields['id_lab_pk_request'] !== '')
+          && (!$need_rad_se || $fields['id_rad_request'] !== '')
+          && ($fields['id_lab_pk_request'] !== '' || $fields['id_rad_request'] !== '');
+        if ($sr_ok) {
+          $totals['se_service_request']++;
+          $day_agg[$date]['se_service_request']++;
+        }
+
+        $modul_den['se_diagnostic_report']++;
+        $day_modul_den[$date]['se_diagnostic_report'] = isset($day_modul_den[$date]['se_diagnostic_report']) ? $day_modul_den[$date]['se_diagnostic_report'] + 1 : 1;
+        $dr_ok = (!$need_lab_se || $fields['id_lab_pk_diagnostic'] !== '')
+          && (!$need_rad_se || $fields['id_rad_diagnostic'] !== '')
+          && ($fields['id_lab_pk_diagnostic'] !== '' || $fields['id_rad_diagnostic'] !== '');
+        if ($dr_ok) {
+          $totals['se_diagnostic_report']++;
+          $day_agg[$date]['se_diagnostic_report']++;
+        }
+      }
+
       $sent_count = 0;
       $row_flat = [
         'no' => $no++,
@@ -13550,15 +13814,21 @@ class Admin extends AdminModule
     $wajib_pct_dec = $wajib_jml_items > 0 ? round(($wajib_total / $wajib_jml_items), 4) : 0;
     $wajib_pct_int = $wajib_jml_items > 0 ? round(($wajib_total / $wajib_jml_items) * 100) : 0;
 
-    // Panel "Persentase Modul Wajib Satusehat" (tampilan halaman) — daftar resource wajib
-    // inti sesuai surat RS Online Kemenkes.
+    // Panel "Persentase Modul Wajib Satusehat" — lengkap 10 jenis data wajib
+    // sesuai SE Dirjen Keslan No. RS.01.04/D/8399/2026 + status Encounter selesai + Resume Medis.
     $modul_wajib = [
-      ['Pendaftaran (Encounter)', 'id_encounter'],
-      ['Diagnostik (Condition)', 'id_condition'],
-      ['Obat - Medication Request', 'id_medication_request'],
-      ['Obat - Medication Dispense', 'id_medication_dispense'],
-      ['Laboratorium (Specimen)', 'id_lab_pk_specimen'],
-      ['Radiologi (Imaging Study)', 'id_imaging_study'],
+      ['1. Data Kunjungan (Encounter)', 'id_encounter'],
+      ['1b. Status Kunjungan Selesai (Encounter finished)', 'se_encounter_finished'],
+      ['2. Pemeriksaan / Tanda Vital (Observation)', 'se_observation'],
+      ['3. Diagnosis (Condition — ICD-10)', 'id_condition'],
+      ['4. Tindakan Medis (Procedure — ICD-9-CM)', 'id_procedure'],
+      ['5. Peresepan Obat (MedicationRequest)', 'id_medication_request'],
+      ['6. Penyerahan Obat (MedicationDispense)', 'id_medication_dispense'],
+      ['7. Permintaan Penunjang Lab/Rad (ServiceRequest)', 'se_service_request'],
+      ['8. Spesimen Laboratorium (Specimen)', 'id_lab_pk_specimen'],
+      ['9. Laporan Hasil Penunjang (DiagnosticReport)', 'se_diagnostic_report'],
+      ['10. Foto Radiologi (ImagingStudy)', 'id_imaging_study'],
+      ['+ Resume Medis (Composition)', 'id_composition'],
     ];
 
     // Denominator per kategori kesatuan kirim: seluruh sub-resource obat/lab PK/radiologi
@@ -13614,7 +13884,7 @@ class Admin extends AdminModule
     if ($cache_file !== null) {
       try {
         file_put_contents($cache_file, serialize($result));
-      } catch (Throwable $e) {
+      } catch (\Throwable $e) {
         // abaikan; cache bersifat opsional
       }
     }
@@ -13623,19 +13893,19 @@ class Admin extends AdminModule
   }
 
   /**
-   * Pembanding persen untuk satu resource Modul Wajib: Encounter & Diagnostik dibanding
-   * total kunjungan; Obat/Lab PK/Radiologi dibanding kunjungan pemakai layanan tsb dengan
-   * kelengkapan klinis lengkap. Bila tidak ada data sama sekali, jatuh ke total kunjungan.
+   * Pembanding persen untuk satu resource Modul Wajib:
+   * - Modul klinis inti (Encounter, Encounter finished, Observation TTV, Condition, Procedure, Resume Medis)
+   *   dibanding total kunjungan.
+   * - Modul layanan penunjang/farmasi (Obat, Lab PK, Radiologi) dibanding kunjungan pemakai layanan tsb
+   *   dengan kelengkapan klinis lengkap; bila tidak ada pemakai layanan di periode tsb, kembalikan 0 (N/A).
    */
   private function _modulWajibDen($key, $modul_den, $total_kunjungan)
   {
-    $den = ($key === 'id_encounter' || $key === 'id_condition')
-      ? $total_kunjungan
-      : (isset($modul_den[$key]) ? $modul_den[$key] : 0);
-    if ($den <= 0) {
-      $den = $total_kunjungan;
+    $core_keys = ['id_encounter', 'se_encounter_finished', 'se_observation', 'id_condition', 'id_procedure', 'id_composition'];
+    if (in_array($key, $core_keys, true)) {
+      return $total_kunjungan;
     }
-    return $den;
+    return isset($modul_den[$key]) ? (int) $modul_den[$key] : 0;
   }
 
   /**
@@ -13644,20 +13914,25 @@ class Admin extends AdminModule
    */
   private function _buildModulWajibRows($modul_wajib, $den_groups, $modul_den, $totals, $total_kunjungan)
   {
+    $core_keys = ['id_encounter', 'se_encounter_finished', 'se_observation', 'id_condition', 'id_procedure', 'id_composition'];
     $rows = [];
     foreach ($modul_wajib as $m) {
       $key = isset($m[1]) ? $m[1] : '';
+      $is_core = in_array($key, $core_keys, true);
       $den = $this->_modulWajibDen($key, $modul_den, $total_kunjungan);
       $sent = isset($totals[$key]) ? (int) $totals[$key] : 0;
       if ($sent > $den) {
         $den = $sent;
       }
+      $is_na = (!$is_core && $den === 0 && $sent === 0);
       $rows[] = [
         'modul' => $m[0],
         'key' => $key,
         'terkirim' => $sent,
         'kunjungan' => $den,
-        'persen' => $den > 0 ? min(100, round(($sent / $den) * 100, 2)) : 0,
+        'persen' => $is_na ? null : ($den > 0 ? min(100, round(($sent / $den) * 100, 2)) : 0),
+        'na' => $is_na,
+        'basis' => $is_core ? 'kunjungan' : 'layanan',
       ];
     }
     return $rows;
@@ -13701,18 +13976,34 @@ class Admin extends AdminModule
     $filter_poli = isset($_GET['filter_poli']) && $_GET['filter_poli'] !== '' ? $_GET['filter_poli'] : '';
     $filter_ket = isset($_GET['filter_ket']) && $_GET['filter_ket'] !== '' ? $_GET['filter_ket'] : '';
     $filter_bayar = isset($_GET['filter_bayar']) && $_GET['filter_bayar'] !== '' ? $_GET['filter_bayar'] : '';
+    $filter_layanan = isset($_GET['filter_layanan']) && $_GET['filter_layanan'] !== '' ? $_GET['filter_layanan'] : '';
+    $filter_penjab = isset($_GET['filter_penjab']) && $_GET['filter_penjab'] !== '' ? $_GET['filter_penjab'] : '';
 
-    // Statistik on-screen mengikuti default rekap: Ralan, tidak Batal, Sudah Bayar (bila filter bayar kosong)
-    $agg = $this->_buildRekapData($start_date, $end_date, [
-      'filter_dokter' => $filter_dokter,
-      'filter_poli' => $filter_poli,
-      'filter_ket' => $filter_ket,
-      'filter_bayar' => $filter_bayar,
-    ]);
+    // Statistik on-screen mengikuti filter yang dipilih (default status bayar: Sudah Bayar)
+    try {
+      $agg = $this->_buildRekapData($start_date, $end_date, [
+        'filter_dokter' => $filter_dokter,
+        'filter_poli' => $filter_poli,
+        'filter_ket' => $filter_ket,
+        'filter_bayar' => $filter_bayar,
+        'filter_layanan' => $filter_layanan,
+        'filter_penjab' => $filter_penjab,
+      ]);
+    } catch (\Throwable $e) {
+      header('Content-Type: application/json');
+      echo json_encode([
+        'ok' => false,
+        'error' => 'Gagal menghitung statistik: ' . $e->getMessage(),
+      ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+      exit();
+    }
     extract($agg);
 
     // Baris per tanggal (termasuk hari tanpa kunjungan → 0)
-    $modul_keys = ['id_encounter', 'id_condition', 'id_medication_request', 'id_medication_dispense', 'id_lab_pk_specimen', 'id_imaging_study'];
+    // Rata-rata % harian menghitung 10 jenis data wajib SE 8399/2026 + Resume Medis
+    // (modul layanan penunjang/farmasi hanya dihitung bila hari itu ada pemakai layanan tsb).
+    $modul_core_keys = ['id_encounter', 'se_observation', 'id_condition', 'id_procedure', 'id_composition'];
+    $modul_service_keys = ['id_medication_request', 'id_medication_dispense', 'se_service_request', 'id_lab_pk_specimen', 'se_diagnostic_report', 'id_imaging_study'];
     $dates = [];
     for ($d = $start_date; $d <= $end_date; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
       $present = isset($day_agg[$d]) ? $day_agg[$d] : null;
@@ -13728,14 +14019,22 @@ class Admin extends AdminModule
       // Rata-rata persen Modul Wajib hari itu (denominator basis layak kirim per kategori)
       $mod_sum = 0;
       $mod_cnt = 0;
-      foreach ($modul_keys as $mk) {
-        $mden = ($mk === 'id_encounter' || $mk === 'id_condition') ? $kunjungan : (isset($dmod[$mk]) ? $dmod[$mk] : 0);
-        if ($mden <= 0) {
-          $mden = $kunjungan;
-        }
-        if ($mden > 0) {
-          $mod_sum += min(100, ($per[$mk] / $mden) * 100);
+      if ($kunjungan > 0) {
+        foreach ($modul_core_keys as $mk) {
+          $val = $present && isset($present[$mk]) ? (int) $present[$mk] : 0;
+          $mod_sum += min(100, ($val / $kunjungan) * 100);
           $mod_cnt++;
+        }
+        foreach ($modul_service_keys as $mk) {
+          $mden = isset($dmod[$mk]) ? (int) $dmod[$mk] : 0;
+          $val = $present && isset($present[$mk]) ? (int) $present[$mk] : 0;
+          if ($val > $mden) {
+            $mden = $val;
+          }
+          if ($mden > 0) {
+            $mod_sum += min(100, ($val / $mden) * 100);
+            $mod_cnt++;
+          }
         }
       }
       $dates[] = [
@@ -13790,17 +14089,17 @@ class Admin extends AdminModule
     $modul_wajib_arr = $this->_buildModulWajibRows($modul_wajib, $den_groups, $modul_den, $totals, $total_kunjungan);
 
     $catatan = [
-      '- Modul wajib berdasarkan surat RS Online Kemenkes: Pendaftaran (Encounter), Diagnostik (Condition), Obat (Medication Request dan Medication Dispense), Laboratorium (Specimen), dan Radiologi (Imaging Study).',
+      '- Panel "Persentase Modul Wajib Satusehat" menampilkan lengkap 10 jenis data wajib SE Dirjen Keslan No. RS.01.04/D/8399/2026 (target 100% mulai 1 Jan 2027) beserta status Encounter selesai (finished) dan Resume Medis (Composition).',
+      '- Pembanding Persentase Modul Wajib: Kunjungan (Encounter), Status Selesai (finished), Tanda Vital (Observation), Diagnosis (Condition), Tindakan (Procedure), dan Resume Medis (Composition) dibanding total kunjungan. Sedangkan Obat (MedicationRequest/Dispense), Permintaan & Hasil Penunjang (ServiceRequest/DiagnosticReport), Spesimen Lab (Specimen), dan Foto Radiologi (ImagingStudy) dibanding jumlah kunjungan pemakai layanan tsb yang lengkap klinis (atau sudah terkirim). Bila tidak ada pemakai layanan pada periode terpilih, ditandai "Tidak ada layanan".',
+      '- Status Kunjungan Selesai (Encounter finished) mulai tercatat otomatis untuk kunjungan yang diproses setelah pembaruan fitur auto-finish aktif di server.',
       '- Kartu "Persentase Terkirim" memakai 16 resource wajib RSGM dari Playbook_use_case Gigi SATUSEHAT (Kemkes, use case Gigi v1.5 tgl 7 Agustus 2024): AllergyIntolerance, ClinicalImpression, Condition, DiagnosticReport, Encounter, ImagingStudy, Medication, MedicationDispense, MedicationRequest, MedicationStatement, Observation, Patient, Procedure, QuestionnaireResponse, ServiceRequest, dan Specimen.',
-      '- Pembanding kartu "Persentase Terkirim" memakai basis per kategori, bukan kunjungan x 16: 9 resource klinis (Encounter, Patient, Condition, ClinicalImpression, Procedure, QuestionnaireResponse, Allergy, MedicationStatement) dan Observation (Tanda Vital) dibanding total kunjungan; Medication, MedicationRequest, MedicationDispense & MedicationStatement dibanding kunjungan pemakai resep; Imaging Study dibanding kunjungan pemakai radiologi; Service Request, Specimen & Diagnostic Report dibanding kunjungan pemakai Lab PK + Radiologi. Semua berbasis kunjungan dengan kelengkapan klinis lengkap atau sudah terkirim.',
       '- Patient (IHS Number) & Medication (Katalog KFA) tidak punya kolom tersendiri, sehingga dihitung terkirim mengikuti Encounter / MedicationRequest.',
       '- ID Rekomendasi Diet (Composition): data diambil dari catatan ADIME gizi (menu Pemeriksaan → Catatan ADIME Gizi).',
       '- ID Vaksin/Imunisasi: di RSGM tidak ada layanan vaksin/imunisasi.',
       '- ID Questionnaire (pasien tidak mampu / KPS): hanya diisi jika pasien memiliki surat keterangan tidak mampu.',
-      '- ID Allergy: hanya terisi jika ada diagnosa alergi; selama ini dokter umum tidak memeriksa langsung terkait alergi sehingga 0%.',
-      '- Angka di halaman ini mengikuti filter yang dipilih (default rekap: kunjungan rawat jalan (status_lanjut = Ralan), tidak Batal, dan status bayar = Sudah Bayar).',
-      '- Persentase Modul Wajib: Pendaftaran & Diagnostik dibanding total kunjungan; Obat, Laboratorium & Radiologi dibanding kunjungan pemakai layanan tsb (yang lengkap klinis atau sudah terkirim ke SATUSEHAT).',
-      '- Pada tabel Agregasi per Tanggal, persen per kolom juga memakai basis per kategori: seluruh sub-resource obat (MR/MD/Statement), lab PK (SR/Specimen/Observation/Diagnostic Report) dan radiologi (SR/Specimen/Observation/Diagnostic Report/Image Study) dibanding pemakai layanan tsb yang lengkap klinis / terkirim, agar satu kesatuan kategori sinkron.',
+      '- ID Allergy: hanya terisi jika ada diagnosa alergi.',
+      '- Angka di halaman ini mengikuti seluruh filter yang dipilih (Layanan: Semua/Ralan/IGD/Ranap, Penjamin: Semua/BPJS/Non-BPJS/spesifik, Dokter, Poli, Status, dan Status Bayar).',
+      '- Pada tabel Agregasi per Tanggal, persen per kolom juga memakai basis per kategori agar seluruh sub-resource obat, lab PK, dan radiologi sinkron.',
     ];
 
     header('Content-Type: application/json');
@@ -13834,7 +14133,7 @@ class Admin extends AdminModule
       'poli_agg' => $poli_arr,
       'warning' => $warning,
       'catatan' => $catatan,
-    ]);
+    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
     exit();
   }
 
@@ -14125,25 +14424,8 @@ class Admin extends AdminModule
         $row['auto_lab_mapped_ready'] = !empty($mappedLab);
       } catch (\Throwable $e) {
       }
-      $tglHasilLab = trim((string) isset_or($row['permintaan_lab']['tgl_hasil'], ''));
-      $jamHasilLab = trim((string) isset_or($row['permintaan_lab']['jam_hasil'], ''));
-      if ($tglHasilLab !== '' && $tglHasilLab !== '0000-00-00') {
-        try {
-          $detLabQ = $this->db('detail_periksa_lab')
-            ->where('no_rawat', $no_rawat)
-            ->where('tgl_periksa', $tglHasilLab);
-          if ($jamHasilLab !== '' && $jamHasilLab !== '00:00:00') {
-            $detLabQ->where('jam', $jamHasilLab);
-          }
-          foreach ((array) $detLabQ->toArray() as $dl) {
-            if (trim((string) isset_or($dl['nilai'], '')) !== '') {
-              $row['auto_lab_has_nilai'] = true;
-              break;
-            }
-          }
-        } catch (\Throwable $e) {
-        }
-      }
+      $labHasilCheck = $this->_resolveDetailPeriksaLabHasil($no_rawat, '', $row['permintaan_lab']);
+      $row['auto_lab_has_nilai'] = ($labHasilCheck !== null && trim((string) $labHasilCheck['nilai']) !== '');
     }
 
     $row['auto_rad_mapped_ready'] = false;
@@ -14364,8 +14646,7 @@ class Admin extends AdminModule
     }
     $hasLabReq = in_array($labReqState, ['done', 'partial', 'ready'], true);
     $hasLabSpec = in_array($labSpecState, ['done', 'partial', 'ready'], true);
-    $tgl_hasil_lab = trim((string) isset_or($row['permintaan_lab']['tgl_hasil'], ''));
-    $lab_hasil_ok = $tgl_hasil_lab !== '' && $tgl_hasil_lab !== '0000-00-00' && !empty($row['auto_lab_has_nilai']);
+    $lab_hasil_ok = !empty($row['auto_lab_has_nilai']);
     $pick('lab_request', $labReqState);
     if ($hasLabReq) {
       $pick('lab_specimen', $labSpecState);
