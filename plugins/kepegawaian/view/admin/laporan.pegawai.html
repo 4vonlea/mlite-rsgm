@@ -1,0 +1,502 @@
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <h3 class="panel-title">Laporan Bulanan Pegawai</h3>
+            </div>
+            <div class="panel-body">
+                <p class="text-muted" style="font-size: 12px; margin-bottom: 10px;">
+                    Bukti dukung uraian tugas bulanan untuk SIMPEG: pelayanan dokter dan tindakan pemeriksaan pasien.
+                    Pilih pegawai dan periode, lalu cetak PDF A4 atau unduh Word.
+                </p>
+                <form method="get" action="{?=$laporan_url?}">
+                    <input type="hidden" name="t" value="{?=$_SESSION['token']?}">
+                    <div class="row">
+                        <div class="col-sm-4">
+                            <div class="form-group">
+                                <label style="font-size: 12px;">Pegawai</label>
+                                <select name="id" class="form-control input-sm" data-use-search="true" {if: ($is_admin != '1')}disabled{/if}>
+                                    <option value="">-- Pilih Pegawai --</option>
+                                    {loop: $pegawai_list}
+                                    <option value="{$value.id}" {if: ($value.id == $id_sel)}selected{/if}>{$value.nama} ({$value.nik})</option>
+                                    {/loop}
+                                </select>
+                                {if: ($is_admin != '1')}
+                                <p class="help-block" style="font-size: 11px; margin-bottom: 0;">Anda hanya dapat melihat laporan atas nama sendiri.</p>
+                                {/if}
+                            </div>
+                        </div>
+                        <div class="col-sm-2">
+                            <div class="form-group">
+                                <label style="font-size: 12px;">Bulan</label>
+                                <select name="b" class="form-control input-sm">
+                                    {loop: $bulan_options}
+                                    <option value="{$value.value}" {if: ($value.selected == '1')}selected{/if}>{$value.label}</option>
+                                    {/loop}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-sm-2">
+                            <div class="form-group">
+                                <label style="font-size: 12px;">Tahun</label>
+                                <select name="y" class="form-control input-sm">
+                                    {loop: $tahun_options}
+                                    <option value="{$value.value}" {if: ($value.selected == '1')}selected{/if}>{$value.label}</option>
+                                    {/loop}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-sm-2">
+                            <div class="form-group">
+                                <label style="font-size: 12px;">&nbsp;</label>
+                                <div class="checkbox" style="margin: 6px 0 0 0;">
+                                    <label style="font-size: 12px;">
+                                        <input type="hidden" name="detail" value="0">
+                                        <input type="checkbox" name="detail" value="1" {if: ($detail_sel == '1')}checked{/if}> Daftar pasien
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-sm-2">
+                            <div class="form-group">
+                                <label style="font-size: 12px;">&nbsp;</label>
+                                <button type="submit" class="btn btn-primary btn-sm btn-block">
+                                    <i class="fa fa-search"></i> Tampilkan
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{if: !empty($laporan)}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading">
+                <div class="pull-right">
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'cetaklaporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=' . $laporan.detail])?}" target="_blank" class="btn btn-primary btn-xs">
+                        <i class="fa fa-print"></i> Cetak PDF A4
+                    </a>
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'wordlaporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=' . $laporan.detail])?}" class="btn btn-success btn-xs">
+                        <i class="fa fa-file-word-o"></i> Download Word
+                    </a>
+                </div>
+                <h3 class="panel-title">{$laporan.nama} &middot; {$laporan.periode}</h3>
+            </div>
+            <div class="panel-body">
+                <dl class="dl-horizontal no-margin">
+                    <dt>NIP</dt><dd>{$laporan.nip}</dd>
+                    <dt>Jabatan</dt><dd>{$laporan.jabatan}</dd>
+                    <dt>Unit</dt><dd>{$laporan.unit}</dd>
+                    <dt>Periode</dt><dd>{$laporan.mulai} s/d {$laporan.selesai}</dd>
+                </dl>
+            </div>
+        </div>
+    </div>
+</div>
+
+{if: ($laporan.ada_data != '1')}
+<div class="alert alert-warning">
+    <i class="fa fa-exclamation-triangle"></i>
+    Tidak ada kegiatan yang tercatat untuk pegawai ini pada periode tersebut. Laporan tetap bisa dicetak (isinya kosong).
+</div>
+{/if}
+
+{if: ($laporan.is_dokter == '1')}
+<div class="row">
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.kunjungan}</div>
+                <div class="text-muted" style="font-size: 12px;">Kunjungan Pasien</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.pasien_dokter}</div>
+                <div class="text-muted" style="font-size: 12px;">Pasien Unik</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.hari_pelayanan}</div>
+                <div class="text-muted" style="font-size: 12px;">Hari Pelayanan</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.operasi_total}</div>
+                <div class="text-muted" style="font-size: 12px;">Tindakan Operasi</div>
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+
+<div class="row">
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.ralan_jumlah}</div>
+                <div class="text-muted" style="font-size: 12px;">Pemeriksaan Rawat Jalan</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.ralan_pasien}</div>
+                <div class="text-muted" style="font-size: 12px;">Pasien Rawat Jalan</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.ranap_jumlah}</div>
+                <div class="text-muted" style="font-size: 12px;">Pemeriksaan Rawat Inap</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-sm-3">
+        <div class="panel panel-default">
+            <div class="panel-body text-center">
+                <div style="font-size: 22px; font-weight: 700;">{$laporan.ranap_pasien}</div>
+                <div class="text-muted" style="font-size: 12px;">Pasien Rawat Inap</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{if: ($laporan.is_dokter == '1')}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">{$laporan.sec_pelayanan}. Pelayanan Medis per Poliklinik</h3></div>
+            <div class="panel-body no-padding">
+                <div class="table-responsive">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width: 50px;">No</th>
+                                <th>Poliklinik</th>
+                                <th class="text-center">Kunjungan</th>
+                                <th class="text-center">Pasien</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {if: !empty($laporan.poli)}
+                            {loop: $laporan.poli}
+                            <tr>
+                                <td class="text-center">{$value.no}</td>
+                                <td>{$value.nm_poli}</td>
+                                <td class="text-center">{$value.kunjungan}</td>
+                                <td class="text-center">{$value.pasien}</td>
+                            </tr>
+                            {/loop}
+                            {else}
+                            <tr><td colspan="4" class="text-center text-muted">Tidak ada kunjungan pada periode ini.</td></tr>
+                            {/if}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+
+{if: ($laporan.detail == '1')}
+{if: !empty($laporan.pasien_dokter_list)}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">Daftar Pasien Kunjungan ({?=count($laporan.pasien_dokter_list)?})</h3></div>
+            <div class="panel-body no-padding">
+                <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width: 50px;">No</th>
+                                <th>Tanggal</th>
+                                <th>No. RM</th>
+                                <th>Nama Pasien</th>
+                                <th>Poliklinik</th>
+                                <th>Perawat/Petugas</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loop: $laporan.pasien_dokter_list}
+                            {if: ($show_all == '1' || $counter < 20)}
+                            <tr>
+                                <td class="text-center">{$value.no}</td>
+                                <td>{$value.tgl}</td>
+                                <td>{$value.no_rkm_medis}</td>
+                                <td>{$value.nama}</td>
+                                <td>{$value.unit}</td>
+                                <td>{$value.petugas}</td>
+                            </tr>
+                            {/if}
+                            {/loop}
+                        </tbody>
+                    </table>
+                </div>
+                {if: (count($laporan.pasien_dokter_list) > 20)}
+                <div style="padding: 8px 10px; border-top: 1px solid #eee;">
+                    {if: ($show_all != '1')}
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'laporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=1&show=all'])?}" class="btn btn-default btn-xs">
+                        <i class="fa fa-list"></i> Tampilkan semua ({?=count($laporan.pasien_dokter_list)?})
+                    </a>
+                    <span class="text-muted" style="font-size: 11px; margin-left: 6px;">20 baris pertama ditampilkan agar halaman ringan.</span>
+                    {else}
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'laporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=1'])?}" class="btn btn-default btn-xs">
+                        <i class="fa fa-compress"></i> Ringkas lagi
+                    </a>
+                    {/if}
+                </div>
+                {/if}
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+{/if}
+
+{if: !empty($laporan.operasi)}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">{$laporan.sec_operasi}. Tindakan Operasi per Peran</h3></div>
+            <div class="panel-body no-padding">
+                <div class="table-responsive">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                        <thead>
+                            <tr>
+                                <th>Peran</th>
+                                <th class="text-center">Jumlah</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loop: $laporan.operasi}
+                            <tr>
+                                <td>{$value.label}</td>
+                                <td class="text-center">{$value.jumlah}</td>
+                            </tr>
+                            {/loop}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+
+{if: ($laporan.sec_pemeriksaan != '')}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">{$laporan.sec_pemeriksaan}. Tindakan Pemeriksaan Rawat Jalan per Unit</h3></div>
+            <div class="panel-body no-padding">
+                <div class="table-responsive">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width: 50px;">No</th>
+                                <th>Poliklinik</th>
+                                <th class="text-center">Pemeriksaan</th>
+                                <th class="text-center">Pasien</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {if: !empty($laporan.unit_ralan)}
+                            {loop: $laporan.unit_ralan}
+                            <tr>
+                                <td class="text-center">{$value.no}</td>
+                                <td>{$value.unit}</td>
+                                <td class="text-center">{$value.jumlah}</td>
+                                <td class="text-center">{$value.pasien}</td>
+                            </tr>
+                            {/loop}
+                            {else}
+                            <tr><td colspan="4" class="text-center text-muted">Tidak ada pemeriksaan rawat jalan.</td></tr>
+                            {/if}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+
+{if: ($laporan.detail == '1')}
+{if: !empty($laporan.pasien_ralan_list)}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">Daftar Pasien Tindakan Rawat Jalan ({?=count($laporan.pasien_ralan_list)?})</h3></div>
+            <div class="panel-body no-padding">
+                <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width: 50px;">No</th>
+                                <th>Tanggal</th>
+                                <th>No. RM</th>
+                                <th>Nama Pasien</th>
+                                <th>Poliklinik</th>
+                                <th>Dokter</th>
+                                <th>Perawat/Petugas</th>
+                                <th class="text-center">Pemeriksaan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loop: $laporan.pasien_ralan_list}
+                            {if: ($show_all == '1' || $counter < 20)}
+                            <tr>
+                                <td class="text-center">{$value.no}</td>
+                                <td>{$value.tgl}</td>
+                                <td>{$value.no_rkm_medis}</td>
+                                <td>{$value.nama}</td>
+                                <td>{$value.unit}</td>
+                                <td>{$value.dokter}</td>
+                                <td>{$value.petugas}</td>
+                                <td class="text-center">{$value.jumlah}</td>
+                            </tr>
+                            {/if}
+                            {/loop}
+                        </tbody>
+                    </table>
+                </div>
+                {if: (count($laporan.pasien_ralan_list) > 20)}
+                <div style="padding: 8px 10px; border-top: 1px solid #eee;">
+                    {if: ($show_all != '1')}
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'laporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=1&show=all'])?}" class="btn btn-default btn-xs">
+                        <i class="fa fa-list"></i> Tampilkan semua ({?=count($laporan.pasien_ralan_list)?})
+                    </a>
+                    <span class="text-muted" style="font-size: 11px; margin-left: 6px;">20 baris pertama ditampilkan agar halaman ringan.</span>
+                    {else}
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'laporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=1'])?}" class="btn btn-default btn-xs">
+                        <i class="fa fa-compress"></i> Ringkas lagi
+                    </a>
+                    {/if}
+                </div>
+                {/if}
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+
+{if: !empty($laporan.pasien_ranap_list)}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">Daftar Pasien Tindakan Rawat Inap ({?=count($laporan.pasien_ranap_list)?})</h3></div>
+            <div class="panel-body no-padding">
+                <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                        <thead>
+                            <tr>
+                                <th class="text-center" style="width: 50px;">No</th>
+                                <th>Tanggal</th>
+                                <th>No. RM</th>
+                                <th>Nama Pasien</th>
+                                <th>Dokter</th>
+                                <th>Perawat/Petugas</th>
+                                <th class="text-center">Pemeriksaan</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {loop: $laporan.pasien_ranap_list}
+                            {if: ($show_all == '1' || $counter < 20)}
+                            <tr>
+                                <td class="text-center">{$value.no}</td>
+                                <td>{$value.tgl}</td>
+                                <td>{$value.no_rkm_medis}</td>
+                                <td>{$value.nama}</td>
+                                <td>{$value.dokter}</td>
+                                <td>{$value.petugas}</td>
+                                <td class="text-center">{$value.jumlah}</td>
+                            </tr>
+                            {/if}
+                            {/loop}
+                        </tbody>
+                    </table>
+                </div>
+                {if: (count($laporan.pasien_ranap_list) > 20)}
+                <div style="padding: 8px 10px; border-top: 1px solid #eee;">
+                    {if: ($show_all != '1')}
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'laporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=1&show=all'])?}" class="btn btn-default btn-xs">
+                        <i class="fa fa-list"></i> Tampilkan semua ({?=count($laporan.pasien_ranap_list)?})
+                    </a>
+                    <span class="text-muted" style="font-size: 11px; margin-left: 6px;">20 baris pertama ditampilkan agar halaman ringan.</span>
+                    {else}
+                    <a href="{?=url([ADMIN, 'kepegawaian', 'laporan', '?id=' . $laporan.id . '&b=' . $laporan.bulan . '&y=' . $laporan.tahun . '&detail=1'])?}" class="btn btn-default btn-xs">
+                        <i class="fa fa-compress"></i> Ringkas lagi
+                    </a>
+                    {/if}
+                </div>
+                {/if}
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+{/if}
+
+{if: ($laporan.sec_harian != '')}
+<div class="row">
+    <div class="col-md-12">
+        <div class="panel panel-default">
+            <div class="panel-heading"><h3 class="panel-title">{$laporan.sec_harian}. Rekap Harian</h3></div>
+            <div class="panel-body no-padding">
+                <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+                    <table class="table table-condensed table-bordered table-striped" style="margin-bottom: 0;">
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th class="text-center">Kunjungan Dokter</th>
+                                <th class="text-center">Ralan</th>
+                                <th class="text-center">Ranap</th>
+                                <th class="text-center">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {if: !empty($laporan.harian)}
+                            {loop: $laporan.harian}
+                            <tr>
+                                <td>{$value.tgl}</td>
+                                <td class="text-center">{$value.kunjungan}</td>
+                                <td class="text-center">{$value.ralan}</td>
+                                <td class="text-center">{$value.ranap}</td>
+                                <td class="text-center"><strong>{$value.total}</strong></td>
+                            </tr>
+                            {/loop}
+                            {else}
+                            <tr><td colspan="5" class="text-center text-muted">Tidak ada kegiatan.</td></tr>
+                            {/if}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{/if}
+{else}
+<div class="alert alert-info">
+    <i class="fa fa-info-circle"></i> Pilih pegawai dan periode di atas untuk menampilkan laporan.
+</div>
+{/if}

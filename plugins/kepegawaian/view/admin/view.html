@@ -21,6 +21,9 @@
 																<dt>Agama</dt><dd>{?= $kepegawaian.petugas.agama ?}</dd>
 																<dt>Status Nikah</dt><dd>{?= $kepegawaian.petugas.stts_nikah ?}</dd>
 				                    </dl>
+														<a href="{?=url([ADMIN, 'kepegawaian', 'laporan', '?id=' . $kepegawaian.pegawai.id])?}" class="btn btn-primary btn-sm" style="margin-top: 8px;">
+															<i class="fa fa-file-text-o"></i> Laporan Bulanan
+														</a>
 												</div>
 										</div>
 								</div>

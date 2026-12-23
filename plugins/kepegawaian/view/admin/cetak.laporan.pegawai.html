@@ -1,0 +1,253 @@
+<h4 style="text-align: center; margin: 0 0 2px 0; font-size: 14px;">LAPORAN BULANAN PELAKSANAAN TUGAS</h4>
+<p style="text-align: center; margin: 0 0 14px 0; font-size: 11px;">Periode: {$laporan.periode}</p>
+
+<table style="width: 100%; border-collapse: collapse; font-size: 11px; margin-bottom: 12px;">
+    <tr>
+        <td style="width: 110px; padding: 1px 0;">Nama</td>
+        <td style="width: 10px; padding: 1px 0;">:</td>
+        <td style="padding: 1px 0;"><strong>{$laporan.nama}</strong></td>
+    </tr>
+    <tr>
+        <td style="padding: 1px 0;">NIP</td>
+        <td style="padding: 1px 0;">:</td>
+        <td style="padding: 1px 0;">{$laporan.nip}</td>
+    </tr>
+    <tr>
+        <td style="padding: 1px 0;">Jabatan</td>
+        <td style="padding: 1px 0;">:</td>
+        <td style="padding: 1px 0;">{$laporan.jabatan}</td>
+    </tr>
+    <tr>
+        <td style="padding: 1px 0;">Unit</td>
+        <td style="padding: 1px 0;">:</td>
+        <td style="padding: 1px 0;">{$laporan.unit}</td>
+    </tr>
+</table>
+
+{if: ($laporan.ada_data != '1')}
+<p style="font-size: 11px; font-style: italic; margin: 0 0 10px 0;">Tidak ada kegiatan yang tercatat pada periode ini.</p>
+{/if}
+
+{if: ($laporan.sec_pelayanan != '')}
+<h5 style="margin: 10px 0 4px 0; font-size: 12px;">{$laporan.sec_pelayanan}. PELAYANAN MEDIS</h5>
+<p style="font-size: 11px; margin: 0 0 6px 0;">
+    Total kunjungan pasien: <strong>{$laporan.kunjungan}</strong> kunjungan,
+    <strong>{$laporan.pasien_dokter}</strong> pasien, pada <strong>{$laporan.hari_pelayanan}</strong> hari pelayanan.
+</p>
+{if: !empty($laporan.poli)}
+<table class="table" style="font-size: 10px;">
+    <thead>
+        <tr>
+            <th style="width: 40px; text-align: center;">No</th>
+            <th>Poliklinik</th>
+            <th style="width: 90px; text-align: center;">Kunjungan</th>
+            <th style="width: 90px; text-align: center;">Pasien</th>
+        </tr>
+    </thead>
+    <tbody>
+        {loop: $laporan.poli}
+        <tr>
+            <td style="text-align: center;">{$value.no}</td>
+            <td>{$value.nm_poli}</td>
+            <td style="text-align: center;">{$value.kunjungan}</td>
+            <td style="text-align: center;">{$value.pasien}</td>
+        </tr>
+        {/loop}
+    </tbody>
+</table>
+{/if}
+{if: ($laporan.detail == '1')}
+{if: !empty($laporan.pasien_dokter_list)}
+<p style="font-size: 10px; margin: 6px 0 4px 0;">Daftar pasien kunjungan:</p>
+<table class="table" style="font-size: 9px;">
+    <thead>
+        <tr>
+            <th style="width: 32px; text-align: center;">No</th>
+            <th style="width: 70px;">Tanggal</th>
+            <th style="width: 70px;">No. RM</th>
+            <th>Nama Pasien</th>
+            <th style="width: 90px;">Poliklinik</th>
+            <th style="width: 100px;">Perawat/Petugas</th>
+        </tr>
+    </thead>
+    <tbody>
+        {loop: $laporan.pasien_dokter_list}
+        <tr>
+            <td style="text-align: center;">{$value.no}</td>
+            <td>{$value.tgl}</td>
+            <td>{$value.no_rkm_medis}</td>
+            <td>{$value.nama}</td>
+            <td>{$value.unit}</td>
+            <td>{$value.petugas}</td>
+        </tr>
+        {/loop}
+    </tbody>
+</table>
+{/if}
+{/if}
+{/if}
+
+{if: ($laporan.sec_operasi != '')}
+<h5 style="margin: 10px 0 4px 0; font-size: 12px;">{$laporan.sec_operasi}. TINDAKAN OPERASI</h5>
+<p style="font-size: 11px; margin: 0 0 6px 0;">
+    Total <strong>{$laporan.operasi_total}</strong> tindakan operasi yang melibatkan pegawai ini.
+</p>
+<table class="table" style="font-size: 10px;">
+    <thead>
+        <tr>
+            <th>Peran</th>
+            <th style="width: 100px; text-align: center;">Jumlah</th>
+        </tr>
+    </thead>
+    <tbody>
+        {loop: $laporan.operasi}
+        <tr>
+            <td>{$value.label}</td>
+            <td style="text-align: center;">{$value.jumlah}</td>
+        </tr>
+        {/loop}
+    </tbody>
+</table>
+{/if}
+
+{if: ($laporan.sec_pemeriksaan != '')}
+<h5 style="margin: 10px 0 4px 0; font-size: 12px;">{$laporan.sec_pemeriksaan}. TINDAKAN PEMERIKSAAN PASIEN</h5>
+<p style="font-size: 11px; margin: 0 0 6px 0;">
+    Rawat jalan: <strong>{$laporan.ralan_jumlah}</strong> pemeriksaan ({$laporan.ralan_pasien} pasien).
+    Rawat inap: <strong>{$laporan.ranap_jumlah}</strong> pemeriksaan ({$laporan.ranap_pasien} pasien).
+</p>
+{if: !empty($laporan.unit_ralan)}
+<table class="table" style="font-size: 10px;">
+    <thead>
+        <tr>
+            <th style="width: 40px; text-align: center;">No</th>
+            <th>Poliklinik</th>
+            <th style="width: 100px; text-align: center;">Pemeriksaan</th>
+            <th style="width: 90px; text-align: center;">Pasien</th>
+        </tr>
+    </thead>
+    <tbody>
+        {loop: $laporan.unit_ralan}
+        <tr>
+            <td style="text-align: center;">{$value.no}</td>
+            <td>{$value.unit}</td>
+            <td style="text-align: center;">{$value.jumlah}</td>
+            <td style="text-align: center;">{$value.pasien}</td>
+        </tr>
+        {/loop}
+    </tbody>
+</table>
+{/if}
+{/if}
+
+{if: ($laporan.detail == '1')}
+{if: !empty($laporan.pasien_ralan_list)}
+<p style="font-size: 10px; margin: 6px 0 4px 0;">Daftar pasien rawat jalan:</p>
+<table class="table" style="font-size: 9px;">
+    <thead>
+        <tr>
+            <th style="width: 32px; text-align: center;">No</th>
+            <th style="width: 80px;">Tanggal</th>
+            <th style="width: 70px;">No. RM</th>
+            <th>Nama Pasien</th>
+            <th style="width: 90px;">Poliklinik</th>
+            <th style="width: 85px;">Dokter</th>
+            <th style="width: 95px;">Petugas</th>
+            <th style="width: 50px; text-align: center;">Pemeriksaan</th>
+        </tr>
+    </thead>
+    <tbody>
+        {loop: $laporan.pasien_ralan_list}
+        <tr>
+            <td style="text-align: center;">{$value.no}</td>
+            <td>{$value.tgl}</td>
+            <td>{$value.no_rkm_medis}</td>
+            <td>{$value.nama}</td>
+            <td>{$value.unit}</td>
+            <td>{$value.dokter}</td>
+            <td>{$value.petugas}</td>
+            <td style="text-align: center;">{$value.jumlah}</td>
+        </tr>
+        {/loop}
+    </tbody>
+</table>
+{/if}
+{if: !empty($laporan.pasien_ranap_list)}
+<p style="font-size: 10px; margin: 6px 0 4px 0;">Daftar pasien rawat inap:</p>
+<table class="table" style="font-size: 9px;">
+    <thead>
+        <tr>
+            <th style="width: 32px; text-align: center;">No</th>
+            <th style="width: 80px;">Tanggal</th>
+            <th style="width: 70px;">No. RM</th>
+            <th>Nama Pasien</th>
+            <th style="width: 90px;">Dokter</th>
+            <th style="width: 95px;">Petugas</th>
+            <th style="width: 50px; text-align: center;">Pemeriksaan</th>
+        </tr>
+    </thead>
+    <tbody>
+        {loop: $laporan.pasien_ranap_list}
+        <tr>
+            <td style="text-align: center;">{$value.no}</td>
+            <td>{$value.tgl}</td>
+            <td>{$value.no_rkm_medis}</td>
+            <td>{$value.nama}</td>
+            <td>{$value.dokter}</td>
+            <td>{$value.petugas}</td>
+            <td style="text-align: center;">{$value.jumlah}</td>
+        </tr>
+        {/loop}
+    </tbody>
+</table>
+{/if}
+{/if}
+
+{if: ($laporan.sec_harian != '')}
+<h5 style="margin: 10px 0 4px 0; font-size: 12px;">{$laporan.sec_harian}. REKAP HARIAN</h5>
+<table class="table" style="font-size: 9px;">
+    <thead>
+        <tr>
+            <th>Tanggal</th>
+            <th style="text-align: center;">Kunjungan Dokter</th>
+            <th style="text-align: center;">Pemeriksaan Ralan</th>
+            <th style="text-align: center;">Pemeriksaan Ranap</th>
+            <th style="text-align: center;">Total</th>
+        </tr>
+    </thead>
+    <tbody>
+        {loop: $laporan.harian}
+        <tr>
+            <td>{$value.tgl}</td>
+            <td style="text-align: center;">{$value.kunjungan}</td>
+            <td style="text-align: center;">{$value.ralan}</td>
+            <td style="text-align: center;">{$value.ranap}</td>
+            <td style="text-align: center;"><strong>{$value.total}</strong></td>
+        </tr>
+        {/loop}
+    </tbody>
+</table>
+{/if}
+
+<table style="width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 11px;">
+    <tr>
+        <td style="width: 50%; text-align: center; padding-top: 6px;">Mengetahui,</td>
+        <td style="width: 50%; text-align: center; padding-top: 6px;">Dicetak: {$laporan.dicetak}</td>
+    </tr>
+    <tr>
+        <td style="text-align: center;">Kepala Unit</td>
+        <td style="text-align: center;">Pegawai yang bersangkutan</td>
+    </tr>
+    <tr>
+        <td style="height: 60px;"></td>
+        <td></td>
+    </tr>
+    <tr>
+        <td style="text-align: center;">(............................)</td>
+        <td style="text-align: center;">({$laporan.nama})</td>
+    </tr>
+    <tr>
+        <td style="text-align: center;">NIP. ............................</td>
+        <td style="text-align: center;">NIP. {$laporan.nip}</td>
+    </tr>
+</table>
