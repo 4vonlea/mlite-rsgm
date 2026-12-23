@@ -1482,6 +1482,8 @@ class Admin extends AdminModule
       ];
     }
 
+    $rmeReminder = $this->_buildRmeReminder($pdo, $role, $capRaw, $username, $igdCode, $mkUrl);
+
     return [
       'status' => 'success',
       'role' => $role,
@@ -1490,7 +1492,129 @@ class Admin extends AdminModule
       'kpis' => $kpis,
       'table' => $table,
       'exec' => $exec,
+      'rme_reminder' => $rmeReminder,
     ];
+  }
+
+  /**
+   * Pengingat kelengkapan RME (batas 1x24 jam Ralan/IGD) & closing kasir sesuai peran akun aktif.
+   */
+  protected function _buildRmeReminder(\PDO $pdo, string $role, string $capRaw, string $username, string $igdCode, callable $mkUrl): ?array
+  {
+    $today = date('Y-m-d');
+    $yesterday = date('Y-m-d', strtotime('-1 day'));
+    $caps = array_values(array_filter(array_map('trim', explode(',', $capRaw))));
+
+    try {
+      if ($role === 'kasir') {
+        $stmt = $pdo->prepare("
+          SELECT COUNT(*) AS belum_closing
+          FROM reg_periksa r
+          LEFT JOIN mlite_billing b ON b.no_rawat = r.no_rawat
+          WHERE r.tgl_registrasi = ?
+            AND r.stts != 'Batal'
+            AND (r.stts = 'Sudah' OR EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat))
+            AND b.no_rawat IS NULL
+        ");
+        $stmt->execute([$today]);
+        $belumClosing = (int)$stmt->fetchColumn();
+        if ($belumClosing <= 0) {
+          return null;
+        }
+        return [
+          'tone' => 'warn',
+          'title' => 'Pengingat Closing Kasir Hari Ini',
+          'message' => 'Ada ' . number_format($belumClosing, 0, ',', '.') . ' pasien sudah diperiksa hari ini namun belum di-closing kasir (termasuk pasien BPJS). Segera closing agar pengiriman SATUSEHAT berjalan tepat waktu.',
+          'action_label' => 'Buka Kasir Ralan',
+          'action_url' => $mkUrl([ADMIN, 'kasir_rawat_jalan', 'manage']),
+        ];
+      }
+
+      if (!in_array($role, ['medis', 'koas', 'paramedis', 'admin', 'manajemen', 'rekammedis'], true)) {
+        return null;
+      }
+
+      $where = "r.tgl_registrasi BETWEEN ? AND ? AND r.stts != 'Batal'";
+      $params = [$yesterday, $today];
+      $scopeLabel = 'seluruh unit';
+      $actionLabel = 'Cek Statistik Kunjungan';
+      $actionUrl = $mkUrl([ADMIN, 'laporan', 'laporankunjungan', '?tgl_awal=' . $yesterday . '&tgl_akhir=' . $today . '&status_rm=tidak_lengkap']);
+
+      if (in_array($role, ['medis', 'koas'], true)) {
+        $isDoc = false;
+        if ($username !== '') {
+          $stDoc = $pdo->prepare("SELECT kd_dokter FROM dokter WHERE kd_dokter = ? LIMIT 1");
+          $stDoc->execute([$username]);
+          $isDoc = (bool)$stDoc->fetchColumn();
+        }
+        if ($isDoc) {
+          $where .= ' AND r.kd_dokter = ?';
+          $params[] = $username;
+          $scopeLabel = 'pasien Anda';
+        } elseif (!empty($caps)) {
+          $inPh = implode(',', array_fill(0, count($caps), '?'));
+          $where .= " AND r.kd_poli IN ($inPh)";
+          $params = array_merge($params, $caps);
+          $scopeLabel = 'poli Anda';
+        }
+        $actionLabel = 'Lengkapi RME Sekarang';
+        $actionUrl = $mkUrl([ADMIN, 'dokter_ralan', 'manage', '?status_periksa=belum_rme&tgl_awal=' . $yesterday . '&tgl_akhir=' . $today]);
+      } elseif ($role === 'paramedis') {
+        if (!empty($caps)) {
+          $inPh = implode(',', array_fill(0, count($caps), '?'));
+          $where .= " AND r.kd_poli IN ($inPh)";
+          $params = array_merge($params, $caps);
+          $scopeLabel = 'unit Anda';
+        }
+        $onlyOd = !empty($caps) && count(array_diff(array_map('strtoupper', $caps), ['OD', 'ODI'])) === 0;
+        $actionLabel = $onlyOd ? 'Buka Oral Diagnostic' : 'Buka Rawat Jalan';
+        $actionUrl = $mkUrl($onlyOd ? [ADMIN, 'oral_diagnostic', 'manage'] : [ADMIN, 'rawat_jalan', 'manage']);
+      }
+
+      $sql = "
+        SELECT
+          COUNT(*) AS total,
+          SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat)
+                     OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat)
+                   THEN 1 ELSE 0 END) AS belum_lengkap,
+          SUM(CASE WHEN r.tgl_registrasi = ?
+                    AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat)
+                         OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat))
+                   THEN 1 ELSE 0 END) AS kemarin_belum,
+          SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat) THEN 1 ELSE 0 END) AS belum_soap,
+          SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat) THEN 1 ELSE 0 END) AS belum_icd10
+        FROM reg_periksa r
+        WHERE $where
+      ";
+      $stmt = $pdo->prepare($sql);
+      $stmt->execute(array_merge([$yesterday], $params));
+      $row = $stmt->fetch(\PDO::FETCH_ASSOC) ?: [];
+
+      $belumLengkap = (int)($row['belum_lengkap'] ?? 0);
+      $kemarinBelum = (int)($row['kemarin_belum'] ?? 0);
+      $belumSoap = (int)($row['belum_soap'] ?? 0);
+      $belumIcd10 = (int)($row['belum_icd10'] ?? 0);
+
+      if ($belumLengkap <= 0) {
+        return null;
+      }
+
+      $parts = [];
+      if ($belumSoap > 0) $parts[] = 'SOAP: ' . $belumSoap;
+      if ($belumIcd10 > 0) $parts[] = 'Diagnosa ICD-10: ' . $belumIcd10;
+      $detailStr = !empty($parts) ? (' (' . implode(', ', $parts) . ')') : '';
+      $urgentStr = $kemarinBelum > 0 ? (' — ' . $kemarinBelum . ' kunjungan kemarin mendekati/melewati batas 1×24 jam!') : ' (batas pengisian 1×24 jam).';
+
+      return [
+        'tone' => $kemarinBelum > 0 ? 'danger' : 'warn',
+        'title' => 'Pengingat Kelengkapan RME (2 Hari Terakhir)',
+        'message' => 'Ada ' . number_format($belumLengkap, 0, ',', '.') . ' kunjungan pada ' . $scopeLabel . ' yang RME-nya belum lengkap' . $detailStr . $urgentStr,
+        'action_label' => $actionLabel,
+        'action_url' => $actionUrl,
+      ];
+    } catch (\Throwable $e) {
+      return null;
+    }
   }
 
 }

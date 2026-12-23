@@ -19,6 +19,19 @@
   <div class="tab-content" style="margin-top: 10px;">
     <!-- Tab Dokter Rawat Jalan -->
     <div role="tabpanel" class="tab-pane active" id="dokter-ralan">
+      {if: isset_or($rawat_jalan.rme_belum_count, 0) > 0}
+      <div style="margin-bottom: 10px; padding: 8px 12px; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #f59e0b; border-radius: 6px; font-size: 12px; color: #78350f; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
+        <span>
+          <i class="fa fa-bell" style="color: #d97706; margin-right: 5px;"></i>
+          <strong>Pengingat RME:</strong> Ada <strong>{?=$rawat_jalan.rme_belum_count?} pasien</strong> pada daftar ini yang <strong>SOAP / Diagnosa ICD-10</strong> belum lengkap (batas pengisian 1&times;24 jam).
+        </span>
+        {if: isset_or($rawat_jalan.status_periksa_aktif) != 'belum_rme'}
+        <button type="button" class="btn btn-warning btn-xs" onclick="$('#belum_rme_periode_rawat_jalan').trigger('click');">
+          <i class="fa fa-filter"></i> Saring Belum Lengkap RME
+        </button>
+        {/if}
+      </div>
+      {/if}
       <div class="table-responsive no-margin">
         <table class="table table-striped no-padding dataTables" width="100%">
           <thead>
@@ -31,6 +44,7 @@
               <th>Dokter</th>
               <th style="white-space: nowrap;">Penjamin</th>
               <th style="white-space: nowrap;">Kunjungan</th>
+              <th style="white-space: nowrap;" title="Kelengkapan SOAP, Diagnosa ICD-10, & Prosedur ICD-9">RME</th>
               <th style="white-space: nowrap;" title="Status Periksa">Periksa</th>
               <th style="white-space: nowrap;" title="Status Lanjut">Lanjut</th>
               <th style="white-space: nowrap;" title="Status Bayar">Bayar</th>
@@ -101,6 +115,16 @@
               <td style="white-space: nowrap;">
                 <span>{?=isset_or($value.tgl_registrasi)?}</span>
                 <span class="rsgm-cell-sub">{?=isset_or($value.jam_reg)?}</span>
+              </td>
+              <td style="white-space: nowrap;">
+                <a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-stts_daftar="{?=isset_or($value.stts_daftar)?}" data-status_poli="{?=isset_or($value.status_poli)?}" style="text-decoration:none;" title="Klik untuk lengkapi SOAP &amp; Diagnosa">
+                  <span class="label {if: isset_or($value.rme_soap) == '1'}label-success{else}label-danger{/if}" style="font-size:10px; padding:2px 5px;">SOAP</span>
+                  <span class="label {if: isset_or($value.rme_icd10) == '1'}label-success{else}label-danger{/if}" style="font-size:10px; padding:2px 5px;">ICD10</span>
+                  <span class="label {if: isset_or($value.rme_icd9) == '1'}label-success{else}label-default{/if}" style="font-size:10px; padding:2px 5px;">ICD9</span>
+                </a>
+                {if: isset_or($value.rme_overdue) == '1'}
+                <div style="margin-top:2px;"><span class="label label-danger" style="font-size:9.5px; font-weight:normal;"><i class="fa fa-clock-o"></i> &gt;24 jam</span></div>
+                {/if}
               </td>
               <td style="white-space: nowrap;">
                 {if: $value.stts == 'Sudah'}

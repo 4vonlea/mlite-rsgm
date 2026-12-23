@@ -377,6 +377,18 @@
 
     <div id="dashAlertBox" class="alert alert-danger" style="display:none;border-radius:10px;margin-bottom:12px;"></div>
 
+    <!-- Pengingat Kelengkapan RME (Hanya tampil jika ada kunjungan belum lengkap 2 hari terakhir) -->
+    <div id="dashRmeReminder" class="rsgm-glass" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:10px;border-left:4px solid #f59e0b;background:rgba(255,251,235,0.95);align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:flex-start;gap:10px;flex:1;min-width:220px;">
+        <i id="dashRmeIcon" class="fa fa-bell" style="color:#d97706;font-size:16px;margin-top:2px;"></i>
+        <div style="font-size:12.5px;line-height:1.45;color:#78350f;">
+          <strong id="dashRmeTitle" style="display:block;color:#92400e;">Pengingat Kelengkapan RME</strong>
+          <span id="dashRmeMessage"></span>
+        </div>
+      </div>
+      <a href="#" id="dashRmeAction" class="btn btn-warning btn-xs" style="border-radius:6px;font-weight:600;white-space:nowrap;">Lengkapi Sekarang</a>
+    </div>
+
     <!-- 4 KPI Ringkas -->
     <div class="rsgm-kpi-grid" id="dashKpiRow" style="margin-bottom:14px;">
       <div class="rsgm-glass rsgm-kpi-tile accent-blue">
@@ -784,6 +796,39 @@
           document.getElementById('dashScopeNote').textContent = res.scope_note;
         }
         renderKpis(res.kpis || []);
+        var remBox = document.getElementById('dashRmeReminder');
+        if (remBox) {
+          var rem = res.rme_reminder || null;
+          if (rem && rem.message) {
+            var isDanger = rem.tone === 'danger';
+            remBox.style.display = 'flex';
+            remBox.style.borderLeftColor = isDanger ? '#dc2626' : '#f59e0b';
+            remBox.style.background = isDanger ? 'rgba(254,242,242,0.96)' : 'rgba(255,251,235,0.95)';
+            var remIco = document.getElementById('dashRmeIcon');
+            if (remIco) {
+              remIco.className = isDanger ? 'fa fa-exclamation-triangle' : 'fa fa-bell';
+              remIco.style.color = isDanger ? '#dc2626' : '#d97706';
+            }
+            var remTitle = document.getElementById('dashRmeTitle');
+            if (remTitle) {
+              remTitle.textContent = rem.title || 'Pengingat Kelengkapan RME';
+              remTitle.style.color = isDanger ? '#991b1b' : '#92400e';
+            }
+            var remMsg = document.getElementById('dashRmeMessage');
+            if (remMsg) {
+              remMsg.textContent = rem.message;
+              remMsg.style.color = isDanger ? '#7f1d1d' : '#78350f';
+            }
+            var remAct = document.getElementById('dashRmeAction');
+            if (remAct) {
+              remAct.textContent = rem.action_label || 'Lihat Detail';
+              remAct.setAttribute('href', rem.action_url || '#');
+              remAct.className = isDanger ? 'btn btn-danger btn-xs' : 'btn btn-warning btn-xs';
+            }
+          } else {
+            remBox.style.display = 'none';
+          }
+        }
         var hasExec = Boolean(res.exec);
         applyCardMode(hasExec);
         if (hasExec) {

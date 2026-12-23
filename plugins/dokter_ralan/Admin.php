@@ -49,6 +49,15 @@ class Admin extends AdminModule
         $tgl_kunjungan_akhir = date('Y-m-d');
         $status_periksa = '';
 
+        if(isset($_GET['tgl_awal']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['tgl_awal'])) {
+          $tgl_kunjungan = $_GET['tgl_awal'];
+        }
+        if(isset($_GET['tgl_akhir']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['tgl_akhir'])) {
+          $tgl_kunjungan_akhir = $_GET['tgl_akhir'];
+        }
+        if(isset($_GET['status_periksa'])) {
+          $status_periksa = trim((string)$_GET['status_periksa']);
+        }
         if(isset($_POST['periode_rawat_jalan'])) {
           $tgl_kunjungan = $_POST['periode_rawat_jalan'];
         }
@@ -71,6 +80,15 @@ class Admin extends AdminModule
         $tgl_kunjungan_akhir = date('Y-m-d');
         $status_periksa = '';
 
+        if(isset($_GET['tgl_awal']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['tgl_awal'])) {
+          $tgl_kunjungan = $_GET['tgl_awal'];
+        }
+        if(isset($_GET['tgl_akhir']) && preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)$_GET['tgl_akhir'])) {
+          $tgl_kunjungan_akhir = $_GET['tgl_akhir'];
+        }
+        if(isset($_GET['status_periksa'])) {
+          $status_periksa = trim((string)$_GET['status_periksa']);
+        }
         if(isset($_POST['periode_rawat_jalan'])) {
           $tgl_kunjungan = $_POST['periode_rawat_jalan'];
         }
@@ -139,19 +157,23 @@ class Admin extends AdminModule
         if($status_periksa == 'lunas') {
           $sql .= " AND reg_periksa.status_bayar = 'Sudah Bayar'";
         }
+        if($status_periksa == 'belum_rme') {
+          $sql .= " AND reg_periksa.stts != 'Batal' AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = reg_periksa.no_rawat) OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = reg_periksa.no_rawat))";
+        }
 
         $stmt = $this->db()->pdo()->prepare($sql);
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
 
-        // N+1 Query Optimization untuk bpjs_prb
+        // N+1 Query Optimization untuk bpjs_prb & indikator kelengkapan RME (SOAP, ICD-10, ICD-9, SATUSEHAT)
         $no_rawat_list = array_column($rows, 'no_rawat');
         $prb_map = [];
+        $soap_done_map = [];
+        $icd10_done_map = [];
+        $icd9_done_map = [];
+        $ss_done_map = [];
         
         if (!empty($no_rawat_list)) {
-            // Karena SQLite atau MySQL mungkin memiliki batasan jumlah parameter IN, 
-            // lebih aman memecahnya jika sangat besar, tapi biasanya 1000-5000 aman di MySQL.
-            // Untuk lebih aman, kita chunk arraynya:
             $chunks = array_chunk($no_rawat_list, 1000);
             foreach($chunks as $chunk) {
                 $inQuery = implode(',', array_fill(0, count($chunk), '?'));
@@ -165,15 +187,63 @@ class Admin extends AdminModule
                 foreach ($prb_rows as $prb) {
                     $prb_map[$prb['no_rawat']] = $prb['prb'];
                 }
+
+                try {
+                    $sStmt = $this->db()->pdo()->prepare("SELECT DISTINCT no_rawat FROM pemeriksaan_ralan WHERE no_rawat IN ($inQuery)");
+                    $sStmt->execute($chunk);
+                    foreach ($sStmt->fetchAll(\PDO::FETCH_COLUMN) as $snr) { $soap_done_map[$snr] = true; }
+
+                    $dStmt = $this->db()->pdo()->prepare("SELECT DISTINCT no_rawat FROM diagnosa_pasien WHERE no_rawat IN ($inQuery)");
+                    $dStmt->execute($chunk);
+                    foreach ($dStmt->fetchAll(\PDO::FETCH_COLUMN) as $dnr) { $icd10_done_map[$dnr] = true; }
+
+                    $pStmt = $this->db()->pdo()->prepare("SELECT DISTINCT no_rawat FROM prosedur_pasien WHERE no_rawat IN ($inQuery)");
+                    $pStmt->execute($chunk);
+                    foreach ($pStmt->fetchAll(\PDO::FETCH_COLUMN) as $pnr) { $icd9_done_map[$pnr] = true; }
+
+                    $ssStmt = $this->db()->pdo()->prepare("SELECT no_rawat, id_encounter, id_condition FROM mlite_satu_sehat_response WHERE no_rawat IN ($inQuery)");
+                    $ssStmt->execute($chunk);
+                    foreach ($ssStmt->fetchAll(\PDO::FETCH_ASSOC) as $ssr) {
+                        if (!empty($ssr['id_encounter']) && !empty($ssr['id_condition'])) {
+                            $ss_done_map[$ssr['no_rawat']] = true;
+                        }
+                    }
+                } catch (\Throwable $e) {
+                }
             }
         }
 
         $this->assign['list'] = [];
+        $rme_belum_count = 0;
+        $nowTs = time();
         foreach ($rows as $row) {
-          $row['potensi_prb'] = isset($prb_map[$row['no_rawat']]) ? $prb_map[$row['no_rawat']] : '';
+          $nr = (string)$row['no_rawat'];
+          $hasSoap = !empty($soap_done_map[$nr]);
+          $hasIcd10 = !empty($icd10_done_map[$nr]);
+          $hasIcd9 = !empty($icd9_done_map[$nr]);
+          $hasSs = !empty($ss_done_map[$nr]);
+          $isBatal = (strtolower(trim((string)($row['stts'] ?? ''))) === 'batal');
+          $rmeLengkap = ($hasSoap && $hasIcd10);
+          $regTs = strtotime(($row['tgl_registrasi'] ?? date('Y-m-d')) . ' ' . ($row['jam_reg'] ?? '00:00:00')) ?: $nowTs;
+          $isOverdue24 = (!$isBatal && !$rmeLengkap && ($nowTs - $regTs) > 86400);
+          if (!$isBatal && !$rmeLengkap) {
+            $rme_belum_count++;
+          }
+
+          $row['potensi_prb'] = isset($prb_map[$nr]) ? $prb_map[$nr] : '';
           $row['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$row['kd_poli'], (string)$row['no_reg']);
+          $row['rme_soap'] = $hasSoap ? '1' : '0';
+          $row['rme_icd10'] = $hasIcd10 ? '1' : '0';
+          $row['rme_icd9'] = $hasIcd9 ? '1' : '0';
+          $row['rme_ss'] = $hasSs ? '1' : '0';
+          $row['rme_lengkap'] = $rmeLengkap ? '1' : '0';
+          $row['rme_overdue'] = $isOverdue24 ? '1' : '0';
           $this->assign['list'][] = $row;
         }
+        $this->assign['rme_belum_count'] = $rme_belum_count;
+        $this->assign['tgl_awal_aktif'] = $tgl_kunjungan;
+        $this->assign['tgl_akhir_aktif'] = $tgl_kunjungan_akhir;
+        $this->assign['status_periksa_aktif'] = $status_periksa;
 
         // Query untuk rujukan internal
         $params_rujukan = [];

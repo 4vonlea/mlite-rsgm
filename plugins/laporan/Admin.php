@@ -1776,6 +1776,9 @@ class Admin extends AdminModule
                 reg_periksa.no_rawat,
                 reg_periksa.tgl_registrasi,
                 reg_periksa.jam_reg,
+                reg_periksa.kd_poli as reg_kd_poli,
+                reg_periksa.status_lanjut,
+                od.kd_poli as od_kd_poli,
                 pasien.no_rkm_medis,
                 pasien.nm_pasien,
                 pasien.tgl_lahir,
@@ -1804,9 +1807,14 @@ class Admin extends AdminModule
         $soap_map = [];
         $soap_count = [];
         $earliest_exam = [];
+        $latest_dokter_exam = [];
         $icd9_map = [];
         $od_records = [];
         $od_patient_nos = [];
+        $rujukan_split_map = [];
+        $satusehat_map = [];
+        $resume_map = [];
+        $ranap_out_map = [];
         $all_no_rawat = array_column($q_pasien, 'no_rawat');
 
         if (!empty($all_no_rawat)) {
@@ -1889,7 +1897,7 @@ class Admin extends AdminModule
 
             // Fetch OD (Oral Diagnosa) patient records
             $q_od = $pdo->query("
-                SELECT no_rawat, no_rkm_medis, kd_dokter, tgl_registrasi, stts_daftar, status_poli, kd_pj
+                SELECT no_rawat, no_rkm_medis, kd_poli, kd_dokter, tgl_registrasi, stts_daftar, status_poli, kd_pj
                 FROM mlite_pendaftaran_oral_diagnostic
                 WHERE tgl_registrasi >= '$startDate' AND tgl_registrasi <= '$endDate'
             ")->fetchAll(\PDO::FETCH_ASSOC);
@@ -1898,6 +1906,42 @@ class Admin extends AdminModule
                 $od_records[$r['no_rawat']] = $r;
             }
             $od_patient_nos = array_keys($od_records);
+
+            try {
+                $q_ruj = $pdo->query("SELECT no_rawat, isi_rujukan FROM mlite_rujukan_internal_poli WHERE no_rawat IN ($in_clause)")->fetchAll(\PDO::FETCH_ASSOC);
+                foreach ($q_ruj as $rr) {
+                    if (strpos((string)($rr['isi_rujukan'] ?? ''), '[NR:') !== false) {
+                        $rujukan_split_map[$rr['no_rawat']] = true;
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+
+            try {
+                $q_ss = $pdo->query("SELECT no_rawat, id_encounter, id_condition, id_procedure, id_composition FROM mlite_satu_sehat_response WHERE no_rawat IN ($in_clause)")->fetchAll(\PDO::FETCH_ASSOC);
+                foreach ($q_ss as $sr) {
+                    $satusehat_map[$sr['no_rawat']] = $sr;
+                }
+            } catch (\Throwable $e) {
+            }
+
+            try {
+                $q_res1 = $pdo->query("SELECT no_rawat FROM resume_pasien WHERE no_rawat IN ($in_clause)")->fetchAll(\PDO::FETCH_COLUMN);
+                foreach ($q_res1 as $rnr) { $resume_map[$rnr] = true; }
+                $q_res2 = $pdo->query("SELECT no_rawat FROM resume_pasien_ranap WHERE no_rawat IN ($in_clause)")->fetchAll(\PDO::FETCH_COLUMN);
+                foreach ($q_res2 as $rnr) { $resume_map[$rnr] = true; }
+            } catch (\Throwable $e) {
+            }
+
+            try {
+                $q_ki = $pdo->query("SELECT no_rawat, tgl_keluar, jam_keluar FROM kamar_inap WHERE no_rawat IN ($in_clause) AND tgl_keluar IS NOT NULL AND tgl_keluar != '0000-00-00' ORDER BY tgl_keluar DESC, jam_keluar DESC")->fetchAll(\PDO::FETCH_ASSOC);
+                foreach ($q_ki as $kr) {
+                    if (!isset($ranap_out_map[$kr['no_rawat']])) {
+                        $ranap_out_map[$kr['no_rawat']] = trim($kr['tgl_keluar'] . ' ' . (!empty($kr['jam_keluar']) ? $kr['jam_keluar'] : '12:00:00'));
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
 
             $qc = $pdo->query("SELECT no_rawat, catatan FROM catatan_perawatan WHERE no_rawat IN ($in_clause)")->fetchAll(\PDO::FETCH_ASSOC);
             foreach ($qc as $r) {
@@ -1939,7 +1983,7 @@ class Admin extends AdminModule
                 // Track SOAP count per role (for OD completeness check)
                 $soap_count[$nr][$role] = ($soap_count[$nr][$role] ?? 0) + 1;
 
-                // Track earliest exam date/time for waiting time calculation
+                // Track earliest exam date/time for waiting time calculation & latest doctor exam for 24h/48h SLA
                 if (!empty($row['tgl_perawatan']) && !empty($row['jam_rawat'])) {
                     $exam_time = strtotime($row['tgl_perawatan'] . ' ' . $row['jam_rawat']);
                     if (!isset($earliest_exam[$nr]) || $exam_time < $earliest_exam[$nr]['timestamp']) {
@@ -1948,6 +1992,9 @@ class Admin extends AdminModule
                             'tgl_perawatan' => $row['tgl_perawatan'],
                             'jam_rawat' => $row['jam_rawat']
                         ];
+                    }
+                    if ($role === 'Dokter' && (!isset($latest_dokter_exam[$nr]) || $exam_time > $latest_dokter_exam[$nr])) {
+                        $latest_dokter_exam[$nr] = $exam_time;
                     }
                 }
 
@@ -2122,25 +2169,69 @@ class Admin extends AdminModule
                 }
             }
 
-            // RM completeness: OD patients need 2 dokter + 2 perawat SOAP entries (OD + tujuan)
-            if ($is_od) {
-                $rm_status = ($dokter_soap_count >= 2 && $perawat_soap_count >= 2) ? 'lengkap' : 'tidak';
-                // Even if SOAP count is sufficient, still check individual field completeness for the merged data
-                if ($rm_status === 'lengkap') {
-                    // Still mark as tidak if any required field is missing in merged SOAP
-                    if (empty($missing_dokter) && empty($missing_perawat)) {
-                        $rm_status = 'lengkap';
-                    } else {
-                        $rm_status = 'tidak';
-                    }
-                }
+            // RM completeness: hanya kunjungan OD legacy (1 no_rawat gabungan OD+Poli) yg butuh 2 entri SOAP;
+            // kunjungan OD/ODI baru yg sudah dipisah 2 no_rawat cukup 1 entri SOAP Dokter + 1 Perawat per no_rawat.
+            $reg_kd_poli = strtoupper(trim((string)($row['reg_kd_poli'] ?? '')));
+            $od_kd_poli = strtoupper(trim((string)($row['od_kd_poli'] ?? ($od_records[$nr]['kd_poli'] ?? ''))));
+            $is_od_split = ($is_od && (in_array($reg_kd_poli, ['OD', 'ODI'], true) || !empty($rujukan_split_map[$nr])));
+            $is_od_legacy = ($is_od && !$is_od_split);
+
+            if ($is_od_legacy) {
+                $rm_status = ($dokter_soap_count >= 2 && $perawat_soap_count >= 2 && empty($missing_dokter) && empty($missing_perawat)) ? 'lengkap' : 'tidak';
             } else {
                 $rm_status = (empty($missing_dokter) && empty($missing_perawat)) ? 'lengkap' : 'tidak';
             }
 
+            // Ketepatan waktu pengisian RME (SE 8399/2026: Ralan/IGD <= 24 jam, Ranap <= 48 jam setelah pulang)
+            $is_ranap_visit = (strtolower((string)($row['status_lanjut'] ?? '')) === 'ranap');
+            $sla_hours = $is_ranap_visit ? 48 : 24;
+            $sla_limit_sec = $sla_hours * 3600;
+            $sla_base_str = ($is_ranap_visit && !empty($ranap_out_map[$nr]))
+                ? $ranap_out_map[$nr]
+                : ($row['tgl_registrasi'] . ' ' . $row['jam_reg']);
+            $sla_base_ts = strtotime($sla_base_str) ?: strtotime($row['tgl_registrasi'] . ' 08:00:00');
+            $doc_done_ts = $latest_dokter_exam[$nr] ?? ($earliest_exam[$nr]['timestamp'] ?? null);
+
+            if ($rm_status === 'lengkap') {
+                if ($doc_done_ts !== null && ($doc_done_ts - $sla_base_ts) <= $sla_limit_sec) {
+                    $sla_status = 'tepat_waktu';
+                    $sla_label = 'Tepat (' . $sla_hours . 'j)';
+                } else {
+                    $sla_status = 'terlambat';
+                    $sla_label = 'Lewat ' . $sla_hours . 'j';
+                }
+            } else {
+                if ((time() - $sla_base_ts) > $sla_limit_sec) {
+                    $sla_status = 'lewat_batas';
+                    $sla_label = 'Lewat ' . $sla_hours . 'j';
+                } else {
+                    $sla_status = 'menunggu';
+                    $sla_label = 'Batas ' . $sla_hours . 'j';
+                }
+            }
+
+            // Status kirim SATUSEHAT & Resume Medis
+            $ss_row = $satusehat_map[$nr] ?? null;
+            $has_ss_enc = !empty($ss_row['id_encounter']);
+            $has_ss_cond = !empty($ss_row['id_condition']);
+            $has_ss_proc = !empty($ss_row['id_procedure']);
+            $has_ss_comp = !empty($ss_row['id_composition']);
+            $needs_ss_proc = !empty($icd9_map[$nr]);
+            if ($has_ss_enc && $has_ss_cond && $has_ss_comp && (!$needs_ss_proc || $has_ss_proc)) {
+                $satusehat_status = 'lengkap';
+                $satusehat_label = 'SS: Lengkap';
+            } elseif ($has_ss_enc) {
+                $satusehat_status = 'parsial';
+                $satusehat_label = 'SS: Parsial';
+            } else {
+                $satusehat_status = 'belum';
+                $satusehat_label = 'SS: Belum';
+            }
+            $has_resume_doc = !empty($resume_map[$nr]) || $has_ss_comp;
+
             // Pre-render HTML for missing doctor items
             $dokter_soap_info = '';
-            if ($is_od && $dokter_soap_count < 2) {
+            if ($is_od_legacy && $dokter_soap_count < 2) {
                 $dokter_soap_info = '<div style="margin-bottom: 5px;"><strong>Dokter:</strong><ul style="margin: 0; padding-left: 12px; color: #f43f5e; list-style-type: square;">';
                 $dokter_soap_info .= '<li>SOAP Dokter OD/Poli: ' . $dokter_soap_count . '/2 entri</li>';
                 $dokter_soap_info .= '</ul></div>';
@@ -2156,7 +2247,7 @@ class Admin extends AdminModule
 
             // Pre-render HTML for missing perawat items
             $perawat_soap_info = '';
-            if ($is_od && $perawat_soap_count < 2) {
+            if ($is_od_legacy && $perawat_soap_count < 2) {
                 $perawat_soap_info = '<div><strong>Perawat:</strong><ul style="margin: 0; padding-left: 12px; color: #f43f5e; list-style-type: square;">';
                 $perawat_soap_info .= '<li>SOAP Perawat OD/Poli: ' . $perawat_soap_count . '/2 entri</li>';
                 $perawat_soap_info .= '</ul></div>';
@@ -2179,7 +2270,13 @@ class Admin extends AdminModule
                 'waktu_tunggu' => $waktu_tunggu_text,
                 'waktu_tunggu_menit' => $waktu_tunggu_menit,
                 'rm_status' => $rm_status,
+                'sla_status' => $sla_status,
+                'sla_label' => $sla_label,
+                'satusehat_status' => $satusehat_status,
+                'satusehat_label' => $satusehat_label,
+                'has_resume' => $has_resume_doc,
                 'is_od' => $is_od,
+                'od_badge' => ($od_kd_poli === 'ODI') ? 'ODI' : 'OD',
                 'dokter_soap_count' => $dokter_soap_count,
                 'perawat_soap_count' => $perawat_soap_count,
                 'dokter_soap_info' => $dokter_soap_info,
@@ -2209,8 +2306,15 @@ class Admin extends AdminModule
         $kurang_60 = 0;
         $lebih_60 = 0;
         $rm_lengkap = 0;
+        $sla_tepat = 0;
+        $sla_terlambat = 0;
+        $sla_lewat_batas = 0;
+        $ss_lengkap = 0;
+        $ss_parsial = 0;
+        $ss_belum = 0;
         $total_kunjungan = count($pasien_list);
         $poli_breakdown = [];
+        $dokter_breakdown = [];
 
         foreach ($pasien_list as $p) {
             if ($p['waktu_tunggu_menit'] !== null) {
@@ -2223,6 +2327,20 @@ class Admin extends AdminModule
             }
             if ($p['rm_status'] === 'lengkap') {
                 $rm_lengkap++;
+            }
+            if ($p['sla_status'] === 'tepat_waktu') {
+                $sla_tepat++;
+            } elseif ($p['sla_status'] === 'terlambat') {
+                $sla_terlambat++;
+            } elseif ($p['sla_status'] === 'lewat_batas') {
+                $sla_lewat_batas++;
+            }
+            if ($p['satusehat_status'] === 'lengkap') {
+                $ss_lengkap++;
+            } elseif ($p['satusehat_status'] === 'parsial') {
+                $ss_parsial++;
+            } else {
+                $ss_belum++;
             }
 
             // Calculate per-poliklinik completeness breakdown
@@ -2237,12 +2355,46 @@ class Admin extends AdminModule
             if ($p['rm_status'] === 'lengkap') {
                 $poli_breakdown[$nm_p]['lengkap']++;
             }
+
+            // Calculate per-dokter DPJP completeness & SLA breakdown
+            $nm_d = trim((string)($p['nm_dokter'] ?? '-')) ?: '-';
+            if (!isset($dokter_breakdown[$nm_d])) {
+                $dokter_breakdown[$nm_d] = [
+                    'total' => 0,
+                    'lengkap' => 0,
+                    'tepat_waktu' => 0,
+                    'ss_lengkap' => 0,
+                ];
+            }
+            $dokter_breakdown[$nm_d]['total']++;
+            if ($p['rm_status'] === 'lengkap') {
+                $dokter_breakdown[$nm_d]['lengkap']++;
+            }
+            if ($p['sla_status'] === 'tepat_waktu') {
+                $dokter_breakdown[$nm_d]['tepat_waktu']++;
+            }
+            if ($p['satusehat_status'] === 'lengkap') {
+                $dokter_breakdown[$nm_d]['ss_lengkap']++;
+            }
         }
 
         foreach ($poli_breakdown as $nm_p => $data) {
             $poli_breakdown[$nm_p]['persentase'] = $data['total'] > 0 ? round(($data['lengkap'] / $data['total']) * 100, 2) : 0;
         }
         ksort($poli_breakdown);
+
+        foreach ($dokter_breakdown as $nm_d => $data) {
+            $totD = max(1, (int)$data['total']);
+            $dokter_breakdown[$nm_d]['persentase'] = round(($data['lengkap'] / $totD) * 100, 1);
+            $dokter_breakdown[$nm_d]['persen_sla'] = round(($data['tepat_waktu'] / $totD) * 100, 1);
+            $dokter_breakdown[$nm_d]['persen_ss'] = round(($data['ss_lengkap'] / $totD) * 100, 1);
+        }
+        uasort($dokter_breakdown, function ($a, $b) {
+            if ($a['persentase'] == $b['persentase']) {
+                return $b['total'] <=> $a['total'];
+            }
+            return $a['persentase'] <=> $b['persentase'];
+        });
 
         // Exclude supporting units (penunjang) from RM completeness breakdown
         $penunjang_terms = ['laboratorium', 'radiologi', 'dental'];
@@ -2258,6 +2410,8 @@ class Admin extends AdminModule
 
         $persen_wt = $total_diperiksa > 0 ? round(($kurang_60 / $total_diperiksa) * 100, 2) : 0;
         $persen_rm = $total_kunjungan > 0 ? round(($rm_lengkap / $total_kunjungan) * 100, 2) : 0;
+        $persen_sla = $total_kunjungan > 0 ? round(($sla_tepat / $total_kunjungan) * 100, 2) : 0;
+        $persen_ss = $total_kunjungan > 0 ? round(($ss_lengkap / $total_kunjungan) * 100, 2) : 0;
 
         $stats['indikator_mutu'] = [
             'waktu_tunggu' => [
@@ -2273,7 +2427,24 @@ class Admin extends AdminModule
                 'tidak_lengkap' => $total_kunjungan - $rm_lengkap,
                 'persentase' => $persen_rm,
                 'target' => 100,
-                'breakdown' => $poli_breakdown
+                'breakdown' => $poli_breakdown,
+                'dokter_breakdown' => $dokter_breakdown,
+            ],
+            'sla_rme' => [
+                'total' => $total_kunjungan,
+                'tepat_waktu' => $sla_tepat,
+                'terlambat' => $sla_terlambat,
+                'lewat_batas' => $sla_lewat_batas,
+                'persentase' => $persen_sla,
+                'target' => 100,
+            ],
+            'satusehat' => [
+                'total' => $total_kunjungan,
+                'lengkap' => $ss_lengkap,
+                'parsial' => $ss_parsial,
+                'belum' => $ss_belum,
+                'persentase' => $persen_ss,
+                'target' => 100,
             ],
             'pembatalan' => [
                 'total' => $total_reg,
@@ -2545,6 +2716,9 @@ class Admin extends AdminModule
                 reg_periksa.no_rawat,
                 reg_periksa.tgl_registrasi,
                 reg_periksa.jam_reg,
+                reg_periksa.kd_poli as reg_kd_poli,
+                reg_periksa.status_lanjut,
+                od.kd_poli as od_kd_poli,
                 pasien.no_rkm_medis,
                 pasien.nm_pasien,
                 pasien.tgl_lahir,
