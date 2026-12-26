@@ -117,6 +117,9 @@
                 <span class="rsgm-cell-sub">{?=isset_or($value.jam_reg)?}</span>
               </td>
               <td style="white-space: nowrap;">
+                {if: isset_or($value.rme_penunjang) == '1'}
+                <span class="label label-default" style="font-size:10px; padding:2px 6px; background:#e2e8f0; color:#475569;" title="Unit penunjang non-SOAP (tidak wajib SOAP &amp; ICD-10 poli)">Penunjang</span>
+                {else}
                 <a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-stts_daftar="{?=isset_or($value.stts_daftar)?}" data-status_poli="{?=isset_or($value.status_poli)?}" style="text-decoration:none;" title="Klik untuk lengkapi SOAP &amp; Diagnosa">
                   <span class="label {if: isset_or($value.rme_soap) == '1'}label-success{else}label-danger{/if}" style="font-size:10px; padding:2px 5px;">SOAP</span>
                   <span class="label {if: isset_or($value.rme_icd10) == '1'}label-success{else}label-danger{/if}" style="font-size:10px; padding:2px 5px;">ICD10</span>
@@ -124,6 +127,7 @@
                 </a>
                 {if: isset_or($value.rme_overdue) == '1'}
                 <div style="margin-top:2px;"><span class="label label-danger" style="font-size:9.5px; font-weight:normal;"><i class="fa fa-clock-o"></i> &gt;24 jam</span></div>
+                {/if}
                 {/if}
               </td>
               <td style="white-space: nowrap;">

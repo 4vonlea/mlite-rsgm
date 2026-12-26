@@ -1543,6 +1543,23 @@ class Admin extends AdminModule
             'status_kirim' => 'Sudah',
             'keterangan' => $code . ': ' . $msg
           ]);
+          try {
+            $existT3 = $this->db('mlite_antrian_referensi_taskid')
+              ->where('nomor_referensi', $kodebooking)
+              ->where('taskid', '3')
+              ->oneArray();
+            if (!$existT3) {
+              $this->db('mlite_antrian_referensi_taskid')->save([
+                'tanggal_periksa' => $reg_periksa['tgl_registrasi'],
+                'nomor_referensi' => $kodebooking,
+                'taskid' => 3,
+                'waktu' => (int) round(microtime(true) * 1000),
+                'status' => 'Belum',
+                'keterangan' => 'Selesai Pendaftaran & Terbit SEP'
+              ]);
+            }
+          } catch (\Throwable $eT3) {
+          }
           KuotaDokterService::logPendaftaran($this->db()->pdo(), [
             'tanggal_periksa' => $reg_periksa['tgl_registrasi'],
             'no_rawat'        => $no_rawat,
@@ -3706,6 +3723,23 @@ class Admin extends AdminModule
               'status_kirim' => 'Sudah',
               'keterangan' => $code . ': ' . $message
           ]);
+          try {
+              $existT3 = $this->db('mlite_antrian_referensi_taskid')
+                  ->where('nomor_referensi', $kodebooking)
+                  ->where('taskid', '3')
+                  ->oneArray();
+              if (!$existT3) {
+                  $this->db('mlite_antrian_referensi_taskid')->save([
+                      'tanggal_periksa' => $date,
+                      'nomor_referensi' => $kodebooking,
+                      'taskid' => 3,
+                      'waktu' => (int) round(microtime(true) * 1000),
+                      'status' => 'Belum',
+                      'keterangan' => 'Kirim Antrean VClaim'
+                  ]);
+              }
+          } catch (\Throwable $eT3) {
+          }
           KuotaDokterService::logPendaftaran($this->db()->pdo(), [
               'tanggal_periksa' => $date,
               'no_rawat'        => $no_rawat_db,

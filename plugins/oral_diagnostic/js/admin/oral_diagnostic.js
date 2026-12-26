@@ -29,16 +29,47 @@ function getActiveUnitOd() {
   return unitVal ? unitVal : 'OD';
 }
 
+function getActivePoliIntegrasi() {
+  if (getActiveUnitOd() === 'OD') {
+    return '';
+  }
+  var val = $('#filter_poli_integrasi').val();
+  return val ? String(val).trim() : '';
+}
+
+function syncIntegrasiFilterVisibility(unitVal) {
+  var wrap = $('#od_integrasi_filter_wrap');
+  if (!wrap.length) return;
+  var sel = $('#filter_poli_integrasi');
+  if (unitVal === 'ODI' || unitVal === 'ALL') {
+    wrap.css('display', 'inline-flex');
+    if (sel.length && sel.data('selectator') !== undefined) {
+      sel.selectator('refresh');
+    }
+  } else {
+    wrap.hide();
+    if (sel.length && sel.val() !== '') {
+      sel.val('');
+      if (sel.data('selectator') !== undefined) {
+        sel.selectator('refresh');
+      }
+    }
+  }
+}
+
 function reloadOdDisplayByActiveUnit(statusPeriksa) {
   var baseURL = mlite.url + '/' + mlite.admin;
   var url = baseURL + '/oral_diagnostic/display?t=' + mlite.token;
   var periode_rawat_jalan = $('input:text[name=periode_rawat_jalan]').val();
   var periode_rawat_jalan_akhir = $('input:text[name=periode_rawat_jalan_akhir]').val();
   var unit_od = getActiveUnitOd();
-  var payload = { unit_od: unit_od };
+  var poli_integrasi = getActivePoliIntegrasi();
+  var stVal = (statusPeriksa !== undefined && statusPeriksa !== null) ? String(statusPeriksa) : '';
+  $('#active_status_periksa').val(stVal);
+  var payload = { unit_od: unit_od, poli_integrasi: poli_integrasi };
   if (periode_rawat_jalan) payload.periode_rawat_jalan = periode_rawat_jalan;
   if (periode_rawat_jalan_akhir) payload.periode_rawat_jalan_akhir = periode_rawat_jalan_akhir;
-  if (statusPeriksa) payload.status_periksa = statusPeriksa;
+  if (stVal) payload.status_periksa = stVal;
 
   $.post(url, payload, function(data) {
     $("#form").show();
@@ -61,6 +92,7 @@ $("#manage").on("click", ".btn-od-unit-tab", function(event) {
   $('#active_unit_od').val(unitVal);
   $('.btn-od-unit-tab').removeClass('btn-primary active').addClass('btn-default');
   btnEl.removeClass('btn-default').addClass('btn-primary active');
+  syncIntegrasiFilterVisibility(unitVal);
 
   // Sinkronkan pilihan Unit OD di form pendaftaran (jika bukan mode edit)
   var formPoliSel = $('#od_kd_poli');
@@ -74,6 +106,11 @@ $("#manage").on("click", ".btn-od-unit-tab", function(event) {
   }
 
   reloadOdDisplayByActiveUnit('');
+});
+
+// Perubahan dropdown Filter Poli Integrasi tujuan
+$("#manage").on("change", "#filter_poli_integrasi", function() {
+  reloadOdDisplayByActiveUnit($('#active_status_periksa').val() || '');
 });
 
 // tombol buka form diklik
@@ -548,7 +585,8 @@ $('#manage').on('click', '#submit_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, unit_od: getActiveUnitOd()} ,function(data) {
+  $('#active_status_periksa').val('');
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, unit_od: getActiveUnitOd(), poli_integrasi: getActivePoliIntegrasi()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -579,7 +617,8 @@ $('#manage').on('click', '#belum_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd()} ,function(data) {
+  $('#active_status_periksa').val(status_periksa);
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd(), poli_integrasi: getActivePoliIntegrasi()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -610,7 +649,8 @@ $('#manage').on('click', '#selesai_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd()} ,function(data) {
+  $('#active_status_periksa').val(status_periksa);
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd(), poli_integrasi: getActivePoliIntegrasi()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -641,7 +681,8 @@ $('#manage').on('click', '#lunas_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd()} ,function(data) {
+  $('#active_status_periksa').val(status_periksa);
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd(), poli_integrasi: getActivePoliIntegrasi()} ,function(data) {
   // tampilkan data
     $("#form").show();
     $("#display").html(data).show();
@@ -672,7 +713,8 @@ $('#manage').on('click', '#belum_rme_periode_rawat_jalan', function(event){
     alert('Tanggal akhir masih kosong!')
   }
 
-  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd()} ,function(data) {
+  $('#active_status_periksa').val(status_periksa);
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, unit_od: getActiveUnitOd(), poli_integrasi: getActivePoliIntegrasi()} ,function(data) {
     $("#form").show();
     $("#display").html(data).show();
     $("#form_rincian").hide();

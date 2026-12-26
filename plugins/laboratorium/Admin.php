@@ -879,6 +879,7 @@ class Admin extends AdminModule
     $rows = $stmt->fetchAll();
 
     $permintaan_by_rawat = [];
+    $labHasOrderPk = [];
     $labHasPeriksa = [];
     $labHasNilai = [];
     $labUnmapped = [];
@@ -901,7 +902,30 @@ class Admin extends AdminModule
           $permintaan_by_rawat[$p['no_rawat']][] = $p;
         }
         try {
-          $stPl = $pdoLab->prepare("SELECT DISTINCT no_rawat FROM periksa_lab WHERE no_rawat IN ($placeholders)");
+          $stOpk = $pdoLab->prepare(
+            "SELECT DISTINCT pl.no_rawat
+             FROM permintaan_lab pl
+             JOIN permintaan_pemeriksaan_lab ppl ON ppl.noorder = pl.noorder
+             JOIN jns_perawatan_lab jpl ON jpl.kd_jenis_prw = ppl.kd_jenis_prw
+             WHERE pl.no_rawat IN ($placeholders)
+               AND jpl.kategori = 'PK'
+               AND EXISTS (SELECT 1 FROM template_laboratorium tl WHERE tl.kd_jenis_prw = ppl.kd_jenis_prw)"
+          );
+          $stOpk->execute($chunk);
+          foreach ($stOpk->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+            $labHasOrderPk[$nr] = true;
+          }
+        } catch (\Throwable $e) {
+        }
+        try {
+          $stPl = $pdoLab->prepare(
+            "SELECT DISTINCT pl.no_rawat
+             FROM periksa_lab pl
+             JOIN jns_perawatan_lab jpl ON jpl.kd_jenis_prw = pl.kd_jenis_prw
+             WHERE pl.no_rawat IN ($placeholders)
+               AND jpl.kategori = 'PK'
+               AND EXISTS (SELECT 1 FROM template_laboratorium tl WHERE tl.kd_jenis_prw = pl.kd_jenis_prw)"
+          );
           $stPl->execute($chunk);
           foreach ($stPl->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
             $labHasPeriksa[$nr] = true;
@@ -921,8 +945,9 @@ class Admin extends AdminModule
             "SELECT DISTINCT pl.no_rawat
              FROM permintaan_lab pl
              JOIN permintaan_pemeriksaan_lab ppl ON ppl.noorder = pl.noorder
+             JOIN jns_perawatan_lab jpl ON jpl.kd_jenis_prw = ppl.kd_jenis_prw
              LEFT JOIN (SELECT DISTINCT kd_jenis_prw FROM mlite_satu_sehat_mapping_lab WHERE COALESCE(code, '') != '') ml ON ml.kd_jenis_prw = ppl.kd_jenis_prw
-             WHERE pl.no_rawat IN ($placeholders) AND ml.kd_jenis_prw IS NULL"
+             WHERE pl.no_rawat IN ($placeholders) AND jpl.kategori = 'PK' AND ml.kd_jenis_prw IS NULL"
           );
           $stMl->execute($chunk);
           foreach ($stMl->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
@@ -981,14 +1006,19 @@ class Admin extends AdminModule
       $row['status_laboratorium_warna'] = $status_warna;
 
       $nr = $row['no_rawat'];
-      $hasLabActivity = !empty($cek_permintaan) || !empty($labHasPeriksa[$nr]);
+      $hasLabActivity = !empty($labHasOrderPk[$nr]) || !empty($labHasPeriksa[$nr]);
       $hasNilai = !empty($labHasNilai[$nr]);
       $isUnmap = !empty($labUnmapped[$nr]);
       $row['ss_lab_active'] = $hasLabActivity ? '1' : '0';
       $row['ss_lab_nilai'] = $hasNilai ? '1' : '0';
       $row['ss_lab_unmapped'] = $isUnmap ? '1' : '0';
       if ($hasLabActivity && ($row['stts'] ?? '') !== 'Batal') {
-        if (!$hasNilai) $labBelumNilaiCount++;
+        if (!$hasNilai) {
+          $labBelumNilaiCount++;
+          if ($row['status_laboratorium_prioritas'] < 2) {
+            $row['status_laboratorium_prioritas'] = 2;
+          }
+        }
         if ($isUnmap) $labUnmappedCount++;
       }
 

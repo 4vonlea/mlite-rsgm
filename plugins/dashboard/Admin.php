@@ -1482,7 +1482,7 @@ class Admin extends AdminModule
       ];
     }
 
-    $rmeReminder = $this->_buildRmeReminder($pdo, $role, $capRaw, $username, $igdCode, $mkUrl);
+    $rmeBundle = $this->_buildRmeCompliance($pdo, $role, $capRaw, $username, $igdCode, $mkUrl);
 
     return [
       'status' => 'success',
@@ -1492,53 +1492,724 @@ class Admin extends AdminModule
       'kpis' => $kpis,
       'table' => $table,
       'exec' => $exec,
-      'rme_reminder' => $rmeReminder,
+      'rme_reminder' => $rmeBundle['reminder'],
+      'rme_panel' => $rmeBundle['panel'],
     ];
   }
 
   /**
-   * Pengingat kelengkapan RME (batas 1x24 jam Ralan/IGD) & closing kasir sesuai peran akun aktif.
+   * Wrapper kompatibilitas lama.
    */
   protected function _buildRmeReminder(\PDO $pdo, string $role, string $capRaw, string $username, string $igdCode, callable $mkUrl): ?array
   {
+    $bundle = $this->_buildRmeCompliance($pdo, $role, $capRaw, $username, $igdCode, $mkUrl);
+    return $bundle['reminder'];
+  }
+
+  /**
+   * Pengingat progres 100%, daftar To-Do pasien belum lengkap, dan pantauan Unit/DPJP + Modul SATUSEHAT terendah.
+   */
+  protected function _buildRmeCompliance(\PDO $pdo, string $role, string $capRaw, string $username, string $igdCode, callable $mkUrl): array
+  {
     $today = date('Y-m-d');
     $yesterday = date('Y-m-d', strtotime('-1 day'));
+    $sevenAgo = date('Y-m-d', strtotime('-6 days'));
+    $hourNow = (int)date('G');
+    $isNearClosing = ($hourNow >= 14);
     $caps = array_values(array_filter(array_map('trim', explode(',', $capRaw))));
+    $fmtWaktu = function (?string $tgl, ?string $jam) use ($today): string {
+      $t = trim((string)$tgl);
+      $j = substr(trim((string)$jam), 0, 5);
+      if ($t === $today) {
+        return 'Hari ini' . ($j !== '' ? ' ' . $j : '');
+      }
+      if (strlen($t) >= 10) {
+        return substr($t, 8, 2) . '/' . substr($t, 5, 2) . ($j !== '' ? ' ' . $j : '');
+      }
+      return $t !== '' ? $t : '-';
+    };
+    $slaInfo = function (?string $tgl) use ($today, $isNearClosing): array {
+      if ((string)$tgl !== $today) {
+        return ['text' => 'Hampir/Lewat 24 jam', 'tone' => 'danger'];
+      }
+      if ($isNearClosing) {
+        return ['text' => 'Menjelang pulang', 'tone' => 'danger'];
+      }
+      return ['text' => 'Target hari ini', 'tone' => 'warn'];
+    };
 
     try {
+      // 1. Role Kasir: pasien sudah diperiksa/pulang tapi belum closing (syarat auto-send SATUSEHAT)
       if ($role === 'kasir') {
-        $stmt = $pdo->prepare("
-          SELECT COUNT(*) AS belum_closing
-          FROM reg_periksa r
-          LEFT JOIN mlite_billing b ON b.no_rawat = r.no_rawat
-          WHERE r.tgl_registrasi = ?
-            AND r.stts != 'Batal'
-            AND (r.stts = 'Sudah' OR EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat))
-            AND b.no_rawat IS NULL
+        $winStart = $today;
+        $riStart = $yesterday;
+        $winLabel = 'Hari Ini';
+
+        $queryKasirCounts = function (string $rjFrom, string $riFrom) use ($pdo, $today): array {
+          $stRalan = $pdo->prepare("
+            SELECT
+              COUNT(*) AS total_ralan,
+              SUM(CASE WHEN b.no_rawat IS NULL THEN 1 ELSE 0 END) AS belum_closing
+            FROM reg_periksa r
+            LEFT JOIN mlite_billing b ON b.no_rawat = r.no_rawat
+            WHERE r.tgl_registrasi BETWEEN ? AND ?
+              AND r.stts != 'Batal'
+              AND (r.stts = 'Sudah' OR EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat))
+          ");
+          $stRalan->execute([$rjFrom, $today]);
+          $rRow = $stRalan->fetch(\PDO::FETCH_ASSOC) ?: [];
+          $totRj = (int)($rRow['total_ralan'] ?? 0);
+          $blmRj = (int)($rRow['belum_closing'] ?? 0);
+
+          $totRi = 0;
+          $blmRi = 0;
+          try {
+            $stRi = $pdo->prepare("
+              SELECT
+                COUNT(DISTINCT ki.no_rawat) AS total_ri,
+                COUNT(DISTINCT CASE WHEN b.no_rawat IS NULL THEN ki.no_rawat END) AS belum_ri
+              FROM kamar_inap ki
+              LEFT JOIN mlite_billing b ON b.no_rawat = ki.no_rawat AND b.kd_billing LIKE 'RI%'
+              WHERE ki.tgl_keluar BETWEEN ? AND ?
+                AND ki.stts_pulang != '-'
+            ");
+            $stRi->execute([$riFrom, $today]);
+            $riRow = $stRi->fetch(\PDO::FETCH_ASSOC) ?: [];
+            $totRi = (int)($riRow['total_ri'] ?? 0);
+            $blmRi = (int)($riRow['belum_ri'] ?? 0);
+          } catch (\Throwable $e) {
+          }
+          return [$totRj, $blmRj, $totRi, $blmRi];
+        };
+
+        list($totalRalan, $belumClosing, $totalRanap, $belumClosingRi) = $queryKasirCounts($winStart, $riStart);
+        if (($totalRalan + $totalRanap) <= 0) {
+          $winStart = $sevenAgo;
+          $riStart = $sevenAgo;
+          $winLabel = '7 Hari Terakhir';
+          list($totalRalan, $belumClosing, $totalRanap, $belumClosingRi) = $queryKasirCounts($winStart, $riStart);
+        }
+
+        $totalAll = $totalRalan + $totalRanap;
+        if ($totalAll <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'Pengingat Closing & SATUSEHAT RME (7 Hari Terakhir)',
+              'message' => 'Belum ada kunjungan siap closing pada 7 hari terakhir. Pantauan SATUSEHAT RME aktif otomatis saat pelayanan berjalan.',
+              'pct' => 100.0,
+              'done_count' => 0,
+              'total_count' => 0,
+              'pending_count' => 0,
+              'sla_badge' => 'Pantauan Aktif',
+              'chips' => [],
+              'action_label' => 'Buka Kasir Ralan',
+              'action_url' => $mkUrl([ADMIN, 'kasir_rawat_jalan', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => [
+              'mode' => 'todo_list',
+              'tab_label' => 'To-Do Closing & SATUSEHAT',
+              'pending_badge' => 0,
+              'subtitle' => 'Kunjungan selesai periksa/pulang yang menunggu closing kasir agar Encounter SATUSEHAT terkirim otomatis.',
+              'items' => [],
+              'empty_text' => 'Belum ada antrean closing kasir pada 7 hari terakhir.',
+            ],
+          ];
+        }
+        $pendingAll = $belumClosing + $belumClosingRi;
+        $doneAll = max(0, $totalAll - $pendingAll);
+        $pct = round(($doneAll / $totalAll) * 100, 1);
+
+        $todoItems = [];
+        if ($belumClosingRi > 0) {
+          try {
+            $stTodoRi = $pdo->prepare("
+              SELECT ki.no_rawat, ki.tgl_keluar, ki.jam_keluar, r.no_rkm_medis, p.nm_pasien, ki.kd_kamar
+              FROM kamar_inap ki
+              JOIN reg_periksa r ON r.no_rawat = ki.no_rawat
+              JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+              LEFT JOIN mlite_billing b ON b.no_rawat = ki.no_rawat AND b.kd_billing LIKE 'RI%'
+              WHERE ki.tgl_keluar BETWEEN ? AND ?
+                AND ki.stts_pulang != '-'
+                AND b.no_rawat IS NULL
+              ORDER BY ki.tgl_keluar ASC, ki.jam_keluar DESC
+              LIMIT 5
+            ");
+            $stTodoRi->execute([$riStart, $today]);
+            foreach ($stTodoRi->fetchAll(\PDO::FETCH_ASSOC) as $tr) {
+              $sla = $slaInfo($tr['tgl_keluar'] ?? '');
+              $todoItems[] = [
+                'waktu' => $fmtWaktu($tr['tgl_keluar'] ?? '', $tr['jam_keluar'] ?? ''),
+                'no_rm' => (string)$tr['no_rkm_medis'],
+                'nm_pasien' => (string)$tr['nm_pasien'],
+                'unit_dpjp' => 'Ranap ' . (string)($tr['kd_kamar'] ?: '-'),
+                'missing' => [
+                  ['label' => 'Ranap Pulang Belum Closing', 'tone' => 'danger'],
+                  ['label' => 'Auto-send SATUSEHAT tertahan', 'tone' => 'info'],
+                ],
+                'sla_text' => $sla['text'],
+                'sla_tone' => $sla['tone'],
+                'action_label' => 'Closing Ranap',
+                'action_url' => $mkUrl([ADMIN, 'kasir_rawat_inap', 'manage']),
+              ];
+            }
+          } catch (\Throwable $e) {
+          }
+        }
+        if ($belumClosing > 0 && count($todoItems) < 10) {
+          $remLimit = 10 - count($todoItems);
+          $stTodoRj = $pdo->prepare("
+            SELECT r.no_rawat, r.tgl_registrasi, r.jam_reg, r.no_rkm_medis, p.nm_pasien, pol.nm_poli, pj.png_jawab
+            FROM reg_periksa r
+            JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+            LEFT JOIN poliklinik pol ON pol.kd_poli = r.kd_poli
+            LEFT JOIN penjab pj ON pj.kd_pj = r.kd_pj
+            LEFT JOIN mlite_billing b ON b.no_rawat = r.no_rawat
+            WHERE r.tgl_registrasi BETWEEN ? AND ?
+              AND r.stts != 'Batal'
+              AND (r.stts = 'Sudah' OR EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat))
+              AND b.no_rawat IS NULL
+            ORDER BY r.tgl_registrasi ASC, r.jam_reg ASC
+            LIMIT " . (int)$remLimit
+          );
+          $stTodoRj->execute([$winStart, $today]);
+          foreach ($stTodoRj->fetchAll(\PDO::FETCH_ASSOC) as $tr) {
+            $sla = $slaInfo($tr['tgl_registrasi'] ?? '');
+            $todoItems[] = [
+              'waktu' => $fmtWaktu($tr['tgl_registrasi'] ?? '', $tr['jam_reg'] ?? ''),
+              'no_rm' => (string)$tr['no_rkm_medis'],
+              'nm_pasien' => (string)$tr['nm_pasien'],
+              'unit_dpjp' => trim((string)($tr['nm_poli'] ?: '-') . ' (' . (string)($tr['png_jawab'] ?: '-') . ')'),
+              'missing' => [
+                ['label' => 'Belum Closing Kasir', 'tone' => 'warn'],
+                ['label' => 'Encounter SATUSEHAT', 'tone' => 'info'],
+              ],
+              'sla_text' => $sla['text'],
+              'sla_tone' => $sla['tone'],
+              'action_label' => 'Closing Ralan',
+              'action_url' => $mkUrl([ADMIN, 'kasir_rawat_jalan', 'manage']),
+            ];
+          }
+        }
+
+        $panel = [
+          'mode' => 'todo_list',
+          'tab_label' => 'To-Do Closing & SATUSEHAT',
+          'pending_badge' => $pendingAll,
+          'subtitle' => 'Kunjungan selesai periksa/pulang yang menunggu closing kasir agar Encounter SATUSEHAT terkirim otomatis.',
+          'items' => $todoItems,
+          'empty_text' => 'Seluruh kunjungan selesai periksa/pulang sudah di-closing kasir (100%).',
+        ];
+
+        if ($pendingAll <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'Closing Kasir & SATUSEHAT 100% Lengkap',
+              'message' => 'Seluruh ' . number_format($totalAll, 0, ',', '.') . ' kunjungan selesai periksa/pulang sudah di-closing. Pengiriman SATUSEHAT berjalan lancar.',
+              'pct' => 100.0,
+              'done_count' => $totalAll,
+              'total_count' => $totalAll,
+              'pending_count' => 0,
+              'sla_badge' => 'Target 100% Tercapai',
+              'chips' => [],
+              'action_label' => 'Buka Kasir Ralan',
+              'action_url' => $mkUrl([ADMIN, 'kasir_rawat_jalan', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => $panel,
+          ];
+        }
+
+        $chips = [];
+        if ($belumClosing > 0) $chips[] = ['label' => 'Ralan Siap Closing', 'count' => $belumClosing, 'tone' => 'warn'];
+        if ($belumClosingRi > 0) $chips[] = ['label' => 'Ranap Pulang Belum Closing', 'count' => $belumClosingRi, 'tone' => 'danger'];
+        $isDanger = ($belumClosingRi > 0 || $isNearClosing);
+        return [
+          'reminder' => [
+            'tone' => $isDanger ? 'danger' : 'warn',
+            'title' => 'Pengingat Closing & SATUSEHAT RME',
+            'message' => 'Masih ada ' . number_format($pendingAll, 0, ',', '.') . ' kunjungan menunggu closing kasir (termasuk pasien BPJS) agar pengiriman Encounter & RME SATUSEHAT berjalan otomatis.',
+            'pct' => $pct,
+            'done_count' => $doneAll,
+            'total_count' => $totalAll,
+            'pending_count' => $pendingAll,
+            'sla_badge' => $belumClosingRi > 0 ? 'Prioritas Ranap Pulang' : ($isNearClosing ? 'Menjelang Jam Pulang' : 'Target Selesai Hari Ini'),
+            'chips' => $chips,
+            'action_label' => 'Buka Kasir Ralan',
+            'action_url' => $mkUrl([ADMIN, 'kasir_rawat_jalan', 'manage']),
+            'secondary_action_label' => $belumClosingRi > 0 ? 'Buka Kasir Ranap' : '',
+            'secondary_action_url' => $belumClosingRi > 0 ? $mkUrl([ADMIN, 'kasir_rawat_inap', 'manage']) : '',
+            'has_panel' => true,
+          ],
+          'panel' => $panel,
+        ];
+      }
+
+      // 2. Role Radiologi: teks expertise (DiagnosticReport) & foto DICOM PACS (ImagingStudy)
+      if ($role === 'radiologi') {
+        $radRows = [];
+        $hasPacs = true;
+        try {
+          $pdo->query("SELECT 1 FROM mlite_mini_pacs_study LIMIT 1");
+        } catch (\Throwable $e) {
+          $hasPacs = false;
+        }
+        $hasSsResp = true;
+        try {
+          $pdo->query("SELECT 1 FROM mlite_satu_sehat_response LIMIT 1");
+        } catch (\Throwable $e) {
+          $hasSsResp = false;
+        }
+        $dicomExpr = '0';
+        if ($hasPacs && $hasSsResp) {
+          $dicomExpr = "CASE WHEN NOT EXISTS (SELECT 1 FROM mlite_mini_pacs_study mp WHERE mp.no_rawat = pr.no_rawat) AND NOT EXISTS (SELECT 1 FROM mlite_satu_sehat_response ss WHERE ss.no_rawat = pr.no_rawat AND COALESCE(ss.id_imaging_study, '') != '') THEN 1 ELSE 0 END";
+        } elseif ($hasPacs) {
+          $dicomExpr = "CASE WHEN NOT EXISTS (SELECT 1 FROM mlite_mini_pacs_study mp WHERE mp.no_rawat = pr.no_rawat) THEN 1 ELSE 0 END";
+        }
+
+        $winStart = $yesterday;
+        $winLabel = '2 Hari Terakhir';
+        $stRad = $pdo->prepare("
+          SELECT
+            r.no_rawat, r.tgl_registrasi, r.jam_reg, r.no_rkm_medis, p.nm_pasien, pol.nm_poli,
+            CASE WHEN NOT EXISTS (SELECT 1 FROM hasil_radiologi hr WHERE hr.no_rawat = pr.no_rawat AND TRIM(COALESCE(hr.hasil, '')) != '') THEN 1 ELSE 0 END AS belum_exp,
+            $dicomExpr AS belum_dicom
+          FROM (
+            SELECT DISTINCT no_rawat FROM permintaan_radiologi WHERE tgl_permintaan BETWEEN ? AND ?
+            UNION
+            SELECT DISTINCT no_rawat FROM periksa_radiologi WHERE tgl_periksa BETWEEN ? AND ?
+          ) pr
+          JOIN reg_periksa r ON r.no_rawat = pr.no_rawat AND r.stts != 'Batal'
+          JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+          LEFT JOIN poliklinik pol ON pol.kd_poli = r.kd_poli
+          ORDER BY r.tgl_registrasi ASC, r.jam_reg DESC
         ");
-        $stmt->execute([$today]);
-        $belumClosing = (int)$stmt->fetchColumn();
-        if ($belumClosing <= 0) {
-          return null;
+        $stRad->execute([$winStart, $today, $winStart, $today]);
+        $radRows = $stRad->fetchAll(\PDO::FETCH_ASSOC);
+        if (count($radRows) <= 0) {
+          $winStart = $sevenAgo;
+          $winLabel = '7 Hari Terakhir';
+          $stRad->execute([$winStart, $today, $winStart, $today]);
+          $radRows = $stRad->fetchAll(\PDO::FETCH_ASSOC);
+        }
+
+        $totalRad = count($radRows);
+        if ($totalRad <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'SATUSEHAT RME Radiologi (7 Hari Terakhir)',
+              'message' => 'Belum ada pemeriksaan radiologi dalam 7 hari terakhir.',
+              'pct' => 100.0,
+              'done_count' => 0,
+              'total_count' => 0,
+              'pending_count' => 0,
+              'sla_badge' => 'Pantauan Aktif',
+              'chips' => [],
+              'action_label' => 'Buka Radiologi',
+              'action_url' => $mkUrl([ADMIN, 'radiologi', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => [
+              'mode' => 'todo_list',
+              'tab_label' => 'To-Do Radiologi & SATUSEHAT',
+              'pending_badge' => 0,
+              'subtitle' => 'Pemeriksaan radiologi yang belum memiliki teks expertise atau foto DICOM.',
+              'items' => [],
+              'empty_text' => 'Belum ada pemeriksaan radiologi dalam 7 hari terakhir.',
+            ],
+          ];
+        }
+        $belumExp = 0;
+        $belumDicom = 0;
+        $pendingRad = 0;
+        $kemarinRad = 0;
+        $todoItems = [];
+        foreach ($radRows as $rr) {
+          $bExp = (int)($rr['belum_exp'] ?? 0) === 1;
+          $bDic = (int)($rr['belum_dicom'] ?? 0) === 1;
+          if ($bExp) $belumExp++;
+          if ($bDic) $belumDicom++;
+          if ($bExp || $bDic) {
+            $pendingRad++;
+            if ((string)$rr['tgl_registrasi'] !== $today) $kemarinRad++;
+            if (count($todoItems) < 10) {
+              $miss = [];
+              if ($bExp) $miss[] = ['label' => 'Belum Expertise', 'tone' => 'danger'];
+              if ($bDic) $miss[] = ['label' => 'DICOM/PACS Kosong', 'tone' => 'warn'];
+              $sla = $slaInfo($rr['tgl_registrasi'] ?? '');
+              $todoItems[] = [
+                'waktu' => $fmtWaktu($rr['tgl_registrasi'] ?? '', $rr['jam_reg'] ?? ''),
+                'no_rm' => (string)$rr['no_rkm_medis'],
+                'nm_pasien' => (string)$rr['nm_pasien'],
+                'unit_dpjp' => (string)($rr['nm_poli'] ?: '-'),
+                'missing' => $miss,
+                'sla_text' => $sla['text'],
+                'sla_tone' => $sla['tone'],
+                'action_label' => 'Input Hasil',
+                'action_url' => $mkUrl([ADMIN, 'radiologi', 'manage']),
+              ];
+            }
+          }
+        }
+
+        $doneRad = max(0, $totalRad - $pendingRad);
+        $pct = round(($doneRad / $totalRad) * 100, 1);
+        $panel = [
+          'mode' => 'todo_list',
+          'tab_label' => 'To-Do Radiologi & SATUSEHAT',
+          'pending_badge' => $pendingRad,
+          'subtitle' => 'Pemeriksaan radiologi (' . $winLabel . ') yang belum memiliki teks expertise atau foto DICOM.',
+          'items' => $todoItems,
+          'empty_text' => 'Semua pemeriksaan radiologi (' . $winLabel . ') sudah lengkap expertise & DICOM (100%).',
+        ];
+
+        if ($pendingRad <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'SATUSEHAT RME Radiologi 100% Lengkap (' . $winLabel . ')',
+              'message' => 'Seluruh ' . number_format($totalRad, 0, ',', '.') . ' pemeriksaan radiologi sudah terisi teks expertise dan DICOM PACS.',
+              'pct' => 100.0,
+              'done_count' => $totalRad,
+              'total_count' => $totalRad,
+              'pending_count' => 0,
+              'sla_badge' => 'Target 100% Tercapai',
+              'chips' => [],
+              'action_label' => 'Buka Radiologi',
+              'action_url' => $mkUrl([ADMIN, 'radiologi', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => $panel,
+          ];
+        }
+
+        $chips = [];
+        if ($belumExp > 0) $chips[] = ['label' => 'Belum Expertise (DiagnosticReport)', 'count' => $belumExp, 'tone' => 'danger'];
+        if ($belumDicom > 0) $chips[] = ['label' => 'DICOM/PACS Kosong (ImagingStudy)', 'count' => $belumDicom, 'tone' => 'warn'];
+        return [
+          'reminder' => [
+            'tone' => ($belumExp > 0 || $kemarinRad > 0 || $isNearClosing) ? 'danger' : 'warn',
+            'title' => 'Pengingat SATUSEHAT RME: Unit Radiologi (' . $winLabel . ')',
+            'message' => 'Lengkapi teks bacaan/expertise dan pastikan foto DICOM masuk ke Mini PACS agar DiagnosticReport dan ImagingStudy terkirim 100% ke SATUSEHAT.',
+            'pct' => $pct,
+            'done_count' => $doneRad,
+            'total_count' => $totalRad,
+            'pending_count' => $pendingRad,
+            'sla_badge' => $kemarinRad > 0 ? ($kemarinRad . ' order kemarin belum lengkap') : ($isNearClosing ? 'Menjelang Jam Pulang' : 'Target Selesai Hari Ini'),
+            'chips' => $chips,
+            'action_label' => 'Buka Radiologi',
+            'action_url' => $mkUrl([ADMIN, 'radiologi', 'manage']),
+            'has_panel' => true,
+          ],
+          'panel' => $panel,
+        ];
+      }
+
+      // 3. Role Laboratorium: nilai hasil Lab PK (Observation & DiagnosticReport)
+      if ($role === 'laboratorium') {
+        $winStart = $yesterday;
+        $winLabel = '2 Hari Terakhir';
+        $stLab = $pdo->prepare("
+          SELECT
+            r.no_rawat, r.tgl_registrasi, r.jam_reg, r.no_rkm_medis, p.nm_pasien, pol.nm_poli,
+            CASE WHEN NOT EXISTS (SELECT 1 FROM detail_periksa_lab dpl WHERE dpl.no_rawat = pl.no_rawat AND TRIM(COALESCE(dpl.nilai, '')) != '') THEN 1 ELSE 0 END AS belum_nilai
+          FROM (
+            SELECT DISTINCT p1.no_rawat
+            FROM permintaan_lab p1
+            JOIN permintaan_pemeriksaan_lab ppl ON ppl.noorder = p1.noorder
+            JOIN jns_perawatan_lab j1 ON j1.kd_jenis_prw = ppl.kd_jenis_prw
+            WHERE p1.tgl_permintaan BETWEEN ? AND ?
+              AND j1.kategori = 'PK'
+              AND EXISTS (SELECT 1 FROM template_laboratorium tl WHERE tl.kd_jenis_prw = ppl.kd_jenis_prw)
+            UNION
+            SELECT DISTINCT p2.no_rawat
+            FROM periksa_lab p2
+            JOIN jns_perawatan_lab j2 ON j2.kd_jenis_prw = p2.kd_jenis_prw
+            WHERE p2.tgl_periksa BETWEEN ? AND ?
+              AND j2.kategori = 'PK'
+              AND EXISTS (SELECT 1 FROM template_laboratorium tl WHERE tl.kd_jenis_prw = p2.kd_jenis_prw)
+          ) pl
+          JOIN reg_periksa r ON r.no_rawat = pl.no_rawat AND r.stts != 'Batal'
+          JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+          LEFT JOIN poliklinik pol ON pol.kd_poli = r.kd_poli
+          ORDER BY r.tgl_registrasi ASC, r.jam_reg DESC
+        ");
+        $stLab->execute([$winStart, $today, $winStart, $today]);
+        $labRows = $stLab->fetchAll(\PDO::FETCH_ASSOC);
+        if (count($labRows) <= 0) {
+          $winStart = $sevenAgo;
+          $winLabel = '7 Hari Terakhir';
+          $stLab->execute([$winStart, $today, $winStart, $today]);
+          $labRows = $stLab->fetchAll(\PDO::FETCH_ASSOC);
+        }
+
+        $totalLab = count($labRows);
+        if ($totalLab <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'SATUSEHAT RME Laboratorium (7 Hari Terakhir)',
+              'message' => 'Belum ada pemeriksaan Lab PK dalam 7 hari terakhir.',
+              'pct' => 100.0,
+              'done_count' => 0,
+              'total_count' => 0,
+              'pending_count' => 0,
+              'sla_badge' => 'Pantauan Aktif',
+              'chips' => [],
+              'action_label' => 'Buka Laboratorium',
+              'action_url' => $mkUrl([ADMIN, 'laboratorium', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => [
+              'mode' => 'todo_list',
+              'tab_label' => 'To-Do Lab PK & SATUSEHAT',
+              'pending_badge' => 0,
+              'subtitle' => 'Pemeriksaan Lab PK yang nilai hasilnya belum diisi.',
+              'items' => [],
+              'empty_text' => 'Belum ada pemeriksaan Lab PK dalam 7 hari terakhir.',
+            ],
+          ];
+        }
+        $belumNilai = 0;
+        $kemarinLab = 0;
+        $todoItems = [];
+        foreach ($labRows as $lr) {
+          if ((int)($lr['belum_nilai'] ?? 0) === 1) {
+            $belumNilai++;
+            if ((string)$lr['tgl_registrasi'] !== $today) $kemarinLab++;
+            if (count($todoItems) < 10) {
+              $sla = $slaInfo($lr['tgl_registrasi'] ?? '');
+              $todoItems[] = [
+                'waktu' => $fmtWaktu($lr['tgl_registrasi'] ?? '', $lr['jam_reg'] ?? ''),
+                'no_rm' => (string)$lr['no_rkm_medis'],
+                'nm_pasien' => (string)$lr['nm_pasien'],
+                'unit_dpjp' => (string)($lr['nm_poli'] ?: '-'),
+                'missing' => [['label' => 'Nilai Lab PK Kosong', 'tone' => 'danger']],
+                'sla_text' => $sla['text'],
+                'sla_tone' => $sla['tone'],
+                'action_label' => 'Input Nilai',
+                'action_url' => $mkUrl([ADMIN, 'laboratorium', 'manage']),
+              ];
+            }
+          }
+        }
+        $doneLab = max(0, $totalLab - $belumNilai);
+        $pct = round(($doneLab / $totalLab) * 100, 1);
+        $panel = [
+          'mode' => 'todo_list',
+          'tab_label' => 'To-Do Lab PK & SATUSEHAT',
+          'pending_badge' => $belumNilai,
+          'subtitle' => 'Pemeriksaan Lab PK (' . $winLabel . ') yang nilai hasilnya belum diisi.',
+          'items' => $todoItems,
+          'empty_text' => 'Seluruh nilai hasil Lab PK (' . $winLabel . ') sudah terisi lengkap (100%).',
+        ];
+
+        if ($belumNilai <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'SATUSEHAT RME Laboratorium 100% Lengkap (' . $winLabel . ')',
+              'message' => 'Seluruh ' . number_format($totalLab, 0, ',', '.') . ' pemeriksaan Lab PK sudah memiliki nilai hasil akhir.',
+              'pct' => 100.0,
+              'done_count' => $totalLab,
+              'total_count' => $totalLab,
+              'pending_count' => 0,
+              'sla_badge' => 'Target 100% Tercapai',
+              'chips' => [],
+              'action_label' => 'Buka Laboratorium',
+              'action_url' => $mkUrl([ADMIN, 'laboratorium', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => $panel,
+          ];
         }
         return [
-          'tone' => 'warn',
-          'title' => 'Pengingat Closing Kasir Hari Ini',
-          'message' => 'Ada ' . number_format($belumClosing, 0, ',', '.') . ' pasien sudah diperiksa hari ini namun belum di-closing kasir (termasuk pasien BPJS). Segera closing agar pengiriman SATUSEHAT berjalan tepat waktu.',
-          'action_label' => 'Buka Kasir Ralan',
-          'action_url' => $mkUrl([ADMIN, 'kasir_rawat_jalan', 'manage']),
+          'reminder' => [
+            'tone' => ($kemarinLab > 0 || $isNearClosing) ? 'danger' : 'warn',
+            'title' => 'Pengingat SATUSEHAT RME: Unit Laboratorium (' . $winLabel . ')',
+            'message' => 'Ada ' . number_format($belumNilai, 0, ',', '.') . ' pemeriksaan Lab PK yang nilai hasilnya belum diisi. Lengkapi nilai hasil agar Observation & DiagnosticReport terkirim ke SATUSEHAT.',
+            'pct' => $pct,
+            'done_count' => $doneLab,
+            'total_count' => $totalLab,
+            'pending_count' => $belumNilai,
+            'sla_badge' => $kemarinLab > 0 ? ($kemarinLab . ' lab kemarin belum terisi') : ($isNearClosing ? 'Menjelang Jam Pulang' : 'Target Selesai Hari Ini'),
+            'chips' => [['label' => 'Nilai Lab Kosong (DiagnosticReport)', 'count' => $belumNilai, 'tone' => 'danger']],
+            'action_label' => 'Buka Laboratorium',
+            'action_url' => $mkUrl([ADMIN, 'laboratorium', 'manage']),
+            'has_panel' => true,
+          ],
+          'panel' => $panel,
+        ];
+      }
+
+      // 4. Role Apoteker: penyerahan obat (MedicationDispense) & mapping KFA (MedicationRequest)
+      if ($role === 'apoteker') {
+        $hasKfa = true;
+        try {
+          $pdo->query("SELECT 1 FROM mlite_satu_sehat_mapping_obat LIMIT 1");
+        } catch (\Throwable $e) {
+          $hasKfa = false;
+        }
+        $kfaExpr = $hasKfa
+          ? "MAX(CASE WHEN EXISTS (SELECT 1 FROM resep_dokter rd LEFT JOIN mlite_satu_sehat_mapping_obat mo ON mo.kode_brng = rd.kode_brng AND COALESCE(mo.kode_kfa, '') != '' WHERE rd.no_resep = ro.no_resep AND mo.kode_brng IS NULL) THEN 1 ELSE 0 END)"
+          : '0';
+
+        $winStart = $yesterday;
+        $winLabel = '2 Hari Terakhir';
+        $stApt = $pdo->prepare("
+          SELECT
+            ro.no_rawat,
+            MIN(ro.tgl_peresepan) AS tgl_peresepan,
+            MAX(ro.jam_peresepan) AS jam_peresepan,
+            r.no_rkm_medis,
+            p.nm_pasien,
+            COALESCE(pol.nm_poli, '-') AS nm_poli,
+            MAX(CASE WHEN (ro.tgl_penyerahan IS NULL OR CAST(ro.tgl_penyerahan AS CHAR) = '' OR CAST(ro.tgl_penyerahan AS CHAR) LIKE '0000-%') THEN 1 ELSE 0 END) AS belum_serah,
+            $kfaExpr AS unmap_kfa
+          FROM resep_obat ro
+          JOIN reg_periksa r ON r.no_rawat = ro.no_rawat AND r.stts != 'Batal'
+          JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+          LEFT JOIN poliklinik pol ON pol.kd_poli = r.kd_poli
+          WHERE ro.tgl_peresepan BETWEEN ? AND ?
+          GROUP BY ro.no_rawat, r.no_rkm_medis, p.nm_pasien, pol.nm_poli
+          ORDER BY MIN(ro.tgl_peresepan) ASC, MAX(ro.jam_peresepan) DESC
+        ");
+        $stApt->execute([$winStart, $today]);
+        $aptRows = $stApt->fetchAll(\PDO::FETCH_ASSOC);
+        if (count($aptRows) <= 0) {
+          $winStart = $sevenAgo;
+          $winLabel = '7 Hari Terakhir';
+          $stApt->execute([$winStart, $today]);
+          $aptRows = $stApt->fetchAll(\PDO::FETCH_ASSOC);
+        }
+
+        $totalApt = count($aptRows);
+        if ($totalApt <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'SATUSEHAT RME Farmasi (7 Hari Terakhir)',
+              'message' => 'Belum ada peresepan obat dalam 7 hari terakhir.',
+              'pct' => 100.0,
+              'done_count' => 0,
+              'total_count' => 0,
+              'pending_count' => 0,
+              'sla_badge' => 'Pantauan Aktif',
+              'chips' => [],
+              'action_label' => 'Buka Apotek Ralan',
+              'action_url' => $mkUrl([ADMIN, 'apotek_ralan', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => [
+              'mode' => 'todo_list',
+              'tab_label' => 'To-Do Farmasi & SATUSEHAT',
+              'pending_badge' => 0,
+              'subtitle' => 'Resep yang belum diklik penyerahan obat atau mengandung item belum ter-mapping KFA.',
+              'items' => [],
+              'empty_text' => 'Belum ada peresepan obat dalam 7 hari terakhir.',
+            ],
+          ];
+        }
+        $belumSerah = 0;
+        $unmapKfa = 0;
+        $pendingApt = 0;
+        $kemarinApt = 0;
+        $todoItems = [];
+        foreach ($aptRows as $ar) {
+          $bSerah = (int)($ar['belum_serah'] ?? 0) === 1;
+          $bKfa = (int)($ar['unmap_kfa'] ?? 0) === 1;
+          if ($bSerah) $belumSerah++;
+          if ($bKfa) $unmapKfa++;
+          if ($bSerah || $bKfa) {
+            $pendingApt++;
+            if ((string)$ar['tgl_peresepan'] !== $today) $kemarinApt++;
+            if (count($todoItems) < 10) {
+              $miss = [];
+              if ($bSerah) $miss[] = ['label' => 'Belum Diserahkan', 'tone' => 'warn'];
+              if ($bKfa) $miss[] = ['label' => 'Obat Non-KFA', 'tone' => 'danger'];
+              $sla = $slaInfo($ar['tgl_peresepan'] ?? '');
+              $todoItems[] = [
+                'waktu' => $fmtWaktu($ar['tgl_peresepan'] ?? '', $ar['jam_peresepan'] ?? ''),
+                'no_rm' => (string)$ar['no_rkm_medis'],
+                'nm_pasien' => (string)$ar['nm_pasien'],
+                'unit_dpjp' => (string)$ar['nm_poli'],
+                'missing' => $miss,
+                'sla_text' => $sla['text'],
+                'sla_tone' => $sla['tone'],
+                'action_label' => 'Buka Apotek',
+                'action_url' => $mkUrl([ADMIN, 'apotek_ralan', 'manage']),
+              ];
+            }
+          }
+        }
+        $doneApt = max(0, $totalApt - $pendingApt);
+        $pct = round(($doneApt / $totalApt) * 100, 1);
+        $panel = [
+          'mode' => 'todo_list',
+          'tab_label' => 'To-Do Farmasi & SATUSEHAT',
+          'pending_badge' => $pendingApt,
+          'subtitle' => 'Resep (' . $winLabel . ') yang belum diklik penyerahan obat atau mengandung item belum ter-mapping KFA.',
+          'items' => $todoItems,
+          'empty_text' => 'Seluruh resep (' . $winLabel . ') sudah diserahkan dan ter-mapping KFA (100%).',
+        ];
+
+        if ($pendingApt <= 0) {
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'SATUSEHAT RME Farmasi 100% Lengkap (' . $winLabel . ')',
+              'message' => 'Seluruh ' . number_format($totalApt, 0, ',', '.') . ' resep telah diserahkan dan ter-mapping KFA.',
+              'pct' => 100.0,
+              'done_count' => $totalApt,
+              'total_count' => $totalApt,
+              'pending_count' => 0,
+              'sla_badge' => 'Target 100% Tercapai',
+              'chips' => [],
+              'action_label' => 'Buka Apotek Ralan',
+              'action_url' => $mkUrl([ADMIN, 'apotek_ralan', 'manage']),
+              'has_panel' => true,
+            ],
+            'panel' => $panel,
+          ];
+        }
+
+        $chips = [];
+        if ($belumSerah > 0) $chips[] = ['label' => 'Belum Diserahkan (MedicationDispense)', 'count' => $belumSerah, 'tone' => 'warn'];
+        if ($unmapKfa > 0) $chips[] = ['label' => 'Obat Belum Mapping KFA', 'count' => $unmapKfa, 'tone' => 'danger'];
+        return [
+          'reminder' => [
+            'tone' => ($unmapKfa > 0 || $kemarinApt > 0 || $isNearClosing) ? 'danger' : 'warn',
+            'title' => 'Pengingat SATUSEHAT RME: Farmasi / Apotek (' . $winLabel . ')',
+            'message' => 'Pastikan resep sudah diklik penyerahan obat dan seluruh obat ter-mapping KFA agar MedicationRequest & MedicationDispense terkirim 100% ke SATUSEHAT.',
+            'pct' => $pct,
+            'done_count' => $doneApt,
+            'total_count' => $totalApt,
+            'pending_count' => $pendingApt,
+            'sla_badge' => $kemarinApt > 0 ? ($kemarinApt . ' resep kemarin belum tuntas') : ($isNearClosing ? 'Menjelang Jam Pulang' : 'Target Selesai Hari Ini'),
+            'chips' => $chips,
+            'action_label' => 'Buka Apotek Ralan',
+            'action_url' => $mkUrl([ADMIN, 'apotek_ralan', 'manage']),
+            'has_panel' => true,
+          ],
+          'panel' => $panel,
         ];
       }
 
       if (!in_array($role, ['medis', 'koas', 'paramedis', 'admin', 'manajemen', 'rekammedis'], true)) {
-        return null;
+        return ['reminder' => null, 'panel' => null];
       }
 
-      $where = "r.tgl_registrasi BETWEEN ? AND ? AND r.stts != 'Batal'";
-      $params = [$yesterday, $today];
+      $penunjangExclude = \Systems\Lib\RmePoliHelper::buildExcludeSql($pdo, 'r.kd_poli');
+      $scopeWhere = "r.stts != 'Batal'" . $penunjangExclude;
+      $scopeParams = [];
       $scopeLabel = 'seluruh unit';
-      $actionLabel = 'Cek Statistik Kunjungan';
-      $actionUrl = $mkUrl([ADMIN, 'laporan', 'laporankunjungan', '?tgl_awal=' . $yesterday . '&tgl_akhir=' . $today . '&status_rm=tidak_lengkap']);
+      $actionLabel = 'Statistik SATUSEHAT';
+      $actionUrl = $mkUrl([ADMIN, 'satu_sehat', 'statistik']);
+      $secondaryLabel = 'Statistik Kunjungan';
+      $secondaryUrl = $mkUrl([ADMIN, 'laporan', 'laporankunjungan', '?tgl_awal=' . $yesterday . '&tgl_akhir=' . $today . '&status_rm=tidak_lengkap']);
 
       if (in_array($role, ['medis', 'koas'], true)) {
         $isDoc = false;
@@ -1548,28 +2219,43 @@ class Admin extends AdminModule
           $isDoc = (bool)$stDoc->fetchColumn();
         }
         if ($isDoc) {
-          $where .= ' AND r.kd_dokter = ?';
-          $params[] = $username;
+          $scopeWhere .= ' AND r.kd_dokter = ?';
+          $scopeParams[] = $username;
           $scopeLabel = 'pasien Anda';
         } elseif (!empty($caps)) {
           $inPh = implode(',', array_fill(0, count($caps), '?'));
-          $where .= " AND r.kd_poli IN ($inPh)";
-          $params = array_merge($params, $caps);
+          $scopeWhere .= " AND r.kd_poli IN ($inPh)";
+          $scopeParams = array_merge($scopeParams, $caps);
           $scopeLabel = 'poli Anda';
         }
         $actionLabel = 'Lengkapi RME Sekarang';
         $actionUrl = $mkUrl([ADMIN, 'dokter_ralan', 'manage', '?status_periksa=belum_rme&tgl_awal=' . $yesterday . '&tgl_akhir=' . $today]);
+        $secondaryLabel = '';
+        $secondaryUrl = '';
       } elseif ($role === 'paramedis') {
         if (!empty($caps)) {
           $inPh = implode(',', array_fill(0, count($caps), '?'));
-          $where .= " AND r.kd_poli IN ($inPh)";
-          $params = array_merge($params, $caps);
+          $scopeWhere .= " AND r.kd_poli IN ($inPh)";
+          $scopeParams = array_merge($scopeParams, $caps);
           $scopeLabel = 'unit Anda';
         }
         $onlyOd = !empty($caps) && count(array_diff(array_map('strtoupper', $caps), ['OD', 'ODI'])) === 0;
         $actionLabel = $onlyOd ? 'Buka Oral Diagnostic' : 'Buka Rawat Jalan';
         $actionUrl = $mkUrl($onlyOd ? [ADMIN, 'oral_diagnostic', 'manage'] : [ADMIN, 'rawat_jalan', 'manage']);
+        $secondaryLabel = '';
+        $secondaryUrl = '';
       }
+
+      $winStart = $yesterday;
+      $winLabel = '2 Hari Terakhir';
+      $where = "r.tgl_registrasi BETWEEN ? AND ? AND $scopeWhere";
+      $params = array_merge([$winStart, $today], $scopeParams);
+
+      $ttvExistsSql = "EXISTS (
+        SELECT 1 FROM pemeriksaan_ralan pr
+        WHERE pr.no_rawat = r.no_rawat
+          AND (TRIM(COALESCE(pr.tensi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.nadi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.suhu_tubuh,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.respirasi,'')) NOT IN ('','-'))
+      )";
 
       $sql = "
         SELECT
@@ -1577,44 +2263,599 @@ class Admin extends AdminModule
           SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat)
                      OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat)
                    THEN 1 ELSE 0 END) AS belum_lengkap,
-          SUM(CASE WHEN r.tgl_registrasi = ?
+          SUM(CASE WHEN r.tgl_registrasi < ?
                     AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat)
                          OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat))
                    THEN 1 ELSE 0 END) AS kemarin_belum,
           SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat) THEN 1 ELSE 0 END) AS belum_soap,
-          SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat) THEN 1 ELSE 0 END) AS belum_icd10
+          SUM(CASE WHEN NOT $ttvExistsSql THEN 1 ELSE 0 END) AS belum_ttv,
+          SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat) THEN 1 ELSE 0 END) AS belum_icd10,
+          SUM(CASE WHEN NOT EXISTS (SELECT 1 FROM prosedur_pasien pp WHERE pp.no_rawat = r.no_rawat) THEN 1 ELSE 0 END) AS belum_icd9,
+          SUM(CASE WHEN LENGTH(REPLACE(TRIM(COALESCE(p.no_ktp, '')), ' ', '')) != 16 THEN 1 ELSE 0 END) AS nik_invalid,
+          SUM(CASE WHEN NOT $ttvExistsSql OR LENGTH(REPLACE(TRIM(COALESCE(p.no_ktp, '')), ' ', '')) != 16 THEN 1 ELSE 0 END) AS paramedis_belum,
+          SUM(CASE WHEN r.tgl_registrasi < ? AND (NOT $ttvExistsSql OR LENGTH(REPLACE(TRIM(COALESCE(p.no_ktp, '')), ' ', '')) != 16) THEN 1 ELSE 0 END) AS paramedis_kemarin
         FROM reg_periksa r
+        JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
         WHERE $where
       ";
       $stmt = $pdo->prepare($sql);
-      $stmt->execute(array_merge([$yesterday], $params));
+      $stmt->execute(array_merge([$today, $today], $params));
       $row = $stmt->fetch(\PDO::FETCH_ASSOC) ?: [];
+
+      $total = (int)($row['total'] ?? 0);
+      // Fallback otomatis ke 7 hari terakhir bila 2 hari terakhir libur/kosong (misal Sabtu/Minggu/Hari Raya/Senin pagi)
+      if ($total <= 0) {
+        $winStart = $sevenAgo;
+        $winLabel = '7 Hari Terakhir';
+        $params = array_merge([$winStart, $today], $scopeParams);
+        $stmt->execute(array_merge([$today, $today], $params));
+        $row = $stmt->fetch(\PDO::FETCH_ASSOC) ?: [];
+        $total = (int)($row['total'] ?? 0);
+        if (in_array($role, ['medis', 'koas'], true)) {
+          $actionUrl = $mkUrl([ADMIN, 'dokter_ralan', 'manage', '?status_periksa=belum_rme&tgl_awal=' . $winStart . '&tgl_akhir=' . $today]);
+        } elseif (in_array($role, ['admin', 'manajemen', 'rekammedis'], true)) {
+          $secondaryUrl = $mkUrl([ADMIN, 'laporan', 'laporankunjungan', '?tgl_awal=' . $winStart . '&tgl_akhir=' . $today . '&status_rm=tidak_lengkap']);
+        }
+      }
+
+      $isExecMonitor = in_array($role, ['admin', 'manajemen', 'rekammedis'], true);
+      if ($total <= 0) {
+        if ($isExecMonitor) {
+          $ssLowest = $this->_buildSatusehatLowestModules($pdo, $today);
+          return [
+            'reminder' => [
+              'tone' => 'ok',
+              'title' => 'Pantauan RME & SATUSEHAT (' . $winLabel . ')',
+              'message' => 'Belum ada kunjungan aktif dalam 7 hari terakhir. Pantauan modul SATUSEHAT bulan ' . $ssLowest['period_label'] . ' tetap tersedia pada tab Kepatuhan RME & SATUSEHAT.',
+              'pct' => 100.0,
+              'done_count' => 0,
+              'total_count' => 0,
+              'pending_count' => 0,
+              'sla_badge' => 'Pantauan Aktif',
+              'chips' => [],
+              'action_label' => $actionLabel,
+              'action_url' => $actionUrl,
+              'secondary_action_label' => $secondaryLabel,
+              'secondary_action_url' => $secondaryUrl,
+              'has_panel' => true,
+            ],
+            'panel' => [
+              'mode' => 'exec_monitor',
+              'tab_label' => 'Kepatuhan RME & SATUSEHAT',
+              'window_label' => $winLabel,
+              'pending_badge' => 0,
+              'poli_gaps' => [],
+              'dpjp_gaps' => [],
+              'satusehat_lowest' => $ssLowest['modules'],
+              'satusehat_period' => $ssLowest['period_label'],
+              'satusehat_ready_count' => $ssLowest['ready_count'],
+              'satusehat_active_count' => $ssLowest['active_count'],
+              'stat_url' => $mkUrl([ADMIN, 'satu_sehat', 'statistik']),
+              'laporan_url' => $secondaryUrl,
+            ],
+          ];
+        }
+        return [
+          'reminder' => [
+            'tone' => 'ok',
+            'title' => 'Pengingat RME & SATUSEHAT (' . $winLabel . ')',
+            'message' => 'Belum ada kunjungan aktif pada ' . $scopeLabel . ' dalam 7 hari terakhir.',
+            'pct' => 100.0,
+            'done_count' => 0,
+            'total_count' => 0,
+            'pending_count' => 0,
+            'sla_badge' => 'Pantauan Aktif',
+            'chips' => [],
+            'action_label' => $actionLabel,
+            'action_url' => $actionUrl,
+            'has_panel' => true,
+          ],
+          'panel' => [
+            'mode' => 'todo_list',
+            'tab_label' => 'To-Do RME & SATUSEHAT',
+            'pending_badge' => 0,
+            'subtitle' => 'Daftar prioritas pasien yang RME/SATUSEHAT-nya belum lengkap.',
+            'items' => [],
+            'empty_text' => 'Belum ada kunjungan aktif pada ' . $scopeLabel . ' dalam 7 hari terakhir.',
+          ],
+        ];
+      }
 
       $belumLengkap = (int)($row['belum_lengkap'] ?? 0);
       $kemarinBelum = (int)($row['kemarin_belum'] ?? 0);
       $belumSoap = (int)($row['belum_soap'] ?? 0);
+      $belumTtv = (int)($row['belum_ttv'] ?? 0);
       $belumIcd10 = (int)($row['belum_icd10'] ?? 0);
+      $belumIcd9 = (int)($row['belum_icd9'] ?? 0);
+      $nikInvalid = (int)($row['nik_invalid'] ?? 0);
+      $paramedisBelum = (int)($row['paramedis_belum'] ?? 0);
+      $paramedisKemarin = (int)($row['paramedis_kemarin'] ?? 0);
 
-      if ($belumLengkap <= 0) {
-        return null;
+      // Cek status kirim SATUSEHAT (Encounter + Condition) untuk 2 hari terakhir
+      $belumSs = 0;
+      $hasSsTable = true;
+      try {
+        $stSs = $pdo->prepare("
+          SELECT COUNT(*)
+          FROM reg_periksa r
+          LEFT JOIN mlite_satu_sehat_response ss ON ss.no_rawat = r.no_rawat
+          WHERE $where
+            AND (COALESCE(ss.id_encounter, '') = '' OR COALESCE(ss.id_condition, '') = '')
+        ");
+        $stSs->execute($params);
+        $belumSs = (int)$stSs->fetchColumn();
+      } catch (\Throwable $e) {
+        $hasSsTable = false;
       }
 
-      $parts = [];
-      if ($belumSoap > 0) $parts[] = 'SOAP: ' . $belumSoap;
-      if ($belumIcd10 > 0) $parts[] = 'Diagnosa ICD-10: ' . $belumIcd10;
-      $detailStr = !empty($parts) ? (' (' . implode(', ', $parts) . ')') : '';
-      $urgentStr = $kemarinBelum > 0 ? (' — ' . $kemarinBelum . ' kunjungan kemarin mendekati/melewati batas 1×24 jam!') : ' (batas pengisian 1×24 jam).';
+      // Ringkasan radiologi untuk admin / manajemen / rekam medis
+      $radBelumExpAll = 0;
+      if ($isExecMonitor) {
+        try {
+          $stRadAll = $pdo->prepare("
+            SELECT COUNT(DISTINCT pr.no_rawat)
+            FROM periksa_radiologi pr
+            JOIN reg_periksa r ON r.no_rawat = pr.no_rawat AND r.stts != 'Batal'
+            WHERE pr.tgl_periksa BETWEEN ? AND ?
+              AND NOT EXISTS (SELECT 1 FROM hasil_radiologi hr WHERE hr.no_rawat = pr.no_rawat AND TRIM(COALESCE(hr.hasil, '')) != '')
+          ");
+          $stRadAll->execute([$winStart, $today]);
+          $radBelumExpAll = (int)$stRadAll->fetchColumn();
+        } catch (\Throwable $e) {
+        }
+      }
 
+      // Hitung streak konsisten 100% selama 7 hari terakhir (ringan, 1 query agregasi per tanggal)
+      $streakDays = 0;
+      try {
+        $sevenAgo = date('Y-m-d', strtotime('-6 days'));
+        $streakIncompleteCond = ($role === 'paramedis')
+          ? "(NOT $ttvExistsSql OR LENGTH(REPLACE(TRIM(COALESCE(p.no_ktp, '')), ' ', '')) != 16)"
+          : "(NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat) OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat))";
+        $stStreak = $pdo->prepare("
+          SELECT r.tgl_registrasi,
+                 COUNT(*) AS tot,
+                 SUM(CASE WHEN $streakIncompleteCond THEN 1 ELSE 0 END) AS blm
+          FROM reg_periksa r
+          JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+          WHERE r.tgl_registrasi BETWEEN ? AND ? AND $scopeWhere
+          GROUP BY r.tgl_registrasi
+          ORDER BY r.tgl_registrasi DESC
+        ");
+        $stStreak->execute(array_merge([$sevenAgo, $today], $scopeParams));
+        foreach ($stStreak->fetchAll(\PDO::FETCH_ASSOC) as $sr) {
+          if ((int)$sr['tot'] > 0 && (int)$sr['blm'] === 0) {
+            $streakDays++;
+          } else {
+            break;
+          }
+        }
+      } catch (\Throwable $e) {
+      }
+
+      // Bangun Panel Khusus (Exec Monitor vs To-Do Pasien)
+      $panel = null;
+      if ($isExecMonitor) {
+        $poliGaps = [];
+        try {
+          $stPoliGap = $pdo->prepare("
+            SELECT
+              r.kd_poli,
+              COALESCE(pol.nm_poli, r.kd_poli) AS nm_poli,
+              COUNT(*) AS total,
+              SUM(CASE WHEN EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat)
+                        AND EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat)
+                       THEN 1 ELSE 0 END) AS lengkap
+            FROM reg_periksa r
+            LEFT JOIN poliklinik pol ON pol.kd_poli = r.kd_poli
+            WHERE r.tgl_registrasi BETWEEN ? AND ? AND r.stts != 'Batal'{$penunjangExclude}
+            GROUP BY r.kd_poli, pol.nm_poli
+          ");
+          $stPoliGap->execute([$winStart, $today]);
+          foreach ($stPoliGap->fetchAll(\PDO::FETCH_ASSOC) as $pg) {
+            $t = (int)$pg['total'];
+            $l = (int)$pg['lengkap'];
+            $b = max(0, $t - $l);
+            if ($b > 0 && $t > 0) {
+              $poliGaps[] = [
+                'kd_poli' => (string)$pg['kd_poli'],
+                'nm_poli' => (string)$pg['nm_poli'],
+                'total' => $t,
+                'lengkap' => $l,
+                'belum' => $b,
+                'pct' => round(($l / $t) * 100, 1),
+                'url' => $mkUrl([ADMIN, 'laporan', 'laporankunjungan', '?tgl_awal=' . $winStart . '&tgl_akhir=' . $today . '&status_rm=tidak_lengkap&kd_poli=' . urlencode((string)$pg['kd_poli'])]),
+              ];
+            }
+          }
+          usort($poliGaps, function ($a, $b) {
+            if ($b['belum'] !== $a['belum']) return $b['belum'] <=> $a['belum'];
+            return $a['pct'] <=> $b['pct'];
+          });
+          $poliGaps = array_slice($poliGaps, 0, 6);
+        } catch (\Throwable $e) {
+        }
+
+        $dpjpGaps = [];
+        try {
+          $stDpjpGap = $pdo->prepare("
+            SELECT
+              r.kd_dokter,
+              COALESCE(d.nm_dokter, r.kd_dokter) AS nm_dokter,
+              COUNT(*) AS total,
+              SUM(CASE WHEN EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat)
+                        AND EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat)
+                       THEN 1 ELSE 0 END) AS lengkap
+            FROM reg_periksa r
+            LEFT JOIN dokter d ON d.kd_dokter = r.kd_dokter
+            WHERE r.tgl_registrasi BETWEEN ? AND ? AND r.stts != 'Batal'{$penunjangExclude}
+            GROUP BY r.kd_dokter, d.nm_dokter
+          ");
+          $stDpjpGap->execute([$winStart, $today]);
+          foreach ($stDpjpGap->fetchAll(\PDO::FETCH_ASSOC) as $dg) {
+            $t = (int)$dg['total'];
+            $l = (int)$dg['lengkap'];
+            $b = max(0, $t - $l);
+            if ($b > 0 && $t > 0) {
+              $dpjpGaps[] = [
+                'kd_dokter' => (string)$dg['kd_dokter'],
+                'nm_dokter' => (string)$dg['nm_dokter'],
+                'total' => $t,
+                'lengkap' => $l,
+                'belum' => $b,
+                'pct' => round(($l / $t) * 100, 1),
+              ];
+            }
+          }
+          usort($dpjpGaps, function ($a, $b) {
+            if ($b['belum'] !== $a['belum']) return $b['belum'] <=> $a['belum'];
+            return $a['pct'] <=> $b['pct'];
+          });
+          $dpjpGaps = array_slice($dpjpGaps, 0, 6);
+        } catch (\Throwable $e) {
+        }
+
+        $ssLowest = $this->_buildSatusehatLowestModules($pdo, $today);
+        $panel = [
+          'mode' => 'exec_monitor',
+          'tab_label' => 'Kepatuhan RME & SATUSEHAT',
+          'window_label' => $winLabel,
+          'pending_badge' => $belumLengkap,
+          'poli_gaps' => $poliGaps,
+          'dpjp_gaps' => $dpjpGaps,
+          'satusehat_lowest' => $ssLowest['modules'],
+          'satusehat_period' => $ssLowest['period_label'],
+          'satusehat_ready_count' => $ssLowest['ready_count'],
+          'satusehat_active_count' => $ssLowest['active_count'],
+          'stat_url' => $mkUrl([ADMIN, 'satu_sehat', 'statistik']),
+          'laporan_url' => $secondaryUrl,
+        ];
+      } else {
+        // Daftar To-Do pasien untuk Dokter/Koas & Paramedis
+        $todoItems = [];
+        try {
+          $ssSelect = $hasSsTable
+            ? "CASE WHEN EXISTS (SELECT 1 FROM mlite_satu_sehat_response ss WHERE ss.no_rawat = r.no_rawat AND COALESCE(ss.id_encounter,'') != '' AND COALESCE(ss.id_condition,'') != '') THEN 1 ELSE 0 END"
+            : '1';
+          $incompleteCond = ($role === 'paramedis')
+            ? "(NOT $ttvExistsSql OR LENGTH(REPLACE(TRIM(COALESCE(p.no_ktp, '')), ' ', '')) != 16)"
+            : "(NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat) OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat) OR NOT $ttvExistsSql OR NOT EXISTS (SELECT 1 FROM prosedur_pasien pp WHERE pp.no_rawat = r.no_rawat))";
+
+          $stTodo = $pdo->prepare("
+            SELECT
+              r.no_rawat, r.tgl_registrasi, r.jam_reg, r.no_rkm_medis, p.nm_pasien, p.no_ktp,
+              COALESCE(pol.nm_poli, r.kd_poli) AS nm_poli,
+              COALESCE(d.nm_dokter, '-') AS nm_dokter,
+              CASE WHEN EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = r.no_rawat) THEN 1 ELSE 0 END AS has_soap,
+              CASE WHEN $ttvExistsSql THEN 1 ELSE 0 END AS has_ttv,
+              CASE WHEN EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = r.no_rawat) THEN 1 ELSE 0 END AS has_icd10,
+              CASE WHEN EXISTS (SELECT 1 FROM prosedur_pasien pp WHERE pp.no_rawat = r.no_rawat) THEN 1 ELSE 0 END AS has_icd9,
+              $ssSelect AS has_ss
+            FROM reg_periksa r
+            JOIN pasien p ON p.no_rkm_medis = r.no_rkm_medis
+            LEFT JOIN poliklinik pol ON pol.kd_poli = r.kd_poli
+            LEFT JOIN dokter d ON d.kd_dokter = r.kd_dokter
+            WHERE $where AND $incompleteCond
+            ORDER BY r.tgl_registrasi ASC, r.jam_reg DESC
+            LIMIT 10
+          ");
+          $stTodo->execute($params);
+          foreach ($stTodo->fetchAll(\PDO::FETCH_ASSOC) as $tr) {
+            $miss = [];
+            if ($role === 'paramedis') {
+              if ((int)$tr['has_ttv'] === 0) $miss[] = ['label' => 'SOAP/TTV Kosong', 'tone' => 'danger'];
+              $nikClean = str_replace(' ', '', trim((string)($tr['no_ktp'] ?? '')));
+              if (strlen($nikClean) !== 16) $miss[] = ['label' => 'NIK != 16 digit', 'tone' => 'warn'];
+            } else {
+              if ((int)$tr['has_soap'] === 0) {
+                $miss[] = ['label' => 'SOAP', 'tone' => 'danger'];
+              } elseif ((int)$tr['has_ttv'] === 0) {
+                $miss[] = ['label' => 'TTV', 'tone' => 'warn'];
+              }
+              if ((int)$tr['has_icd10'] === 0) $miss[] = ['label' => 'ICD-10', 'tone' => 'danger'];
+              if ((int)$tr['has_icd9'] === 0) $miss[] = ['label' => 'ICD-9-CM', 'tone' => 'warn'];
+              if ((int)$tr['has_ss'] === 0) $miss[] = ['label' => 'Belum SATUSEHAT', 'tone' => 'info'];
+            }
+            $sla = $slaInfo($tr['tgl_registrasi'] ?? '');
+            $tglRow = (string)($tr['tgl_registrasi'] ?? $today);
+            $rowUrl = in_array($role, ['medis', 'koas'], true)
+              ? $mkUrl([ADMIN, 'dokter_ralan', 'manage', '?status_periksa=belum_rme&tgl_awal=' . $tglRow . '&tgl_akhir=' . $tglRow])
+              : $actionUrl;
+            $todoItems[] = [
+              'waktu' => $fmtWaktu($tglRow, $tr['jam_reg'] ?? ''),
+              'no_rm' => (string)$tr['no_rkm_medis'],
+              'nm_pasien' => (string)$tr['nm_pasien'],
+              'unit_dpjp' => $role === 'paramedis' ? (string)$tr['nm_poli'] : ((string)$tr['nm_poli'] . ' / ' . (string)$tr['nm_dokter']),
+              'missing' => $miss,
+              'sla_text' => $sla['text'],
+              'sla_tone' => $sla['tone'],
+              'action_label' => 'Lengkapi',
+              'action_url' => $rowUrl,
+            ];
+          }
+        } catch (\Throwable $e) {
+        }
+
+        $pendingCount = ($role === 'paramedis') ? $paramedisBelum : max($belumLengkap, count($todoItems));
+        $panel = [
+          'mode' => 'todo_list',
+          'tab_label' => 'To-Do RME & SATUSEHAT',
+          'pending_badge' => $pendingCount,
+          'subtitle' => 'Daftar prioritas pasien (' . $winLabel . ') yang RME/SATUSEHAT-nya belum lengkap (kunjungan terlama diurutkan teratas).',
+          'items' => $todoItems,
+          'empty_text' => 'Luar biasa! Seluruh kunjungan pada ' . $scopeLabel . ' (' . $winLabel . ') sudah lengkap 100%.',
+        ];
+      }
+
+      // Hitung angka progres utama untuk banner
+      $corePending = ($role === 'paramedis') ? $paramedisBelum : $belumLengkap;
+      $coreKemarin = ($role === 'paramedis') ? $paramedisKemarin : $kemarinBelum;
+      $doneCore = max(0, $total - $corePending);
+      $pctCore = round(($doneCore / $total) * 100, 1);
+
+      $allClear = ($role === 'paramedis')
+        ? ($paramedisBelum <= 0)
+        : ($belumLengkap <= 0 && $belumTtv <= 0 && $belumIcd9 <= 0 && $belumSs <= 0 && $radBelumExpAll <= 0);
+
+      if ($allClear) {
+        $streakBadge = $streakDays >= 2
+          ? ('Konsisten 100%: ' . $streakDays . ' hari berturut-turut')
+          : 'Target 100% Tercapai';
+        return [
+          'reminder' => [
+            'tone' => 'ok',
+            'title' => 'RME & SATUSEHAT 100% Lengkap (' . $winLabel . ')',
+            'message' => 'Seluruh ' . number_format($total, 0, ',', '.') . ' kunjungan pada ' . $scopeLabel . ' sudah lengkap RME dan siap/terkirim ke SATUSEHAT. Pertahankan!',
+            'pct' => 100.0,
+            'done_count' => $total,
+            'total_count' => $total,
+            'pending_count' => 0,
+            'streak_days' => $streakDays,
+            'sla_badge' => $streakBadge,
+            'chips' => [],
+            'action_label' => $actionLabel,
+            'action_url' => $actionUrl,
+            'secondary_action_label' => $secondaryLabel,
+            'secondary_action_url' => $secondaryUrl,
+            'has_panel' => ($panel !== null),
+          ],
+          'panel' => $panel,
+        ];
+      }
+
+      $chips = [];
+      if ($role === 'paramedis') {
+        if ($belumTtv > 0) $chips[] = ['label' => 'Belum SOAP/TTV', 'count' => $belumTtv, 'tone' => 'danger'];
+        if ($nikInvalid > 0) $chips[] = ['label' => 'NIK belum 16 digit', 'count' => $nikInvalid, 'tone' => 'warn'];
+      } else {
+        if ($belumSoap > 0) $chips[] = ['label' => 'Belum SOAP', 'count' => $belumSoap, 'tone' => 'danger'];
+        if ($belumTtv > 0 && $belumTtv !== $belumSoap) $chips[] = ['label' => 'TTV Kosong', 'count' => $belumTtv, 'tone' => 'warn'];
+        if ($belumIcd10 > 0) $chips[] = ['label' => 'Belum ICD-10', 'count' => $belumIcd10, 'tone' => 'danger'];
+        if ($belumIcd9 > 0) $chips[] = ['label' => 'Belum ICD-9-CM', 'count' => $belumIcd9, 'tone' => 'warn'];
+        if ($belumSs > 0) $chips[] = ['label' => 'Belum Terkirim SATUSEHAT', 'count' => $belumSs, 'tone' => 'info'];
+        if ($radBelumExpAll > 0) $chips[] = ['label' => 'Radiologi Belum Expertise', 'count' => $radBelumExpAll, 'tone' => 'danger'];
+      }
+
+      $urgentStr = $coreKemarin > 0
+        ? (' (' . $coreKemarin . ' kunjungan hari sebelumnya mendekati/melewati batas 1x24 jam!)')
+        : ($isNearClosing
+          ? ' (menjelang jam pulang, lengkapi sebelum selesai dinas hari ini).'
+          : ' (target 100% pengisian RME & kirim SATUSEHAT dalam 1x24 jam).');
+
+      $slaBadge = $coreKemarin > 0
+        ? ('Kritis: ' . $coreKemarin . ' kunjungan hampir/lewat 24 jam')
+        : ($isNearClosing ? 'Menjelang Jam Pulang (Target Selesai Hari Ini)' : 'Target 100% dalam 1x24 Jam');
+
+      $mainCount = ($role === 'paramedis') ? $paramedisBelum : max($belumLengkap, $belumSs);
       return [
-        'tone' => $kemarinBelum > 0 ? 'danger' : 'warn',
-        'title' => 'Pengingat Kelengkapan RME (2 Hari Terakhir)',
-        'message' => 'Ada ' . number_format($belumLengkap, 0, ',', '.') . ' kunjungan pada ' . $scopeLabel . ' yang RME-nya belum lengkap' . $detailStr . $urgentStr,
-        'action_label' => $actionLabel,
-        'action_url' => $actionUrl,
+        'reminder' => [
+          'tone' => ($coreKemarin > 0 || $radBelumExpAll > 0 || $isNearClosing) ? 'danger' : 'warn',
+          'title' => 'Pengingat Pengisian RME & SATUSEHAT (' . $winLabel . ')',
+          'message' => 'Ada ' . number_format($mainCount, 0, ',', '.') . ' kunjungan pada ' . $scopeLabel . ' yang perlu dilengkapi agar data RME & SATUSEHAT terpenuhi 100%' . $urgentStr,
+          'pct' => $pctCore,
+          'done_count' => $doneCore,
+          'total_count' => $total,
+          'pending_count' => $corePending,
+          'streak_days' => $streakDays,
+          'sla_badge' => $slaBadge,
+          'chips' => $chips,
+          'action_label' => $actionLabel,
+          'action_url' => $actionUrl,
+          'secondary_action_label' => $secondaryLabel,
+          'secondary_action_url' => $secondaryUrl,
+          'has_panel' => ($panel !== null),
+        ],
+        'panel' => $panel,
       ];
     } catch (\Throwable $e) {
-      return null;
+      return ['reminder' => null, 'panel' => null];
     }
+  }
+
+  /**
+   * Ringkasan cepat 5 modul SATUSEHAT terendah bulan berjalan (untuk Admin / Manajemen / Rekam Medis).
+   */
+  protected function _buildSatusehatLowestModules(\PDO $pdo, string $today): array
+  {
+    $monthStart = substr($today, 0, 7) . '-01';
+    $bulanMap = [
+      '01' => 'Januari', '02' => 'Februari', '03' => 'Maret', '04' => 'April',
+      '05' => 'Mei', '06' => 'Juni', '07' => 'Juli', '08' => 'Agustus',
+      '09' => 'September', '10' => 'Oktober', '11' => 'November', '12' => 'Desember',
+    ];
+    $periodLabel = ($bulanMap[substr($today, 5, 2)] ?? substr($today, 5, 2)) . ' ' . substr($today, 0, 4);
+    $modules = [];
+
+    try {
+      $stCore = $pdo->prepare("
+        SELECT
+          COUNT(*) AS total_v,
+          SUM(CASE WHEN COALESCE(ss.id_encounter, '') != '' THEN 1 ELSE 0 END) AS enc_ok,
+          SUM(CASE WHEN COALESCE(ss.id_observation_ttvtensi, '') != ''
+                     OR COALESCE(ss.id_observation_ttvnadi, '') != ''
+                     OR COALESCE(ss.id_observation_ttvrespirasi, '') != ''
+                     OR COALESCE(ss.id_observation_ttvsuhu, '') != ''
+                     OR COALESCE(ss.id_observation_ttvspo2, '') != ''
+                   THEN 1 ELSE 0 END) AS obs_ok,
+          SUM(CASE WHEN COALESCE(ss.id_condition, '') != '' THEN 1 ELSE 0 END) AS cond_ok,
+          SUM(CASE WHEN COALESCE(ss.id_procedure, '') != '' THEN 1 ELSE 0 END) AS proc_ok,
+          SUM(CASE WHEN COALESCE(ss.id_composition, '') != '' THEN 1 ELSE 0 END) AS comp_ok
+        FROM reg_periksa r
+        LEFT JOIN mlite_satu_sehat_response ss ON ss.no_rawat = r.no_rawat
+        WHERE r.tgl_registrasi BETWEEN ? AND ?
+          AND r.stts != 'Batal'
+          AND r.status_bayar = 'Sudah Bayar'
+      ");
+      $stCore->execute([$monthStart, $today]);
+      $c = $stCore->fetch(\PDO::FETCH_ASSOC) ?: [];
+      $totV = (int)($c['total_v'] ?? 0);
+
+      if ($totV > 0) {
+        $modules[] = ['label' => 'Data Kunjungan', 'code' => 'Encounter', 'sent' => (int)($c['enc_ok'] ?? 0), 'den' => $totV, 'hint' => 'Closing kasir & NIK pasien/dokter valid'];
+        $modules[] = ['label' => 'Tanda Vital', 'code' => 'Observation', 'sent' => (int)($c['obs_ok'] ?? 0), 'den' => $totV, 'hint' => 'Isi Tensi/Nadi/Suhu/RR di SOAP'];
+        $modules[] = ['label' => 'Diagnosis ICD-10', 'code' => 'Condition', 'sent' => (int)($c['cond_ok'] ?? 0), 'den' => $totV, 'hint' => 'Input ICD-10 di menu Dokter'];
+        $modules[] = ['label' => 'Tindakan ICD-9-CM', 'code' => 'Procedure', 'sent' => (int)($c['proc_ok'] ?? 0), 'den' => $totV, 'hint' => 'Input ICD-9-CM di menu Dokter'];
+        $modules[] = ['label' => 'Resume Medis', 'code' => 'Composition', 'sent' => (int)($c['comp_ok'] ?? 0), 'den' => $totV, 'hint' => 'Lengkapi SOAP, Diagnosis & Tindakan'];
+
+        // Encounter finished (opsional bila tabel tersedia)
+        try {
+          $stFin = $pdo->prepare("
+            SELECT COUNT(DISTINCT r.no_rawat)
+            FROM reg_periksa r
+            JOIN mlite_satu_sehat_encounter_status es ON es.no_rawat = r.no_rawat AND es.encounter_status = 'finished'
+            WHERE r.tgl_registrasi BETWEEN ? AND ?
+              AND r.stts != 'Batal'
+              AND r.status_bayar = 'Sudah Bayar'
+          ");
+          $stFin->execute([$monthStart, $today]);
+          $finOk = (int)$stFin->fetchColumn();
+          $modules[] = ['label' => 'Kunjungan Selesai', 'code' => 'Encounter finished', 'sent' => $finOk, 'den' => $totV, 'hint' => 'Otomatis setelah Diagnosis terkirim'];
+        } catch (\Throwable $e) {
+        }
+      }
+
+      // Farmasi bulan ini (MedicationRequest & MedicationDispense)
+      try {
+        $stMed = $pdo->prepare("
+          SELECT
+            COUNT(DISTINCT r.no_rawat) AS med_den,
+            COUNT(DISTINCT CASE WHEN COALESCE(ss.id_medication_request, '') != '' THEN r.no_rawat END) AS req_ok,
+            COUNT(DISTINCT CASE WHEN COALESCE(ss.id_medication_dispense, '') != '' THEN r.no_rawat END) AS disp_ok
+          FROM reg_periksa r
+          JOIN resep_obat ro ON ro.no_rawat = r.no_rawat
+          LEFT JOIN mlite_satu_sehat_response ss ON ss.no_rawat = r.no_rawat
+          WHERE r.tgl_registrasi BETWEEN ? AND ?
+            AND r.stts != 'Batal'
+            AND r.status_bayar = 'Sudah Bayar'
+        ");
+        $stMed->execute([$monthStart, $today]);
+        $m = $stMed->fetch(\PDO::FETCH_ASSOC) ?: [];
+        $mDen = (int)($m['med_den'] ?? 0);
+        if ($mDen > 0) {
+          $modules[] = ['label' => 'Peresepan Obat', 'code' => 'MedicationRequest', 'sent' => (int)($m['req_ok'] ?? 0), 'den' => $mDen, 'hint' => 'Pastikan obat ter-mapping KFA'];
+          $modules[] = ['label' => 'Penyerahan Obat', 'code' => 'MedicationDispense', 'sent' => (int)($m['disp_ok'] ?? 0), 'den' => $mDen, 'hint' => 'Klik penyerahan obat di Apotek'];
+        }
+      } catch (\Throwable $e) {
+      }
+
+      // Radiologi & Lab PK (ImagingStudy & DiagnosticReport — pembagi jujur mengikuti Kemenkes: seluruh Radiologi + Lab PK)
+      $diagDen = 0;
+      $diagSent = 0;
+      try {
+        $stRad = $pdo->prepare("
+          SELECT
+            COUNT(DISTINCT r.no_rawat) AS rad_den,
+            COUNT(DISTINCT CASE WHEN COALESCE(ss.id_imaging_study, '') != '' THEN r.no_rawat END) AS img_ok,
+            COUNT(DISTINCT CASE WHEN COALESCE(ss.id_rad_diagnostic, '') != '' THEN r.no_rawat END) AS rad_diag_ok
+          FROM reg_periksa r
+          JOIN periksa_radiologi pr ON pr.no_rawat = r.no_rawat
+          LEFT JOIN mlite_satu_sehat_response ss ON ss.no_rawat = r.no_rawat
+          WHERE r.tgl_registrasi BETWEEN ? AND ?
+            AND r.stts != 'Batal'
+            AND r.status_bayar = 'Sudah Bayar'
+        ");
+        $stRad->execute([$monthStart, $today]);
+        $rd = $stRad->fetch(\PDO::FETCH_ASSOC) ?: [];
+        $rDen = (int)($rd['rad_den'] ?? 0);
+        if ($rDen > 0) {
+          $modules[] = ['label' => 'Foto Radiologi', 'code' => 'ImagingStudy', 'sent' => (int)($rd['img_ok'] ?? 0), 'den' => $rDen, 'hint' => 'Pastikan foto DICOM masuk Mini PACS'];
+          $diagDen += $rDen;
+          $diagSent += (int)($rd['rad_diag_ok'] ?? 0);
+        }
+      } catch (\Throwable $e) {
+      }
+
+      try {
+        $stLab = $pdo->prepare("
+          SELECT
+            COUNT(DISTINCT r.no_rawat) AS lab_den,
+            COUNT(DISTINCT CASE WHEN COALESCE(ss.id_lab_pk_diagnostic, '') != '' THEN r.no_rawat END) AS lab_diag_ok
+          FROM reg_periksa r
+          JOIN periksa_lab pl ON pl.no_rawat = r.no_rawat AND pl.kategori = 'PK'
+          LEFT JOIN mlite_satu_sehat_response ss ON ss.no_rawat = r.no_rawat
+          WHERE r.tgl_registrasi BETWEEN ? AND ?
+            AND r.stts != 'Batal'
+            AND r.status_bayar = 'Sudah Bayar'
+        ");
+        $stLab->execute([$monthStart, $today]);
+        $lb = $stLab->fetch(\PDO::FETCH_ASSOC) ?: [];
+        $lDen = (int)($lb['lab_den'] ?? 0);
+        if ($lDen > 0) {
+          $diagDen += $lDen;
+          $diagSent += (int)($lb['lab_diag_ok'] ?? 0);
+        }
+      } catch (\Throwable $e) {
+      }
+
+      if ($diagDen > 0) {
+        $modules[] = ['label' => 'Laporan Hasil Penunjang', 'code' => 'DiagnosticReport', 'sent' => $diagSent, 'den' => $diagDen, 'hint' => 'Isi expertise Radiologi & nilai Lab PK'];
+      }
+    } catch (\Throwable $e) {
+    }
+
+    $readyCount = 0;
+    foreach ($modules as &$mod) {
+      $den = max(1, (int)$mod['den']);
+      $sent = min($den, max(0, (int)$mod['sent']));
+      $mod['sent'] = $sent;
+      $mod['pct'] = round(($sent / $den) * 100, 1);
+      if ($mod['pct'] >= 95.0) {
+        $readyCount++;
+      }
+    }
+    unset($mod);
+
+    usort($modules, function ($a, $b) {
+      if ($a['pct'] !== $b['pct']) return $a['pct'] <=> $b['pct'];
+      return $b['den'] <=> $a['den'];
+    });
+
+    return [
+      'period_label' => $periodLabel,
+      'active_count' => count($modules),
+      'ready_count' => $readyCount,
+      'modules' => array_slice($modules, 0, 5),
+    ];
   }
 
 }

@@ -29,36 +29,55 @@
         <div class="row" style="margin-bottom: 12px;">
           <div class="col-md-12">
             <input type="hidden" id="active_unit_od" name="unit_od" value="{?=isset_or($rawat_jalan.unit_od, 'OD')?}">
+            <input type="hidden" id="active_status_periksa" value="{?=isset_or($rawat_jalan.status_periksa_aktif)?}">
             <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:8px 12px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px;">
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
               {if: isset_or($rawat_jalan.od_unit_locked, '0') == '1'}
-              <div>
                 <span class="label {if: isset_or($rawat_jalan.unit_od) == 'ODI'}label-info{else}label-primary{/if}" style="font-size:12px; padding:5px 10px; display:inline-block;">
                   <i class="fa {if: isset_or($rawat_jalan.unit_od) == 'ODI'}fa-graduation-cap{else}fa-hospital-o{/if}"></i>
                   Unit Aktif: {?=isset_or($rawat_jalan.od_locked_label, 'OD Utama (OD)')?}
                 </span>
-              </div>
-              <small class="text-muted hidden-xs">
-                <i class="fa fa-lock"></i> Tampilan otomatis disesuaikan dengan hak akses unit akun Anda.
-              </small>
               {else}
-              <div class="btn-group btn-group-sm" role="group" aria-label="Pilih Unit Oral Diagnostic">
-                <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'OD'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="OD">
-                  <i class="fa fa-hospital-o"></i> OD Utama (OD)
-                </button>
-                <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'ODI'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="ODI">
-                  <i class="fa fa-graduation-cap"></i> OD Integrasi / Coass (ODI)
-                </button>
-                <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'ALL'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="ALL">
-                  <i class="fa fa-th-list"></i> Semua OD
+                <div class="btn-group btn-group-sm" role="group" aria-label="Pilih Unit Oral Diagnostic">
+                  <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'OD'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="OD">
+                    <i class="fa fa-hospital-o"></i> OD Utama (OD)
+                  </button>
+                  <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'ODI'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="ODI">
+                    <i class="fa fa-graduation-cap"></i> OD Integrasi / Coass (ODI)
+                  </button>
+                  <button type="button" class="btn {if: isset_or($rawat_jalan.unit_od, 'OD') == 'ALL'}btn-primary active{else}btn-default{/if} btn-od-unit-tab" data-unit="ALL">
+                    <i class="fa fa-th-list"></i> Semua OD
+                  </button>
+                </div>
+              {/if}
+                <div id="od_integrasi_filter_wrap" style="display:{if: isset_or($rawat_jalan.unit_od, 'OD') == 'OD'}none{else}inline-flex{/if}; align-items:center; gap:6px; padding-left:8px; border-left:1px solid #cbd5e1;">
+                  <label for="filter_poli_integrasi" style="margin:0; font-size:12px; font-weight:600; color:#334155; white-space:nowrap;">
+                    <i class="fa fa-filter" style="color:#0f766e;"></i> Poli Integrasi:
+                  </label>
+                  <select id="filter_poli_integrasi" name="poli_integrasi" class="form-control input-sm" style="min-width:205px; height:30px; font-size:12px; border-radius:6px;">
+                    <option value=""{if: isset_or($rawat_jalan.filter_poli_integrasi) == ''} selected{/if}>Semua Poli Integrasi</option>
+                    <option value="__BELUM__"{if: isset_or($rawat_jalan.filter_poli_integrasi) == '__BELUM__'} selected{/if}>Belum Dirujuk ke Integrasi</option>
+                    <option value="__SUDAH__"{if: isset_or($rawat_jalan.filter_poli_integrasi) == '__SUDAH__'} selected{/if}>Sudah Dirujuk (Semua)</option>
+                    {loop: $rawat_jalan.poli_integrasi_list}
+                    <option value="{?=isset_or($value.kd_poli)?}"{if: isset_or($rawat_jalan.filter_poli_integrasi) == $value.kd_poli} selected{/if}>{?=isset_or($value.nm_poli)?}</option>
+                    {/loop}
+                  </select>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:8px;">
+                {if: isset_or($rawat_jalan.od_unit_locked, '0') == '1'}
+                <small class="text-muted hidden-xs">
+                  <i class="fa fa-lock"></i> Tampilan otomatis disesuaikan dengan hak akses unit akun Anda.
+                </small>
+                {else}
+                <small class="text-muted hidden-xs hidden-sm" id="od_unit_hint">
+                  <i class="fa fa-info-circle"></i> Pasien baru Coass didaftarkan di tab <strong>OD Integrasi (ODI)</strong>.
+                </small>
+                {/if}
+                <button type="button" id="btn_toggle_od_guide" class="btn btn-xs btn-default" style="border-color:#cbd5e1; color:#1e40af; background:#eff6ff; font-weight:600;" title="Tampilkan atau sembunyikan panduan perubahan alur Oral Diagnostic">
+                  <i class="fa fa-book"></i> <span>Sembunyikan Panduan Alur OD</span>
                 </button>
               </div>
-              <small class="text-muted hidden-xs" id="od_unit_hint">
-                <i class="fa fa-info-circle"></i> Pasien baru Coass didaftarkan di tab <strong>OD Integrasi (ODI)</strong> agar tidak bercampur dengan OD Utama.
-              </small>
-              {/if}
-              <button type="button" id="btn_toggle_od_guide" class="btn btn-xs btn-default" style="border-color:#cbd5e1; color:#1e40af; background:#eff6ff; font-weight:600;" title="Tampilkan atau sembunyikan panduan perubahan alur Oral Diagnostic">
-                <i class="fa fa-book"></i> <span>Sembunyikan Panduan Alur OD</span>
-              </button>
             </div>
             <div id="od_workflow_guide" style="margin-top:8px; padding:9px 13px; background:#f0f9ff; border:1px solid #bae6fd; border-left:4px solid #0284c7; border-radius:6px; font-size:12px; color:#0c4a6e; line-height:1.5;">
               <div style="font-weight:700; margin-bottom:3px; color:#0369a1;">
@@ -119,6 +138,18 @@
     </div>
   </div>
 </div>
+<style>
+  #od_integrasi_filter_wrap .selectator_element {
+    min-width: 215px !important;
+    min-height: 30px !important;
+    padding: 4px 28px 4px 10px !important;
+    border-radius: 6px !important;
+    font-size: 12px !important;
+  }
+  #od_integrasi_filter_wrap .selectator_options {
+    z-index: 1050 !important;
+  }
+</style>
 <script type="text/javascript">
    $(function () {
        $('.periode_rawat_jalan').datetimepicker({

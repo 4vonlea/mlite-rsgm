@@ -210,7 +210,9 @@
           </td>
           <td style="white-space: nowrap;">
             <a href="#soap" data-no_rawat="{$value.no_rawat}" data-no_rkm_medis="{$value.no_rkm_medis}" data-nm_pasien="{$value.nm_pasien}" data-umur="{$value.umurdaftar} {$value.sttsumur}" data-tgl_registrasi="{$value.tgl_registrasi}" data-stts_daftar="{$value.stts_daftar}" data-status_poli="{$value.status_poli}" style="text-decoration:none;display:inline-flex;flex-wrap:wrap;gap:3px;">
-              {if: isset_or($value.rme_ttv) == '1'}
+              {if: isset_or($value.rme_penunjang) == '1'}
+                <span class="label label-default" style="font-size:9.5px;padding:2px 5px;font-weight:600;background:#e2e8f0;color:#475569;" title="Unit penunjang non-SOAP (tidak wajib SOAP/TTV poli)">Penunjang</span>
+              {elseif: isset_or($value.rme_ttv) == '1'}
                 <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="SOAP &amp; Tanda Vital sudah diisi"><i class="fa fa-check"></i> TTV</span>
               {elseif: isset_or($value.rme_soap) == '1'}
                 <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="SOAP ada, tetapi Tanda Vital (Tensi/Nadi/Suhu/RR) masih kosong">TTV Kosong</span>

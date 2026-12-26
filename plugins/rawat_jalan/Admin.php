@@ -1113,8 +1113,9 @@ class Admin extends AdminModule
         if($status_periksa == 'lunas') {
           $sql .= " AND reg_periksa.status_bayar = 'Sudah Bayar'";
         }
+        $penunjangExcludeSql = \Systems\Lib\RmePoliHelper::buildExcludeSql($this->db()->pdo(), 'reg_periksa.kd_poli');
         if($status_periksa == 'belum_rme') {
-          $sql .= " AND reg_periksa.stts != 'Batal' AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = reg_periksa.no_rawat AND (TRIM(COALESCE(pr.tensi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.nadi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.suhu_tubuh,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.respirasi,'')) NOT IN ('','-'))))";
+          $sql .= " AND reg_periksa.stts != 'Batal'{$penunjangExcludeSql} AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = reg_periksa.no_rawat AND (TRIM(COALESCE(pr.tensi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.nadi,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.suhu_tubuh,'')) NOT IN ('','-') OR TRIM(COALESCE(pr.respirasi,'')) NOT IN ('','-'))))";
         }
 
         $stmt = $this->db()->pdo()->prepare($sql);
@@ -1171,15 +1172,17 @@ class Admin extends AdminModule
           }
 
           $nr = $row['no_rawat'];
+          $isPenunjang = \Systems\Lib\RmePoliHelper::isPenunjangPoli((string)($row['kd_poli'] ?? ''), (string)($row['nm_poli'] ?? ''));
           $hasSoap = !empty($rjSoapSet[$nr]);
           $hasTtv = !empty($rjTtvSet[$nr]);
           $nikDigits = preg_replace('/\D+/', '', (string) isset_or($row['no_ktp'], ''));
           $nikOk = (strlen($nikDigits) === 16);
+          $row['rme_penunjang'] = $isPenunjang ? '1' : '0';
           $row['rme_soap'] = $hasSoap ? '1' : '0';
           $row['rme_ttv'] = $hasTtv ? '1' : '0';
           $row['rme_nik_ok'] = $nikOk ? '1' : '0';
           if (($row['stts'] ?? '') !== 'Batal') {
-            if (!$hasTtv) $rjBelumTtvCount++;
+            if (!$isPenunjang && !$hasTtv) $rjBelumTtvCount++;
             if (!$nikOk) $rjNikInvalidCount++;
           }
 

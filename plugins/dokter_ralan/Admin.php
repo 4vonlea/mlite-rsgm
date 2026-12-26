@@ -157,8 +157,9 @@ class Admin extends AdminModule
         if($status_periksa == 'lunas') {
           $sql .= " AND reg_periksa.status_bayar = 'Sudah Bayar'";
         }
+        $penunjangExcludeSql = \Systems\Lib\RmePoliHelper::buildExcludeSql($this->db()->pdo(), 'reg_periksa.kd_poli');
         if($status_periksa == 'belum_rme') {
-          $sql .= " AND reg_periksa.stts != 'Batal' AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = reg_periksa.no_rawat) OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = reg_periksa.no_rawat))";
+          $sql .= " AND reg_periksa.stts != 'Batal'{$penunjangExcludeSql} AND (NOT EXISTS (SELECT 1 FROM pemeriksaan_ralan pr WHERE pr.no_rawat = reg_periksa.no_rawat) OR NOT EXISTS (SELECT 1 FROM diagnosa_pasien dp WHERE dp.no_rawat = reg_periksa.no_rawat))";
         }
 
         $stmt = $this->db()->pdo()->prepare($sql);
@@ -218,20 +219,22 @@ class Admin extends AdminModule
         $nowTs = time();
         foreach ($rows as $row) {
           $nr = (string)$row['no_rawat'];
+          $isPenunjang = \Systems\Lib\RmePoliHelper::isPenunjangPoli((string)($row['kd_poli'] ?? ''), (string)($row['nm_poli'] ?? ''));
           $hasSoap = !empty($soap_done_map[$nr]);
           $hasIcd10 = !empty($icd10_done_map[$nr]);
           $hasIcd9 = !empty($icd9_done_map[$nr]);
           $hasSs = !empty($ss_done_map[$nr]);
           $isBatal = (strtolower(trim((string)($row['stts'] ?? ''))) === 'batal');
-          $rmeLengkap = ($hasSoap && $hasIcd10);
+          $rmeLengkap = $isPenunjang || ($hasSoap && $hasIcd10);
           $regTs = strtotime(($row['tgl_registrasi'] ?? date('Y-m-d')) . ' ' . ($row['jam_reg'] ?? '00:00:00')) ?: $nowTs;
-          $isOverdue24 = (!$isBatal && !$rmeLengkap && ($nowTs - $regTs) > 86400);
-          if (!$isBatal && !$rmeLengkap) {
+          $isOverdue24 = (!$isBatal && !$isPenunjang && !$rmeLengkap && ($nowTs - $regTs) > 86400);
+          if (!$isBatal && !$isPenunjang && !$rmeLengkap) {
             $rme_belum_count++;
           }
 
           $row['potensi_prb'] = isset($prb_map[$nr]) ? $prb_map[$nr] : '';
           $row['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), (string)$row['kd_poli'], (string)$row['no_reg']);
+          $row['rme_penunjang'] = $isPenunjang ? '1' : '0';
           $row['rme_soap'] = $hasSoap ? '1' : '0';
           $row['rme_icd10'] = $hasIcd10 ? '1' : '0';
           $row['rme_icd9'] = $hasIcd9 ? '1' : '0';

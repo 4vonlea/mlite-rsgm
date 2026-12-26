@@ -947,7 +947,7 @@
                         </select>
                     </div>
                     <div class="lk-filter-actions">
-                        <button type="submit" class="lk-btn-primary">
+                        <button type="submit" class="lk-btn-primary" onclick="document.getElementById('exportInput').value='';">
                             <i class="fa fa-filter" aria-hidden="true"></i> Tampilkan
                         </button>
                         <div class="btn-group">
@@ -1673,6 +1673,8 @@
                                         {/if}
                                         {if: $value.rm_status == 'lengkap'}
                                         <span class="lk-status-badge lk-badge-green">RM Lengkap</span>
+                                        {elseif: $value.rm_status == 'penunjang'}
+                                        <span class="lk-status-badge lk-badge-slate">Penunjang</span>
                                         {/if}
                                         {if: $value.sla_status == 'tepat_waktu'}
                                         <span class="lk-status-badge lk-badge-green" title="RME diisi tepat waktu">{$value.sla_label}</span>
@@ -1764,6 +1766,9 @@
         function submitExport(val) {
             $('#exportInput').val(val);
             $('#formLaporanKunjungan').submit();
+            setTimeout(function () {
+                $('#exportInput').val('');
+            }, 300);
         }
     </script>
 </article>

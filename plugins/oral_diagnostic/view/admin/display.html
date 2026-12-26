@@ -259,8 +259,9 @@
     var tgl_awal = $('input:text[name=periode_rawat_jalan]').val();
     var tgl_akhir = $('input:text[name=periode_rawat_jalan_akhir]').val();
     var unit_od = $('#active_unit_od').val() || 'OD';
+    var poli_integrasi = (unit_od === 'OD') ? '' : ($('#filter_poli_integrasi').val() || '');
 
-    $.post(url, {cari: cari, tgl_awal: tgl_awal, tgl_akhir: tgl_akhir, unit_od: unit_od} ,function(data) {
+    $.post(url, {cari: cari, tgl_awal: tgl_awal, tgl_akhir: tgl_akhir, unit_od: unit_od, poli_integrasi: poli_integrasi} ,function(data) {
       //window.open(baseURL + '/rawat_jalan/cetakpdf?t=' + mlite.token);
       $("#printModal").modal('show').html('<div style="text-align:center;margin:20px auto;width:90%;height:95%;"><iframe src="' + baseURL + '/oral_diagnostic/cetakpdf?t=' + mlite.token + '" frameborder="no" width="100%" height="100%"></iframe></div>');
     });

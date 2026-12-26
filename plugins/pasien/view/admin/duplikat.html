@@ -607,8 +607,9 @@
         }
         renderPagination(resp.meta || {});
       },
-      error: function () {
-        container.replaceChildren(el('div', 'alert alert-danger', 'Gagal terhubung ke server.'));
+      error: function (xhr) {
+        var msg = (xhr && xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Gagal terhubung ke server.';
+        container.replaceChildren(el('div', 'alert alert-danger', msg));
       }
     });
   }

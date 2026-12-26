@@ -2173,10 +2173,13 @@ class Admin extends AdminModule
             // kunjungan OD/ODI baru yg sudah dipisah 2 no_rawat cukup 1 entri SOAP Dokter + 1 Perawat per no_rawat.
             $reg_kd_poli = strtoupper(trim((string)($row['reg_kd_poli'] ?? '')));
             $od_kd_poli = strtoupper(trim((string)($row['od_kd_poli'] ?? ($od_records[$nr]['kd_poli'] ?? ''))));
+            $is_penunjang_poli = \Systems\Lib\RmePoliHelper::isPenunjangPoli($reg_kd_poli, (string)($row['nm_poli'] ?? ''));
             $is_od_split = ($is_od && (in_array($reg_kd_poli, ['OD', 'ODI'], true) || !empty($rujukan_split_map[$nr])));
             $is_od_legacy = ($is_od && !$is_od_split);
 
-            if ($is_od_legacy) {
+            if ($is_penunjang_poli) {
+                $rm_status = 'penunjang';
+            } elseif ($is_od_legacy) {
                 $rm_status = ($dokter_soap_count >= 2 && $perawat_soap_count >= 2 && empty($missing_dokter) && empty($missing_perawat)) ? 'lengkap' : 'tidak';
             } else {
                 $rm_status = (empty($missing_dokter) && empty($missing_perawat)) ? 'lengkap' : 'tidak';
@@ -2192,7 +2195,10 @@ class Admin extends AdminModule
             $sla_base_ts = strtotime($sla_base_str) ?: strtotime($row['tgl_registrasi'] . ' 08:00:00');
             $doc_done_ts = $latest_dokter_exam[$nr] ?? ($earliest_exam[$nr]['timestamp'] ?? null);
 
-            if ($rm_status === 'lengkap') {
+            if ($is_penunjang_poli) {
+                $sla_status = 'penunjang';
+                $sla_label = 'Penunjang';
+            } elseif ($rm_status === 'lengkap') {
                 if ($doc_done_ts !== null && ($doc_done_ts - $sla_base_ts) <= $sla_limit_sec) {
                     $sla_status = 'tepat_waktu';
                     $sla_label = 'Tepat (' . $sla_hours . 'j)';
@@ -2231,7 +2237,9 @@ class Admin extends AdminModule
 
             // Pre-render HTML for missing doctor items
             $dokter_soap_info = '';
-            if ($is_od_legacy && $dokter_soap_count < 2) {
+            if ($is_penunjang_poli) {
+                $dokter_soap_info = '<div style="color: #64748b;"><i class="fa fa-info-circle"></i> Unit Penunjang (tidak wajib SOAP/ICD-10 poli)</div>';
+            } elseif ($is_od_legacy && $dokter_soap_count < 2) {
                 $dokter_soap_info = '<div style="margin-bottom: 5px;"><strong>Dokter:</strong><ul style="margin: 0; padding-left: 12px; color: #f43f5e; list-style-type: square;">';
                 $dokter_soap_info .= '<li>SOAP Dokter OD/Poli: ' . $dokter_soap_count . '/2 entri</li>';
                 $dokter_soap_info .= '</ul></div>';
@@ -2247,7 +2255,9 @@ class Admin extends AdminModule
 
             // Pre-render HTML for missing perawat items
             $perawat_soap_info = '';
-            if ($is_od_legacy && $perawat_soap_count < 2) {
+            if ($is_penunjang_poli) {
+                $perawat_soap_info = '';
+            } elseif ($is_od_legacy && $perawat_soap_count < 2) {
                 $perawat_soap_info = '<div><strong>Perawat:</strong><ul style="margin: 0; padding-left: 12px; color: #f43f5e; list-style-type: square;">';
                 $perawat_soap_info .= '<li>SOAP Perawat OD/Poli: ' . $perawat_soap_count . '/2 entri</li>';
                 $perawat_soap_info .= '</ul></div>';
@@ -2313,6 +2323,7 @@ class Admin extends AdminModule
         $ss_parsial = 0;
         $ss_belum = 0;
         $total_kunjungan = count($pasien_list);
+        $total_kunjungan_klinis = 0;
         $poli_breakdown = [];
         $dokter_breakdown = [];
 
@@ -2325,6 +2336,19 @@ class Admin extends AdminModule
                     $lebih_60++;
                 }
             }
+            if ($p['satusehat_status'] === 'lengkap') {
+                $ss_lengkap++;
+            } elseif ($p['satusehat_status'] === 'parsial') {
+                $ss_parsial++;
+            } else {
+                $ss_belum++;
+            }
+
+            // Unit penunjang non-SOAP (Lab Dental, Radiologi, Lab Klinik, dll.) tidak masuk denominator kelengkapan RM & SLA poli
+            if ($p['rm_status'] === 'penunjang') {
+                continue;
+            }
+            $total_kunjungan_klinis++;
             if ($p['rm_status'] === 'lengkap') {
                 $rm_lengkap++;
             }
@@ -2334,13 +2358,6 @@ class Admin extends AdminModule
                 $sla_terlambat++;
             } elseif ($p['sla_status'] === 'lewat_batas') {
                 $sla_lewat_batas++;
-            }
-            if ($p['satusehat_status'] === 'lengkap') {
-                $ss_lengkap++;
-            } elseif ($p['satusehat_status'] === 'parsial') {
-                $ss_parsial++;
-            } else {
-                $ss_belum++;
             }
 
             // Calculate per-poliklinik completeness breakdown
@@ -2409,8 +2426,8 @@ class Admin extends AdminModule
         }
 
         $persen_wt = $total_diperiksa > 0 ? round(($kurang_60 / $total_diperiksa) * 100, 2) : 0;
-        $persen_rm = $total_kunjungan > 0 ? round(($rm_lengkap / $total_kunjungan) * 100, 2) : 0;
-        $persen_sla = $total_kunjungan > 0 ? round(($sla_tepat / $total_kunjungan) * 100, 2) : 0;
+        $persen_rm = $total_kunjungan_klinis > 0 ? round(($rm_lengkap / $total_kunjungan_klinis) * 100, 2) : 0;
+        $persen_sla = $total_kunjungan_klinis > 0 ? round(($sla_tepat / $total_kunjungan_klinis) * 100, 2) : 0;
         $persen_ss = $total_kunjungan > 0 ? round(($ss_lengkap / $total_kunjungan) * 100, 2) : 0;
 
         $stats['indikator_mutu'] = [
@@ -2422,16 +2439,16 @@ class Admin extends AdminModule
                 'target' => 80
             ],
             'rekam_medis' => [
-                'total' => $total_kunjungan,
+                'total' => $total_kunjungan_klinis,
                 'lengkap' => $rm_lengkap,
-                'tidak_lengkap' => $total_kunjungan - $rm_lengkap,
+                'tidak_lengkap' => max(0, $total_kunjungan_klinis - $rm_lengkap),
                 'persentase' => $persen_rm,
                 'target' => 100,
                 'breakdown' => $poli_breakdown,
                 'dokter_breakdown' => $dokter_breakdown,
             ],
             'sla_rme' => [
-                'total' => $total_kunjungan,
+                'total' => $total_kunjungan_klinis,
                 'tepat_waktu' => $sla_tepat,
                 'terlambat' => $sla_terlambat,
                 'lewat_batas' => $sla_lewat_batas,
@@ -2521,11 +2538,6 @@ class Admin extends AdminModule
 
         $filename = "Rekap_Kunjungan_" . date('Ymd', strtotime($startDate)) . "_" . date('Ymd', strtotime($endDate)) . "_" . preg_replace('/[^A-Za-z0-9]/', '_', $nama_poli) . ".xls";
 
-        header("Content-Type: application/vnd.ms-excel");
-        header("Content-Disposition: attachment; filename=\"$filename\"");
-        header("Pragma: no-cache");
-        header("Expires: 0");
-
         $where = "WHERE reg_periksa.tgl_registrasi >= '$startDate' AND reg_periksa.tgl_registrasi <= '$endDate' AND reg_periksa.stts <> 'Batal'";
         if (!empty($req_poli_array)) {
             $in_poli = "'" . implode("','", array_map('addslashes', $req_poli_array)) . "'";
@@ -2569,11 +2581,20 @@ class Admin extends AdminModule
             $data_by_date[$row['tgl_registrasi']] = $row;
         }
 
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header("Content-Type: application/vnd.ms-excel; charset=utf-8");
+        header("Content-Disposition: attachment; filename=\"$filename\"");
+        header("Pragma: no-cache");
+        header("Expires: 0");
+
+        echo '<html><head><meta charset="UTF-8"></head><body>';
         echo '<table border="1" cellpadding="3" cellspacing="0">';
         echo '<tr><td colspan="22"><strong>REKAPITULASI SENSUS HARIAN RAWAT JALAN</strong></td></tr>';
         echo '<tr><td colspan="22"><strong>RUMAH SAKIT GIGI DAN MULUT GUSTI HASAN AMAN</strong></td></tr>';
-        echo '<tr><td colspan="22"><strong>PERIODE: ' . $periode . '</strong></td></tr>';
-        echo '<tr><td colspan="22"><strong>Poliklinik: ' . $nama_poli . '</strong></td></tr>';
+        echo '<tr><td colspan="22"><strong>PERIODE: ' . htmlspecialchars($periode) . '</strong></td></tr>';
+        echo '<tr><td colspan="22"><strong>Poliklinik: ' . htmlspecialchars($nama_poli) . '</strong></td></tr>';
         echo '<tr><td colspan="22"></td></tr>';
 
         echo '<tr>';
@@ -2671,7 +2692,7 @@ class Admin extends AdminModule
         echo '<td><strong>0</strong></td>'; // KET
         echo '</tr>';
 
-        echo '</table>';
+        echo '</table></body></html>';
         exit;
     }
 
@@ -2695,11 +2716,6 @@ class Admin extends AdminModule
 
         $filename = "Laporan_Kunjungan_" . date('Ymd_His') . "_" . preg_replace('/[^A-Za-z0-9]/', '_', $nama_poli) . ".xls";
 
-        header("Content-Type: application/vnd.ms-excel");
-        header("Content-Disposition: attachment; filename=\"$filename\"");
-        header("Pragma: no-cache");
-        header("Expires: 0");
-
         $periode_text = date('d/m/Y', strtotime($startDate)) . " - " . date('d/m/Y', strtotime($endDate));
 
         $hari_array = ['Sun' => 'Minggu', 'Mon' => 'Senin', 'Tue' => 'Selasa', 'Wed' => 'Rabu', 'Thu' => 'Kamis', 'Fri' => 'Jumat', 'Sat' => 'Sabtu'];
@@ -2718,7 +2734,6 @@ class Admin extends AdminModule
                 reg_periksa.jam_reg,
                 reg_periksa.kd_poli as reg_kd_poli,
                 reg_periksa.status_lanjut,
-                od.kd_poli as od_kd_poli,
                 pasien.no_rkm_medis,
                 pasien.nm_pasien,
                 pasien.tgl_lahir,
@@ -2857,13 +2872,22 @@ class Admin extends AdminModule
             }
         }
 
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header("Content-Type: application/vnd.ms-excel; charset=utf-8");
+        header("Content-Disposition: attachment; filename=\"$filename\"");
+        header("Pragma: no-cache");
+        header("Expires: 0");
+
+        echo '<html><head><meta charset="UTF-8"></head><body>';
         echo '<table border="1" cellpadding="3" cellspacing="0">';
         echo '<tr><td colspan="18"><strong>REKAPITULASI SENSUS HARIAN</strong></td></tr>';
         echo '<tr><td colspan="18"><strong>RUMAH SAKIT GIGI DAN MULUT GUSTI HASAN AMAN</strong></td></tr>';
         echo '<tr>';
-        echo '<td colspan="3">Hari: ' . $hari_ini . '</td>';
-        echo '<td colspan="7">Poliklinik: ' . $nama_poli . '</td>';
-        echo '<td colspan="8">Periode: ' . $periode_text . '</td>';
+        echo '<td colspan="3">Hari: ' . htmlspecialchars($hari_ini) . '</td>';
+        echo '<td colspan="7">Poliklinik: ' . htmlspecialchars($nama_poli) . '</td>';
+        echo '<td colspan="8">Periode: ' . htmlspecialchars($periode_text) . '</td>';
         echo '</tr>';
 
         echo '<tr>';
@@ -2909,28 +2933,28 @@ class Admin extends AdminModule
             }
 
             echo '<tr>';
-            echo '<td valign="top">' . $tgl_kunjungan . '</td>';
+            echo '<td valign="top">' . htmlspecialchars($tgl_kunjungan) . '</td>';
             echo '<td valign="top" align="center">' . $no++ . '</td>';
-            echo '<td valign="top" align="center" style="mso-number-format:\'@\';">' . $row['no_rkm_medis'] . '</td>';
-            echo '<td valign="top">' . $row['nm_pasien'] . '</td>';
-            echo '<td valign="top" align="center">' . $tgl_lahir . '</td>';
-            echo '<td valign="top" align="center">' . $row['umur'] . '</td>';
-            echo '<td valign="top">' . $jk . '</td>';
-            echo '<td valign="top">' . $row['alamat'] . '</td>';
-            echo '<td valign="top">' . $row['nm_poli'] . '</td>';
-            echo '<td valign="top">' . strtolower($row['stts_daftar']) . '</td>';
-            echo '<td valign="top" align="center">' . strtolower($row['status_poli']) . '</td>';
+            echo '<td valign="top" align="center" style="mso-number-format:\'@\';">' . htmlspecialchars((string) $row['no_rkm_medis']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['nm_pasien']) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars($tgl_lahir) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars((string) $row['umur']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars($jk) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['alamat']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['nm_poli']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars(strtolower((string) $row['stts_daftar'])) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars(strtolower((string) $row['status_poli'])) . '</td>';
             echo '<td valign="top">' . nl2br(htmlspecialchars($diagnosa)) . '</td>';
             echo '<td valign="top">' . nl2br(htmlspecialchars($tindakan)) . '</td>';
-            echo '<td valign="top">' . $row['nm_dokter'] . '</td>';
-            echo '<td valign="top">' . $perawat . '</td>';
-            echo '<td valign="top" align="center">' . $coass . '</td>';
-            echo '<td valign="top" align="center">' . $pembayaran . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['nm_dokter']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars($perawat) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars($coass) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars((string) $pembayaran) . '</td>';
             echo '<td valign="top">' . nl2br(htmlspecialchars($catatan)) . '</td>';
             echo '</tr>';
         }
 
-        echo '</table>';
+        echo '</table></body></html>';
         exit;
     }
 
@@ -2953,11 +2977,6 @@ class Admin extends AdminModule
         }
 
         $filename = "Data_Wilayah_" . date('Ymd_His') . "_" . preg_replace('/[^A-Za-z0-9]/', '_', $nama_poli) . ".xls";
-
-        header("Content-Type: application/vnd.ms-excel");
-        header("Content-Disposition: attachment; filename=\"$filename\"");
-        header("Pragma: no-cache");
-        header("Expires: 0");
 
         $periode_text = date('d/m/Y', strtotime($startDate)) . " - " . date('d/m/Y', strtotime($endDate));
 
@@ -2997,12 +3016,21 @@ class Admin extends AdminModule
 
         $results = $pdo->query($query)->fetchAll(\PDO::FETCH_ASSOC);
 
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header("Content-Type: application/vnd.ms-excel; charset=utf-8");
+        header("Content-Disposition: attachment; filename=\"$filename\"");
+        header("Pragma: no-cache");
+        header("Expires: 0");
+
+        echo '<html><head><meta charset="UTF-8"></head><body>';
         echo '<table border="1" cellpadding="3" cellspacing="0">';
         echo '<tr><td colspan="15"><strong>REKAPITULASI DATA WILAYAH PASIEN</strong></td></tr>';
         echo '<tr><td colspan="15"><strong>RUMAH SAKIT GIGI DAN MULUT GUSTI HASAN AMAN</strong></td></tr>';
         echo '<tr>';
-        echo '<td colspan="7">Poliklinik: ' . $nama_poli . '</td>';
-        echo '<td colspan="8">Periode: ' . $periode_text . '</td>';
+        echo '<td colspan="7">Poliklinik: ' . htmlspecialchars($nama_poli) . '</td>';
+        echo '<td colspan="8">Periode: ' . htmlspecialchars($periode_text) . '</td>';
         echo '</tr>';
 
         echo '<tr>';
@@ -3035,24 +3063,24 @@ class Admin extends AdminModule
 
             echo '<tr>';
             echo '<td valign="top" align="center">' . $no++ . '</td>';
-            echo '<td valign="top" align="center">' . $tgl_kunjungan . '</td>';
-            echo '<td valign="top" align="center" style="mso-number-format:\'@\';">' . $row['no_rkm_medis'] . '</td>';
-            echo '<td valign="top">' . $row['nm_pasien'] . '</td>';
-            echo '<td valign="top" align="center">' . $row['umur'] . '</td>';
-            echo '<td valign="top" align="center">' . $jk . '</td>';
-            echo '<td valign="top">' . $row['alamat'] . '</td>';
-            echo '<td valign="top">' . $row['provinsi'] . '</td>';
-            echo '<td valign="top">' . $row['kabupaten'] . '</td>';
-            echo '<td valign="top">' . $row['kecamatan'] . '</td>';
-            echo '<td valign="top">' . $row['kelurahan'] . '</td>';
-            echo '<td valign="top">' . $row['nm_poli'] . '</td>';
-            echo '<td valign="top" align="center">' . strtolower($row['stts_daftar']) . '</td>';
-            echo '<td valign="top" align="center">' . strtolower($row['status_poli']) . '</td>';
-            echo '<td valign="top" align="center">' . $pembayaran . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars($tgl_kunjungan) . '</td>';
+            echo '<td valign="top" align="center" style="mso-number-format:\'@\';">' . htmlspecialchars((string) $row['no_rkm_medis']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['nm_pasien']) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars((string) $row['umur']) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars($jk) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['alamat']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['provinsi']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['kabupaten']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['kecamatan']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['kelurahan']) . '</td>';
+            echo '<td valign="top">' . htmlspecialchars((string) $row['nm_poli']) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars(strtolower((string) $row['stts_daftar'])) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars(strtolower((string) $row['status_poli'])) . '</td>';
+            echo '<td valign="top" align="center">' . htmlspecialchars((string) $pembayaran) . '</td>';
             echo '</tr>';
         }
 
-        echo '</table>';
+        echo '</table></body></html>';
         exit;
     }
 }

@@ -319,21 +319,20 @@ class PasienMergeService
         $havingExtra = '';
 
         if ($tab === 'bpjs') {
-            $groupExpr = "TRIM(p.no_peserta)";
             $where = "m.id IS NULL AND LENGTH(TRIM(p.no_peserta)) >= 11 AND TRIM(p.no_peserta) NOT REGEXP '^0+$'";
             $keySql = "TRIM(p.no_peserta) AS group_key, TRIM(p.no_peserta) AS group_label, COUNT(*) AS member_count";
-            $groupBy = "GROUP BY group_key";
+            $groupBy = "GROUP BY TRIM(p.no_peserta)";
             if ($search !== '') {
-                $havingExtra = " AND (GROUP_CONCAT(p.no_rkm_medis SEPARATOR ' ') LIKE ? OR GROUP_CONCAT(p.nm_pasien SEPARATOR ' ') LIKE ? OR TRIM(p.no_peserta) LIKE ?)";
+                $havingExtra = " AND (GROUP_CONCAT(p.no_rkm_medis SEPARATOR ' ') LIKE ? OR GROUP_CONCAT(p.nm_pasien SEPARATOR ' ') LIKE ? OR group_key LIKE ?)";
                 $like = '%' . $search . '%';
                 $params = [$like, $like, $like];
             }
         } elseif ($tab === 'nama_tgl') {
             $where = "m.id IS NULL AND p.tgl_lahir > '1900-01-01' AND TRIM(p.nm_pasien) != ''";
             $keySql = "CONCAT(UPPER(TRIM(p.nm_pasien)), '|', p.tgl_lahir) AS group_key, CONCAT(UPPER(TRIM(p.nm_pasien)), ' (', p.tgl_lahir, ')') AS group_label, UPPER(TRIM(p.nm_pasien)) AS grp_name, p.tgl_lahir AS grp_dob, COUNT(*) AS member_count";
-            $groupBy = "GROUP BY grp_name, grp_dob";
+            $groupBy = "GROUP BY UPPER(TRIM(p.nm_pasien)), p.tgl_lahir";
             if ($search !== '') {
-                $havingExtra = " AND (GROUP_CONCAT(p.no_rkm_medis SEPARATOR ' ') LIKE ? OR UPPER(TRIM(p.nm_pasien)) LIKE ? OR p.tgl_lahir LIKE ?)";
+                $havingExtra = " AND (GROUP_CONCAT(p.no_rkm_medis SEPARATOR ' ') LIKE ? OR grp_name LIKE ? OR CAST(grp_dob AS CHAR) LIKE ?)";
                 $like = '%' . $search . '%';
                 $params = [$like, '%' . strtoupper($search) . '%', $like];
             }
@@ -342,9 +341,9 @@ class PasienMergeService
             $tab = 'nik';
             $where = "m.id IS NULL AND LENGTH(TRIM(p.no_ktp)) >= 12 AND TRIM(p.no_ktp) NOT REGEXP '^0+$'";
             $keySql = "TRIM(p.no_ktp) AS group_key, TRIM(p.no_ktp) AS group_label, COUNT(*) AS member_count";
-            $groupBy = "GROUP BY group_key";
+            $groupBy = "GROUP BY TRIM(p.no_ktp)";
             if ($search !== '') {
-                $havingExtra = " AND (GROUP_CONCAT(p.no_rkm_medis SEPARATOR ' ') LIKE ? OR GROUP_CONCAT(p.nm_pasien SEPARATOR ' ') LIKE ? OR TRIM(p.no_ktp) LIKE ?)";
+                $havingExtra = " AND (GROUP_CONCAT(p.no_rkm_medis SEPARATOR ' ') LIKE ? OR GROUP_CONCAT(p.nm_pasien SEPARATOR ' ') LIKE ? OR group_key LIKE ?)";
                 $like = '%' . $search . '%';
                 $params = [$like, $like, $like];
             }

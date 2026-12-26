@@ -132,6 +132,7 @@ class Admin extends AdminModule
     $status_periksa = '';
     $status_bayar = '';
     $unit_od = $this->_enforceOdUnitAccess($_POST['unit_od'] ?? ($_GET['unit_od'] ?? 'OD'), true);
+    $poli_integrasi = trim((string) ($_POST['poli_integrasi'] ?? ($_GET['poli_integrasi'] ?? '')));
 
     if (isset($_POST['periode_rawat_jalan'])) {
       $tgl_kunjungan = $_POST['periode_rawat_jalan'];
@@ -147,7 +148,7 @@ class Admin extends AdminModule
     }
     $cek_vclaim = $this->db('mlite_modules')->where('dir', 'vclaim')->oneArray();
     $master_berkas_digital = $this->db('master_berkas_digital')->toArray();
-    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa, $status_bayar, $unit_od);
+    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa, $status_bayar, $unit_od, $poli_integrasi);
     return $this->draw('manage.html', ['rawat_jalan' => htmlspecialchars_array($this->assign), 'cek_vclaim' => htmlspecialchars_array($cek_vclaim), 'master_berkas_digital' => htmlspecialchars_array($master_berkas_digital), 'admin_mode' => $this->settings->get('settings.admin_mode')]);
   }
 
@@ -158,6 +159,7 @@ class Admin extends AdminModule
     $tgl_kunjungan_akhir = date('Y-m-d');
     $status_periksa = '';
     $unit_od = $this->_enforceOdUnitAccess($_POST['unit_od'] ?? ($_GET['unit_od'] ?? 'OD'), true);
+    $poli_integrasi = trim((string) ($_POST['poli_integrasi'] ?? ($_GET['poli_integrasi'] ?? '')));
 
     if (isset($_POST['periode_rawat_jalan'])) {
       $tgl_kunjungan = $_POST['periode_rawat_jalan'];
@@ -169,21 +171,41 @@ class Admin extends AdminModule
       $status_periksa = $_POST['status_periksa'];
     }
     $cek_vclaim = $this->db('mlite_modules')->where('dir', 'vclaim')->oneArray();
-    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa, '', $unit_od);
+    $this->_Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa, '', $unit_od, $poli_integrasi);
     echo $this->draw('display.html', ['rawat_jalan' => htmlspecialchars_array($this->assign), 'cek_vclaim' => htmlspecialchars_array($cek_vclaim), 'admin_mode' => $this->settings->get('settings.admin_mode')]);
     exit();
   }
 
-  public function _Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa = '', $status_bayar = '', $unit_od = 'OD')
+  public function _Display($tgl_kunjungan, $tgl_kunjungan_akhir, $status_periksa = '', $status_bayar = '', $unit_od = 'OD', $poli_integrasi = '')
   {
     $this->_ensureOdIntegrasiPoli();
     $this->_addHeaderFiles();
     $allowedUnits = $this->_resolveAllowedOdUnits();
     $unit_od = $this->_enforceOdUnitAccess($unit_od, true);
+    $poli_integrasi = ($unit_od === $this->oral_diagnostic) ? '' : trim((string) $poli_integrasi);
 
     $this->assign['poliklinik'] = $this->db('poliklinik')->where('status', '1')->toArray();
     $this->assign['dokter'] = $this->db('dokter')->where('status', '1')->toArray();
     $this->assign['penjab'] = $this->db('penjab')->where('status', '1')->toArray();
+    $poliIntegrasiList = [];
+    foreach ($this->assign['poliklinik'] as $pRow) {
+      $kdP = strtoupper(trim((string) ($pRow['kd_poli'] ?? '')));
+      $nmP = trim((string) ($pRow['nm_poli'] ?? ''));
+      if ($kdP === '' || $kdP === $this->oral_diagnostic || $kdP === $this->oral_diagnostic_integrasi) {
+        continue;
+      }
+      if (stripos($nmP, 'integrasi') !== false || stripos($nmP, 'coass') !== false || stripos($nmP, 'koas') !== false || preg_match('/^INT/i', $kdP)) {
+        $poliIntegrasiList[] = [
+          'kd_poli' => (string) ($pRow['kd_poli'] ?? ''),
+          'nm_poli' => $nmP,
+        ];
+      }
+    }
+    usort($poliIntegrasiList, function ($a, $b) {
+      return strnatcasecmp($a['nm_poli'], $b['nm_poli']);
+    });
+    $this->assign['poli_integrasi_list'] = $poliIntegrasiList;
+    $this->assign['filter_poli_integrasi'] = $poli_integrasi;
     $this->assign['unit_od'] = $unit_od;
     $this->assign['od_unit_locked'] = (count($allowedUnits) === 1) ? '1' : '0';
     $this->assign['od_locked_label'] = ($unit_od === $this->oral_diagnostic_integrasi)
@@ -377,6 +399,24 @@ class Admin extends AdminModule
       $displayNoRegVal = ($target_reg && !empty($target_reg['no_reg'])) ? (string)$target_reg['no_reg'] : (string)$row['no_reg'];
       $row['no_reg_display'] = KuotaDokterService::formatNomorAntrean($this->db()->pdo(), $targetDisplayPoli, $displayNoRegVal, (string)$row['kd_poli_bpjs']);
       $row['is_od_integrasi'] = (strtoupper(trim((string)($row['kd_poli'] ?? ''))) === $this->oral_diagnostic_integrasi) ? '1' : '0';
+
+      // Filter berdasarkan Poli Integrasi tujuan (khusus tab ODI / Semua OD)
+      if ($poli_integrasi !== '') {
+        $kdRujukanNorm = strtoupper(trim((string) ($row['kd_poli_rujukan'] ?? '')));
+        if ($poli_integrasi === '__BELUM__') {
+          if ($kdRujukanNorm !== '') {
+            continue;
+          }
+        } elseif ($poli_integrasi === '__SUDAH__') {
+          if ($kdRujukanNorm === '') {
+            continue;
+          }
+        } else {
+          if ($kdRujukanNorm !== strtoupper($poli_integrasi)) {
+            continue;
+          }
+        }
+      }
 
       $nr = $row['no_rawat'];
       $hasSoap = !empty($odSoapSet[$nr]);
@@ -1692,6 +1732,53 @@ class Admin extends AdminModule
           KuotaDokterService::logOverride($pdo, $pendingOverride);
         }
         $pdo->commit();
+        // Catat mutasi_berkas.dikirim & Task ID 3 (waktu riil) pada kunjungan Poli Spesialis tujuan agar tidak bolong sebelum Task 4
+        if (!$isSameAsOdPoli && $targetNoRawat !== '') {
+          try {
+            $nowDt = date('Y-m-d H:i:s');
+            $cekMbTarget = $this->db('mutasi_berkas')->where('no_rawat', $targetNoRawat)->oneArray();
+            if (!$cekMbTarget) {
+              $this->db('mutasi_berkas')->save([
+                'no_rawat'   => $targetNoRawat,
+                'status'     => 'Sudah Dikirim',
+                'dikirim'    => $nowDt,
+                'diterima'   => '0000-00-00 00:00:00',
+                'kembali'    => '0000-00-00 00:00:00',
+                'tidakada'   => '0000-00-00 00:00:00',
+                'ranap'      => '0000-00-00 00:00:00',
+              ]);
+            } elseif (empty($cekMbTarget['dikirim']) || $cekMbTarget['dikirim'] <= '1970-01-01 00:00:00') {
+              $this->db('mutasi_berkas')->where('no_rawat', $targetNoRawat)->save([
+                'status'  => 'Sudah Dikirim',
+                'dikirim' => $nowDt,
+              ]);
+            }
+            if ($noRm !== '' && $tglReg !== '') {
+              $antrolT3 = $this->db('mlite_antrian_referensi')
+                ->where('tanggal_periksa', $tglReg)
+                ->where('no_rkm_medis', $noRm)
+                ->oneArray();
+              if ($antrolT3 && !empty($antrolT3['kodebooking'])) {
+                $kbT3 = $antrolT3['kodebooking'];
+                $existT3 = $this->db('mlite_antrian_referensi_taskid')
+                  ->where('nomor_referensi', $kbT3)
+                  ->where('taskid', '3')
+                  ->oneArray();
+                if (!$existT3) {
+                  $this->db('mlite_antrian_referensi_taskid')->save([
+                    'tanggal_periksa' => $tglReg,
+                    'nomor_referensi' => $kbT3,
+                    'taskid'          => 3,
+                    'waktu'           => (int) round(microtime(true) * 1000),
+                    'status'          => 'Belum',
+                    'keterangan'      => 'Rujukan OD ke Poli Tujuan',
+                  ]);
+                }
+              }
+            }
+          } catch (\Throwable $eT3) {
+          }
+        }
         KuotaDokterService::logPendaftaran($pdo, [
           'tanggal_periksa' => $tglReg,
           'no_rawat'        => $targetNoRawat,
@@ -2915,11 +3002,24 @@ class Admin extends AdminModule
     $tgl_awal = $_POST['tgl_awal'];
     $tgl_akhir = $_POST['tgl_akhir'];
     $unit_od = $this->_enforceOdUnitAccess($_POST['unit_od'] ?? 'OD', true);
+    $poli_integrasi = ($unit_od === $this->oral_diagnostic) ? '' : trim((string) ($_POST['poli_integrasi'] ?? ''));
     $poliWhere = ($unit_od === 'ALL')
       ? "`kd_poli` IN ('{$this->oral_diagnostic}', '{$this->oral_diagnostic_integrasi}')"
       : "`kd_poli` = '{$unit_od}'";
 
-    $this->db()->pdo()->exec("
+    $extraWhere = '';
+    $params = [$tgl_awal, $tgl_akhir];
+    if ($poli_integrasi === '__BELUM__') {
+      $extraWhere = " AND NOT EXISTS (SELECT 1 FROM `mlite_rujukan_internal_poli` rj WHERE rj.`no_rawat` = `mlite_pendaftaran_oral_diagnostic`.`no_rawat` AND rj.`kd_poli` != `mlite_pendaftaran_oral_diagnostic`.`kd_poli`)";
+    } elseif ($poli_integrasi === '__SUDAH__') {
+      $extraWhere = " AND EXISTS (SELECT 1 FROM `mlite_rujukan_internal_poli` rj WHERE rj.`no_rawat` = `mlite_pendaftaran_oral_diagnostic`.`no_rawat` AND rj.`kd_poli` != `mlite_pendaftaran_oral_diagnostic`.`kd_poli`)";
+    } elseif ($poli_integrasi !== '') {
+      $extraWhere = " AND (EXISTS (SELECT 1 FROM `mlite_rujukan_internal_poli` rj WHERE rj.`no_rawat` = `mlite_pendaftaran_oral_diagnostic`.`no_rawat` AND UPPER(rj.`kd_poli`) = UPPER(?)) OR EXISTS (SELECT 1 FROM `reg_periksa` rp WHERE rp.`no_rawat` = `mlite_pendaftaran_oral_diagnostic`.`no_rawat` AND UPPER(rp.`kd_poli`) = UPPER(?)))";
+      $params[] = $poli_integrasi;
+      $params[] = $poli_integrasi;
+    }
+
+    $stCetak = $this->db()->pdo()->prepare("
             INSERT INTO `mlite_temporary` (
                 `temp1`,`temp2`,`temp3`,`temp4`,`temp5`,`temp6`,`temp7`,
                 `temp8`,`temp9`,`temp10`,`temp11`,`temp12`,`temp13`,
@@ -2928,8 +3028,9 @@ class Admin extends AdminModule
             SELECT *
             FROM `mlite_pendaftaran_oral_diagnostic`
             WHERE {$poliWhere}
-            AND `tgl_registrasi` BETWEEN '$tgl_awal' AND '$tgl_akhir'
+            AND `tgl_registrasi` BETWEEN ? AND ?{$extraWhere}
         ");
+    $stCetak->execute($params);
 
     $cetak = $this->db('mlite_temporary')->toArray();
 

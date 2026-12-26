@@ -1,4 +1,25 @@
 <style>
+  :root {
+    --rsgm-canvas: #f8fafc;
+    --rsgm-surface: rgba(255, 255, 255, .94);
+    --rsgm-surface-solid: #ffffff;
+    --rsgm-surface-subtle: #f8fafc;
+    --rsgm-border: #cbd5e1;
+    --rsgm-border-subtle: #e2e8f0;
+    --rsgm-text-primary: #0f172a;
+    --rsgm-text-secondary: #334155;
+    --rsgm-text-muted: #475569;
+    --rsgm-primary: #0f766e;
+    --rsgm-success: #047857;
+    --rsgm-accent: #1d4ed8;
+    --rsgm-warn-bg: #fffbeb;
+    --rsgm-warn-fg: #92400e;
+    --rsgm-warn-border: #f59e0b;
+    --rsgm-danger-bg: #fef2f2;
+    --rsgm-danger-fg: #b91c1c;
+    --rsgm-danger-border: #dc2626;
+  }
+
   html, body {
     min-height: 100%;
     margin: 0;
@@ -10,24 +31,28 @@
   .rsgm-dash-stage {
     position: relative;
     min-height: 100vh;
-    padding: 96px 24px 88px 24px;
-    background: linear-gradient(180deg, rgba(15, 23, 42, .14) 0%, rgba(15, 23, 42, .06) 45%, rgba(15, 23, 42, .22) 100%);
+    padding: 92px 24px 88px 24px;
+    background: linear-gradient(180deg, rgba(15, 23, 42, .16) 0%, rgba(15, 23, 42, .06) 45%, rgba(15, 23, 42, .20) 100%);
   }
   .rsgm-dash-inner {
-    max-width: 1120px;
+    max-width: 1140px;
     margin: 0 auto;
   }
-
-  /* Glass Surface */
-  .rsgm-glass {
-    background: rgba(255, 255, 255, .84);
-    -webkit-backdrop-filter: blur(12px);
-    backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, .72);
-    box-shadow: 0 8px 28px rgba(15, 23, 42, .10);
+  .rsgm-dash-inner *:focus-visible {
+    outline: 2px solid var(--rsgm-accent);
+    outline-offset: 2px;
   }
 
-  /* Compact Top Bar (Tanpa Sapaan) */
+  /* Clinical Elevated Surface */
+  .rsgm-glass {
+    background: var(--rsgm-surface);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(203, 213, 225, .88);
+    box-shadow: 0 4px 18px rgba(15, 23, 42, .07);
+  }
+
+  /* Top Compact Bar */
   .rsgm-dash-bar {
     position: relative;
     z-index: 50;
@@ -38,14 +63,14 @@
     flex-wrap: wrap;
     gap: 10px;
     padding: 10px 16px;
-    border-radius: 12px;
+    border-radius: 8px;
     margin-bottom: 14px;
   }
   .rsgm-dash-bar .selectator_element {
-    min-width: 230px !important;
-    min-height: 29px !important;
+    min-width: 225px !important;
+    min-height: 30px !important;
     padding: 4px 28px 4px 10px !important;
-    border-radius: 7px !important;
+    border-radius: 6px !important;
     font-size: 12px !important;
     position: relative;
     z-index: 60;
@@ -53,7 +78,7 @@
   .rsgm-dash-bar .selectator_options {
     z-index: 80 !important;
     box-shadow: 0 10px 26px rgba(15, 23, 42, .16) !important;
-    border-radius: 0 0 8px 8px !important;
+    border-radius: 0 0 6px 6px !important;
   }
   .rsgm-dash-bar-left {
     display: flex;
@@ -65,17 +90,17 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 4px 11px;
-    border-radius: 20px;
-    background: #eff6ff;
-    border: 1px solid #bfdbfe;
-    color: #1d4ed8;
+    padding: 4px 10px;
+    border-radius: 4px;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: var(--rsgm-primary);
     font-size: 12px;
     font-weight: 700;
   }
   .rsgm-dash-scope {
-    font-size: 12px;
-    color: #334155;
+    font-size: 12.5px;
+    color: var(--rsgm-text-secondary);
     font-weight: 500;
   }
   .rsgm-dash-bar-right {
@@ -83,52 +108,100 @@
     align-items: center;
     gap: 8px;
     font-size: 12px;
-    color: #334155;
-  }
-  .rsgm-dash-clock {
-    padding: 3px 9px;
-    border-radius: 7px;
-    background: rgba(241, 245, 249, .9);
-    border: 1px solid #e2e8f0;
-    font-weight: 700;
-    color: #0f172a;
-    font-variant-numeric: tabular-nums;
-  }
-  .rsgm-dash-refresh {
-    border: 1px solid #cbd5e1;
-    background: #fff;
-    color: #334155;
-    border-radius: 7px;
-    padding: 3px 9px;
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .rsgm-dash-refresh:hover {
-    background: #f8fafc;
-    color: #1d4ed8;
-    border-color: #93c5fd;
+    color: var(--rsgm-text-secondary);
   }
   .rsgm-dash-preview-pill {
-    display: inline-block;
-    padding: 2px 8px;
-    border-radius: 14px;
-    background: #fef3c7;
+    display: inline-flex;
+    align-items: center;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: var(--rsgm-warn-bg);
     border: 1px solid #fcd34d;
-    color: #92400e;
-    font-size: 10.5px;
+    color: var(--rsgm-warn-fg);
+    font-size: 11px;
     font-weight: 700;
   }
   .rsgm-dash-select {
-    border: 1px solid #cbd5e1;
-    background: #fff;
-    color: #1e293b;
-    border-radius: 7px;
-    padding: 3px 8px;
-    font-size: 11.5px;
+    border: 1px solid var(--rsgm-border);
+    background: var(--rsgm-surface-solid);
+    color: var(--rsgm-text-primary);
+    border-radius: 6px;
+    padding: 4px 10px;
+    font-size: 12px;
     font-weight: 600;
-    height: 27px;
+    height: 30px;
     cursor: pointer;
+    transition: border-color .15s ease;
+  }
+  .rsgm-dash-select:hover {
+    border-color: var(--rsgm-accent);
+  }
+  .rsgm-dash-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid var(--rsgm-border);
+    background: var(--rsgm-surface-solid);
+    color: var(--rsgm-text-secondary);
+    border-radius: 6px;
+    padding: 4px 10px;
+    height: 30px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    text-decoration: none !important;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+    white-space: nowrap;
+  }
+  .rsgm-dash-btn:hover {
+    background: #f8fafc;
+    color: var(--rsgm-accent);
+    border-color: #93c5fd;
+  }
+  .rsgm-dash-btn-primary {
+    background: var(--rsgm-primary);
+    border-color: var(--rsgm-primary);
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-primary:hover {
+    background: #115e59;
+    border-color: #115e59;
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-accent {
+    background: var(--rsgm-accent);
+    border-color: var(--rsgm-accent);
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-accent:hover {
+    background: #1e40af;
+    border-color: #1e40af;
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-danger {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-danger:hover {
+    background: #b91c1c;
+    border-color: #b91c1c;
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-warn {
+    background: #b45309;
+    border-color: #b45309;
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-warn:hover {
+    background: #92400e;
+    border-color: #92400e;
+    color: #ffffff !important;
+  }
+  .rsgm-dash-btn-sm {
+    height: 26px;
+    padding: 2px 9px;
+    font-size: 11.5px;
   }
 
   /* 4 Compact KPI Tiles */
@@ -138,69 +211,429 @@
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 12px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .rsgm-kpi-tile {
-    border-radius: 12px;
-    padding: 12px 14px;
+    border-radius: 8px;
+    padding: 13px 15px;
     position: relative;
+    overflow: hidden;
+    transition: border-color .15s ease;
   }
-  .rsgm-kpi-tile.accent-blue { border-left: 3.5px solid #2563eb; }
-  .rsgm-kpi-tile.accent-teal { border-left: 3.5px solid #0d9488; }
-  .rsgm-kpi-tile.accent-amber { border-left: 3.5px solid #f59e0b; }
-  .rsgm-kpi-tile.accent-emerald { border-left: 3.5px solid #10b981; }
-  .rsgm-kpi-tile.accent-indigo { border-left: 3.5px solid #4f46e5; }
-  .rsgm-kpi-tile.accent-rose { border-left: 3.5px solid #e11d48; }
+  .rsgm-kpi-tile::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 3px;
+    background: var(--rsgm-accent);
+  }
+  .rsgm-kpi-tile.accent-blue::before { background: #1d4ed8; }
+  .rsgm-kpi-tile.accent-teal::before { background: #0f766e; }
+  .rsgm-kpi-tile.accent-amber::before { background: #d97706; }
+  .rsgm-kpi-tile.accent-emerald::before { background: #047857; }
+  .rsgm-kpi-tile.accent-indigo::before { background: #4338ca; }
+  .rsgm-kpi-tile.accent-rose::before { background: #be123c; }
   .rsgm-kpi-top {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .rsgm-kpi-lbl {
-    font-size: 10.5px;
+    font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: .3px;
-    color: #475569;
+    letter-spacing: .35px;
+    color: var(--rsgm-text-muted);
   }
-  .rsgm-kpi-ico {
+  .rsgm-kpi-ico-box {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     font-size: 13px;
-    color: #64748b;
+    flex-shrink: 0;
+    background: #eff6ff;
+    color: #1d4ed8;
   }
-  .rsgm-kpi-tile.accent-blue .rsgm-kpi-ico { color: #2563eb; }
-  .rsgm-kpi-tile.accent-teal .rsgm-kpi-ico { color: #0d9488; }
-  .rsgm-kpi-tile.accent-amber .rsgm-kpi-ico { color: #d97706; }
-  .rsgm-kpi-tile.accent-emerald .rsgm-kpi-ico { color: #059669; }
-  .rsgm-kpi-tile.accent-indigo .rsgm-kpi-ico { color: #4f46e5; }
-  .rsgm-kpi-tile.accent-rose .rsgm-kpi-ico { color: #e11d48; }
+  .rsgm-kpi-tile.accent-teal .rsgm-kpi-ico-box { background: #f0fdfa; color: #0f766e; }
+  .rsgm-kpi-tile.accent-amber .rsgm-kpi-ico-box { background: #fffbeb; color: #b45309; }
+  .rsgm-kpi-tile.accent-emerald .rsgm-kpi-ico-box { background: #ecfdf5; color: #047857; }
+  .rsgm-kpi-tile.accent-indigo .rsgm-kpi-ico-box { background: #eef2ff; color: #4338ca; }
+  .rsgm-kpi-tile.accent-rose .rsgm-kpi-ico-box { background: #fff1f2; color: #be123c; }
   .rsgm-kpi-val {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 800;
-    color: #0f172a;
-    margin: 4px 0 2px;
-    line-height: 1.2;
+    color: var(--rsgm-text-primary);
+    margin: 6px 0 3px;
+    line-height: 1.15;
     font-variant-numeric: tabular-nums;
   }
   .rsgm-kpi-sub {
-    font-size: 11px;
-    color: #475569;
+    font-size: 11.5px;
+    color: var(--rsgm-text-muted);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
 
-  /* Single Compact Main Card */
+  /* Dedicated Standalone Card: Kepatuhan RME & SATUSEHAT */
+  .rsgm-rme-card {
+    position: relative;
+    z-index: 1;
+    border-radius: 8px;
+    overflow: hidden;
+    margin-bottom: 14px;
+  }
+  .rsgm-rme-header {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--rsgm-border-subtle);
+    border-left: 4px solid var(--rsgm-warn-border);
+    background: #fffbeb;
+    transition: background .15s ease;
+  }
+  .rsgm-rme-header.tone-ok {
+    border-left-color: var(--rsgm-success);
+    background: #f0fdf4;
+  }
+  .rsgm-rme-header.tone-danger {
+    border-left-color: var(--rsgm-danger-border);
+    background: #fef2f2;
+  }
+  .rsgm-rme-header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+  .rsgm-rme-identity {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    flex: 1;
+    min-width: 260px;
+  }
+  .rsgm-rme-ico-box {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+  }
+  .rsgm-rme-header.tone-ok .rsgm-rme-ico-box {
+    background: #d1fae5;
+    color: #047857;
+    border-color: #a7f3d0;
+  }
+  .rsgm-rme-header.tone-danger .rsgm-rme-ico-box {
+    background: #fee2e2;
+    color: #b91c1c;
+    border-color: #fecaca;
+  }
+  .rsgm-rme-title-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 3px;
+  }
+  .rsgm-rme-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--rsgm-text-primary);
+    margin: 0;
+  }
+  .rsgm-rme-sla-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .rsgm-rme-msg {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--rsgm-text-secondary);
+  }
+  .rsgm-rme-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .rsgm-rme-score {
+    text-align: right;
+    padding-right: 10px;
+    border-right: 1px solid rgba(15, 23, 42, .12);
+  }
+  .rsgm-rme-score-pct {
+    font-size: 20px;
+    font-weight: 800;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+    color: #b45309;
+  }
+  .rsgm-rme-header.tone-ok .rsgm-rme-score-pct { color: #047857; }
+  .rsgm-rme-header.tone-danger .rsgm-rme-score-pct { color: #b91c1c; }
+  .rsgm-rme-score-sub {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--rsgm-text-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rsgm-rme-meter-row {
+    margin-top: 11px;
+    padding-top: 10px;
+    border-top: 1px solid rgba(15, 23, 42, .08);
+  }
+  .rsgm-rme-progress-track {
+    height: 7px;
+    border-radius: 4px;
+    background: rgba(15, 23, 42, .10);
+    overflow: hidden;
+  }
+  .rsgm-rme-progress-fill {
+    height: 100%;
+    border-radius: 4px;
+    transition: width .25s ease;
+  }
+  .rsgm-rme-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 9px;
+  }
+  .rsgm-rme-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .rsgm-rme-chip.tone-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+  .rsgm-rme-chip.tone-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .rsgm-rme-chip.tone-info { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+
+  /* Card Body: Exec Monitor & To-Do List */
+  .rsgm-rme-body {
+    background: rgba(255, 255, 255, .96);
+  }
+  .rsgm-rme-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 16px;
+    padding: 14px 16px;
+    align-items: start;
+  }
+  .rsgm-subpanel {
+    background: #f8fafc;
+    border: 1px solid var(--rsgm-border-subtle);
+    border-radius: 6px;
+    padding: 12px 13px;
+  }
+  .rsgm-gap-section {
+    margin-bottom: 14px;
+  }
+  .rsgm-gap-section:last-child {
+    margin-bottom: 0;
+  }
+  .rsgm-subhead {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 11.5px;
+    font-weight: 700;
+    color: var(--rsgm-text-muted);
+    text-transform: uppercase;
+    letter-spacing: .35px;
+    margin-bottom: 9px;
+  }
+  .rsgm-subhead-link {
+    font-size: 11.5px;
+    font-weight: 600;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--rsgm-accent);
+    text-decoration: none !important;
+  }
+  .rsgm-subhead-link:hover {
+    text-decoration: underline !important;
+  }
+  .rsgm-gap-item {
+    display: block;
+    padding: 7px 9px;
+    border-radius: 6px;
+    border: 1px solid var(--rsgm-border-subtle);
+    background: #ffffff;
+    margin-bottom: 6px;
+    text-decoration: none !important;
+    color: inherit;
+    transition: border-color .15s ease, background .15s ease;
+  }
+  .rsgm-gap-item:last-child {
+    margin-bottom: 0;
+  }
+  a.rsgm-gap-item:hover {
+    border-color: #93c5fd;
+    background: #f8fafc;
+  }
+  .rsgm-gap-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .rsgm-gap-name {
+    font-weight: 600;
+    color: var(--rsgm-text-primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rsgm-gap-stat {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--rsgm-danger-fg);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .rsgm-gap-track {
+    height: 5px;
+    border-radius: 4px;
+    background: #e2e8f0;
+    overflow: hidden;
+  }
+  .rsgm-gap-fill {
+    height: 100%;
+    border-radius: 4px;
+  }
+  .rsgm-ss-meta {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    font-size: 11.5px;
+    color: var(--rsgm-text-muted);
+    margin-bottom: 9px;
+    padding-bottom: 7px;
+    border-bottom: 1px solid var(--rsgm-border-subtle);
+  }
+  .rsgm-ss-ready-chip {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    background: #f0fdfa;
+    color: var(--rsgm-primary);
+    border: 1px solid #99f6e4;
+    font-variant-numeric: tabular-nums;
+  }
+  .rsgm-ss-item {
+    padding: 8px 10px;
+    border-radius: 6px;
+    border: 1px solid var(--rsgm-border-subtle);
+    background: #ffffff;
+    margin-bottom: 7px;
+  }
+  .rsgm-ss-item:last-child {
+    margin-bottom: 0;
+  }
+  .rsgm-ss-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  .rsgm-code-chip {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-family: Consolas, Menlo, monospace;
+    background: #f1f5f9;
+    border: 1px solid var(--rsgm-border-subtle);
+    color: var(--rsgm-text-secondary);
+  }
+  .rsgm-ss-hint {
+    font-size: 11px;
+    color: var(--rsgm-text-muted);
+    margin-top: 5px;
+  }
+  .rsgm-todo-subbar {
+    padding: 8px 16px;
+    font-size: 11.5px;
+    color: var(--rsgm-text-muted);
+    background: #f8fafc;
+    border-bottom: 1px solid var(--rsgm-border-subtle);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .rsgm-todo-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+  .rsgm-todo-pill {
+    display: inline-block;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 10.5px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .rsgm-todo-pill.tone-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+  .rsgm-todo-pill.tone-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .rsgm-todo-pill.tone-info { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+  .rsgm-ok-empty {
+    padding: 11px 14px;
+    border-radius: 6px;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  /* Main Operational / Trend Card */
   .rsgm-main-card {
     position: relative;
     z-index: 1;
-    border-radius: 12px;
+    border-radius: 8px;
     overflow: hidden;
   }
   .rsgm-main-head {
     padding: 10px 16px;
-    background: rgba(248, 250, 252, .85);
-    border-bottom: 1px solid rgba(226, 232, 240, .85);
+    background: #f8fafc;
+    border-bottom: 1px solid var(--rsgm-border-subtle);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -209,27 +642,35 @@
   }
   .rsgm-main-tabs {
     display: inline-flex;
-    gap: 6px;
+    gap: 4px;
     align-items: center;
+    padding: 2px;
+    background: #e2e8f0;
+    border-radius: 6px;
   }
   .rsgm-tab-btn {
-    border: 1px solid transparent;
+    border: none;
     background: transparent;
-    color: #475569;
-    font-size: 12.5px;
+    color: var(--rsgm-text-secondary);
+    font-size: 12px;
     font-weight: 700;
-    padding: 4px 10px;
-    border-radius: 7px;
+    padding: 5px 11px;
+    border-radius: 4px;
     cursor: pointer;
+    transition: background .15s ease, color .15s ease;
+  }
+  .rsgm-tab-btn:hover {
+    color: var(--rsgm-text-primary);
   }
   .rsgm-tab-btn.active {
-    background: #2563eb;
-    color: #fff;
+    background: #ffffff;
+    color: var(--rsgm-accent);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, .08);
   }
   .rsgm-main-title {
     font-size: 13px;
     font-weight: 700;
-    color: #0f172a;
+    color: var(--rsgm-text-primary);
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -242,17 +683,6 @@
     grid-template-columns: 1.45fr 1fr;
     gap: 18px;
     align-items: start;
-  }
-  .rsgm-subhead {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    font-size: 11.5px;
-    font-weight: 700;
-    color: #475569;
-    text-transform: uppercase;
-    letter-spacing: .3px;
-    margin-bottom: 8px;
   }
   .rsgm-legend {
     display: inline-flex;
@@ -268,25 +698,26 @@
     border-radius: 2px;
     margin-right: 4px;
   }
-  .rsgm-poli-item { margin-bottom: 8px; }
+  .rsgm-poli-item { margin-bottom: 9px; }
   .rsgm-poli-item:last-child { margin-bottom: 0; }
   .rsgm-poli-row {
     display: flex;
     justify-content: space-between;
     font-size: 12px;
-    color: #1e293b;
-    margin-bottom: 2px;
+    color: var(--rsgm-text-primary);
+    margin-bottom: 3px;
+    font-variant-numeric: tabular-nums;
   }
   .rsgm-poli-track {
     height: 6px;
-    background: rgba(226, 232, 240, .85);
-    border-radius: 6px;
+    background: #e2e8f0;
+    border-radius: 4px;
     overflow: hidden;
   }
   .rsgm-poli-fill {
     height: 100%;
-    background: linear-gradient(90deg, #2563eb, #0ea5e9);
-    border-radius: 6px;
+    background: linear-gradient(90deg, #0f766e, #0d9488);
+    border-radius: 4px;
   }
   .rsgm-aps-row {
     display: flex;
@@ -294,18 +725,20 @@
     gap: 6px;
     margin-top: 10px;
     padding-top: 10px;
-    border-top: 1px dashed #cbd5e1;
+    border-top: 1px dashed var(--rsgm-border);
   }
   .rsgm-aps-pill {
     font-size: 11px;
+    font-weight: 600;
     padding: 3px 8px;
-    border-radius: 6px;
-    background: rgba(241, 245, 249, .95);
-    border: 1px solid #e2e8f0;
-    color: #334155;
+    border-radius: 4px;
+    background: #f1f5f9;
+    border: 1px solid var(--rsgm-border-subtle);
+    color: var(--rsgm-text-secondary);
+    font-variant-numeric: tabular-nums;
   }
 
-  /* Compact Table */
+  /* Compact Clinical Table */
   .rsgm-tbl {
     width: 100%;
     border-collapse: collapse;
@@ -313,37 +746,48 @@
   }
   .rsgm-tbl th {
     text-align: left;
-    padding: 7px 10px;
+    padding: 8px 12px;
     font-size: 11px;
     font-weight: 700;
     text-transform: uppercase;
-    color: #475569;
-    border-bottom: 1px solid #e2e8f0;
-    background: rgba(248, 250, 252, .65);
+    letter-spacing: .25px;
+    color: var(--rsgm-text-muted);
+    border-bottom: 1px solid var(--rsgm-border-subtle);
+    background: #f8fafc;
+    white-space: nowrap;
   }
   .rsgm-tbl td {
-    padding: 7px 10px;
-    color: #1e293b;
-    border-bottom: 1px solid rgba(226, 232, 240, .65);
+    padding: 8px 12px;
+    color: var(--rsgm-text-primary);
+    border-bottom: 1px solid #f1f5f9;
+    vertical-align: middle;
+  }
+  .rsgm-tbl tbody tr:hover td {
+    background: #f8fafc;
   }
   .rsgm-tbl tr:last-child td { border-bottom: none; }
   .rsgm-badge {
     display: inline-block;
-    padding: 2px 8px;
-    border-radius: 14px;
+    padding: 2px 7px;
+    border-radius: 4px;
     font-size: 10.5px;
     font-weight: 700;
     white-space: nowrap;
   }
-  .rsgm-badge-warn { background: #fef3c7; color: #92400e; }
-  .rsgm-badge-ok { background: #d1fae5; color: #065f46; }
-  .rsgm-badge-info { background: #e0e7ff; color: #3730a3; }
-  .rsgm-badge-muted { background: #f1f5f9; color: #475569; }
+  .rsgm-badge-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+  .rsgm-badge-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
+  .rsgm-badge-ok { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; }
+  .rsgm-badge-info { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+  .rsgm-badge-muted { background: #f1f5f9; color: #475569; border: 1px solid #e2e8f0; }
 
+  @media (prefers-reduced-motion: reduce) {
+    .rsgm-dash-inner *, .rsgm-rme-progress-fill { transition: none !important; }
+  }
   @media (max-width: 991px) {
     .rsgm-dash-stage { padding: 78px 14px 72px 14px; }
     .rsgm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .rsgm-exec-grid { grid-template-columns: 1fr; }
+    .rsgm-exec-grid, .rsgm-rme-grid { grid-template-columns: 1fr; }
+    .rsgm-rme-score { text-align: left; padding-right: 0; border-right: none; }
   }
   @media (max-width: 575px) {
     .rsgm-kpi-grid { grid-template-columns: 1fr; }
@@ -352,72 +796,101 @@
 
 <div class="rsgm-dash-stage">
   <div class="rsgm-dash-inner">
-    <!-- Top Compact Bar (Tanpa Sapaan) -->
+    <!-- Top Compact Bar -->
     <div class="rsgm-glass rsgm-dash-bar">
       <div class="rsgm-dash-bar-left">
         <span class="rsgm-dash-role">
-          <i class="fa fa-th-large"></i> <span id="dashRoleBadgeText">{?=isset_or($role_label, 'Pengguna')?}</span>
+          <i class="fa fa-th-large" aria-hidden="true"></i> <span id="dashRoleBadgeText">{?=isset_or($role_label, 'Pengguna')?}</span>
         </span>
         <span class="rsgm-dash-preview-pill" id="dashPreviewBadge" style="display:none;">Mode Pantau</span>
         <span class="rsgm-dash-scope" id="dashScopeNote">{?=isset_or($settings.nama_instansi, 'RSGM')?}</span>
       </div>
       <div class="rsgm-dash-bar-right">
         {if: !empty($can_preview_roles)}
-        <select id="dashPreviewRole" class="rsgm-dash-select" title="Pantau tampilan Beranda role lain">
+        <select id="dashPreviewRole" class="rsgm-dash-select" aria-label="Pantau tampilan Beranda role lain" title="Pantau tampilan Beranda role lain">
           {loop: $preview_roles}
           <option value="{?=isset_or($value.code)?}">Pantau: {?=isset_or($value.label)?}</option>
           {/loop}
         </select>
         {/if}
-        <button type="button" class="rsgm-dash-refresh" id="btnDashRefresh">
-          <i class="fa fa-refresh" id="dashRefreshIcon"></i> Refresh
+        <button type="button" class="rsgm-dash-btn" id="btnDashRefresh" aria-label="Muat ulang ringkasan beranda">
+          <i class="fa fa-refresh" id="dashRefreshIcon" aria-hidden="true"></i> Refresh
         </button>
       </div>
     </div>
 
-    <div id="dashAlertBox" class="alert alert-danger" style="display:none;border-radius:10px;margin-bottom:12px;"></div>
-
-    <!-- Pengingat Kelengkapan RME (Hanya tampil jika ada kunjungan belum lengkap 2 hari terakhir) -->
-    <div id="dashRmeReminder" class="rsgm-glass" style="display:none;margin-bottom:12px;padding:10px 14px;border-radius:10px;border-left:4px solid #f59e0b;background:rgba(255,251,235,0.95);align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-      <div style="display:flex;align-items:flex-start;gap:10px;flex:1;min-width:220px;">
-        <i id="dashRmeIcon" class="fa fa-bell" style="color:#d97706;font-size:16px;margin-top:2px;"></i>
-        <div style="font-size:12.5px;line-height:1.45;color:#78350f;">
-          <strong id="dashRmeTitle" style="display:block;color:#92400e;">Pengingat Kelengkapan RME</strong>
-          <span id="dashRmeMessage"></span>
-        </div>
-      </div>
-      <a href="#" id="dashRmeAction" class="btn btn-warning btn-xs" style="border-radius:6px;font-weight:600;white-space:nowrap;">Lengkapi Sekarang</a>
-    </div>
+    <div id="dashAlertBox" class="alert alert-danger" style="display:none;border-radius:8px;margin-bottom:12px;"></div>
 
     <!-- 4 KPI Ringkas -->
-    <div class="rsgm-kpi-grid" id="dashKpiRow" style="margin-bottom:14px;">
+    <div class="rsgm-kpi-grid" id="dashKpiRow">
       <div class="rsgm-glass rsgm-kpi-tile accent-blue">
         <div class="rsgm-kpi-lbl">Memuat...</div>
-        <div class="rsgm-kpi-val">&mdash;</div>
+        <div class="rsgm-kpi-val">-</div>
       </div>
     </div>
 
-    <!-- 1 Panel Utama Ringkas (Bertab untuk Admin/Manajemen, Daftar Ringkas untuk Role Lain) -->
+    <!-- 1 Card Khusus: Kepatuhan RME & SATUSEHAT (Langsung Tampil Tanpa Tab) -->
+    <div id="dashRmeCard" class="rsgm-glass rsgm-rme-card" style="display:none;">
+      <div id="dashRmeHeader" class="rsgm-rme-header">
+        <div class="rsgm-rme-header-top">
+          <div class="rsgm-rme-identity">
+            <div class="rsgm-rme-ico-box" aria-hidden="true">
+              <i id="dashRmeIcon" class="fa fa-bell"></i>
+            </div>
+            <div style="flex:1;min-width:0;">
+              <div class="rsgm-rme-title-row">
+                <h4 id="dashRmeTitle" class="rsgm-rme-title">Kepatuhan Pengisian RME &amp; SATUSEHAT</h4>
+                <span id="dashRmeSlaBadge" class="rsgm-rme-sla-chip" style="display:none;"></span>
+              </div>
+              <div id="dashRmeMessage" class="rsgm-rme-msg"></div>
+            </div>
+          </div>
+
+          <div class="rsgm-rme-actions">
+            <div id="dashRmeScoreWrap" class="rsgm-rme-score" style="display:none;">
+              <div id="dashRmeScorePct" class="rsgm-rme-score-pct">0%</div>
+              <div id="dashRmeScoreCount" class="rsgm-rme-score-sub">0 / 0 lengkap</div>
+            </div>
+            <a href="#" id="dashRmeAction" class="rsgm-dash-btn rsgm-dash-btn-warn">Lengkapi Sekarang</a>
+            <a href="#" id="dashRmeSecondaryAction" class="rsgm-dash-btn" style="display:none;">Statistik Kunjungan</a>
+            <button type="button" class="rsgm-dash-btn" id="btnToggleRmeBody" aria-label="Sembunyikan atau tampilkan rincian kepatuhan RME" title="Sembunyikan / Tampilkan rincian">
+              <i class="fa fa-chevron-up" id="dashRmeCollapseIcon" aria-hidden="true"></i>
+            </button>
+          </div>
+        </div>
+
+        <div id="dashRmeMeterRow" class="rsgm-rme-meter-row" style="display:none;">
+          <div id="dashRmeProgressTrack" class="rsgm-rme-progress-track" style="display:none;">
+            <div id="dashRmeProgressFill" class="rsgm-rme-progress-fill" style="width:0%;"></div>
+          </div>
+          <div id="dashRmeChips" class="rsgm-rme-chips" style="display:none;"></div>
+        </div>
+      </div>
+
+      <div id="dashRmeBody" class="rsgm-rme-body"></div>
+    </div>
+
+    <!-- Panel Aktivitas / Tren Utama -->
     <div class="rsgm-glass rsgm-main-card">
       <div class="rsgm-main-head">
         <div class="rsgm-main-tabs" id="dashMainTabs" style="{if: empty($show_exec_charts)}display:none;{/if}">
-          <button type="button" class="rsgm-tab-btn active" data-tab="exec">
-            <i class="fa fa-bar-chart"></i> Tren 7 Hari &amp; Poliklinik
+          <button type="button" class="rsgm-tab-btn active" id="dashTabExecBtn" data-tab="exec">
+            <i class="fa fa-bar-chart" aria-hidden="true"></i> Tren 7 Hari &amp; Poliklinik
           </button>
-          <button type="button" class="rsgm-tab-btn" data-tab="table">
-            <i class="fa fa-list-ul"></i> <span id="dashTableTabLabel">Pendaftaran Hari Ini</span>
+          <button type="button" class="rsgm-tab-btn" id="dashTabTableBtn" data-tab="table">
+            <i class="fa fa-list-ul" aria-hidden="true"></i> <span id="dashTableTabLabel">Pendaftaran Hari Ini</span>
           </button>
         </div>
         <span class="rsgm-main-title" id="dashSingleTitleWrap" style="{if: !empty($show_exec_charts)}display:none;{/if}">
-          <i class="fa fa-list-ul text-primary"></i>
+          <i class="fa fa-list-ul" style="color:var(--rsgm-primary);" aria-hidden="true"></i>
           <span id="dashTableTitle">Antrian / Aktivitas Hari Ini</span>
         </span>
         <div style="display:flex;align-items:center;gap:6px;">
-          <a href="#" id="dashTableActionLink" class="btn btn-primary btn-xs" style="border-radius:7px;display:none;">
+          <a href="#" id="dashTableActionLink" class="rsgm-dash-btn rsgm-dash-btn-primary rsgm-dash-btn-sm" style="display:none;">
             Buka Halaman
           </a>
-          <button type="button" class="rsgm-dash-refresh" id="btnToggleCardBody" title="Sembunyikan / Tampilkan panel">
-            <i class="fa fa-chevron-up" id="dashCollapseIcon"></i>
+          <button type="button" class="rsgm-dash-btn rsgm-dash-btn-sm" id="btnToggleCardBody" aria-label="Sembunyikan atau tampilkan panel aktivitas" title="Sembunyikan / Tampilkan panel">
+            <i class="fa fa-chevron-up" id="dashCollapseIcon" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -429,8 +902,8 @@
               <div class="rsgm-subhead">
                 <span>Kunjungan 7 Hari Terakhir</span>
                 <span class="rsgm-legend">
-                  <span><span class="rsgm-dot" style="background:#2563eb;"></span>Ralan &amp; IGD</span>
-                  <span><span class="rsgm-dot" style="background:#0d9488;"></span>APS</span>
+                  <span><span class="rsgm-dot" style="background:#1d4ed8;"></span>Ralan &amp; IGD</span>
+                  <span><span class="rsgm-dot" style="background:#0f766e;"></span>APS</span>
                 </span>
               </div>
               <div id="dashTrendChartWrap" style="width:100%;min-height:155px;"></div>
@@ -462,6 +935,14 @@
 (function() {
   var URL_SUMMARY = '{?=isset_or($url_summary)?}';
 
+  function formatPct(val) {
+    var num = Number(val || 0);
+    return (Math.round(num * 10) / 10).toLocaleString('id-ID', {
+      minimumFractionDigits: (num % 1 === 0 ? 0 : 1),
+      maximumFractionDigits: 1
+    }) + '%';
+  }
+
   function renderKpis(kpis) {
     var row = document.getElementById('dashKpiRow');
     row.replaceChildren();
@@ -476,11 +957,15 @@
       lbl.className = 'rsgm-kpi-lbl';
       lbl.textContent = k.label || '';
 
+      var icoBox = document.createElement('div');
+      icoBox.className = 'rsgm-kpi-ico-box';
+      icoBox.setAttribute('aria-hidden', 'true');
       var ico = document.createElement('i');
-      ico.className = 'fa ' + (k.icon || 'fa-circle') + ' rsgm-kpi-ico';
+      ico.className = 'fa ' + (k.icon || 'fa-circle');
+      icoBox.appendChild(ico);
 
       top.appendChild(lbl);
-      top.appendChild(ico);
+      top.appendChild(icoBox);
 
       var val = document.createElement('div');
       val.className = 'rsgm-kpi-val';
@@ -569,9 +1054,9 @@
       r1.setAttribute('width', String(barW));
       r1.setAttribute('height', String(regH));
       r1.setAttribute('rx', '3');
-      r1.setAttribute('fill', '#2563eb');
+      r1.setAttribute('fill', '#1d4ed8');
       var t1 = document.createElementNS(svgNS, 'title');
-      t1.textContent = d.label + ' — Ralan & IGD: ' + reg;
+      t1.textContent = d.label + ' | Ralan & IGD: ' + reg;
       r1.appendChild(t1);
       svg.appendChild(r1);
 
@@ -593,9 +1078,9 @@
       r2.setAttribute('width', String(barW));
       r2.setAttribute('height', String(apsH));
       r2.setAttribute('rx', '3');
-      r2.setAttribute('fill', '#0d9488');
+      r2.setAttribute('fill', '#0f766e');
       var t2 = document.createElementNS(svgNS, 'title');
-      t2.textContent = d.label + ' — APS: ' + aps;
+      t2.textContent = d.label + ' | APS: ' + aps;
       r2.appendChild(t2);
       svg.appendChild(r2);
 
@@ -691,7 +1176,7 @@
     if (tbl && tbl.action_label && tbl.action_url && tbl.action_url !== '#') {
       actLink.textContent = tbl.action_label;
       actLink.href = tbl.action_url;
-      actLink.style.display = 'inline-block';
+      actLink.style.display = 'inline-flex';
     } else {
       actLink.style.display = 'none';
     }
@@ -745,25 +1230,441 @@
     });
   }
 
+  function activateMainTab(tabName) {
+    document.querySelectorAll('#dashMainTabs .rsgm-tab-btn').forEach(function(b) {
+      b.classList.toggle('active', b.getAttribute('data-tab') === tabName);
+    });
+    var paneExec = document.getElementById('dashPaneExec');
+    var paneTable = document.getElementById('dashPaneTable');
+    if (paneExec) paneExec.style.display = tabName === 'exec' ? 'block' : 'none';
+    if (paneTable) paneTable.style.display = tabName === 'table' ? 'block' : 'none';
+  }
+
   function applyCardMode(hasExec) {
     var tabs = document.getElementById('dashMainTabs');
     var singleTitle = document.getElementById('dashSingleTitleWrap');
-    var paneExec = document.getElementById('dashPaneExec');
-    var paneTable = document.getElementById('dashPaneTable');
     if (hasExec) {
       if (tabs) tabs.style.display = 'inline-flex';
       if (singleTitle) singleTitle.style.display = 'none';
-      document.querySelectorAll('#dashMainTabs .rsgm-tab-btn').forEach(function(b) {
-        b.classList.toggle('active', b.getAttribute('data-tab') === 'exec');
-      });
-      if (paneExec) paneExec.style.display = 'block';
-      if (paneTable) paneTable.style.display = 'none';
+      activateMainTab('exec');
     } else {
       if (tabs) tabs.style.display = 'none';
       if (singleTitle) singleTitle.style.display = 'inline-flex';
-      if (paneExec) paneExec.style.display = 'none';
-      if (paneTable) paneTable.style.display = 'block';
+      activateMainTab('table');
     }
+  }
+
+  function renderRmeCard(rem, panel) {
+    var card = document.getElementById('dashRmeCard');
+    var header = document.getElementById('dashRmeHeader');
+    var body = document.getElementById('dashRmeBody');
+    if (!card || !header || !body) return;
+
+    if (!rem || !rem.message) {
+      card.style.display = 'none';
+      return;
+    }
+
+    var isOk = rem.tone === 'ok';
+    var isDanger = rem.tone === 'danger';
+    card.style.display = 'block';
+    header.className = 'rsgm-rme-header' + (isOk ? ' tone-ok' : (isDanger ? ' tone-danger' : ''));
+
+    var ico = document.getElementById('dashRmeIcon');
+    if (ico) {
+      ico.className = isOk ? 'fa fa-check-circle' : (isDanger ? 'fa fa-exclamation-triangle' : 'fa fa-bell');
+    }
+    var titleEl = document.getElementById('dashRmeTitle');
+    if (titleEl) {
+      titleEl.textContent = rem.title || 'Kepatuhan RME & SATUSEHAT';
+    }
+    var slaEl = document.getElementById('dashRmeSlaBadge');
+    if (slaEl) {
+      if (rem.sla_badge) {
+        slaEl.style.display = 'inline-flex';
+        slaEl.textContent = rem.sla_badge;
+        slaEl.style.background = isOk ? '#d1fae5' : (isDanger ? '#fee2e2' : '#fef3c7');
+        slaEl.style.color = isOk ? '#065f46' : (isDanger ? '#991b1b' : '#92400e');
+        slaEl.style.border = '1px solid ' + (isOk ? '#a7f3d0' : (isDanger ? '#fecaca' : '#fde68a'));
+      } else {
+        slaEl.style.display = 'none';
+      }
+    }
+    var msgEl = document.getElementById('dashRmeMessage');
+    if (msgEl) {
+      msgEl.textContent = rem.message;
+    }
+
+    var hasTotal = typeof rem.pct === 'number' && Number(rem.total_count || 0) > 0;
+    var scoreWrap = document.getElementById('dashRmeScoreWrap');
+    var scorePct = document.getElementById('dashRmeScorePct');
+    var scoreCnt = document.getElementById('dashRmeScoreCount');
+    if (scoreWrap) {
+      if (hasTotal) {
+        scoreWrap.style.display = 'block';
+        if (scorePct) scorePct.textContent = formatPct(rem.pct);
+        if (scoreCnt) scoreCnt.textContent = Number(rem.done_count || 0).toLocaleString('id-ID') + ' / ' + Number(rem.total_count || 0).toLocaleString('id-ID') + ' lengkap';
+      } else {
+        scoreWrap.style.display = 'none';
+      }
+    }
+
+    var actEl = document.getElementById('dashRmeAction');
+    if (actEl) {
+      actEl.textContent = rem.action_label || 'Lihat Detail';
+      actEl.setAttribute('href', rem.action_url || '#');
+      actEl.className = 'rsgm-dash-btn ' + (isOk ? 'rsgm-dash-btn-primary' : (isDanger ? 'rsgm-dash-btn-danger' : 'rsgm-dash-btn-warn'));
+    }
+    var secEl = document.getElementById('dashRmeSecondaryAction');
+    if (secEl) {
+      if (rem.secondary_action_label && rem.secondary_action_url) {
+        secEl.textContent = rem.secondary_action_label;
+        secEl.setAttribute('href', rem.secondary_action_url);
+        secEl.style.display = 'inline-flex';
+      } else {
+        secEl.style.display = 'none';
+      }
+    }
+
+    var meterRow = document.getElementById('dashRmeMeterRow');
+    var progTrack = document.getElementById('dashRmeProgressTrack');
+    var progFill = document.getElementById('dashRmeProgressFill');
+    var chipsWrap = document.getElementById('dashRmeChips');
+    var chipList = Array.isArray(rem.chips) ? rem.chips : [];
+
+    if (progTrack && progFill) {
+      if (hasTotal) {
+        progTrack.style.display = 'block';
+        progFill.style.width = Math.max(2, Math.min(100, Number(rem.pct || 0))) + '%';
+        progFill.style.background = isOk ? '#047857' : (isDanger ? '#dc2626' : '#d97706');
+      } else {
+        progTrack.style.display = 'none';
+      }
+    }
+
+    if (chipsWrap) {
+      chipsWrap.replaceChildren();
+      if (chipList.length > 0) {
+        chipsWrap.style.display = 'flex';
+        chipList.forEach(function(ch) {
+          var sp = document.createElement('span');
+          sp.className = 'rsgm-rme-chip tone-' + (ch.tone || 'warn');
+          sp.textContent = (ch.label || '') + ': ' + Number(ch.count || 0).toLocaleString('id-ID');
+          chipsWrap.appendChild(sp);
+        });
+      } else {
+        chipsWrap.style.display = 'none';
+      }
+    }
+    if (meterRow) {
+      meterRow.style.display = (hasTotal || chipList.length > 0) ? 'block' : 'none';
+    }
+
+    // Body konten langsung di dalam card khusus
+    body.replaceChildren();
+    var toggleBtn = document.getElementById('btnToggleRmeBody');
+    if (!panel) {
+      body.style.display = 'none';
+      if (toggleBtn) toggleBtn.style.display = 'none';
+      return;
+    }
+    body.style.display = 'block';
+    if (toggleBtn) toggleBtn.style.display = 'inline-flex';
+    var colIco = document.getElementById('dashRmeCollapseIcon');
+    if (colIco) colIco.className = 'fa fa-chevron-up';
+
+    if (panel.mode === 'exec_monitor') {
+      var grid = document.createElement('div');
+      grid.className = 'rsgm-rme-grid';
+      var winLbl = panel.window_label || '2 Hari Terakhir';
+
+      // Panel Kiri: Poliklinik & DPJP Belum 100%
+      var leftBox = document.createElement('div');
+      leftBox.className = 'rsgm-subpanel';
+
+      var secPoli = document.createElement('div');
+      secPoli.className = 'rsgm-gap-section';
+      var hPoli = document.createElement('div');
+      hPoli.className = 'rsgm-subhead';
+      var hPoliTxt = document.createElement('span');
+      hPoliTxt.textContent = 'Poliklinik Belum 100% (' + winLbl + ')';
+      hPoli.appendChild(hPoliTxt);
+      if (panel.laporan_url) {
+        var lnkLap = document.createElement('a');
+        lnkLap.className = 'rsgm-subhead-link';
+        lnkLap.href = panel.laporan_url;
+        lnkLap.textContent = 'Buka Laporan';
+        hPoli.appendChild(lnkLap);
+      }
+      secPoli.appendChild(hPoli);
+
+      var poliGaps = Array.isArray(panel.poli_gaps) ? panel.poli_gaps : [];
+      if (poliGaps.length === 0) {
+        var okP = document.createElement('div');
+        okP.className = 'rsgm-ok-empty';
+        okP.textContent = 'Semua poliklinik sudah 100% lengkap RME (' + winLbl + ').';
+        secPoli.appendChild(okP);
+      } else {
+        poliGaps.forEach(function(g) {
+          var item = document.createElement('a');
+          item.className = 'rsgm-gap-item';
+          item.href = g.url || '#';
+          var row = document.createElement('div');
+          row.className = 'rsgm-gap-row';
+          var nm = document.createElement('span');
+          nm.className = 'rsgm-gap-name';
+          nm.textContent = g.nm_poli || g.kd_poli;
+          var st = document.createElement('span');
+          st.className = 'rsgm-gap-stat';
+          st.textContent = 'Kurang ' + Number(g.belum || 0).toLocaleString('id-ID') + ' (' + formatPct(g.pct) + ')';
+          row.appendChild(nm);
+          row.appendChild(st);
+          var trk = document.createElement('div');
+          trk.className = 'rsgm-gap-track';
+          var fl = document.createElement('div');
+          fl.className = 'rsgm-gap-fill';
+          var pctN = Number(g.pct || 0);
+          fl.style.width = Math.max(4, Math.min(100, pctN)) + '%';
+          fl.style.background = pctN < 80 ? '#dc2626' : '#d97706';
+          trk.appendChild(fl);
+          item.appendChild(row);
+          item.appendChild(trk);
+          secPoli.appendChild(item);
+        });
+      }
+      leftBox.appendChild(secPoli);
+
+      var secDpjp = document.createElement('div');
+      secDpjp.className = 'rsgm-gap-section';
+      var hDpjp = document.createElement('div');
+      hDpjp.className = 'rsgm-subhead';
+      var hDpjpTxt = document.createElement('span');
+      hDpjpTxt.textContent = 'DPJP Belum 100% (' + winLbl + ')';
+      hDpjp.appendChild(hDpjpTxt);
+      secDpjp.appendChild(hDpjp);
+
+      var dpjpGaps = Array.isArray(panel.dpjp_gaps) ? panel.dpjp_gaps : [];
+      if (dpjpGaps.length === 0) {
+        var okD = document.createElement('div');
+        okD.className = 'rsgm-ok-empty';
+        okD.textContent = 'Seluruh DPJP sudah 100% lengkap RME (' + winLbl + ').';
+        secDpjp.appendChild(okD);
+      } else {
+        dpjpGaps.forEach(function(g) {
+          var item = document.createElement('div');
+          item.className = 'rsgm-gap-item';
+          var row = document.createElement('div');
+          row.className = 'rsgm-gap-row';
+          var nm = document.createElement('span');
+          nm.className = 'rsgm-gap-name';
+          nm.textContent = g.nm_dokter || g.kd_dokter;
+          var st = document.createElement('span');
+          st.className = 'rsgm-gap-stat';
+          st.textContent = 'Kurang ' + Number(g.belum || 0).toLocaleString('id-ID') + ' / ' + Number(g.total || 0).toLocaleString('id-ID') + ' (' + formatPct(g.pct) + ')';
+          row.appendChild(nm);
+          row.appendChild(st);
+          var trk = document.createElement('div');
+          trk.className = 'rsgm-gap-track';
+          var fl = document.createElement('div');
+          fl.className = 'rsgm-gap-fill';
+          var pctN = Number(g.pct || 0);
+          fl.style.width = Math.max(4, Math.min(100, pctN)) + '%';
+          fl.style.background = pctN < 80 ? '#dc2626' : '#d97706';
+          trk.appendChild(fl);
+          item.appendChild(row);
+          item.appendChild(trk);
+          secDpjp.appendChild(item);
+        });
+      }
+      leftBox.appendChild(secDpjp);
+
+      // Panel Kanan: 5 Modul SATUSEHAT Terendah Bulan Berjalan
+      var rightBox = document.createElement('div');
+      rightBox.className = 'rsgm-subpanel';
+      var hSs = document.createElement('div');
+      hSs.className = 'rsgm-subhead';
+      var hSsTxt = document.createElement('span');
+      hSsTxt.textContent = 'Modul SATUSEHAT Terendah (' + (panel.satusehat_period || 'Bulan Ini') + ')';
+      hSs.appendChild(hSsTxt);
+      if (panel.stat_url) {
+        var lnkSs = document.createElement('a');
+        lnkSs.className = 'rsgm-subhead-link';
+        lnkSs.style.color = '#0f766e';
+        lnkSs.href = panel.stat_url;
+        lnkSs.textContent = 'Statistik Lengkap';
+        hSs.appendChild(lnkSs);
+      }
+      rightBox.appendChild(hSs);
+
+      var ssMods = Array.isArray(panel.satusehat_lowest) ? panel.satusehat_lowest : [];
+      if (ssMods.length === 0) {
+        var emSs = document.createElement('div');
+        emSs.className = 'text-muted';
+        emSs.style.fontSize = '12px';
+        emSs.textContent = 'Belum ada data kunjungan Sudah Bayar untuk bulan ini.';
+        rightBox.appendChild(emSs);
+      } else {
+        var metaBar = document.createElement('div');
+        metaBar.className = 'rsgm-ss-meta';
+        var metaTxt = document.createElement('span');
+        metaTxt.textContent = 'Fokus perbaikan dimulai dari modul dengan capaian terendah:';
+        var readyChip = document.createElement('span');
+        readyChip.className = 'rsgm-ss-ready-chip';
+        readyChip.textContent = Number(panel.satusehat_ready_count || 0) + ' / ' + Number(panel.satusehat_active_count || 0) + ' modul >= 95%';
+        metaBar.appendChild(metaTxt);
+        metaBar.appendChild(readyChip);
+        rightBox.appendChild(metaBar);
+
+        ssMods.forEach(function(m) {
+          var box = document.createElement('div');
+          box.className = 'rsgm-ss-item';
+          var top = document.createElement('div');
+          top.className = 'rsgm-ss-top';
+          var left = document.createElement('div');
+          var lbl = document.createElement('strong');
+          lbl.style.color = '#0f172a';
+          lbl.textContent = m.label || '';
+          var cd = document.createElement('span');
+          cd.className = 'rsgm-code-chip';
+          cd.textContent = m.code || '';
+          left.appendChild(lbl);
+          left.appendChild(cd);
+
+          var pctN = Number(m.pct || 0);
+          var toneColor = pctN >= 95 ? '#047857' : (pctN >= 80 ? '#b45309' : '#dc2626');
+          var right = document.createElement('span');
+          right.style.cssText = 'font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;color:' + toneColor + ';';
+          right.textContent = Number(m.sent || 0).toLocaleString('id-ID') + '/' + Number(m.den || 0).toLocaleString('id-ID') + ' (' + formatPct(pctN) + ')';
+
+          top.appendChild(left);
+          top.appendChild(right);
+
+          var trk = document.createElement('div');
+          trk.className = 'rsgm-gap-track';
+          var fl = document.createElement('div');
+          fl.className = 'rsgm-gap-fill';
+          fl.style.width = Math.max(pctN > 0 ? 3 : 0, Math.min(100, pctN)) + '%';
+          fl.style.background = toneColor;
+          trk.appendChild(fl);
+
+          box.appendChild(top);
+          box.appendChild(trk);
+          if (m.hint) {
+            var ht = document.createElement('div');
+            ht.className = 'rsgm-ss-hint';
+            ht.textContent = 'Tindakan: ' + m.hint;
+            box.appendChild(ht);
+          }
+          rightBox.appendChild(box);
+        });
+      }
+
+      grid.appendChild(leftBox);
+      grid.appendChild(rightBox);
+      body.appendChild(grid);
+      return;
+    }
+
+    // Mode: todo_list (Dokter/Koas, Paramedis, Radiologi, Lab, Apotek, Kasir)
+    if (panel.subtitle) {
+      var subBar = document.createElement('div');
+      subBar.className = 'rsgm-todo-subbar';
+      var subTxt = document.createElement('span');
+      subTxt.textContent = panel.subtitle;
+      subBar.appendChild(subTxt);
+      var cntBadge = document.createElement('span');
+      var pb = Number(panel.pending_badge || 0);
+      cntBadge.className = 'rsgm-badge ' + (pb > 0 ? 'rsgm-badge-danger' : 'rsgm-badge-ok');
+      cntBadge.textContent = pb > 0 ? (pb.toLocaleString('id-ID') + ' perlu dilengkapi') : '100% Lengkap';
+      subBar.appendChild(cntBadge);
+      body.appendChild(subBar);
+    }
+
+    var tblWrap = document.createElement('div');
+    tblWrap.style.overflowX = 'auto';
+    var tbl = document.createElement('table');
+    tbl.className = 'rsgm-tbl';
+    var thead = document.createElement('thead');
+    var trH = document.createElement('tr');
+    ['Waktu', 'No. RM', 'Nama Pasien', 'Unit / DPJP', 'Kekurangan RME & SATUSEHAT', 'Batas Waktu', 'Aksi'].forEach(function(col) {
+      var th = document.createElement('th');
+      th.textContent = col;
+      trH.appendChild(th);
+    });
+    thead.appendChild(trH);
+    tbl.appendChild(thead);
+
+    var tbody = document.createElement('tbody');
+    var items = Array.isArray(panel.items) ? panel.items : [];
+    if (items.length === 0) {
+      var trE = document.createElement('tr');
+      var tdE = document.createElement('td');
+      tdE.colSpan = 7;
+      tdE.style.padding = '14px 16px';
+      var okBox = document.createElement('div');
+      okBox.className = 'rsgm-ok-empty';
+      okBox.style.textAlign = 'center';
+      okBox.textContent = panel.empty_text || 'Seluruh data RME & SATUSEHAT sudah 100% lengkap.';
+      tdE.appendChild(okBox);
+      trE.appendChild(tdE);
+      tbody.appendChild(trE);
+    } else {
+      items.forEach(function(it) {
+        var tr = document.createElement('tr');
+
+        var tdW = document.createElement('td');
+        tdW.style.cssText = 'white-space:nowrap;font-variant-numeric:tabular-nums;color:#475569;';
+        tdW.textContent = it.waktu || '-';
+        tr.appendChild(tdW);
+
+        var tdRm = document.createElement('td');
+        tdRm.style.cssText = 'font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap;';
+        tdRm.textContent = it.no_rm || '-';
+        tr.appendChild(tdRm);
+
+        var tdNm = document.createElement('td');
+        tdNm.style.fontWeight = '600';
+        tdNm.textContent = it.nm_pasien || '-';
+        tr.appendChild(tdNm);
+
+        var tdUnit = document.createElement('td');
+        tdUnit.style.color = '#334155';
+        tdUnit.textContent = it.unit_dpjp || '-';
+        tr.appendChild(tdUnit);
+
+        var tdMiss = document.createElement('td');
+        var pills = document.createElement('div');
+        pills.className = 'rsgm-todo-pills';
+        (Array.isArray(it.missing) ? it.missing : []).forEach(function(m) {
+          var sp = document.createElement('span');
+          sp.className = 'rsgm-todo-pill tone-' + (m.tone || 'warn');
+          sp.textContent = m.label || '';
+          pills.appendChild(sp);
+        });
+        tdMiss.appendChild(pills);
+        tr.appendChild(tdMiss);
+
+        var tdSla = document.createElement('td');
+        var spSla = document.createElement('span');
+        spSla.className = 'rsgm-badge rsgm-badge-' + (it.sla_tone || 'warn');
+        spSla.textContent = it.sla_text || '-';
+        tdSla.appendChild(spSla);
+        tr.appendChild(tdSla);
+
+        var tdAct = document.createElement('td');
+        var lnk = document.createElement('a');
+        lnk.href = it.action_url || '#';
+        lnk.className = 'rsgm-dash-btn rsgm-dash-btn-accent rsgm-dash-btn-sm';
+        lnk.textContent = it.action_label || 'Buka';
+        tdAct.appendChild(lnk);
+        tr.appendChild(tdAct);
+
+        tbody.appendChild(tr);
+      });
+    }
+    tbl.appendChild(tbody);
+    tblWrap.appendChild(tbl);
+    body.appendChild(tblWrap);
   }
 
   function loadSummary() {
@@ -790,45 +1691,13 @@
         }
         var prevBadge = document.getElementById('dashPreviewBadge');
         if (prevBadge) {
-          prevBadge.style.display = res.is_preview ? 'inline-block' : 'none';
+          prevBadge.style.display = res.is_preview ? 'inline-flex' : 'none';
         }
         if (res.scope_note) {
           document.getElementById('dashScopeNote').textContent = res.scope_note;
         }
         renderKpis(res.kpis || []);
-        var remBox = document.getElementById('dashRmeReminder');
-        if (remBox) {
-          var rem = res.rme_reminder || null;
-          if (rem && rem.message) {
-            var isDanger = rem.tone === 'danger';
-            remBox.style.display = 'flex';
-            remBox.style.borderLeftColor = isDanger ? '#dc2626' : '#f59e0b';
-            remBox.style.background = isDanger ? 'rgba(254,242,242,0.96)' : 'rgba(255,251,235,0.95)';
-            var remIco = document.getElementById('dashRmeIcon');
-            if (remIco) {
-              remIco.className = isDanger ? 'fa fa-exclamation-triangle' : 'fa fa-bell';
-              remIco.style.color = isDanger ? '#dc2626' : '#d97706';
-            }
-            var remTitle = document.getElementById('dashRmeTitle');
-            if (remTitle) {
-              remTitle.textContent = rem.title || 'Pengingat Kelengkapan RME';
-              remTitle.style.color = isDanger ? '#991b1b' : '#92400e';
-            }
-            var remMsg = document.getElementById('dashRmeMessage');
-            if (remMsg) {
-              remMsg.textContent = rem.message;
-              remMsg.style.color = isDanger ? '#7f1d1d' : '#78350f';
-            }
-            var remAct = document.getElementById('dashRmeAction');
-            if (remAct) {
-              remAct.textContent = rem.action_label || 'Lihat Detail';
-              remAct.setAttribute('href', rem.action_url || '#');
-              remAct.className = isDanger ? 'btn btn-danger btn-xs' : 'btn btn-warning btn-xs';
-            }
-          } else {
-            remBox.style.display = 'none';
-          }
-        }
+        renderRmeCard(res.rme_reminder || null, res.rme_panel || null);
         var hasExec = Boolean(res.exec);
         applyCardMode(hasExec);
         if (hasExec) {
@@ -855,20 +1724,20 @@
     }
   }
 
-  // Tab switch (Admin / Manajemen)
   document.querySelectorAll('#dashMainTabs .rsgm-tab-btn').forEach(function(btn) {
     btn.addEventListener('click', function() {
-      document.querySelectorAll('#dashMainTabs .rsgm-tab-btn').forEach(function(b) { b.classList.remove('active'); });
-      btn.classList.add('active');
-      var tab = btn.getAttribute('data-tab');
-      var paneExec = document.getElementById('dashPaneExec');
-      var paneTable = document.getElementById('dashPaneTable');
-      if (paneExec) paneExec.style.display = tab === 'exec' ? 'block' : 'none';
-      if (paneTable) paneTable.style.display = tab === 'table' ? 'block' : 'none';
+      activateMainTab(btn.getAttribute('data-tab'));
     });
   });
 
-  // Toggle collapse panel utama agar wallpaper makin lega bila diinginkan
+  document.getElementById('btnToggleRmeBody').addEventListener('click', function() {
+    var rmeBody = document.getElementById('dashRmeBody');
+    var ico = document.getElementById('dashRmeCollapseIcon');
+    var isHidden = rmeBody.style.display === 'none';
+    rmeBody.style.display = isHidden ? 'block' : 'none';
+    ico.className = isHidden ? 'fa fa-chevron-up' : 'fa fa-chevron-down';
+  });
+
   document.getElementById('btnToggleCardBody').addEventListener('click', function() {
     var bodyWrap = document.getElementById('dashMainBodyWrap');
     var ico = document.getElementById('dashCollapseIcon');

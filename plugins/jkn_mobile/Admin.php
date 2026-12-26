@@ -1777,7 +1777,7 @@ class Admin extends AdminModule
             $exclude_list = array_values(array_filter(array_map('trim', explode(',', (string) $exclude_setting))));
             if (!empty($exclude_list)) {
                 $placeholders = implode(',', array_fill(0, count($exclude_list), '?'));
-                $sql = "SELECT pasien.no_peserta,pasien.no_rkm_medis,pasien.no_ktp,pasien.no_tlp,pasien.nm_pasien,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.kd_poli,poliklinik.nm_poli,reg_periksa.stts_daftar,reg_periksa.stts
+                $sql = "SELECT pasien.no_peserta,pasien.no_rkm_medis,pasien.no_ktp,pasien.no_tlp,pasien.nm_pasien,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg,reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.kd_poli,poliklinik.nm_poli,reg_periksa.stts_daftar,reg_periksa.stts
             FROM reg_periksa 
             INNER JOIN pasien ON reg_periksa.no_rkm_medis=pasien.no_rkm_medis 
             INNER JOIN dokter ON reg_periksa.kd_dokter=dokter.kd_dokter 
@@ -1786,7 +1786,7 @@ class Admin extends AdminModule
             ORDER BY concat(reg_periksa.tgl_registrasi,' ',reg_periksa.jam_reg)";
                 $params = array_merge([$date], $exclude_list);
             } else {
-                $sql = "SELECT pasien.no_peserta,pasien.no_rkm_medis,pasien.no_ktp,pasien.no_tlp,pasien.nm_pasien,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.kd_poli,poliklinik.nm_poli,reg_periksa.stts_daftar,reg_periksa.stts
+                $sql = "SELECT pasien.no_peserta,pasien.no_rkm_medis,pasien.no_ktp,pasien.no_tlp,pasien.nm_pasien,reg_periksa.no_reg,reg_periksa.no_rawat,reg_periksa.tgl_registrasi,reg_periksa.jam_reg,reg_periksa.kd_dokter,dokter.nm_dokter,reg_periksa.kd_poli,poliklinik.nm_poli,reg_periksa.stts_daftar,reg_periksa.stts
             FROM reg_periksa 
             INNER JOIN pasien ON reg_periksa.no_rkm_medis=pasien.no_rkm_medis 
             INNER JOIN dokter ON reg_periksa.kd_dokter=dokter.kd_dokter 
@@ -1799,8 +1799,26 @@ class Admin extends AdminModule
             $stmt->execute($params);
             $query = $stmt->fetchAll(\PDO::FETCH_ASSOC);
 
+            // Deduplikasi alur OD/ODI -> Poli Spesialis pada tanggal yang sama:
+            // Jika pasien sudah punya kunjungan Poli Spesialis (non-OD/ODI, tidak Batal),
+            // cukup tampilkan 1 baris Poli Spesialis agar 1 kodebooking tidak tampil ganda.
+            $hasSpecialistByRm = [];
+            foreach ($query as $qRow) {
+                $rmKey = trim((string) ($qRow['no_rkm_medis'] ?? ''));
+                $kdPoliRow = strtoupper(trim((string) ($qRow['kd_poli'] ?? '')));
+                $sttsRow = trim((string) ($qRow['stts'] ?? ''));
+                if ($rmKey !== '' && $sttsRow !== 'Batal' && !in_array($kdPoliRow, ['OD', 'ODI'], true)) {
+                    $hasSpecialistByRm[$rmKey] = true;
+                }
+            }
+
             $rows = [];
             foreach ($query as $q) {
+                $rmKey = trim((string) ($q['no_rkm_medis'] ?? ''));
+                $kdPoliRow = strtoupper(trim((string) ($q['kd_poli'] ?? '')));
+                if ($rmKey !== '' && in_array($kdPoliRow, ['OD', 'ODI'], true) && !empty($hasSpecialistByRm[$rmKey])) {
+                    continue;
+                }
                 $no_rawat = $q['no_rawat'] ?? '';
                 $batal = (($q['stts'] ?? '') == 'Batal') ? ($q['tgl_registrasi'] . ' ' . date('H:i:s')) : '0000-00-00 00:00:00';
 
@@ -1889,6 +1907,25 @@ class Admin extends AdminModule
                 }
                 if (empty($q['task2']) && !empty($task2)) {
                     $q['task2'] = $task2;
+                }
+
+                // Fallback Task 3 dari jam registrasi riil (reg_periksa.tgl_registrasi + jam_reg)
+                // hanya bila mutasi_berkas.dikirim kosong dan urutan waktunya valid (Task 2 <= jam_reg <= Task 4).
+                if (empty($q['task3']) && (!empty($q['task2']) || !empty($q['task4']))) {
+                    $jamRegRaw = trim((string) ($q['jam_reg'] ?? ''));
+                    if ($jamRegRaw !== '' && $jamRegRaw !== '00:00:00' && !empty($q['tgl_registrasi'])) {
+                        $regDateTime = $q['tgl_registrasi'] . ' ' . $jamRegRaw;
+                        $regTs = strtotime($regDateTime);
+                        $t2Ts = !empty($q['task2']) ? strtotime($q['task2']) : false;
+                        $t4Ts = !empty($q['task4']) ? strtotime($q['task4']) : false;
+                        if (
+                            $regTs !== false
+                            && ($t2Ts === false || $regTs >= $t2Ts)
+                            && ($t4Ts === false || $regTs <= $t4Ts)
+                        ) {
+                            $q['task3'] = $regDateTime;
+                        }
+                    }
                 }
 
                 if (empty($q['task6'])) {
@@ -3874,23 +3911,14 @@ class Admin extends AdminModule
         }
 
         $no_rawat = '';
+        $all_no_rawats = [];
         $no_rkm_medis = $antrol['no_rkm_medis'] ?? '';
         $tgl_periksa = $antrol['tanggal_periksa'] ?? date('Y-m-d');
 
         if (!empty($no_rkm_medis)) {
-            $reg = $this->db('reg_periksa')->where('no_rkm_medis', $no_rkm_medis)->where('tgl_registrasi', $tgl_periksa)->oneArray();
-            if ($reg) {
-                $no_rawat = $reg['no_rawat'];
-            }
-        }
-
-        if (empty($no_rawat) && !empty($no_rkm_medis)) {
-            $br = $this->db('booking_registrasi')->where('tanggal_periksa', $tgl_periksa)->where('no_rkm_medis', $no_rkm_medis)->oneArray();
-            if ($br) {
-                $reg = $this->db('reg_periksa')->where('no_rkm_medis', $no_rkm_medis)->where('tgl_registrasi', $tgl_periksa)->oneArray();
-                if ($reg)
-                    $no_rawat = $reg['no_rawat'];
-            }
+            $resolvedReg = $this->_resolveBookingNoRawat($no_rkm_medis, $tgl_periksa, $antrol ?: []);
+            $no_rawat = $resolvedReg['no_rawat'];
+            $all_no_rawats = $resolvedReg['all_no_rawats'];
         }
 
         // Ambil task yang sudah tercatat di database lokal
@@ -3901,7 +3929,8 @@ class Admin extends AdminModule
             $existing_tasks[(string) $r['taskid']] = $r;
         }
 
-        // Resolve semua waktu dari operasional SIMRS (loket, berkas RM, periksa dokter, resep apotek)
+        // Resolve semua waktu dari operasional SIMRS (prioritaskan no_rawat Poli Spesialis;
+        // jika pasien baru BPJS lewat OD->Sp, fallback ke no_rawat OD untuk Task 3/4 bila perlu)
         $resolved = $this->_resolveTaskTimes(
             $no_rawat,
             $no_rkm_medis,
@@ -3910,6 +3939,24 @@ class Admin extends AdminModule
             $antrol['nomor_referensi'] ?? '',
             [$kodebooking => $existing_tasks]
         );
+        if (count($all_no_rawats) > 1) {
+            foreach ($all_no_rawats as $altNr) {
+                if ($altNr === $no_rawat) continue;
+                $altResolved = $this->_resolveTaskTimes(
+                    $altNr,
+                    $no_rkm_medis,
+                    $tgl_periksa,
+                    $kodebooking,
+                    $antrol['nomor_referensi'] ?? '',
+                    [$kodebooking => $existing_tasks]
+                );
+                foreach (['3', '4', '5', '6', '7'] as $fbTid) {
+                    if (empty($resolved[$fbTid]['waktu']) && !empty($altResolved[$fbTid]['waktu'])) {
+                        $resolved[$fbTid] = $altResolved[$fbTid];
+                    }
+                }
+            }
+        }
 
         // Pastikan waktu yang ditemukan di SIMRS tersimpan di database lokal
         foreach ($resolved as $tid => $rData) {
@@ -3936,9 +3983,16 @@ class Admin extends AdminModule
         }
 
         // Tentukan jenis resep jika ada ('Tidak ada', 'Non racikan', atau 'Racikan' sesuai Juknis BPJS v3)
+        // Periksa seluruh no_rawat aktif pasien hari itu (OD + Poli Spesialis) agar resep di poli tujuan selalu terdeteksi
         $jenisresep = 'Tidak ada';
-        if (!empty($no_rawat)) {
-            $resep_list = $this->db('resep_obat')->where('no_rawat', $no_rawat)->toArray();
+        $nrCheckList = !empty($all_no_rawats) ? $all_no_rawats : ($no_rawat !== '' ? [$no_rawat] : []);
+        if (!empty($nrCheckList)) {
+            $resep_list = [];
+            foreach ($nrCheckList as $nrChk) {
+                foreach ($this->db('resep_obat')->where('no_rawat', $nrChk)->toArray() as $ri) {
+                    $resep_list[] = $ri;
+                }
+            }
             if (!empty($resep_list)) {
                 $jenisresep = 'Non racikan';
                 foreach ($resep_list as $rItem) {
@@ -4218,15 +4272,7 @@ class Admin extends AdminModule
             if (stripos($b['status'] ?? '', 'Batal') !== false)
                 continue;
 
-            $pending = $this->db('mlite_antrian_referensi_taskid')
-                ->where('nomor_referensi', $kb)
-                ->where('status', 'Belum')
-                ->count();
-            $count_total = $this->db('mlite_antrian_referensi_taskid')
-                ->where('nomor_referensi', $kb)
-                ->count();
-
-            if ($count_total >= 5 && $pending == 0) {
+            if ($this->isBookingTaskSyncComplete($kb, (string) ($b['no_rkm_medis'] ?? ''), $tanggal, $versi)) {
                 continue;
             }
 
@@ -4254,6 +4300,116 @@ class Admin extends AdminModule
             'details' => $results
         ]);
         exit();
+    }
+
+    /**
+     * Pilih no_rawat utama untuk sinkronisasi Task ID BPJS.
+     * Pada pasien baru BPJS yang melewati OD/ODI lalu dirujuk ke Poli Spesialis (2 no_rawat terpisah),
+     * prioritaskan no_rawat yang memiliki SEP atau non-OD/ODI agar SOAP dokter spesialis & resep obat terbaca benar.
+     */
+    protected function _resolveBookingNoRawat(string $no_rkm_medis, string $tgl_periksa, array $antrol = []): array
+    {
+        $no_rkm_medis = trim($no_rkm_medis);
+        if ($no_rkm_medis === '') {
+            return ['no_rawat' => '', 'all_no_rawats' => []];
+        }
+
+        $regs = $this->db('reg_periksa')
+            ->where('no_rkm_medis', $no_rkm_medis)
+            ->where('tgl_registrasi', $tgl_periksa)
+            ->where('stts', '!=', 'Batal')
+            ->desc('no_rawat')
+            ->toArray();
+
+        if (empty($regs)) {
+            return ['no_rawat' => '', 'all_no_rawats' => []];
+        }
+
+        $allNrs = [];
+        $sepNr = '';
+        $spNr = '';
+        $fallbackNr = '';
+        foreach ($regs as $rg) {
+            $nr = trim((string) ($rg['no_rawat'] ?? ''));
+            if ($nr === '') continue;
+            $allNrs[] = $nr;
+            if ($fallbackNr === '') $fallbackNr = $nr;
+
+            $kdPoli = strtoupper(trim((string) ($rg['kd_poli'] ?? '')));
+            if ($spNr === '' && $kdPoli !== 'OD' && $kdPoli !== 'ODI') {
+                $spNr = $nr;
+            }
+            if ($sepNr === '') {
+                try {
+                    $sep = $this->db('bridging_sep')->where('no_rawat', $nr)->oneArray();
+                    if ($sep && !empty($sep['no_sep'])) {
+                        $sepNr = $nr;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+
+        $primary = $sepNr !== '' ? $sepNr : ($spNr !== '' ? $spNr : $fallbackNr);
+        return ['no_rawat' => $primary, 'all_no_rawats' => $allNrs];
+    }
+
+    /**
+     * Cek apakah seluruh Task ID wajib (termasuk Task 6 & 7 bila ada resep obat pada versi v3)
+     * sudah benar-benar berstatus 'Sudah' tanpa pesan error.
+     */
+    public function isBookingTaskSyncComplete(string $kodebooking, string $no_rkm_medis = '', string $tgl_periksa = '', string $versi = 'v3'): bool
+    {
+        $kb = trim($kodebooking);
+        if ($kb === '') {
+            return true;
+        }
+        $versi = strtolower(trim($versi));
+        $rows = $this->db('mlite_antrian_referensi_taskid')
+            ->where('nomor_referensi', $kb)
+            ->toArray();
+
+        if (empty($rows)) {
+            return false;
+        }
+
+        $okMap = [];
+        $hasT1orT2 = false;
+        foreach ($rows as $r) {
+            $tid = (int) ($r['taskid'] ?? 0);
+            if ($tid === 1 || $tid === 2) {
+                $hasT1orT2 = true;
+            }
+            $isErr = (bool) preg_match('/(tidak boleh|lebih besar|belum ada|gagal|error|201\s*:|400\s*:|500\s*:)/i', (string) ($r['keterangan'] ?? ''));
+            if (($r['status'] ?? '') !== 'Sudah' || $isErr) {
+                return false;
+            }
+            $okMap[$tid] = true;
+        }
+
+        $required = $hasT1orT2 ? [1, 2, 3, 4, 5] : [3, 4, 5];
+        foreach ($required as $reqTid) {
+            if (empty($okMap[$reqTid])) {
+                return false;
+            }
+        }
+
+        // Pada versi v3, bila pasien memiliki resep obat (di no_rawat manapun hari itu), Task 6 & 7 wajib ikut tersinkron
+        if ($versi === 'v3' && $no_rkm_medis !== '' && $tgl_periksa !== '') {
+            $resolved = $this->_resolveBookingNoRawat($no_rkm_medis, $tgl_periksa);
+            $hasResep = false;
+            foreach ($resolved['all_no_rawats'] as $nr) {
+                if ($this->db('resep_obat')->where('no_rawat', $nr)->oneArray()) {
+                    $hasResep = true;
+                    break;
+                }
+            }
+            if ($hasResep && (empty($okMap[6]) || empty($okMap[7]))) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function _isBpjsStatusBatal($status)
@@ -5060,6 +5216,33 @@ class Admin extends AdminModule
                 if (empty($tasks['2']['waktu'])) {
                     $tasks['2']['waktu'] = $loket['postdate'] . ' ' . $loket['end_time'];
                     $tasks['2']['source'] = 'Loket Selesai';
+                }
+            }
+
+            // Fallback Task 3 dari jam registrasi riil (reg_periksa.tgl_registrasi + jam_reg)
+            // hanya bila mutasi_berkas.dikirim & taskid=3 kosong, dan urutan kronologis valid (Task 2 <= jam_reg <= Task 4).
+            if (empty($tasks['3']['waktu']) && (!empty($tasks['2']['waktu']) || !empty($tasks['4']['waktu']))) {
+                $reg_row = null;
+                if ($op_cache !== null && isset($op_cache['reg_periksa'][$no_rawat])) {
+                    $reg_row = $op_cache['reg_periksa'][$no_rawat];
+                } else {
+                    $reg_row = $this->db('reg_periksa')->select(['tgl_registrasi', 'jam_reg'])->where('no_rawat', $no_rawat)->oneArray();
+                }
+                $tgl_reg_raw = trim((string) ($reg_row['tgl_registrasi'] ?? ''));
+                $jam_reg_raw = trim((string) ($reg_row['jam_reg'] ?? ''));
+                if ($tgl_reg_raw !== '' && $jam_reg_raw !== '' && $jam_reg_raw !== '00:00:00') {
+                    $reg_dt = $tgl_reg_raw . ' ' . $jam_reg_raw;
+                    $reg_ts = strtotime($reg_dt);
+                    $t2_ts = !empty($tasks['2']['waktu']) ? strtotime($tasks['2']['waktu']) : false;
+                    $t4_ts = !empty($tasks['4']['waktu']) ? strtotime($tasks['4']['waktu']) : false;
+                    if (
+                        $reg_ts !== false
+                        && ($t2_ts === false || $reg_ts >= $t2_ts)
+                        && ($t4_ts === false || $reg_ts <= $t4_ts)
+                    ) {
+                        $tasks['3']['waktu'] = $reg_dt;
+                        $tasks['3']['source'] = 'Registrasi Poli';
+                    }
                 }
             }
 

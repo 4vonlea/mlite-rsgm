@@ -5,12 +5,17 @@
       <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
       <strong>Pengingat SATUSEHAT Laboratorium:</strong>
       {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0}
-      <b>{$rawat_jalan.ss_lab_belum_nilai}</b> pemeriksaan belum diisi nilai hasil (DiagnosticReport)
+      <b>{$rawat_jalan.ss_lab_belum_nilai}</b> pemeriksaan Lab PK belum diisi nilai hasil (DiagnosticReport)
       {/if}
       {if: isset_or($rawat_jalan.ss_lab_unmapped, 0) > 0}
       {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0} &middot; {/if}<b>{$rawat_jalan.ss_lab_unmapped}</b> pemeriksaan belum mapping LOINC
       {/if}
     </span>
+    {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0}
+    <button type="button" id="btnFilterLabNilaiKosong" class="btn btn-xs btn-warning" style="font-weight:600;border-radius:4px;">
+      <i class="fa fa-filter"></i> <span>Tampilkan Nilai Kosong</span>
+    </button>
+    {/if}
   </div>
   {/if}
   <div class="table-responsive no-margin">
@@ -248,7 +253,7 @@
   });
 
   $(".alert-dismissible").fadeTo(3000, 500).slideUp(500);
-  $('.dataTables').DataTable({
+  var labDt = $('.dataTables').DataTable({
     {if: $type == 'ranap'}
     "order": [[ 0, "desc" ], [ 2, "desc" ]],
     {else}
@@ -270,8 +275,22 @@
     "autoWidth": false,
     dom: "<<'data-table-title'><'datatable-search'f>><'row'<'col-sm-12'tr>><<'pmd-datatable-pagination' l i p>>"
   });
-  var t = $(".dataTables").DataTable().rows().count();
+  var t = labDt.rows().count();
   $(".data-table-title").html('<h3 class="hidden-xs">Total: ' + t + ' Pasien</h3>');
+
+  $('#btnFilterLabNilaiKosong').on('click', function() {
+    var btn = $(this);
+    var isFiltered = btn.data('filtered') === true;
+    if (isFiltered) {
+      labDt.search('').draw();
+      btn.data('filtered', false).removeClass('btn-default').addClass('btn-warning');
+      btn.find('span').text('Tampilkan Nilai Kosong');
+    } else {
+      labDt.search('Nilai Kosong').draw();
+      btn.data('filtered', true).removeClass('btn-warning').addClass('btn-default');
+      btn.find('span').text('Tampilkan Semua');
+    }
+  });
 </script>
 <script type="text/javascript">
    $(function () {
