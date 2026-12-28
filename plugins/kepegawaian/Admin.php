@@ -656,7 +656,7 @@ class Admin extends AdminModule
                     $laporan[$listKey][$i]['dokter'] = isset($namaDokter[$row['kd_dokter']])
                         ? $namaDokter[$row['kd_dokter']]
                         : (!empty($row['kd_dokter']) ? (string) $row['kd_dokter'] : '-');
-                    $laporan[$listKey][$i]['petugas'] = $labelPetugas($row['no_rawat'], [$nip, (string) $row['kd_dokter']]);
+                    $laporan[$listKey][$i]['petugas'] = $labelPetugas($row['no_rawat'], [(string) $row['kd_dokter']]);
                 }
             }
         }
