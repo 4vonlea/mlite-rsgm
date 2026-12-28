@@ -1,0 +1,916 @@
+<style>
+  #fotoKlinisModal .modal-dialog {
+    width: 96%;
+    max-width: 1140px;
+  }
+  #fotoKlinisModal .modal-content {
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    overflow: hidden;
+  }
+  #fotoKlinisModal .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+  }
+  #fotoKlinisModal .modal-header::before,
+  #fotoKlinisModal .modal-header::after {
+    display: none;
+    content: none;
+  }
+  .rsgm-fk-modal-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 15px;
+    font-weight: 700;
+    color: #0f172a;
+    flex-wrap: wrap;
+  }
+  .rsgm-fk-modal-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+  }
+  .rsgm-fk-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 8px 16px;
+    background: #f0fdfa;
+    border-bottom: 1px solid #ccfbf1;
+    font-size: 12px;
+    color: #0f766e;
+  }
+  .rsgm-fk-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    padding: 14px 16px;
+    background: #f8fafc;
+  }
+  @media (max-width: 991px) {
+    .rsgm-fk-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .rsgm-fk-slot {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .rsgm-fk-slot-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e2e8f0;
+    background: #ffffff;
+  }
+  .rsgm-fk-slot-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .rsgm-fk-slot-ico {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    flex-shrink: 0;
+  }
+  .rsgm-fk-ico-intra {
+    background: #f0fdfa;
+    color: #0f766e;
+    border: 1px solid #ccfbf1;
+  }
+  .rsgm-fk-ico-ekstra {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #dbeafe;
+  }
+  .rsgm-fk-ico-lain {
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+  }
+  .rsgm-fk-slot-name {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+    line-height: 1.25;
+  }
+  .rsgm-fk-slot-sub {
+    font-size: 11px;
+    color: #475569;
+    line-height: 1.25;
+  }
+  .rsgm-fk-count {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    background: #f1f5f9;
+    color: #334155;
+    border: 1px solid #cbd5e1;
+    white-space: nowrap;
+  }
+  .rsgm-fk-count.has-files {
+    background: #ecfdf5;
+    color: #047857;
+    border-color: #a7f3d0;
+  }
+  .rsgm-fk-count.is-full {
+    background: #fffbeb;
+    color: #92400e;
+    border-color: #fcd34d;
+  }
+  .rsgm-fk-slot-body {
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+  }
+  .rsgm-fk-caption-input {
+    height: 32px;
+    font-size: 12px;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1;
+    color: #0f172a;
+    padding: 4px 10px;
+  }
+  .rsgm-fk-caption-input:focus {
+    border-color: #1d4ed8;
+    outline: 2px solid rgba(29, 78, 216, 0.18);
+    outline-offset: 0;
+  }
+  .rsgm-fk-dropzone {
+    position: relative;
+    border: 1.5px dashed #cbd5e1;
+    border-radius: 6px;
+    background: #f8fafc;
+    padding: 12px 10px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color 150ms ease, background-color 150ms ease;
+  }
+  .rsgm-fk-dropzone:hover,
+  .rsgm-fk-dropzone:focus-visible,
+  .rsgm-fk-dropzone.is-dragover {
+    border-color: #0f766e;
+    background: #f0fdfa;
+    outline: none;
+  }
+  .rsgm-fk-dropzone:focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+  .rsgm-fk-dropzone.is-disabled {
+    cursor: not-allowed;
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    opacity: 0.78;
+  }
+  .rsgm-fk-dropzone-icon {
+    font-size: 18px;
+    color: #0f766e;
+    margin-bottom: 4px;
+  }
+  .rsgm-fk-dropzone.is-disabled .rsgm-fk-dropzone-icon {
+    color: #64748b;
+  }
+  .rsgm-fk-dropzone-text {
+    font-size: 12px;
+    font-weight: 600;
+    color: #0f172a;
+    line-height: 1.35;
+  }
+  .rsgm-fk-dropzone-hint {
+    font-size: 11px;
+    color: #475569;
+    margin-top: 2px;
+  }
+  .rsgm-fk-file-input {
+    display: none !important;
+  }
+  .rsgm-fk-feedback {
+    display: none;
+    padding: 7px 10px;
+    border-radius: 6px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    border: 1px solid transparent;
+  }
+  .rsgm-fk-feedback.is-info {
+    display: block;
+    background: #e0f2fe;
+    color: #0369a1;
+    border-color: #bae6fd;
+  }
+  .rsgm-fk-feedback.is-success {
+    display: block;
+    background: #ecfdf5;
+    color: #047857;
+    border-color: #a7f3d0;
+  }
+  .rsgm-fk-feedback.is-error {
+    display: block;
+    background: #fef2f2;
+    color: #b91c1c;
+    border-color: #fecaca;
+  }
+  .rsgm-fk-thumbs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .rsgm-fk-empty {
+    font-size: 11.5px;
+    color: #64748b;
+    text-align: center;
+    padding: 10px 8px;
+    border-radius: 6px;
+    background: #f8fafc;
+    border: 1px solid #f1f5f9;
+  }
+  .rsgm-fk-item {
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    background: #ffffff;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .rsgm-fk-thumb-wrap {
+    position: relative;
+    display: block;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #f1f5f9;
+    overflow: hidden;
+    cursor: pointer;
+    border: 0;
+    padding: 0;
+    text-decoration: none;
+  }
+  .rsgm-fk-thumb-wrap img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 150ms ease;
+  }
+  .rsgm-fk-thumb-wrap:hover img {
+    transform: scale(1.03);
+  }
+  .rsgm-fk-pdf-tile {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    color: #b91c1c;
+    background: #fef2f2;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .rsgm-fk-pdf-tile i {
+    font-size: 24px;
+  }
+  .rsgm-fk-item-meta {
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    flex: 1;
+  }
+  .rsgm-fk-item-name {
+    font-size: 11px;
+    font-weight: 600;
+    color: #0f172a;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rsgm-fk-item-cap {
+    font-size: 10.5px;
+    color: #334155;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rsgm-fk-item-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+    margin-top: auto;
+    padding-top: 4px;
+    border-top: 1px solid #f1f5f9;
+  }
+  .rsgm-fk-item-size {
+    font-size: 10.5px;
+    color: #475569;
+    font-variant-numeric: tabular-nums;
+  }
+  .rsgm-fk-del-btn {
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    color: #b91c1c;
+    border-radius: 4px;
+    padding: 2px 6px;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+    line-height: 1.3;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  .rsgm-fk-del-btn:hover {
+    background: #dc2626;
+    color: #ffffff;
+    border-color: #dc2626;
+  }
+  .rsgm-fk-del-btn:focus-visible {
+    outline: 2px solid #1d4ed8;
+    outline-offset: 2px;
+  }
+  #rsgmFotoKlinisPreviewModal {
+    z-index: 1065;
+  }
+  #rsgmFotoKlinisPreviewModal .modal-dialog {
+    max-width: 860px;
+    width: 94%;
+  }
+  #rsgmFotoKlinisPreviewModal .modal-content {
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    overflow: hidden;
+  }
+  .rsgm-fk-modal-img-stage {
+    background: #0f172a;
+    text-align: center;
+    padding: 12px;
+    min-height: 220px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .rsgm-fk-modal-img-stage img {
+    max-width: 100%;
+    max-height: 68vh;
+    object-fit: contain;
+    border-radius: 4px;
+  }
+  .rsgm-fk-modal-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 10px 14px;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    font-size: 12px;
+    color: #334155;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rsgm-fk-dropzone,
+    .rsgm-fk-thumb-wrap img,
+    .rsgm-fk-del-btn {
+      transition: none;
+    }
+  }
+</style>
+
+<div class="modal fade rsgm-modal" id="fotoKlinisModal" tabindex="-1" role="dialog" aria-labelledby="fotoKlinisModalTitle" data-no-rawat="{?=isset_or($no_rawat)?}">
+  <div class="modal-dialog modal-xl" role="document">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h4 class="rsgm-fk-modal-title" id="fotoKlinisModalTitle">
+          <span class="rsgm-fk-slot-ico rsgm-fk-ico-intra" style="width:30px;height:30px;font-size:14px;"><i class="fa fa-camera" aria-hidden="true"></i></span>
+          <span>Foto Klinis Pasien</span>
+          <span class="rsgm-fk-modal-badge">Opsional</span>
+          <span class="rsgm-fk-modal-badge js-fk-patient-tag" style="background:#eff6ff;color:#1d4ed8;border-color:#bfdbfe;font-family:monospace;">{?=isset_or($no_rawat)?}</span>
+        </h4>
+        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup" style="margin:0;opacity:0.75;">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+
+      <div class="modal-body" style="padding: 0;">
+        <div class="rsgm-fk-subbar">
+          <span><i class="fa fa-info-circle" aria-hidden="true"></i> Maksimal <strong>5 file</strong> per kategori dan <strong>5 MB</strong> per file (tidak wajib diisi).</span>
+          <span>Total terunggah: <strong class="js-fk-total">{?=isset($foto_klinis['total']) ? (int)$foto_klinis['total'] : 0?}</strong> file</span>
+        </div>
+
+        <div class="rsgm-fk-grid">
+          <!-- Slot 1: Intra Oral -->
+          <div class="rsgm-fk-slot js-fk-slot" data-kategori="intra_oral" data-label="Intra Oral" data-accept-pdf="0">
+            <div class="rsgm-fk-slot-head">
+              <div class="rsgm-fk-slot-title">
+                <span class="rsgm-fk-slot-ico rsgm-fk-ico-intra"><i class="fa fa-camera" aria-hidden="true"></i></span>
+                <div>
+                  <div class="rsgm-fk-slot-name">Intra Oral</div>
+                  <div class="rsgm-fk-slot-sub">JPG, PNG, WEBP</div>
+                </div>
+              </div>
+              <span class="rsgm-fk-count js-fk-count">0 / 5</span>
+            </div>
+            <div class="rsgm-fk-slot-body">
+              <input type="text" class="form-control rsgm-fk-caption-input js-fk-caption" maxlength="255" placeholder="Keterangan foto (opsional)..." aria-label="Keterangan foto Intra Oral">
+              <div class="rsgm-fk-dropzone js-fk-dropzone" role="button" tabindex="0" aria-label="Unggah foto Intra Oral">
+                <div class="rsgm-fk-dropzone-icon"><i class="fa fa-cloud-upload" aria-hidden="true"></i></div>
+                <div class="rsgm-fk-dropzone-text js-fk-dz-text">Pilih atau seret foto Intra Oral</div>
+                <div class="rsgm-fk-dropzone-hint js-fk-dz-hint">Maks. 5 file, ukuran maks. 5 MB per file</div>
+                <input type="file" class="rsgm-fk-file-input js-fk-input" accept="image/jpeg,image/png,image/webp" multiple>
+              </div>
+              <div class="rsgm-fk-feedback js-fk-feedback" role="status" aria-live="polite"></div>
+              <div class="js-fk-list"></div>
+            </div>
+          </div>
+
+          <!-- Slot 2: Ekstra Oral -->
+          <div class="rsgm-fk-slot js-fk-slot" data-kategori="ekstra_oral" data-label="Ekstra Oral" data-accept-pdf="0">
+            <div class="rsgm-fk-slot-head">
+              <div class="rsgm-fk-slot-title">
+                <span class="rsgm-fk-slot-ico rsgm-fk-ico-ekstra"><i class="fa fa-user-circle-o" aria-hidden="true"></i></span>
+                <div>
+                  <div class="rsgm-fk-slot-name">Ekstra Oral</div>
+                  <div class="rsgm-fk-slot-sub">JPG, PNG, WEBP</div>
+                </div>
+              </div>
+              <span class="rsgm-fk-count js-fk-count">0 / 5</span>
+            </div>
+            <div class="rsgm-fk-slot-body">
+              <input type="text" class="form-control rsgm-fk-caption-input js-fk-caption" maxlength="255" placeholder="Keterangan foto (opsional)..." aria-label="Keterangan foto Ekstra Oral">
+              <div class="rsgm-fk-dropzone js-fk-dropzone" role="button" tabindex="0" aria-label="Unggah foto Ekstra Oral">
+                <div class="rsgm-fk-dropzone-icon"><i class="fa fa-cloud-upload" aria-hidden="true"></i></div>
+                <div class="rsgm-fk-dropzone-text js-fk-dz-text">Pilih atau seret foto Ekstra Oral</div>
+                <div class="rsgm-fk-dropzone-hint js-fk-dz-hint">Maks. 5 file, ukuran maks. 5 MB per file</div>
+                <input type="file" class="rsgm-fk-file-input js-fk-input" accept="image/jpeg,image/png,image/webp" multiple>
+              </div>
+              <div class="rsgm-fk-feedback js-fk-feedback" role="status" aria-live="polite"></div>
+              <div class="js-fk-list"></div>
+            </div>
+          </div>
+
+          <!-- Slot 3: Lain-lain (Penunjang) -->
+          <div class="rsgm-fk-slot js-fk-slot" data-kategori="lain_lain" data-label="Lain-lain (Penunjang)" data-accept-pdf="1">
+            <div class="rsgm-fk-slot-head">
+              <div class="rsgm-fk-slot-title">
+                <span class="rsgm-fk-slot-ico rsgm-fk-ico-lain"><i class="fa fa-file-image-o" aria-hidden="true"></i></span>
+                <div>
+                  <div class="rsgm-fk-slot-name">Lain-lain (Penunjang)</div>
+                  <div class="rsgm-fk-slot-sub">JPG, PNG, WEBP, PDF</div>
+                </div>
+              </div>
+              <span class="rsgm-fk-count js-fk-count">0 / 5</span>
+            </div>
+            <div class="rsgm-fk-slot-body">
+              <input type="text" class="form-control rsgm-fk-caption-input js-fk-caption" maxlength="255" placeholder="Keterangan penunjang (opsional)..." aria-label="Keterangan foto Lain-lain Penunjang">
+              <div class="rsgm-fk-dropzone js-fk-dropzone" role="button" tabindex="0" aria-label="Unggah file Lain-lain Penunjang">
+                <div class="rsgm-fk-dropzone-icon"><i class="fa fa-cloud-upload" aria-hidden="true"></i></div>
+                <div class="rsgm-fk-dropzone-text js-fk-dz-text">Pilih atau seret foto / dokumen</div>
+                <div class="rsgm-fk-dropzone-hint js-fk-dz-hint">Maks. 5 file, ukuran maks. 5 MB per file</div>
+                <input type="file" class="rsgm-fk-file-input js-fk-input" accept="image/jpeg,image/png,image/webp,application/pdf" multiple>
+              </div>
+              <div class="rsgm-fk-feedback js-fk-feedback" role="status" aria-live="polite"></div>
+              <div class="js-fk-list"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="modal-footer" style="background:#ffffff; border-top:1px solid #e2e8f0; padding:10px 16px;">
+        <button type="button" class="btn btn-default btn-sm" data-dismiss="modal" style="font-weight:600; border-radius:6px;">Tutup</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script type="application/json" id="rsgmFotoKlinisInitialData">{?=json_encode($foto_klinis, JSON_HEX_TAG | JSON_HEX_AMP)?}</script>
+
+<script type="text/javascript">
+(function(jq) {
+  var MAX_FILES = 5;
+  var MAX_BYTES = 5 * 1024 * 1024;
+
+  // Bersihkan instance modal lama di body jika pasien berpindah / #soap dimuat ulang
+  var freshModal = jq('#soap #fotoKlinisModal');
+  if (!freshModal.length) {
+    freshModal = jq('#fotoKlinisModal').last();
+  }
+  if (!freshModal.length) return;
+
+  jq('body > #fotoKlinisModal').remove();
+  freshModal.appendTo('body');
+  var root = freshModal;
+
+  var noRawat = jq.trim(root.attr('data-no-rawat') || jq('#form_soap input[name="no_rawat"]').val() || '');
+  var baseURL = (typeof mlite !== 'undefined' && mlite.url && mlite.admin)
+    ? (mlite.url + '/' + mlite.admin)
+    : '';
+  var token = (typeof mlite !== 'undefined' && mlite.token) ? mlite.token : '';
+
+  var stateData = {
+    intra_oral: [],
+    ekstra_oral: [],
+    lain_lain: [],
+    total: 0
+  };
+
+  function ensurePreviewModal() {
+    var existing = jq('#rsgmFotoKlinisPreviewModal');
+    if (existing.length) return existing;
+    var modalHtml = [
+      '<div class="modal fade" id="rsgmFotoKlinisPreviewModal" tabindex="-1" role="dialog" aria-labelledby="rsgmFkModalTitle">',
+      '  <div class="modal-dialog" role="document">',
+      '    <div class="modal-content">',
+      '      <div class="modal-header" style="display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#ffffff;border-bottom:1px solid #e2e8f0;">',
+      '        <h4 class="modal-title" id="rsgmFkModalTitle" style="font-size:14px;font-weight:700;color:#0f172a;margin:0;">Preview Foto Klinis</h4>',
+      '        <button type="button" class="close" data-dismiss="modal" aria-label="Tutup" style="margin:0;opacity:0.75;"><span aria-hidden="true">&times;</span></button>',
+      '      </div>',
+      '      <div class="rsgm-fk-modal-img-stage">',
+      '        <img id="rsgmFkModalImg" src="" alt="Preview Foto Klinis">',
+      '      </div>',
+      '      <div class="rsgm-fk-modal-meta">',
+      '        <div id="rsgmFkModalInfo" style="min-width:0;word-break:break-word;"></div>',
+      '        <div style="display:flex;gap:8px;align-items:center;">',
+      '          <a id="rsgmFkModalOpenTab" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-default btn-xs"><i class="fa fa-external-link"></i> Buka Asli</a>',
+      '          <button type="button" class="btn btn-primary btn-xs" data-dismiss="modal">Tutup</button>',
+      '        </div>',
+      '      </div>',
+      '    </div>',
+      '  </div>',
+      '</div>'
+    ].join('\n');
+    jq('body').append(modalHtml);
+    var pModal = jq('#rsgmFotoKlinisPreviewModal');
+    pModal.on('hidden.bs.modal', function() {
+      if (jq('#fotoKlinisModal').hasClass('in')) {
+        jq('body').addClass('modal-open');
+      }
+    });
+    return pModal;
+  }
+
+  function openLightbox(item) {
+    var modal = ensurePreviewModal();
+    modal.find('#rsgmFkModalTitle').text((item.kategori_label || 'Foto Klinis') + ' - ' + (item.nama_file_asli || 'Foto'));
+    modal.find('#rsgmFkModalImg').attr('src', item.url || '').attr('alt', item.nama_file_asli || 'Foto Klinis');
+    modal.find('#rsgmFkModalOpenTab').attr('href', item.url || '#');
+    var infoParts = [];
+    if (item.keterangan) infoParts.push('Keterangan: ' + item.keterangan);
+    if (item.ukuran_label) infoParts.push('Ukuran: ' + item.ukuran_label);
+    if (item.uploader_name) infoParts.push('Pengunggah: ' + item.uploader_name);
+    if (item.created_at) infoParts.push('Waktu: ' + item.created_at);
+    modal.find('#rsgmFkModalInfo').text(infoParts.join(' | '));
+    modal.modal('show');
+    setTimeout(function() {
+      jq('.modal-backdrop').last().css('z-index', 1060);
+    }, 10);
+  }
+
+  function setFeedback(slotEl, type, msg) {
+    var box = slotEl.find('.js-fk-feedback');
+    box.removeClass('is-info is-success is-error').text('');
+    if (!msg) {
+      box.hide();
+      return;
+    }
+    box.addClass('is-' + type).text(msg).show();
+  }
+
+  function syncTriggerBadge(total) {
+    var badge = jq('#btn_foto_klinis_count');
+    if (!badge.length) return;
+    if (total > 0) {
+      badge.text(total).show();
+    } else {
+      badge.text('0').hide();
+    }
+  }
+
+  function renderSlot(kategori) {
+    var slotEl = root.find('.js-fk-slot[data-kategori="' + kategori + '"]');
+    if (!slotEl.length) return;
+    var items = (stateData && Array.isArray(stateData[kategori])) ? stateData[kategori] : [];
+    var count = items.length;
+    var label = slotEl.attr('data-label') || kategori;
+    var countBadge = slotEl.find('.js-fk-count');
+    countBadge.text(count + ' / ' + MAX_FILES);
+    countBadge.removeClass('has-files is-full');
+    if (count >= MAX_FILES) {
+      countBadge.addClass('is-full');
+    } else if (count > 0) {
+      countBadge.addClass('has-files');
+    }
+
+    var dz = slotEl.find('.js-fk-dropzone');
+    var fileInput = slotEl.find('.js-fk-input');
+    if (count >= MAX_FILES) {
+      dz.addClass('is-disabled').attr('aria-disabled', 'true');
+      fileInput.prop('disabled', true);
+      dz.find('.js-fk-dz-text').text('Batas maksimal 5 file tercapai');
+      dz.find('.js-fk-dz-hint').text('Hapus salah satu file jika ingin mengganti');
+    } else {
+      dz.removeClass('is-disabled').removeAttr('aria-disabled');
+      fileInput.prop('disabled', false);
+      var sisa = MAX_FILES - count;
+      dz.find('.js-fk-dz-text').text(kategori === 'lain_lain' ? 'Pilih atau seret foto / dokumen' : ('Pilih atau seret foto ' + label));
+      dz.find('.js-fk-dz-hint').text('Sisa ' + sisa + ' slot · Maks. 5 MB per file');
+    }
+
+    var listWrap = slotEl.find('.js-fk-list');
+    listWrap.empty();
+
+    if (count === 0) {
+      var emptyDiv = jq('<div class="rsgm-fk-empty"></div>').text('Belum ada file ' + label + ' yang diunggah.');
+      listWrap.append(emptyDiv);
+      return;
+    }
+
+    var grid = jq('<div class="rsgm-fk-thumbs"></div>');
+    items.forEach(function(item) {
+      var card = jq('<div class="rsgm-fk-item"></div>');
+      if (item.is_pdf) {
+        var pdfLink = jq('<a class="rsgm-fk-thumb-wrap" target="_blank" rel="noopener noreferrer"></a>')
+          .attr('href', item.url || '#')
+          .attr('title', 'Buka dokumen PDF: ' + (item.nama_file_asli || 'PDF'));
+        var pdfTile = jq('<div class="rsgm-fk-pdf-tile"><i class="fa fa-file-pdf-o" aria-hidden="true"></i><span>PDF</span></div>');
+        pdfLink.append(pdfTile);
+        card.append(pdfLink);
+      } else {
+        var imgBtn = jq('<button type="button" class="rsgm-fk-thumb-wrap"></button>')
+          .attr('title', 'Klik untuk memperbesar: ' + (item.nama_file_asli || 'Foto'))
+          .attr('aria-label', 'Perbesar ' + (item.nama_file_asli || 'Foto'));
+        var imgEl = jq('<img loading="lazy">')
+          .attr('src', item.url || '')
+          .attr('alt', item.nama_file_asli || label);
+        imgBtn.append(imgEl);
+        imgBtn.on('click', function() {
+          openLightbox(item);
+        });
+        card.append(imgBtn);
+      }
+
+      var meta = jq('<div class="rsgm-fk-item-meta"></div>');
+      var nameEl = jq('<div class="rsgm-fk-item-name"></div>')
+        .text(item.nama_file_asli || 'File')
+        .attr('title', item.nama_file_asli || '');
+      meta.append(nameEl);
+
+      if (item.keterangan) {
+        var capEl = jq('<div class="rsgm-fk-item-cap"></div>')
+          .text(item.keterangan)
+          .attr('title', item.keterangan);
+        meta.append(capEl);
+      }
+
+      var foot = jq('<div class="rsgm-fk-item-foot"></div>');
+      var sizeEl = jq('<span class="rsgm-fk-item-size"></span>').text(item.ukuran_label || '');
+      var delBtn = jq('<button type="button" class="rsgm-fk-del-btn"></button>')
+        .attr('aria-label', 'Hapus ' + (item.nama_file_asli || 'file'))
+        .html('<i class="fa fa-trash-o" aria-hidden="true"></i> Hapus');
+      delBtn.on('click', function() {
+        deleteFile(slotEl, item);
+      });
+      foot.append(sizeEl).append(delBtn);
+      meta.append(foot);
+
+      card.append(meta);
+      grid.append(card);
+    });
+    listWrap.append(grid);
+  }
+
+  function renderAll(data) {
+    if (data && typeof data === 'object') {
+      stateData = data;
+    }
+    var nIntra = (stateData && Array.isArray(stateData.intra_oral)) ? stateData.intra_oral.length : 0;
+    var nEkstra = (stateData && Array.isArray(stateData.ekstra_oral)) ? stateData.ekstra_oral.length : 0;
+    var nLain = (stateData && Array.isArray(stateData.lain_lain)) ? stateData.lain_lain.length : 0;
+    var total = (stateData && typeof stateData.total === 'number')
+      ? stateData.total
+      : (nIntra + nEkstra + nLain);
+    root.find('.js-fk-total').text(total);
+    syncTriggerBadge(total);
+    renderSlot('intra_oral');
+    renderSlot('ekstra_oral');
+    renderSlot('lain_lain');
+  }
+
+  function uploadFiles(slotEl, fileList) {
+    if (!fileList || !fileList.length) return;
+    if (!noRawat) {
+      setFeedback(slotEl, 'error', 'Nomor rawat tidak ditemukan.');
+      return;
+    }
+
+    var kategori = slotEl.attr('data-kategori');
+    var label = slotEl.attr('data-label') || kategori;
+    var allowPdf = slotEl.attr('data-accept-pdf') === '1';
+    var currentItems = (stateData && Array.isArray(stateData[kategori])) ? stateData[kategori] : [];
+    var remaining = MAX_FILES - currentItems.length;
+
+    if (remaining <= 0) {
+      setFeedback(slotEl, 'error', 'Batas maksimal ' + MAX_FILES + ' file untuk ' + label + ' sudah tercapai.');
+      return;
+    }
+
+    var filesArray = Array.prototype.slice.call(fileList);
+    if (filesArray.length > remaining) {
+      setFeedback(slotEl, 'error', 'Maksimal ' + MAX_FILES + ' file untuk ' + label + ' (tersisa ' + remaining + ' slot lagi).');
+      return;
+    }
+
+    var allowedTypes = ['image/jpeg', 'image/png', 'image/webp'];
+    if (allowPdf) allowedTypes.push('application/pdf');
+    var allowedExtRe = allowPdf ? /\.(jpe?g|png|webp|pdf)$/i : /\.(jpe?g|png|webp)$/i;
+
+    for (var i = 0; i < filesArray.length; i++) {
+      var f = filesArray[i];
+      if (f.size > MAX_BYTES) {
+        var mb = (f.size / (1024 * 1024)).toFixed(2);
+        setFeedback(slotEl, 'error', 'File "' + f.name + '" terlalu besar (' + mb + ' MB). Maksimal 5 MB per file.');
+        return;
+      }
+      var mimeOk = f.type ? (allowedTypes.indexOf(f.type.toLowerCase()) !== -1) : false;
+      var extOk = allowedExtRe.test(f.name || '');
+      if (!mimeOk && !extOk) {
+        setFeedback(slotEl, 'error', 'Format file "' + f.name + '" tidak didukung. Gunakan ' + (allowPdf ? 'JPG, PNG, WEBP, atau PDF.' : 'JPG, PNG, atau WEBP.'));
+        return;
+      }
+    }
+
+    var formData = new FormData();
+    formData.append('no_rawat', noRawat);
+    formData.append('kategori', kategori);
+    formData.append('keterangan', jq.trim(slotEl.find('.js-fk-caption').val() || ''));
+    filesArray.forEach(function(fileObj) {
+      formData.append('files[]', fileObj);
+    });
+
+    setFeedback(slotEl, 'info', 'Mengunggah ' + filesArray.length + ' file ke ' + label + '...');
+    slotEl.find('.js-fk-dropzone').addClass('is-disabled');
+
+    jq.ajax({
+      url: baseURL + '/rawat_jalan/fotoklinisupload?t=' + encodeURIComponent(token),
+      type: 'POST',
+      data: formData,
+      processData: false,
+      contentType: false,
+      dataType: 'json',
+      success: function(res) {
+        slotEl.find('.js-fk-input').val('');
+        if (res && res.data) {
+          renderAll(res.data);
+        } else {
+          renderSlot(kategori);
+        }
+        if (res && res.status === 'success') {
+          slotEl.find('.js-fk-caption').val('');
+          setFeedback(slotEl, 'success', res.message || 'File berhasil diunggah.');
+        } else {
+          setFeedback(slotEl, 'error', (res && res.message) ? res.message : 'Gagal mengunggah file.');
+        }
+      },
+      error: function() {
+        slotEl.find('.js-fk-input').val('');
+        renderSlot(kategori);
+        setFeedback(slotEl, 'error', 'Gagal menghubungi server saat mengunggah file. Pastikan ukuran file maksimal 5 MB.');
+      }
+    });
+  }
+
+  function deleteFile(slotEl, item) {
+    if (!item || !item.id) return;
+    var ok = window.confirm('Hapus file "' + (item.nama_file_asli || 'ini') + '" dari ' + (item.kategori_label || 'Foto Klinis') + '?');
+    if (!ok) return;
+
+    setFeedback(slotEl, 'info', 'Menghapus file...');
+    jq.ajax({
+      url: baseURL + '/rawat_jalan/fotoklinisdelete?t=' + encodeURIComponent(token),
+      type: 'POST',
+      data: {
+        id: item.id,
+        no_rawat: noRawat
+      },
+      dataType: 'json',
+      success: function(res) {
+        if (res && res.data) {
+          renderAll(res.data);
+        }
+        if (res && res.status === 'success') {
+          setFeedback(slotEl, 'success', res.message || 'File berhasil dihapus.');
+        } else {
+          setFeedback(slotEl, 'error', (res && res.message) ? res.message : 'Gagal menghapus file.');
+        }
+      },
+      error: function() {
+        setFeedback(slotEl, 'error', 'Terjadi kesalahan saat menghapus file.');
+      }
+    });
+  }
+
+  // Tombol Foto Klinis di footer form SOAP -> buka modal
+  jq(document).off('click.rsgmFotoKlinis', '#btn_foto_klinis').on('click.rsgmFotoKlinis', '#btn_foto_klinis', function(e) {
+    e.preventDefault();
+    var nmPasien = jq.trim(jq('#form_soap input[name="nm_pasien"]').val() || '');
+    var tagText = noRawat + (nmPasien ? (' - ' + nmPasien) : '');
+    if (tagText) {
+      root.find('.js-fk-patient-tag').text(tagText);
+    }
+    root.modal('show');
+  });
+
+  // Bind interactions per slot
+  root.find('.js-fk-slot').each(function() {
+    var slotEl = jq(this);
+    var dz = slotEl.find('.js-fk-dropzone');
+    var input = slotEl.find('.js-fk-input');
+
+    dz.on('click', function(e) {
+      if (jq(e.target).is(input)) return;
+      if (dz.hasClass('is-disabled')) return;
+      input.trigger('click');
+    });
+
+    dz.on('keydown', function(e) {
+      if ((e.key === 'Enter' || e.key === ' ') && !dz.hasClass('is-disabled')) {
+        e.preventDefault();
+        input.trigger('click');
+      }
+    });
+
+    input.on('change', function() {
+      if (this.files && this.files.length > 0) {
+        uploadFiles(slotEl, this.files);
+      }
+    });
+
+    dz.on('dragover dragenter', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!dz.hasClass('is-disabled')) {
+        dz.addClass('is-dragover');
+      }
+    });
+
+    dz.on('dragleave dragend drop', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      dz.removeClass('is-dragover');
+    });
+
+    dz.on('drop', function(e) {
+      if (dz.hasClass('is-disabled')) return;
+      var dt = e.originalEvent && e.originalEvent.dataTransfer;
+      if (dt && dt.files && dt.files.length > 0) {
+        uploadFiles(slotEl, dt.files);
+      }
+    });
+  });
+
+  // Initial render from embedded JSON
+  try {
+    var initEl = document.getElementById('rsgmFotoKlinisInitialData');
+    if (initEl && initEl.textContent) {
+      var parsed = JSON.parse(initEl.textContent);
+      renderAll(parsed);
+    } else {
+      renderAll(stateData);
+    }
+  } catch (e) {
+    renderAll(stateData);
+  }
+})(jQuery);
+</script>

@@ -1282,6 +1282,84 @@ class Admin extends AdminModule
       ? $this->_extractJourneyTagsForVisits($pdo, $reg_periksa)
       : [];
 
+    // Batch-load Foto Klinis Pasien (Intra Oral, Ekstra Oral, Lain-lain) untuk seluruh kunjungan
+    $fotoKlinisByRawat = [];
+    if (!empty($reg_periksa)) {
+      $fkRawatList = array_values(array_unique(array_filter(array_map(function ($r) {
+        return trim((string)($r['no_rawat'] ?? ''));
+      }, $reg_periksa))));
+      if (!empty($fkRawatList)) {
+        try {
+          $fkPlaceholders = implode(',', array_fill(0, count($fkRawatList), '?'));
+          $stFk = $pdo->prepare(
+            "SELECT id, no_rawat, kategori, nama_file_asli, lokasi_file, mime_type, ukuran_file, keterangan, uploaded_by, created_at
+             FROM mlite_foto_klinis
+             WHERE no_rawat IN ({$fkPlaceholders})
+             ORDER BY id ASC"
+          );
+          $stFk->execute($fkRawatList);
+          $fkRows = $stFk->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+          $fkBaseUrl = rtrim((string)WEBAPPS_URL, '/');
+          $fkKatLabels = [
+            'intra_oral'  => 'Intra Oral',
+            'ekstra_oral' => 'Ekstra Oral',
+            'lain_lain'   => 'Lain-lain (Penunjang)',
+          ];
+          $fkUploaderCache = [];
+          foreach ($fkRows as $fkr) {
+            $nrKey = (string)($fkr['no_rawat'] ?? '');
+            $katKey = (string)($fkr['kategori'] ?? '');
+            if ($nrKey === '' || !isset($fkKatLabels[$katKey])) {
+              continue;
+            }
+            $uCode = (string)($fkr['uploaded_by'] ?? '');
+            if ($uCode !== '' && !isset($fkUploaderCache[$uCode])) {
+              $pegNm = '';
+              try {
+                $pegNm = (string)$this->core->getPegawaiInfo('nama', $uCode);
+              } catch (\Throwable $e) {
+                $pegNm = '';
+              }
+              $fkUploaderCache[$uCode] = $pegNm !== '' ? $pegNm : $uCode;
+            }
+            $bytes = (int)($fkr['ukuran_file'] ?? 0);
+            if ($bytes >= 1048576) {
+              $sizeLabel = number_format($bytes / 1048576, 2) . ' MB';
+            } elseif ($bytes >= 1024) {
+              $sizeLabel = number_format($bytes / 1024, 0) . ' KB';
+            } else {
+              $sizeLabel = $bytes . ' B';
+            }
+            $mime = strtolower((string)($fkr['mime_type'] ?? ''));
+            $lok = ltrim((string)($fkr['lokasi_file'] ?? ''), '/');
+            $isPdf = ($mime === 'application/pdf' || substr(strtolower($lok), -4) === '.pdf');
+            $ket = trim((string)($fkr['keterangan'] ?? ''));
+            $orig = (string)($fkr['nama_file_asli'] ?? '');
+            $viewerTitle = $fkKatLabels[$katKey] . ' - ' . ($orig !== '' ? $orig : 'Foto Klinis');
+            if ($ket !== '') {
+              $viewerTitle .= ' (' . $ket . ')';
+            }
+            $fotoKlinisByRawat[$nrKey][$katKey][] = [
+              'id'             => (int)$fkr['id'],
+              'kategori'       => $katKey,
+              'kategori_label' => $fkKatLabels[$katKey],
+              'nama_file_asli' => $orig,
+              'url'            => $fkBaseUrl . '/' . $lok,
+              'is_pdf'         => $isPdf ? '1' : '',
+              'ukuran_label'   => $sizeLabel,
+              'keterangan'     => $ket,
+              'uploader_name'  => $fkUploaderCache[$uCode] ?? '-',
+              'created_at'     => (string)($fkr['created_at'] ?? ''),
+              'viewer_title'   => $viewerTitle,
+            ];
+          }
+        } catch (\Throwable $e) {
+          // Tabel mlite_foto_klinis belum dibuat (belum ada foto yang diunggah)
+          $fotoKlinisByRawat = [];
+        }
+      }
+    }
+
     $totalRmeTerisi = 0;
     $alergiList = [];
     $collectAlergi = function ($val) use (&$alergiList) {
@@ -1675,6 +1753,11 @@ class Admin extends AdminModule
       $row['obat_count'] = count($row['pemberian_obat']) + count($row['obat_operasi']);
       $row['tindakan_count'] = count($row['rawat_jl_dr']) + count($row['rawat_jl_pr']) + count($row['rawat_jl_drpr']) + count($row['rawat_inap_dr']) + count($row['rawat_inap_pr']) + count($row['rawat_inap_drpr']) + count($row['operasi']);
       $row['pacs_count'] = count($row['mini_pacs']);
+      $fkForVisit = $fotoKlinisByRawat[$row['no_rawat']] ?? [];
+      $row['foto_klinis_intra'] = $fkForVisit['intra_oral'] ?? [];
+      $row['foto_klinis_ekstra'] = $fkForVisit['ekstra_oral'] ?? [];
+      $row['foto_klinis_lain'] = $fkForVisit['lain_lain'] ?? [];
+      $row['foto_klinis_count'] = count($row['foto_klinis_intra']) + count($row['foto_klinis_ekstra']) + count($row['foto_klinis_lain']);
       $row['penunjang_count'] = count($row['periksa_lab']) + count($row['periksa_radiologi']) + $row['pacs_count'] + count($row['berkas_digital']) + count($row['mlite_odontogram']) + (!empty($row['lokalis']) ? 1 : 0);
       $row['asesmen_count'] = count($row['penilaian_medis_ralan']) + count($row['penilaian_medis_igd']) + count($row['penilaian_medis_ranap']) + count($row['triase_igd']) + count($row['penilaian_keperawatan_igd']) + count($row['penilaian_awal_keperawatan_ralan']) + count($row['penilaian_awal_keperawatan_ranap']) + count($row['catatan_adime_gizi']) + count($row['penilaian_ulang_nyeri']) + count($row['resume_pasien']) + count($row['laporan_operasi']) + count($row['rsgm_data']) + (!empty($row['catatan_perawatan']) ? 1 : 0);
 

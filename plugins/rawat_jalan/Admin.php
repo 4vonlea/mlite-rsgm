@@ -3294,13 +3294,17 @@ class Admin extends AdminModule
       $result_ranap = \Systems\Lib\SoapRevision::enrichRows($this->core, 'pemeriksaan_ranap', $result_ranap);
       $void_ranap_count = count(array_filter($result_ranap, function($r) { return !empty($r['is_voided']); }));
 
+      $foto_klinis_data = $this->_getFotoKlinisGrouped((string)($_POST['no_rawat'] ?? ''));
+
       echo $this->draw('soap.html', [
+        'no_rawat' => htmlspecialchars((string)($_POST['no_rawat'] ?? ''), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
         'pemeriksaan' => htmlspecialchars_array($result),
         'pemeriksaan_ranap' => htmlspecialchars_array($result_ranap),
         'void_count' => $void_count,
         'void_ranap_count' => $void_ranap_count,
         'diagnosa' => htmlspecialchars_array($diagnosa),
         'prosedur' => htmlspecialchars_array($prosedur),
+        'foto_klinis' => $foto_klinis_data,
         'admin_mode' => $this->settings->get('settings.admin_mode'),
         'current_user' => $this->core->getUserInfo('username')
       ]);
@@ -6106,6 +6110,478 @@ class Admin extends AdminModule
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $filename . '"');
         echo ApsService::renderRekapCsv($report);
+        exit();
+    }
+
+    // =========================================================================
+    // FOTO KLINIS PASIEN RAWAT JALAN (Intra Oral, Ekstra Oral, Lain-lain)
+    // =========================================================================
+
+    private function _fotoKlinisCategories()
+    {
+        return [
+            'intra_oral'  => 'Intra Oral',
+            'ekstra_oral' => 'Ekstra Oral',
+            'lain_lain'   => 'Lain-lain (Penunjang)',
+        ];
+    }
+
+    private function _ensureFotoKlinisTable()
+    {
+        static $checkedPdos = [];
+        $pdo = $this->db()->pdo();
+        $pdoKey = spl_object_hash($pdo);
+        if (!empty($checkedPdos[$pdoKey])) {
+            return;
+        }
+        $driver = (string)$pdo->getAttribute(\PDO::ATTR_DRIVER_NAME);
+        if ($driver === 'sqlite') {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS mlite_foto_klinis (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                no_rawat VARCHAR(17) NOT NULL,
+                no_rkm_medis VARCHAR(15) NOT NULL DEFAULT '',
+                kategori VARCHAR(30) NOT NULL,
+                nama_file_asli VARCHAR(255) NOT NULL DEFAULT '',
+                lokasi_file VARCHAR(255) NOT NULL,
+                mime_type VARCHAR(100) NOT NULL DEFAULT '',
+                ukuran_file INTEGER NOT NULL DEFAULT 0,
+                keterangan VARCHAR(255) NOT NULL DEFAULT '',
+                uploaded_by VARCHAR(50) NOT NULL DEFAULT '',
+                created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+            )");
+        } else {
+            $pdo->exec("CREATE TABLE IF NOT EXISTS `mlite_foto_klinis` (
+                `id` INT NOT NULL AUTO_INCREMENT,
+                `no_rawat` VARCHAR(17) NOT NULL,
+                `no_rkm_medis` VARCHAR(15) NOT NULL DEFAULT '',
+                `kategori` VARCHAR(30) NOT NULL,
+                `nama_file_asli` VARCHAR(255) NOT NULL DEFAULT '',
+                `lokasi_file` VARCHAR(255) NOT NULL,
+                `mime_type` VARCHAR(100) NOT NULL DEFAULT '',
+                `ukuran_file` INT NOT NULL DEFAULT 0,
+                `keterangan` VARCHAR(255) NOT NULL DEFAULT '',
+                `uploaded_by` VARCHAR(50) NOT NULL DEFAULT '',
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_fk_no_rawat_kat` (`no_rawat`, `kategori`),
+                KEY `idx_fk_norm` (`no_rkm_medis`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        $checkedPdos[$pdoKey] = true;
+    }
+
+    private function _formatFotoKlinisSize($bytes)
+    {
+        $bytes = (int)$bytes;
+        if ($bytes >= 1048576) {
+            return number_format($bytes / 1048576, 2) . ' MB';
+        }
+        if ($bytes >= 1024) {
+            return number_format($bytes / 1024, 0) . ' KB';
+        }
+        return $bytes . ' B';
+    }
+
+    private function _getFotoKlinisGrouped($no_rawat)
+    {
+        $categories = $this->_fotoKlinisCategories();
+        $grouped = [
+            'intra_oral'  => [],
+            'ekstra_oral' => [],
+            'lain_lain'   => [],
+            'total'       => 0,
+            'max_files'   => 5,
+            'max_size_mb' => 5,
+        ];
+        $no_rawat = trim((string)$no_rawat);
+        if ($no_rawat === '') {
+            return $grouped;
+        }
+        try {
+            $this->_ensureFotoKlinisTable();
+            $stmt = $this->db()->pdo()->prepare(
+                "SELECT id, no_rawat, no_rkm_medis, kategori, nama_file_asli, lokasi_file, mime_type, ukuran_file, keterangan, uploaded_by, created_at
+                 FROM mlite_foto_klinis
+                 WHERE no_rawat = ?
+                 ORDER BY id ASC"
+            );
+            $stmt->execute([$no_rawat]);
+            $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC) ?: [];
+            $baseUrl = rtrim((string)WEBAPPS_URL, '/');
+            $uploaderCache = [];
+            foreach ($rows as $r) {
+                $kat = (string)($r['kategori'] ?? '');
+                if (!isset($categories[$kat])) {
+                    continue;
+                }
+                $uCode = (string)($r['uploaded_by'] ?? '');
+                if ($uCode !== '' && !isset($uploaderCache[$uCode])) {
+                    $pegName = '';
+                    try {
+                        $pegName = (string)$this->core->getPegawaiInfo('nama', $uCode);
+                    } catch (\Throwable $e) {
+                        $pegName = '';
+                    }
+                    $uploaderCache[$uCode] = $pegName !== '' ? $pegName : $uCode;
+                }
+                $mime = strtolower((string)($r['mime_type'] ?? ''));
+                $item = [
+                    'id'             => (int)$r['id'],
+                    'no_rawat'       => (string)$r['no_rawat'],
+                    'no_rkm_medis'   => (string)($r['no_rkm_medis'] ?? ''),
+                    'kategori'       => $kat,
+                    'kategori_label' => $categories[$kat],
+                    'nama_file_asli' => (string)($r['nama_file_asli'] ?? ''),
+                    'lokasi_file'    => (string)($r['lokasi_file'] ?? ''),
+                    'url'            => $baseUrl . '/' . ltrim((string)($r['lokasi_file'] ?? ''), '/'),
+                    'mime_type'      => $mime,
+                    'is_pdf'         => ($mime === 'application/pdf' || substr(strtolower((string)($r['lokasi_file'] ?? '')), -4) === '.pdf'),
+                    'ukuran_file'    => (int)($r['ukuran_file'] ?? 0),
+                    'ukuran_label'   => $this->_formatFotoKlinisSize($r['ukuran_file'] ?? 0),
+                    'keterangan'     => (string)($r['keterangan'] ?? ''),
+                    'uploaded_by'    => $uCode,
+                    'uploader_name'  => $uploaderCache[$uCode] ?? '-',
+                    'created_at'     => (string)($r['created_at'] ?? ''),
+                ];
+                $grouped[$kat][] = $item;
+                $grouped['total']++;
+            }
+        } catch (\Throwable $e) {
+            error_log('[rawat_jalan:_getFotoKlinisGrouped] ' . $e->getMessage());
+        }
+        return $grouped;
+    }
+
+    private function _prepareFotoKlinisDir()
+    {
+        $rootDir = rtrim((string)UPLOADS, '/\\') . DIRECTORY_SEPARATOR . 'foto_klinis';
+        if (!is_dir($rootDir)) {
+            @mkdir($rootDir, 0755, true);
+        }
+        $indexFile = $rootDir . DIRECTORY_SEPARATOR . 'index.html';
+        if (is_dir($rootDir) && !file_exists($indexFile)) {
+            @file_put_contents($indexFile, '');
+        }
+        $htaccessFile = $rootDir . DIRECTORY_SEPARATOR . '.htaccess';
+        if (is_dir($rootDir) && !file_exists($htaccessFile)) {
+            @file_put_contents(
+                $htaccessFile,
+                "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n    <IfModule mod_authz_core.c>\n        Require all denied\n    </IfModule>\n    <IfModule !mod_authz_core.c>\n        Order allow,deny\n        Deny from all\n    </IfModule>\n</FilesMatch>\n"
+            );
+        }
+        $subRel = date('Y') . '/' . date('m');
+        $targetDir = $rootDir . DIRECTORY_SEPARATOR . date('Y') . DIRECTORY_SEPARATOR . date('m');
+        if (!is_dir($targetDir)) {
+            @mkdir($targetDir, 0755, true);
+        }
+        return [$targetDir, 'foto_klinis/' . $subRel];
+    }
+
+    public function postFotoKlinisList()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $no_rawat = trim((string)($_POST['no_rawat'] ?? $_GET['no_rawat'] ?? ''));
+        if ($no_rawat === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Nomor rawat tidak ditemukan.']);
+            exit();
+        }
+        $data = $this->_getFotoKlinisGrouped($no_rawat);
+        echo json_encode(['status' => 'success', 'data' => $data]);
+        exit();
+    }
+
+    public function postFotoKlinisUpload()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $maxFiles = 5;
+        $maxBytes = 5 * 1024 * 1024; // 5 MB
+        $categories = $this->_fotoKlinisCategories();
+
+        $no_rawat = trim((string)($_POST['no_rawat'] ?? ''));
+        $kategori = trim((string)($_POST['kategori'] ?? ''));
+        $keterangan = trim((string)($_POST['keterangan'] ?? ''));
+        if (mb_strlen($keterangan, 'UTF-8') > 255) {
+            $keterangan = mb_substr($keterangan, 0, 255, 'UTF-8');
+        }
+
+        if ($no_rawat === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Nomor rawat kosong atau ukuran total unggahan melebihi batas server.']);
+            exit();
+        }
+        if (!isset($categories[$kategori])) {
+            echo json_encode(['status' => 'error', 'message' => 'Kategori foto klinis tidak valid.']);
+            exit();
+        }
+        if (empty($_FILES['files']) || empty($_FILES['files']['name'])) {
+            echo json_encode(['status' => 'error', 'message' => 'Pilih minimal satu file untuk diunggah.']);
+            exit();
+        }
+
+        try {
+            $this->_ensureFotoKlinisTable();
+            $pdo = $this->db()->pdo();
+
+            // Normalisasi struktur $_FILES['files'] (mendukung single & multiple)
+            $rawFiles = $_FILES['files'];
+            $fileList = [];
+            if (is_array($rawFiles['name'])) {
+                $countRaw = count($rawFiles['name']);
+                for ($i = 0; $i < $countRaw; $i++) {
+                    if ($rawFiles['name'][$i] === '' && (int)$rawFiles['error'][$i] === UPLOAD_ERR_NO_FILE) {
+                        continue;
+                    }
+                    $fileList[] = [
+                        'name'     => (string)$rawFiles['name'][$i],
+                        'type'     => (string)($rawFiles['type'][$i] ?? ''),
+                        'tmp_name' => (string)($rawFiles['tmp_name'][$i] ?? ''),
+                        'error'    => (int)($rawFiles['error'][$i] ?? UPLOAD_ERR_NO_FILE),
+                        'size'     => (int)($rawFiles['size'][$i] ?? 0),
+                    ];
+                }
+            } else {
+                if ($rawFiles['name'] !== '' || (int)$rawFiles['error'] !== UPLOAD_ERR_NO_FILE) {
+                    $fileList[] = [
+                        'name'     => (string)$rawFiles['name'],
+                        'type'     => (string)($rawFiles['type'] ?? ''),
+                        'tmp_name' => (string)($rawFiles['tmp_name'] ?? ''),
+                        'error'    => (int)($rawFiles['error'] ?? UPLOAD_ERR_NO_FILE),
+                        'size'     => (int)($rawFiles['size'] ?? 0),
+                    ];
+                }
+            }
+
+            if (empty($fileList)) {
+                echo json_encode(['status' => 'error', 'message' => 'Tidak ada file yang dipilih.']);
+                exit();
+            }
+
+            // Hitung jumlah file eksisting pada kategori & no_rawat ini
+            $stmtCount = $pdo->prepare("SELECT COUNT(*) FROM mlite_foto_klinis WHERE no_rawat = ? AND kategori = ?");
+            $stmtCount->execute([$no_rawat, $kategori]);
+            $existingCount = (int)$stmtCount->fetchColumn();
+            $remaining = max(0, $maxFiles - $existingCount);
+
+            if ($remaining <= 0) {
+                echo json_encode([
+                    'status'  => 'error',
+                    'message' => 'Batas maksimal ' . $maxFiles . ' file untuk kategori ' . $categories[$kategori] . ' sudah tercapai.',
+                    'data'    => $this->_getFotoKlinisGrouped($no_rawat),
+                ]);
+                exit();
+            }
+            if (count($fileList) > $remaining) {
+                echo json_encode([
+                    'status'  => 'error',
+                    'message' => 'Maksimal ' . $maxFiles . ' file untuk ' . $categories[$kategori] . ' (tersisa ' . $remaining . ' slot lagi).',
+                    'data'    => $this->_getFotoKlinisGrouped($no_rawat),
+                ]);
+                exit();
+            }
+
+            // Ambil no_rkm_medis dari reg_periksa
+            $reg = $this->db('reg_periksa')->select(['no_rkm_medis'])->where('no_rawat', $no_rawat)->oneArray();
+            $no_rkm_medis = (string)($reg['no_rkm_medis'] ?? '');
+            $uploadedBy = (string)$this->core->getUserInfo('username');
+
+            $allowedMime = [
+                'image/jpeg' => 'jpg',
+                'image/png'  => 'png',
+                'image/webp' => 'webp',
+            ];
+            if ($kategori === 'lain_lain') {
+                $allowedMime['application/pdf'] = 'pdf';
+            }
+
+            list($targetDir, $relDir) = $this->_prepareFotoKlinisDir();
+            if (!is_dir($targetDir) || !is_writable($targetDir)) {
+                echo json_encode(['status' => 'error', 'message' => 'Direktori penyimpanan foto klinis tidak dapat ditulis oleh server.']);
+                exit();
+            }
+
+            $finfo = function_exists('finfo_open') ? @finfo_open(FILEINFO_MIME_TYPE) : false;
+            $safeNoRawat = preg_replace('/[^A-Za-z0-9]/', '', $no_rawat);
+            $uploadedCount = 0;
+            $errors = [];
+
+            $stmtIns = $pdo->prepare(
+                "INSERT INTO mlite_foto_klinis
+                    (no_rawat, no_rkm_medis, kategori, nama_file_asli, lokasi_file, mime_type, ukuran_file, keterangan, uploaded_by, created_at)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+            );
+
+            foreach ($fileList as $f) {
+                $origName = basename((string)$f['name']);
+                $cleanOrigName = preg_replace('/[\r\n\t]+/', ' ', $origName);
+                if (mb_strlen($cleanOrigName, 'UTF-8') > 200) {
+                    $cleanOrigName = mb_substr($cleanOrigName, 0, 200, 'UTF-8');
+                }
+
+                if ($f['error'] !== UPLOAD_ERR_OK) {
+                    if ($f['error'] === UPLOAD_ERR_INI_SIZE || $f['error'] === UPLOAD_ERR_FORM_SIZE) {
+                        $errors[] = $cleanOrigName . ': ukuran file melebihi batas 5 MB.';
+                    } else {
+                        $errors[] = $cleanOrigName . ': gagal diunggah (kode error ' . $f['error'] . ').';
+                    }
+                    continue;
+                }
+
+                if ($f['size'] <= 0) {
+                    $errors[] = $cleanOrigName . ': file kosong.';
+                    continue;
+                }
+
+                if ($f['size'] > $maxBytes) {
+                    $errors[] = $cleanOrigName . ': ukuran file melebihi batas maksimal 5 MB (' . $this->_formatFotoKlinisSize($f['size']) . ').';
+                    continue;
+                }
+
+                if ($f['tmp_name'] === '' || !file_exists($f['tmp_name'])) {
+                    $errors[] = $cleanOrigName . ': file sementara tidak ditemukan.';
+                    continue;
+                }
+
+                $detectedMime = '';
+                if ($finfo) {
+                    $detectedMime = strtolower((string)@finfo_file($finfo, $f['tmp_name']));
+                } elseif (function_exists('mime_content_type')) {
+                    $detectedMime = strtolower((string)@mime_content_type($f['tmp_name']));
+                }
+
+                if ($detectedMime === 'image/jpg' || $detectedMime === 'image/pjpeg') {
+                    $detectedMime = 'image/jpeg';
+                }
+
+                if (!isset($allowedMime[$detectedMime])) {
+                    $allowedLabel = ($kategori === 'lain_lain') ? 'JPG, PNG, WEBP, atau PDF' : 'JPG, PNG, atau WEBP';
+                    $errors[] = $cleanOrigName . ': format file tidak didukung (gunakan ' . $allowedLabel . ').';
+                    continue;
+                }
+
+                $ext = $allowedMime[$detectedMime];
+                if ($ext !== 'pdf') {
+                    $imgInfo = @getimagesize($f['tmp_name']);
+                    if ($imgInfo === false) {
+                        $errors[] = $cleanOrigName . ': berkas gambar rusak atau tidak valid.';
+                        continue;
+                    }
+                }
+
+                try {
+                    $randHex = bin2hex(random_bytes(4));
+                } catch (\Throwable $e) {
+                    $randHex = substr(md5(uniqid('', true)), 0, 8);
+                }
+                $newFilename = $safeNoRawat . '_' . $kategori . '_' . time() . '_' . $randHex . '.' . $ext;
+                $destPath = $targetDir . DIRECTORY_SEPARATOR . $newFilename;
+                $relPath = $relDir . '/' . $newFilename;
+
+                $moved = is_uploaded_file($f['tmp_name'])
+                    ? @move_uploaded_file($f['tmp_name'], $destPath)
+                    : @rename($f['tmp_name'], $destPath);
+
+                if (!$moved && file_exists($f['tmp_name'])) {
+                    $moved = @copy($f['tmp_name'], $destPath);
+                    if ($moved) {
+                        @unlink($f['tmp_name']);
+                    }
+                }
+
+                if (!$moved || !file_exists($destPath)) {
+                    $errors[] = $cleanOrigName . ': gagal menyimpan file ke server.';
+                    continue;
+                }
+
+                $stmtIns->execute([
+                    $no_rawat,
+                    $no_rkm_medis,
+                    $kategori,
+                    $cleanOrigName,
+                    $relPath,
+                    $detectedMime,
+                    (int)$f['size'],
+                    $keterangan,
+                    $uploadedBy,
+                    date('Y-m-d H:i:s'),
+                ]);
+                $uploadedCount++;
+            }
+
+            if ($finfo) {
+                @finfo_close($finfo);
+            }
+
+            $grouped = $this->_getFotoKlinisGrouped($no_rawat);
+            if ($uploadedCount > 0) {
+                $msg = $uploadedCount . ' file berhasil diunggah ke ' . $categories[$kategori] . '.';
+                if (!empty($errors)) {
+                    $msg .= ' Sebagian gagal: ' . implode(' | ', $errors);
+                }
+                echo json_encode([
+                    'status'   => 'success',
+                    'message'  => $msg,
+                    'warnings' => $errors,
+                    'data'     => $grouped,
+                ]);
+            } else {
+                echo json_encode([
+                    'status'  => 'error',
+                    'message' => !empty($errors) ? implode(' ', $errors) : 'Gagal mengunggah file.',
+                    'data'    => $grouped,
+                ]);
+            }
+        } catch (\Throwable $e) {
+            error_log('[rawat_jalan:postFotoKlinisUpload] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Terjadi kesalahan saat mengunggah foto klinis.']);
+        }
+        exit();
+    }
+
+    public function postFotoKlinisDelete()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $id = (int)($_POST['id'] ?? 0);
+        $no_rawat = trim((string)($_POST['no_rawat'] ?? ''));
+
+        if ($id <= 0 || $no_rawat === '') {
+            echo json_encode(['status' => 'error', 'message' => 'Parameter penghapusan tidak valid.']);
+            exit();
+        }
+
+        try {
+            $this->_ensureFotoKlinisTable();
+            $pdo = $this->db()->pdo();
+            $stmt = $pdo->prepare("SELECT id, no_rawat, kategori, lokasi_file, uploaded_by FROM mlite_foto_klinis WHERE id = ? AND no_rawat = ?");
+            $stmt->execute([$id, $no_rawat]);
+            $row = $stmt->fetch(\PDO::FETCH_ASSOC);
+
+            if (!$row) {
+                echo json_encode(['status' => 'error', 'message' => 'Data foto klinis tidak ditemukan.']);
+                exit();
+            }
+
+            $del = $pdo->prepare("DELETE FROM mlite_foto_klinis WHERE id = ? AND no_rawat = ?");
+            $del->execute([$id, $no_rawat]);
+
+            // Hapus file fisik secara aman hanya di dalam folder uploads/foto_klinis
+            $rootReal = realpath(rtrim((string)UPLOADS, '/\\') . DIRECTORY_SEPARATOR . 'foto_klinis');
+            $lokasi = ltrim((string)($row['lokasi_file'] ?? ''), '/\\');
+            if ($rootReal !== false && $lokasi !== '') {
+                $fullPath = rtrim((string)UPLOADS, '/\\') . DIRECTORY_SEPARATOR . str_replace(['/', '\\'], DIRECTORY_SEPARATOR, $lokasi);
+                $fileReal = realpath($fullPath);
+                if ($fileReal !== false && strpos($fileReal, $rootReal . DIRECTORY_SEPARATOR) === 0 && is_file($fileReal)) {
+                    @unlink($fileReal);
+                }
+            }
+
+            echo json_encode([
+                'status'  => 'success',
+                'message' => 'Foto klinis berhasil dihapus.',
+                'data'    => $this->_getFotoKlinisGrouped($no_rawat),
+            ]);
+        } catch (\Throwable $e) {
+            error_log('[rawat_jalan:postFotoKlinisDelete] ' . $e->getMessage());
+            echo json_encode(['status' => 'error', 'message' => 'Gagal menghapus foto klinis.']);
+        }
         exit();
     }
 
