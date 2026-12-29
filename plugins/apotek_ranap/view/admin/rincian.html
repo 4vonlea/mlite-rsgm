@@ -3,6 +3,33 @@
     <h3 class="panel-title"><i class="fa fa-user-md"></i> Skrining Resep & Informasi Klinis Pasien</h3>
   </div>
   <div class="panel-body">
+    <style>
+      #rincian .ss-info-legend { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 0; padding: 7px 16px; border-bottom: 1px solid #eef2f6; background: #f8fafc; border-radius: 8px 8px 0 0; font-size: 11.5px; color: #64748b; }
+      #rincian .ss-info-legend .fa { color: #0f766e; margin-right: 4px; }
+      #rincian .ss-info-legend b { color: #0f766e; }
+      .ss-field-info { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; margin-left: 4px; border: 0; background: transparent; color: #94a3b8; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1; vertical-align: middle; cursor: pointer; border-radius: 50%; transition: color .15s ease, background-color .15s ease; }
+      .ss-field-info:hover, .ss-field-info:focus { color: #0f766e; background: #e6f7f5; outline: none; }
+      .ss-field-info.ss-steps-btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 4px; width: auto; height: 26px; padding: 0 10px; margin-left: 0; border: 1px solid #99d5e0; background: #effafc; color: #0e6b7a; border-radius: 6px; font-family: inherit; font-size: 11px; font-weight: 600; line-height: 1; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+      .ss-field-info.ss-steps-btn:hover, .ss-field-info.ss-steps-btn:focus { background: #dff5f9; border-color: #5bbcd0; color: #0b5a66; outline: none; }
+      .ss-field-info.ss-steps-btn .fa { color: #0e6b7a; margin-right: 0; font-size: 12px; }
+      .popover.ss-info-popover { max-width: 390px; border-color: #cbd5e1; box-shadow: 0 6px 20px rgba(15, 23, 42, .14); }
+      .popover.ss-info-popover .popover-title { background: #f8fafc; border-bottom-color: #e2e8f0; font-weight: 700; font-size: 12.5px; color: #0f172a; padding: 8px 12px; }
+      .popover.ss-info-popover .popover-content { font-size: 12px; line-height: 1.55; color: #334155; padding: 9px 12px; }
+      .ss-info-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #0f766e; color: #fff; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; vertical-align: middle; }
+      .popover.ss-info-popover .ss-info-row { margin-bottom: 6px; }
+      .popover.ss-info-popover .ss-info-row:last-child { margin-bottom: 0; }
+      .popover.ss-info-popover .ss-info-row b { color: #0f172a; }
+      .popover.ss-info-popover .ss-info-warn b { color: #b45309; }
+    </style>
+    <div class="ss-info-legend" style="border: 1px solid #eef2f6; border-radius: 8px; margin-bottom: 10px;">
+      <span><i class="fa fa-info-circle"></i> Ikon <b>i</b> di samping judul/kolom = petunjuk field yang dipakai pengiriman SATUSEHAT. Klik untuk melihat keterangan.</span>
+      <button type="button" class="ss-field-info ss-steps-btn" aria-label="Info tahapan kelengkapan SATUSEHAT"
+        data-placement="bottom"
+        data-title="Tahapan Kelengkapan Pengiriman <span class='ss-info-badge'>SATUSEHAT</span>"
+        data-content="<div class='ss-info-row'><b>1. Semua obat punya kode KFA</b><br>Setiap obat di resep harus sudah dicocokkan dengan kode KFA di menu Satu Sehat &rarr; Mapping Obat. Kalau belum, muncul label merah <b>Belum Mapping KFA</b> dan obat itu belum bisa dikirim.</div><div class='ss-info-row'><b>2. Permintaan Resep terkirim (MedicationRequest)</b><br>Jika kode obat sudah lengkap, resep dokter dikirim sebagai <b>Permintaan Resep (MedicationRequest)</b>. Bisa otomatis (Auto-Send) atau manual di menu Satu Sehat &rarr; Data Response, filter <b>Medication Request</b> / kolom <b>ID Medication Request</b>.</div><div class='ss-info-row'><b>3. Obat divalidasi lalu diserahkan</b><br>Di halaman Apotek, klik <b>Validasi</b>, lalu klik <b>Serahkan Obat</b> saat obat sudah benar-benar diterima pasien. Kalau belum, muncul label kuning <b>Belum Diserahkan</b>.</div><div class='ss-info-row'><b>4. Validasi Resep terkirim (MedicationDispense)</b><br>Setelah tanggal penyerahan terisi, sistem mengirim <b>Validasi Resep (MedicationDispense)</b>. Bisa juga manual di Data Response, filter <b>Medication Dispense</b> / kolom <b>ID Medication Dispense</b>.</div><div class='ss-info-row'><b>5. Penyerahan Resep terkirim (MedicationStatement)</b><br>Bersama penyerahan obat, sistem mengirim <b>Penyerahan Resep (MedicationStatement)</b>. Bisa juga manual di Data Response, filter <b>Medication Statement</b> / kolom <b>ID Medication Statement</b>.</div><div class='ss-info-row'><b>6. Cek hasilnya</b><br>Buka Satu Sehat &rarr; Data Response. Kalau 3 kolom <b>Permintaan Resep</b>, <b>Validasi Resep</b>, dan <b>Penyerahan Resep</b> sudah hijau, berarti alurnya lengkap.</div><div class='ss-info-row ss-info-warn'><b>Arti label di daftar pasien:</b> merah = kode KFA belum lengkap &middot; kuning = obat belum diserahkan &middot; hijau <b>KFA &amp; Serah</b> = obat sudah lengkap dan sudah diserahkan.</div>">
+        <i class="fa fa-info-circle" aria-hidden="true"></i><span>Tahapan Kelengkapan SATUSEHAT</span>
+      </button>
+    </div>
     <div class="row">
       <div class="col-md-4" style="border-right: 1px solid #eee;">
         <strong><i class="fa fa-id-card"></i> Identitas Pasien</strong>
@@ -79,7 +106,13 @@
 </div>
 
 <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin: 12px 0 6px 0;">
-  <h4 style="margin:0;">Pemberian Obat</h4>
+  <h4 style="margin:0;">Pemberian Obat
+    <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Pemberian Obat"
+      data-title="Pemberian Obat (MedicationDispense) <span class='ss-info-badge'>SATUSEHAT</span>"
+      data-content="<div class='ss-info-row'><b>Sumber data:</b> tabel <i>detail_pemberian_obat</i> + <i>aturan_pakai</i>, dikirim sebagai <i>MedicationDispense</i>.</div><div class='ss-info-row'><b>Field penting:</b> <i>tgl_perawatan + jam</i> (<i>whenPrepared</i>/<i>whenHandedOver</i>), <i>kode_brng</i> (<i>Mapping Obat</i>), <i>jml</i> (quantity), <i>aturan</i> dari tabel <i>aturan_pakai</i>.</div><div class='ss-info-row'><b>Petugas:</b> apoteker diambil dari <i>Mapping Praktisi</i> jenis Apoteker; lokasi dari <i>Mapping Lokasi</i>.</div><div class='ss-info-row ss-info-warn'><b>Wajib:</b> aturan pakai harus ada pada <i>no_rawat + kode_brng + jam</i> yang sama.</div>">
+      <i class="fa fa-info-circle" aria-hidden="true"></i>
+    </button>
+  </h4>
   <div>
     <button type="button" class="btn btn-primary btn-xs cetak_kuitansi_apotek" data-no_rawat="{?=convertNoRawat($no_rawat)?}" title="Cetak Kuitansi Apotek (2 Rangkap)">
       <i class="fa fa-file-text-o"></i> Cetak Kuitansi Apotek
@@ -89,14 +122,38 @@
     </button>
   </div>
 </div>
-<h5>Non Racikan</h5>
+<h5>Non Racikan
+  <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Pemberian Obat Non-Racikan"
+    data-title="Pemberian Obat Non-Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> daftar obat jadi tervalidasi yang dikirim sebagai <i>MedicationDispense</i>.</div><div class='ss-info-row'><b>Syarat:</b> kode obat ter-mapping di <i>Mapping Obat</i> dan aturan pakai tersimpan di tabel <i>aturan_pakai</i>.</div>">
+    <i class="fa fa-info-circle" aria-hidden="true"></i>
+  </button>
+</h5>
 <div class="table-responsive no-margin">
   <table class="table table-striped table-bordered no-padding" width="100%">
     <thead>
       <tr>
-        <th>Nama Obat</th>
-        <th>Jumlah</th>
-        <th>Aturan Pakai</th>
+        <th>Nama Obat
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Nama Obat"
+            data-title="Obat Tervalidasi <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>kode_brng</i> harus terdaftar di <i>Mapping Obat</i> agar terbentuk <i>Medication</i> dan <i>MedicationDispense</i>.</div><div class='ss-info-row ss-info-warn'><b>Jika belum di-mapping:</b> obat dilewati dan tidak dikirim.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Jumlah
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Jumlah"
+            data-title="Jumlah Diberikan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> nilai <i>quantity</i> pada <i>MedicationDispense</i> (dari <i>detail_pemberian_obat.jml</i>).</div><div class='ss-info-row'><b>Syarat:</b> jumlah sesuai obat yang benar-benar diserahkan.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Aturan Pakai
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Aturan Pakai"
+            data-title="Aturan Pakai <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> instruksi pemakaian pada <i>MedicationDispense.dosageInstruction</i> (dari tabel <i>aturan_pakai</i>).</div><div class='ss-info-row ss-info-warn'><b>Wajib:</b> aturan pakai harus ada untuk <i>no_rawat + kode_brng + jam</i> yang sama.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
         <th>Harga Satuan</th>
         <th>Subtotal</th>
         <th>Total Harga</th>
@@ -145,14 +202,32 @@
     </tfoot>
   </table>
 </div>
-<h5>Racikan</h5>
+<h5>Racikan
+  <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Pemberian Obat Racikan"
+    data-title="Pemberian Obat Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> obat racikan tervalidasi yang dikirim sebagai <i>MedicationDispense</i> per bahan racikan.</div><div class='ss-info-row'><b>Syarat:</b> setiap bahan ter-mapping di <i>Mapping Obat</i> dan aturan pakai tersimpan di tabel <i>aturan_pakai</i>.</div>">
+    <i class="fa fa-info-circle" aria-hidden="true"></i>
+  </button>
+</h5>
 <div class="table-responsive no-margin">
   <table class="table table-striped table-bordered no-padding" width="100%">
     <thead>
       <tr>
         <th>Nama Racikan</th>
-        <th>Jumlah</th>
-        <th>Aturan Pakai</th>
+        <th>Jumlah
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Jumlah"
+            data-title="Jumlah Diberikan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> nilai <i>quantity</i> pada <i>MedicationDispense</i> racikan.</div><div class='ss-info-row'><b>Syarat:</b> jumlah sesuai bahan yang benar-benar diserahkan.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Aturan Pakai
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Aturan Pakai"
+            data-title="Aturan Pakai Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> instruksi pemakaian pada <i>MedicationDispense.dosageInstruction</i> racikan (dari tabel <i>aturan_pakai</i>).</div><div class='ss-info-row ss-info-warn'><b>Wajib:</b> aturan pakai harus ada untuk <i>no_rawat + kode_brng + jam</i> yang sama.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
         <th>Harga Satuan</th>
         <th>Subtotal</th>
         <th>Total Harga</th>
@@ -218,15 +293,45 @@
 </div>
 <br>
 <hr>  
-<h4>e-Resep</h4>
-<h5>Non Racikan</h5>
+<h4>e-Resep
+  <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: e-Resep"
+    data-title="e-Resep Dokter (MedicationRequest) <span class='ss-info-badge'>SATUSEHAT</span>"
+    data-content="<div class='ss-info-row'><b>Sumber data:</b> tabel <i>resep_obat</i> + <i>resep_dokter</i> yang diinput dokter, dikirim sebagai <i>MedicationRequest</i>.</div><div class='ss-info-row'><b>Field penting:</b> <i>no_resep</i>, <i>tgl_peresepan + jam_peresepan</i> (<i>authoredOn</i>), dokter (<i>Mapping Praktisi</i>), <i>kode_brng</i> (<i>Mapping Obat</i>), <i>aturan_pakai</i>, dan <i>jml</i>.</div>">
+    <i class="fa fa-info-circle" aria-hidden="true"></i>
+  </button>
+</h4>
+<h5>Non Racikan
+  <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: e-Resep Non-Racikan"
+    data-title="e-Resep Non-Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> resep obat jadi yang dikirim sebagai <i>MedicationRequest</i> untuk tiap obat.</div><div class='ss-info-row'><b>Syarat:</b> dokter ter-mapping praktisi dan obat ter-mapping di <i>Mapping Obat</i>.</div>">
+    <i class="fa fa-info-circle" aria-hidden="true"></i>
+  </button>
+</h5>
 <div class="table-responsive no-margin">
   <table class="table table-striped table-bordered no-padding" width="100%">
     <thead>
       <tr>
-        <th>Nama Dokter</th>
-        <th>Nomor Resep</th>
-        <th>Tanggal Peresepan</th>
+        <th>Nama Dokter
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Dokter"
+            data-title="Dokter Peresep <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> praktisi yang meminta obat (<i>MedicationRequest.requester</i>) lewat <i>Mapping Praktisi</i> (kode dokter &rarr; practitioner_id).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Nomor Resep
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Nomor Resep"
+            data-title="Nomor Resep <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>identifier</i> pada <i>MedicationRequest</i> (dari <i>resep_obat.no_resep</i>).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Tanggal Peresepan
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Tanggal Peresepan"
+            data-title="Tanggal &amp; Jam Peresepan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>authoredOn</i> pada <i>MedicationRequest</i> (dari <i>tgl_peresepan + jam_peresepan</i>).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
         <th colspan="3">Aksi</th>
       </tr>
     </thead>
@@ -248,9 +353,27 @@
         </td>
       </tr>
       <tr>
-        <th>Nama Obat</th>
-        <th>Jumlah</th>
-        <th>Aturan Pakai</th>
+        <th>Nama Obat
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Nama Obat"
+            data-title="Obat pada e-Resep <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>kode_brng</i> harus terdaftar di <i>Mapping Obat</i> (kode KFA, sediaan, rute, satuan) agar terbentuk <i>Medication</i> dan <i>MedicationRequest</i>.</div><div class='ss-info-row ss-info-warn'><b>Jika belum di-mapping:</b> obat dilewati dan tidak dikirim.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Jumlah
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Jumlah"
+            data-title="Jumlah Obat <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> nilai <i>quantity</i> pada <i>Medication</i> / <i>MedicationRequest</i>.</div><div class='ss-info-row'><b>Syarat:</b> jumlah diisi sesuai resep dokter.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Aturan Pakai
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Aturan Pakai"
+            data-title="Aturan Pakai <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> instruksi pemakaian pada <i>MedicationRequest.dosageInstruction</i> (dari <i>resep_dokter.aturan_pakai</i>).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
         <th>Embalase</th>
         <th>Tuslah</th>
         <th>Harga</th>
@@ -278,14 +401,38 @@
     </tfoot>
   </table>
 </div>
-<h5>Racikan </h5>
+<h5>Racikan
+  <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: e-Resep Racikan"
+    data-title="e-Resep Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> resep racikan yang dikirim sebagai <i>MedicationRequest</i> untuk tiap bahan obat.</div><div class='ss-info-row'><b>Syarat:</b> dokter ter-mapping praktisi dan setiap bahan racikan ter-mapping di <i>Mapping Obat</i>.</div>">
+    <i class="fa fa-info-circle" aria-hidden="true"></i>
+  </button>
+</h5>
 <div class="table-responsive no-margin">
   <table class="table table-striped table-bordered no-padding" width="100%">
     <thead>
       <tr>
-        <th>Nama Dokter</th>
-        <th>Nomor Resep</th>
-        <th>Tanggal Peresepan</th>
+        <th>Nama Dokter
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Dokter"
+            data-title="Dokter Peresep <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> praktisi yang meminta obat (<i>MedicationRequest.requester</i>) lewat <i>Mapping Praktisi</i> (kode dokter &rarr; practitioner_id).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Nomor Resep
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Nomor Resep"
+            data-title="Nomor Resep <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>identifier</i> pada <i>MedicationRequest</i> (dari <i>resep_obat.no_resep</i>).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Tanggal Peresepan
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Tanggal Peresepan"
+            data-title="Tanggal &amp; Jam Peresepan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>authoredOn</i> pada <i>MedicationRequest</i> (dari <i>tgl_peresepan + jam_peresepan</i>).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
         <th colspan="3">Aksi</th>
       </tr>
     </thead>
@@ -334,10 +481,28 @@
         <td colspan="3">{if: isset($value.keterangan)}{?=isset_or($value.keterangan)?}{else}-{/if}</td>
       </tr>
       <tr>
-        <th>Nama Obat</th>
+        <th>Nama Obat
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Nama Obat"
+            data-title="Bahan Obat Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>kode_brng</i> bahan racikan harus terdaftar di <i>Mapping Obat</i> agar terbentuk <i>Medication</i> dan <i>MedicationRequest</i>.</div><div class='ss-info-row ss-info-warn'><b>Jika belum di-mapping:</b> bahan racikan dilewati dan tidak dikirim.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
         <th>Kandungan</th>
-        <th>Jumlah</th>
-        <th>Aturan Pakai</th>
+        <th>Jumlah
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Jumlah"
+            data-title="Jumlah Bahan Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> nilai <i>quantity</i> pada <i>Medication</i> / <i>MedicationRequest</i> untuk tiap bahan racikan.</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
+        <th>Aturan Pakai
+          <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Aturan Pakai"
+            data-title="Aturan Pakai Racikan <span class='ss-info-badge'>SATUSEHAT</span>"
+            data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> instruksi pemakaian pada <i>MedicationRequest.dosageInstruction</i> racikan (dari <i>resep_dokter.aturan_pakai</i>).</div>">
+            <i class="fa fa-info-circle" aria-hidden="true"></i>
+          </button>
+        </th>
         <th>Embalase</th>
         <th>Tuslah</th>
         <th>Harga</th>
@@ -483,4 +648,36 @@
       $("#cetakEtiket").modal('show');
   })
 
+</script>
+<script type="text/javascript">
+// Petunjuk field SATUSEHAT: ikon info di samping label membuka popover keterangan.
+  (function ($) {
+    var ssPopoverTemplate = '<div class="popover ss-info-popover" role="tooltip"><div class="arrow"></div><h3 class="popover-title"></h3><div class="popover-content"></div></div>';
+    $('.popover.ss-info-popover').remove();
+    $('.ss-field-info').each(function () {
+      var $btn = $(this);
+      if ($btn.data('bs.popover')) return;
+      $btn.popover({
+        trigger: 'click',
+        html: true,
+        container: 'body',
+        placement: $btn.attr('data-placement') || 'auto right',
+        template: ssPopoverTemplate,
+        title: $btn.attr('data-title') || '',
+        content: $btn.attr('data-content') || ''
+      });
+      $btn.on('click.ssFieldInfo', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        $('.ss-field-info').not(this).popover('hide');
+      });
+    });
+    $(document).off('click.ssFieldInfoClose').on('click.ssFieldInfoClose', function (e) {
+      if ($(e.target).closest('.ss-field-info, .popover.ss-info-popover').length) return;
+      $('.ss-field-info').popover('hide');
+    });
+    $(document).off('keydown.ssFieldInfoClose').on('keydown.ssFieldInfoClose', function (e) {
+      if (e.key === 'Escape' || e.keyCode === 27) $('.ss-field-info').popover('hide');
+    });
+  })(jQuery);
 </script>

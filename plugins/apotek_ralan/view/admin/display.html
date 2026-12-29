@@ -13,6 +13,32 @@
     </span>
   </div>
   {/if}
+  <style>
+    .ss-steps-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 10px 0; }
+    .ss-field-info { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; margin-left: 4px; border: 0; background: transparent; color: #94a3b8; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1; vertical-align: middle; cursor: pointer; border-radius: 50%; transition: color .15s ease, background-color .15s ease; }
+    .ss-field-info:hover, .ss-field-info:focus { color: #0f766e; background: #e6f7f5; outline: none; }
+    .ss-field-info.ss-steps-btn { display: inline-flex; align-items: center; justify-content: flex-start; gap: 5px; width: auto; height: 28px; padding: 0 11px; margin-left: 0; border: 1px solid #99d5e0; background: #effafc; color: #0e6b7a; border-radius: 6px; font-family: inherit; font-size: 11.5px; font-weight: 600; line-height: 1; cursor: pointer; transition: background-color .15s ease, border-color .15s ease; }
+    .ss-field-info.ss-steps-btn:hover, .ss-field-info.ss-steps-btn:focus { background: #dff5f9; border-color: #5bbcd0; color: #0b5a66; outline: none; }
+    .ss-field-info.ss-steps-btn .fa { color: #0e6b7a; margin: 0; font-size: 13px; }
+    .ss-steps-note { font-size: 11.5px; color: #64748b; }
+    .popover.ss-info-popover { max-width: 390px; border-color: #cbd5e1; box-shadow: 0 6px 20px rgba(15, 23, 42, .14); }
+    .popover.ss-info-popover .popover-title { background: #f8fafc; border-bottom-color: #e2e8f0; font-weight: 700; font-size: 12.5px; color: #0f172a; padding: 8px 12px; }
+    .popover.ss-info-popover .popover-content { font-size: 12px; line-height: 1.55; color: #334155; padding: 9px 12px; }
+    .ss-info-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #0f766e; color: #fff; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; vertical-align: middle; }
+    .popover.ss-info-popover .ss-info-row { margin-bottom: 6px; }
+    .popover.ss-info-popover .ss-info-row:last-child { margin-bottom: 0; }
+    .popover.ss-info-popover .ss-info-row b { color: #0f172a; }
+    .popover.ss-info-popover .ss-info-warn b { color: #b45309; }
+  </style>
+  <div class="ss-steps-bar">
+    <button type="button" class="ss-field-info ss-steps-btn" aria-label="Info tahapan kelengkapan SATUSEHAT"
+      data-placement="bottom"
+      data-title="Tahapan Kelengkapan Pengiriman <span class='ss-info-badge'>SATUSEHAT</span>"
+      data-content="<div class='ss-info-row'><b>1. Semua obat punya kode KFA</b><br>Setiap obat di resep harus sudah dicocokkan dengan kode KFA di menu Satu Sehat &rarr; Mapping Obat. Kalau belum, muncul label merah <b>Belum Mapping KFA</b> dan obat itu belum bisa dikirim.</div><div class='ss-info-row'><b>2. Permintaan Resep terkirim (MedicationRequest)</b><br>Jika kode obat sudah lengkap, resep dokter dikirim sebagai <b>Permintaan Resep (MedicationRequest)</b>. Bisa otomatis (Auto-Send) atau manual di menu Satu Sehat &rarr; Data Response, filter <b>Medication Request</b> / kolom <b>ID Medication Request</b>.</div><div class='ss-info-row'><b>3. Obat divalidasi lalu diserahkan</b><br>Di halaman Apotek, klik <b>Validasi</b>, lalu klik <b>Serahkan Obat</b> saat obat sudah benar-benar diterima pasien. Kalau belum, muncul label kuning <b>Belum Diserahkan</b>.</div><div class='ss-info-row'><b>4. Validasi Resep terkirim (MedicationDispense)</b><br>Setelah tanggal penyerahan terisi, sistem mengirim <b>Validasi Resep (MedicationDispense)</b>. Bisa juga manual di Data Response, filter <b>Medication Dispense</b> / kolom <b>ID Medication Dispense</b>.</div><div class='ss-info-row'><b>5. Penyerahan Resep terkirim (MedicationStatement)</b><br>Bersama penyerahan obat, sistem mengirim <b>Penyerahan Resep (MedicationStatement)</b>. Bisa juga manual di Data Response, filter <b>Medication Statement</b> / kolom <b>ID Medication Statement</b>.</div><div class='ss-info-row'><b>6. Cek hasilnya</b><br>Buka Satu Sehat &rarr; Data Response. Kalau 3 kolom <b>Permintaan Resep</b>, <b>Validasi Resep</b>, dan <b>Penyerahan Resep</b> sudah hijau, berarti alurnya lengkap.</div><div class='ss-info-row ss-info-warn'><b>Arti label di daftar pasien:</b> merah = kode KFA belum lengkap &middot; kuning = obat belum diserahkan &middot; hijau <b>KFA &amp; Serah</b> = obat sudah lengkap dan sudah diserahkan.</div>">
+      <i class="fa fa-info-circle" aria-hidden="true"></i><span>Tahapan Kelengkapan SATUSEHAT</span>
+    </button>
+    <span class="ss-steps-note">Klik untuk melihat urutan pengiriman dan arti label warna.</span>
+  </div>
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -441,4 +467,36 @@
          locale: 'id'
        });
    });
+</script>
+<script type="text/javascript">
+// Petunjuk tahapan SATUSEHAT: tombol info membuka popover penjelasan.
+  (function ($) {
+    var ssPopoverTemplate = '<div class="popover ss-info-popover" role="tooltip"><div class="arrow"></div><h3 class="popover-title"></h3><div class="popover-content"></div></div>';
+    $('.popover.ss-info-popover').remove();
+    $('.ss-field-info').each(function () {
+      var $btn = $(this);
+      if ($btn.data('bs.popover')) return;
+      $btn.popover({
+        trigger: 'click',
+        html: true,
+        container: 'body',
+        placement: $btn.attr('data-placement') || 'auto bottom',
+        template: ssPopoverTemplate,
+        title: $btn.attr('data-title') || '',
+        content: $btn.attr('data-content') || ''
+      });
+      $btn.on('click.ssFieldInfo', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        $('.ss-field-info').not(this).popover('hide');
+      });
+    });
+    $(document).off('click.ssFieldInfoClose').on('click.ssFieldInfoClose', function (e) {
+      if ($(e.target).closest('.ss-field-info, .popover.ss-info-popover').length) return;
+      $('.ss-field-info').popover('hide');
+    });
+    $(document).off('keydown.ssFieldInfoClose').on('keydown.ssFieldInfoClose', function (e) {
+      if (e.key === 'Escape' || e.keyCode === 27) $('.ss-field-info').popover('hide');
+    });
+  })(jQuery);
 </script>

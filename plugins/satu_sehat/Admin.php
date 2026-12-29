@@ -8287,6 +8287,34 @@ class Admin extends AdminModule
       ->where('kd_dokter', $kd_dokter)
       ->oneArray();
 
+    // Dokter radiologi (PJ / pembaca expertise) untuk performer Observation & DiagnosticReport.
+    // ServiceRequest.requester tetap dokter kunjungan/perujuk ($kd_dokter / $id_dokter).
+    $kd_dokter_rad = trim((string) $this->settings->get('settings.pj_radiologi'));
+    if ($kd_dokter_rad === '') {
+      $periksaRadRow = $this->db('periksa_radiologi')
+        ->select('kd_dokter')
+        ->where('no_rawat', $no_rawat)
+        ->oneArray();
+      $kd_dokter_rad = trim((string) isset_or($periksaRadRow['kd_dokter'], ''));
+    }
+    $nm_dokter_rad = $kd_dokter_rad !== ''
+      ? trim((string) $this->core->getPegawaiInfo('nama', $kd_dokter_rad))
+      : '';
+    if ($nm_dokter_rad === '' && $kd_dokter_rad !== '') {
+      $dokterRadRow = $this->db('dokter')
+        ->select('nm_dokter')
+        ->where('kd_dokter', $kd_dokter_rad)
+        ->oneArray();
+      $nm_dokter_rad = trim((string) isset_or($dokterRadRow['nm_dokter'], ''));
+    }
+    $id_dokter_rad = $kd_dokter_rad !== ''
+      ? $this->db('mlite_satu_sehat_mapping_praktisi')
+        ->select('practitioner_id')
+        ->where('kd_dokter', $kd_dokter_rad)
+        ->oneArray()
+      : [];
+    $practitioner_id_rad = trim((string) isset_or($id_dokter_rad['practitioner_id'], ''));
+
     $__patientResp = $this->getPatient($no_ktp_pasien);
     $__patientJson = json_decode($__patientResp);
     $id_pasien = '';
@@ -8720,10 +8748,10 @@ class Admin extends AdminModule
         if ($ref_request_obs !== '') {
           $obs_payload['basedOn'] = [['reference' => 'ServiceRequest/' . $ref_request_obs]];
         }
-        if (!empty($id_dokter['practitioner_id'])) {
+        if ($practitioner_id_rad !== '') {
           $obs_payload['performer'] = [[
-            'reference' => 'Practitioner/' . $id_dokter['practitioner_id'],
-            'display' => 'dr. ' . $nm_dokter . ', Sp.Rad',
+            'reference' => 'Practitioner/' . $practitioner_id_rad,
+            'display' => $nm_dokter_rad,
           ]];
         }
         $radiologi = json_encode($obs_payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
@@ -8906,10 +8934,10 @@ class Admin extends AdminModule
         if ($id_imaging_study !== '') {
           $dr_payload['imagingStudy'] = [['reference' => 'ImagingStudy/' . $id_imaging_study]];
         }
-        if (!empty($id_dokter['practitioner_id'])) {
+        if ($practitioner_id_rad !== '') {
           $dr_payload['performer'] = [[
-            'reference' => 'Practitioner/' . $id_dokter['practitioner_id'],
-            'display' => 'dr. ' . $nm_dokter . ', Sp.Rad',
+            'reference' => 'Practitioner/' . $practitioner_id_rad,
+            'display' => $nm_dokter_rad,
           ]];
         }
         $radiologi = json_encode($dr_payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);

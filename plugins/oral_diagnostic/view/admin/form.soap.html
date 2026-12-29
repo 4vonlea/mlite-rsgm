@@ -1,4 +1,19 @@
 <div id="form_soap" class="rsgm-reg-form clearfix">
+  <style>
+    .ss-info-legend { margin: 0; padding: 7px 16px; border-bottom: 1px solid #eef2f6; background: #f8fafc; border-radius: 8px 8px 0 0; font-size: 11.5px; color: #64748b; }
+    .ss-info-legend .fa { color: #0f766e; margin-right: 4px; }
+    .ss-info-legend b { color: #0f766e; }
+    .ss-field-info { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; margin-left: 4px; border: 0; background: transparent; color: #94a3b8; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1; vertical-align: middle; cursor: pointer; border-radius: 50%; transition: color .15s ease, background-color .15s ease; }
+    .ss-field-info:hover, .ss-field-info:focus { color: #0f766e; background: #e6f7f5; outline: none; }
+    .popover.ss-info-popover { max-width: 340px; border-color: #cbd5e1; box-shadow: 0 6px 20px rgba(15, 23, 42, .14); }
+    .popover.ss-info-popover .popover-title { background: #f8fafc; border-bottom-color: #e2e8f0; font-weight: 700; font-size: 12.5px; color: #0f172a; padding: 8px 12px; }
+    .popover.ss-info-popover .popover-content { font-size: 12px; line-height: 1.55; color: #334155; padding: 9px 12px; }
+    .ss-info-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #0f766e; color: #fff; font-size: 9.5px; font-weight: 700; letter-spacing: .3px; vertical-align: middle; }
+    .popover.ss-info-popover .ss-info-row { margin-bottom: 6px; }
+    .popover.ss-info-popover .ss-info-row:last-child { margin-bottom: 0; }
+    .popover.ss-info-popover .ss-info-row b { color: #0f172a; }
+    .popover.ss-info-popover .ss-info-warn b { color: #b45309; }
+  </style>
   <div class="rsgm-soap-flex-row clearfix">
     <div class="col-md-3">
       <div class="rsgm-reg-shell rsgm-patient-side-shell">
@@ -11,14 +26,22 @@
         </div>
         <div class="rsgm-reg-body">
           <div class="form-group" style="margin-bottom: 10px;">
-            <label for="tgl_perawatan" class="rsgm-compact-label">Tanggal Perawatan</label>
+            <label for="tgl_perawatan" class="rsgm-compact-label">Tanggal Perawatan <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Tanggal Perawatan"
+                    data-title="Tanggal Perawatan <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> tanggal <i>effectiveDateTime</i>/<i>issued</i> Observation TTV serta tanggal <i>ClinicalImpression</i> dan <i>CarePlan</i>.</div><div class='ss-info-row'><b>Catatan:</b> jika kosong, Observation memakai tanggal registrasi (<i>tgl_registrasi</i>) sebagai cadangan.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
             <div class="rsgm-input-icon">
               <i class="fa fa-calendar rsgm-field-icon"></i>
               <input type="text" id="tgl_perawatan" name="tgl_perawatan" class="form-control tanggal" value="{?=date('Y-m-d')?}">
             </div>
           </div>
           <div class="form-group" style="margin-bottom: 10px;">
-            <label for="jam_rawat" class="rsgm-compact-label">Jam Pemeriksaan</label>
+            <label for="jam_rawat" class="rsgm-compact-label">Jam Pemeriksaan <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Jam Pemeriksaan"
+                    data-title="Jam Pemeriksaan <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> komponen jam pada <i>effectiveDateTime</i>/<i>issued</i> Observation TTV serta waktu <i>ClinicalImpression</i> dan <i>CarePlan</i>.</div><div class='ss-info-row'><b>Catatan:</b> jika kosong, Observation memakai jam registrasi (<i>jam_reg</i>) sebagai cadangan.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
             <div class="rsgm-input-icon">
               <i class="fa fa-clock-o rsgm-field-icon"></i>
               <input type="text" id="jam_rawat" name="jam_rawat" class="form-control jam" value="{?=date('H:i:s')?}">
@@ -98,7 +121,8 @@
           <span class="rsgm-reg-badge-hint hidden-xs">Oral Diagnostic</span>
         </div>
         <div class="rsgm-reg-body">
-          <div id="autofill_info" class="alert alert-info" style="display:none; padding:8px 12px; margin-bottom:12px; border-radius: 6px !important;">
+                    <div class="ss-info-legend" style="margin:0 0 10px; border:1px solid #e2e8f0; border-radius:6px;"><i class="fa fa-info-circle"></i> Ikon <b>i</b> di samping label = petunjuk field yang dipakai pengiriman SATUSEHAT. Klik untuk melihat keterangan.<div style="margin-top:3px;color:#94a3b8;">Syarat umum: NIK pasien &amp; dokter valid, Encounter sudah terkirim, dan praktisi sudah di-mapping.</div></div>
+<div id="autofill_info" class="alert alert-info" style="display:none; padding:8px 12px; margin-bottom:12px; border-radius: 6px !important;">
             <i class="fa fa-magic"></i> <strong>Data otomatis:</strong> <span id="autofill_info_text"></span>
           </div>
 
@@ -108,42 +132,78 @@
             </div>
             <div class="row">
               <div class="col-sm-2 form-group" style="margin-bottom: 10px;">
-                <label class="rsgm-compact-label">Tensi (mmHg)</label>
+                <label class="rsgm-compact-label">Tensi (mmHg) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Tensi / Tekanan Darah"
+                    data-title="Tensi / Tekanan Darah <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation tekanan darah (LOINC 35094-2) berisi systole dan diastole.</div><div class='ss-info-row'><b>Syarat:</b> format <b>sistole/diastole</b>, contoh <b>120/80</b>.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong/salah format:</b> Observation tensi gagal dikirim (missing tensi).</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="tensi" class="form-control" placeholder="120/80" value="-">
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 10px;">
-                <label class="rsgm-compact-label">Suhu (&deg;C)</label>
+                <label class="rsgm-compact-label">Suhu (&deg;C) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Suhu Tubuh"
+                    data-title="Suhu Tubuh <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation suhu tubuh (LOINC 8310-5), satuan &deg;C.</div><div class='ss-info-row'><b>Syarat:</b> angka suhu dalam &deg;C, contoh 36.5.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation suhu tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="suhu_tubuh" class="form-control" placeholder="36.5" value="">
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 10px;">
-                <label class="rsgm-compact-label">Nadi (/mnt)</label>
+                <label class="rsgm-compact-label">Nadi (/mnt) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Nadi / Heart Rate"
+                    data-title="Nadi / Heart Rate <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation laju jantung (LOINC 8867-4), satuan /min.</div><div class='ss-info-row'><b>Syarat:</b> angka denyut per menit, contoh 80.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation nadi tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="nadi" class="form-control" placeholder="80" value="">
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 10px;">
-                <label class="rsgm-compact-label">RR (/mnt)</label>
+                <label class="rsgm-compact-label">RR (/mnt) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Laju Napas (Respirasi)"
+                    data-title="Laju Napas (Respirasi) <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation laju pernapasan (LOINC 9279-1), satuan /min.</div><div class='ss-info-row'><b>Syarat:</b> angka napas per menit, contoh 20.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation RR tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="respirasi" class="form-control" placeholder="20" value="">
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 10px;">
-                <label class="rsgm-compact-label">Tinggi (cm)</label>
+                <label class="rsgm-compact-label">Tinggi (cm) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Tinggi Badan"
+                    data-title="Tinggi Badan <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation tinggi badan (LOINC 8302-2), satuan cm.</div><div class='ss-info-row'><b>Syarat:</b> angka dalam cm, contoh 165.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation tinggi tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="tinggi" class="form-control" placeholder="165" value="">
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 10px;">
-                <label class="rsgm-compact-label">Berat (kg)</label>
+                <label class="rsgm-compact-label">Berat (kg) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Berat Badan"
+                    data-title="Berat Badan <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation berat badan (LOINC 29463-7), satuan kg.</div><div class='ss-info-row'><b>Syarat:</b> angka dalam kg, contoh 60.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation berat tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="berat" class="form-control" placeholder="60" value="">
               </div>
             </div>
             <div class="row">
               <div class="col-sm-3 form-group" style="margin-bottom: 0; position: relative;">
-                <label class="rsgm-compact-label">Kesadaran</label>
+                <label class="rsgm-compact-label">Kesadaran <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Kesadaran (ACVPU)"
+                    data-title="Kesadaran (ACVPU) <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation kesadaran (SNOMED 1104441000000107).</div><div class='ss-info-row'><b>Pemetaan:</b> Compos Mentis &rarr; Alert; Somnolence/Somnolen &rarr; Voice; Apatis/Delirium &rarr; Confusion; Sopor &rarr; Pain; Coma/Koma &rarr; Unresponsive.</div><div class='ss-info-row'><b>Syarat:</b> gunakan salah satu nilai tersebut.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation kesadaran tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="kesadaran" class="form-control" placeholder="Compos Mentis" value="Compos Mentis">
                 <ul class="list-group rsgm-autocomplete-list" id="kesadaranList"></ul>
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 0;">
-                <label class="rsgm-compact-label">SPO2 (%)</label>
+                <label class="rsgm-compact-label">SPO2 (%) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Saturasi Oksigen (SpO2)"
+                    data-title="Saturasi Oksigen (SpO2) <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation saturasi oksigen (LOINC 59408-5), satuan %.</div><div class='ss-info-row'><b>Syarat:</b> angka persen, contoh 99.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation SpO2 tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="spo2" class="form-control" placeholder="99" value="">
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 0;">
-                <label class="rsgm-compact-label">GCS (E,V,M)</label>
+                <label class="rsgm-compact-label">GCS (E,V,M) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Glasgow Coma Scale (GCS)"
+                    data-title="Glasgow Coma Scale (GCS) <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation Glasgow Coma Scale total (LOINC 9269-2).</div><div class='ss-info-row'><b>Syarat:</b> isi skor total GCS berupa angka (plugin mengirim nilai sebagai bilangan bulat).</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation GCS tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="gcs" class="form-control" placeholder="4,5,6" value="">
               </div>
               <div class="col-sm-2 form-group" style="margin-bottom: 0;">
@@ -151,7 +211,11 @@
                 <input type="text" name="alergi" class="form-control" placeholder="Tidak ada" value="">
               </div>
               <div class="col-sm-3 form-group" style="margin-bottom: 0;">
-                <label class="rsgm-compact-label">Lingkar Perut (cm)</label>
+                <label class="rsgm-compact-label">Lingkar Perut (cm) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Lingkar Perut"
+                    data-title="Lingkar Perut <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Observation lingkar perut (LOINC 8280-0), satuan cm.</div><div class='ss-info-row'><b>Syarat:</b> angka dalam cm; nilai &ldquo;-&rdquo; dianggap kosong.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Observation lingkar perut tidak dikirim.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <input type="text" name="lingkar_perut" class="form-control" placeholder="-" value="-">
               </div>
             </div>
@@ -163,21 +227,37 @@
             </div>
             <div class="row">
               <div class="col-md-6 form-group" style="margin-bottom: 10px;">
-                <label for="keluhan" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-s">S</span> Subyektif (Keluhan)</label>
+                <label for="keluhan" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-s">S</span> Subyektif (Keluhan) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Subyektif (Keluhan)"
+                    data-title="Subyektif (Keluhan) <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> teks <i>ClinicalImpression.description</i> (bersama isian Obyektif).</div><div class='ss-info-row'><b>Catatan:</b> bukan pengganti diagnosa ICD-10.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <textarea name="keluhan" id="keluhan" rows="2" class="form-control" placeholder="Keluhan utama &amp; riwayat penyakit sekarang..."></textarea>
               </div>
               <div class="col-md-6 form-group" style="margin-bottom: 10px;">
-                <label for="pemeriksaan" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-o">O</span> Obyektif (Pemeriksaan)</label>
+                <label for="pemeriksaan" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-o">O</span> Obyektif (Pemeriksaan) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Obyektif (Pemeriksaan)"
+                    data-title="Obyektif (Pemeriksaan) <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> teks <i>ClinicalImpression.description</i> (bersama isian Subyektif).</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <textarea name="pemeriksaan" id="pemeriksaan" rows="2" class="form-control" placeholder="Temuan pemeriksaan fisik &amp; ekstra/intraoral..."></textarea>
               </div>
             </div>
             <div class="row">
               <div class="col-md-6 form-group" style="margin-bottom: 10px;">
-                <label for="penilaian" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-a">A</span> Assesment (Penilaian / Diagnosa)</label>
+                <label for="penilaian" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-a">A</span> Assesment (Penilaian / Diagnosa) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Assesment / Penilaian"
+                    data-title="Assesment / Penilaian <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>ClinicalImpression.summary</i> dan wajib terisi.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> ClinicalImpression gagal dikirim (missing penilaian).</div><div class='ss-info-row'><b>Catatan:</b> diagnosa rinci dikirim dari input ICD-10.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <textarea name="penilaian" id="penilaian" rows="2" class="form-control" placeholder="Diagnosa kerja / banding..."></textarea>
               </div>
               <div class="col-md-6 form-group" style="margin-bottom: 10px;">
-                <label for="rtl" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-p">P</span> Plan (Rencana / RTL)</label>
+                <label for="rtl" class="rsgm-compact-label"><span class="rsgm-soap-tag rsgm-soap-tag-p">P</span> Plan (Rencana / RTL) <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Plan / RTL"
+                    data-title="Plan / RTL <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> <i>CarePlan.description</i> (Instruksi Medik dan Keperawatan Pasien).</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> CarePlan gagal dikirim (missing rtl).</div><div class='ss-info-row'><b>Catatan:</b> plugin memakai kolom Plan/RTL, bukan kolom Instruksi.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                 <textarea name="rtl" id="rtl" rows="2" class="form-control" placeholder="Rencana terapi, tindakan, atau edukasi..."></textarea>
               </div>
             </div>
@@ -227,7 +307,11 @@
             <div class="rsgm-icd-box">
               <div class="form-group icd10" style="margin-bottom: 0;">
                 <div class="rsgm-icd-box-head">
-                  <label><span class="rsgm-badge rsgm-badge-rose">ICD-10</span> Diagnosa / Penyakit</label>
+                  <label><span class="rsgm-badge rsgm-badge-rose">ICD-10</span> Diagnosa / Penyakit <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Diagnosa ICD-10"
+                    data-title="Diagnosa ICD-10 <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Condition (prioritas 1 = diagnosa utama) dan finding ClinicalImpression; kode alergi tertentu (T78.1, T88.7, J30.1, J30.8, T78.4) dipakai Allergy.</div><div class='ss-info-row'><b>Syarat:</b> pilih kode dari daftar lalu klik tombol + untuk menyimpan.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Condition tidak terkirim dan ClinicalImpression gagal (id_condition belum ada).</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                   <div class="rsgm-icd-meta-btns">
                     <button id="filter" type="button" class="btn btn-default btn-xs">
                       Kode: <strong id="kode_icd10">kode</strong>
@@ -267,7 +351,11 @@
             <div class="rsgm-icd-box">
               <div class="form-group icd9" style="margin-bottom: 0;">
                 <div class="rsgm-icd-box-head">
-                  <label><span class="rsgm-badge rsgm-badge-sky">ICD-9</span> Prosedur / Tindakan</label>
+                  <label><span class="rsgm-badge rsgm-badge-sky">ICD-9</span> Prosedur / Tindakan <button type="button" class="ss-field-info" aria-label="Info Satu Sehat: Prosedur ICD-9-CM"
+                    data-title="Prosedur ICD-9-CM <span class='ss-info-badge'>SATUSEHAT</span>"
+                    data-content="<div class='ss-info-row'><b>Dipakai untuk:</b> Procedure (semua prosedur, prioritas 1 = utama).</div><div class='ss-info-row'><b>Syarat:</b> pilih kode dari daftar lalu klik tombol + untuk menyimpan.</div><div class='ss-info-row'><b>Waktu:</b> <i>performedPeriod</i> memakai tanggal/jam registrasi sampai tanggal/jam billing; jika billing kosong memakai tanggal/jam perawatan; rawat inap memakai tanggal/jam keluar kamar bila keduanya tidak tersedia.</div><div class='ss-info-row ss-info-warn'><b>Jika kosong:</b> Procedure tidak terkirim; jika waktu selesai (billing/perawatan/tanggal keluar) tidak tersedia, pengiriman Procedure gagal.</div>">
+                    <i class="fa fa-info-circle" aria-hidden="true"></i>
+                  </button></label>
                   <div class="rsgm-icd-meta-btns">
                     <button id="filter" type="button" class="btn btn-default btn-xs">
                       Kode: <strong id="kode_icd9">kode</strong>
@@ -502,4 +590,37 @@
     $("#tutup_icd10dan9").val("Buka Form");
     $("#tutup_icd10dan9").attr("id", "buka_icd10dan9");
   });
+</script>
+
+<script type="text/javascript">
+  // Petunjuk field SATUSEHAT: ikon info di samping label membuka popover keterangan.
+  (function ($) {
+    var ssPopoverTemplate = '<div class="popover ss-info-popover" role="tooltip"><div class="arrow"></div><h3 class="popover-title"></h3><div class="popover-content"></div></div>';
+    $('.popover.ss-info-popover').remove();
+    $('.ss-field-info').each(function () {
+      var $btn = $(this);
+      if ($btn.data('bs.popover')) return;
+      $btn.popover({
+        trigger: 'click',
+        html: true,
+        container: 'body',
+        placement: $btn.attr('data-placement') || 'auto right',
+        template: ssPopoverTemplate,
+        title: $btn.attr('data-title') || '',
+        content: $btn.attr('data-content') || ''
+      });
+      $btn.on('click.ssFieldInfo', function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        $('.ss-field-info').not(this).popover('hide');
+      });
+    });
+    $(document).off('click.ssFieldInfoClose').on('click.ssFieldInfoClose', function (e) {
+      if ($(e.target).closest('.ss-field-info, .popover.ss-info-popover').length) return;
+      $('.ss-field-info').popover('hide');
+    });
+    $(document).off('keydown.ssFieldInfoClose').on('keydown.ssFieldInfoClose', function (e) {
+      if (e.key === 'Escape' || e.keyCode === 27) $('.ss-field-info').popover('hide');
+    });
+  })(jQuery);
 </script>
