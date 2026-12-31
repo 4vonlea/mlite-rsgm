@@ -91,15 +91,15 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
 
             <!-- Gender & Umur Pasien -->
             <div class="row" style="margin-left: -4px; margin-right: -4px;">
-              <div class="col-xs-5" style="padding-left: 4px; padding-right: 4px;">
+              <div class="col-xs-6" style="padding-left: 4px; padding-right: 4px;">
                 <div class="form-group" style="margin-bottom: 10px;">
-                  <label for="jk" class="rsgm-compact-label"><i class="fa fa-venus-mars text-muted"></i> Gender</label>
-                  <input type="text" id="jk" class="form-control" value="{$data.jk}" readonly style="background-color: #f8fafc; text-align: center;">
+                  <label for="jk" class="rsgm-compact-label"><i class="fa fa-venus-mars text-muted"></i> Jenis Kelamin</label>
+                  <input type="text" id="jk" class="form-control" value="{if: $data.jk == 'L' || $data.jk == 'Laki-laki'}Laki-laki{elseif: $data.jk == 'P' || $data.jk == 'Perempuan'}Perempuan{else}{$data.jk}{/if}" readonly style="background-color: #f8fafc; font-weight: 600;">
                 </div>
               </div>
-              <div class="col-xs-7" style="padding-left: 4px; padding-right: 4px;">
+              <div class="col-xs-6" style="padding-left: 4px; padding-right: 4px;">
                 <div class="form-group" style="margin-bottom: 10px;">
-                  <label for="umur" class="rsgm-compact-label"><i class="fa fa-birthday-cake text-muted"></i> Umur</label>
+                  <label for="umur" class="rsgm-compact-label"><i class="fa fa-hourglass-half text-muted"></i> Umur</label>
                   <input type="text" id="umur" class="form-control" value="{$data.umur}" readonly style="background-color: #f8fafc;">
                 </div>
               </div>
@@ -129,11 +129,11 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
         <div class="rsgm-reg-shell">
           <div class="rsgm-reg-header">
             <h4 class="rsgm-reg-title">
-              <span class="rsgm-reg-icon"><i class="fa fa-cutlery text-danger"></i></span>
+              <span class="rsgm-reg-icon"><i class="fa fa-crosshairs text-primary"></i></span>
               <span>Penandaan Tepat Lokasi Bedah Mulut</span>
             </h4>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="rsgm-reg-badge-hint hidden-xs" style="background-color: #eff6ff; color: #1d4ed8; font-weight: 700;">Sasaran Keselamatan Pasien (SKP 4)</span>
+              <span class="rsgm-reg-badge-hint hidden-xs" style="background-color: #eff6ff; color: #1d4ed8; font-weight: 700;">SKP 4 &middot; Bedah Mulut</span>
             </div>
           </div>
 
@@ -142,20 +142,20 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
             <!-- 1. JENIS TINDAKAN PEMBEDAHAN -->
             <div class="rsgm-soap-section" style="background-color: #f8fafc; border-color: #cbd5e1; margin-bottom: 12px;">
               <div class="rsgm-soap-sec-title">
-                <i class="fa fa-stethoscope text-primary"></i>
-                <span>I. Jenis Tindakan Pembedahan</span>
+                <span class="rsgm-soap-tag rsgm-soap-tag-s">1</span>
+                <span>Jenis Tindakan Pembedahan</span>
               </div>
               <div class="form-group" style="margin-bottom: 0;">
-                <label class="rsgm-compact-label">Rencana Tindakan Bedah Mulut <span class="text-danger">*</span></label>
-                <input type="text" name="jenis_tindakan" id="jenis_tindakan" class="form-control" value="{$data.jenis_tindakan}" required placeholder="Contoh: Odontektomi Gigi 48, Eksisi Kista Mandibula, Biopsi Insisi Lidah, dll." style="font-weight: 600; font-size: 14px; color: #1e3a8a;">
+                <label for="jenis_tindakan" class="rsgm-compact-label">Rencana Tindakan Bedah Mulut <span class="text-danger">*</span></label>
+                <input type="text" name="jenis_tindakan" id="jenis_tindakan" class="form-control" value="{$data.jenis_tindakan}" required placeholder="Contoh: Odontektomi Gigi 48, Eksisi Kista Mandibula, Biopsi Insisi Lidah" style="font-weight: 600; font-size: 13.5px; color: #0f172a;">
               </div>
             </div>
 
             <!-- 2. PERNYATAAN PERSETUJUAN & TIM PENGESAHAN -->
             <div class="rsgm-soap-section" style="background-color: #f8fafc; border-color: #cbd5e1; margin-bottom: 0;">
               <div class="rsgm-soap-sec-title">
-                <i class="fa fa-pencil-square-o text-success"></i>
-                <span>II. Pernyataan Persetujuan dan Tanda Tangan</span>
+                <span class="rsgm-soap-tag rsgm-soap-tag-o">2</span>
+                <span>Pernyataan Verifikasi Lokasi &amp; Tim Pengesahan</span>
               </div>
 
               <div class="alert alert-success" style="font-size: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 6px;">
@@ -206,8 +206,8 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
                 </div>
 
                 <div class="col-md-6 form-group" style="margin-bottom: 8px;">
-                  <label class="rsgm-compact-label">Nama Saksi (Perawat / Asisten Bedah) <span class="text-danger">*</span></label>
-                  <input type="text" name="nama_saksi" id="nama_saksi" class="form-control" value="{$data.nama_saksi}" placeholder="Contoh: Ns. Siti Aminah, S.Kep / Saksi Ruang UBS" required>
+                  <label class="rsgm-compact-label">Nama Saksi (Pegawai RSGM / Keluarga Pasien) <span class="text-danger">*</span></label>
+                  <input type="text" name="nama_saksi" id="nama_saksi" class="form-control" value="{$data.nama_saksi}" placeholder="Contoh: Nama Petugas RSGM atau Keluarga Pasien" required>
                 </div>
               </div>
 
@@ -243,11 +243,11 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
 
           <div class="rsgm-reg-body">
 
-            <!-- 1. ODONTOGRAM - CENTANG SEKOTAKAN -->
+            <!-- 3. ODONTOGRAM - CENTANG SEKOTAKAN -->
             <div class="rsgm-soap-section" style="margin-bottom: 14px; border-color: #cbd5e1;">
               <div class="rsgm-soap-sec-title">
-                <i class="fa fa-th text-primary"></i>
-                <span>I. Odontogram Penandaan Gigi Yang Akan Dioperasi</span>
+                <span class="rsgm-soap-tag rsgm-soap-tag-a">3</span>
+                <span>Odontogram Penandaan Gigi yang Akan Dioperasi</span>
               </div>
 
               <div class="alert alert-warning" style="font-size: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 6px;">
@@ -302,11 +302,11 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
               </div>
             </div>
 
-            <!-- 2. DIAGRAM ANATOMI (MULUT & KEPALA) - BEBAS CENTANG -->
+            <!-- 4. DIAGRAM ANATOMI (MULUT & KEPALA) - BEBAS CENTANG -->
             <div class="rsgm-soap-section" style="margin-bottom: 0; border-color: #cbd5e1;">
               <div class="rsgm-soap-sec-title">
-                <i class="fa fa-map-marker text-danger"></i>
-                <span>II. Penandaan Lokasi Anatomi (Mulut, Tampak Depan, Kanan &amp; Kiri)</span>
+                <span class="rsgm-soap-tag rsgm-soap-tag-p">4</span>
+                <span>Penandaan Lokasi Anatomi (Mulut, Tampak Depan, Kanan &amp; Kiri)</span>
               </div>
 
               <div class="alert alert-success" style="font-size: 12px; margin-bottom: 12px; padding: 10px 14px; border-radius: 6px;">
@@ -340,11 +340,11 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
               </div>
             </div>
 
-            <!-- 3. PENGESAHAN TANDA TANGAN (PASIEN & DOKTER & SAKSI) -->
+            <!-- 5. PENGESAHAN TANDA TANGAN (PASIEN & DOKTER & SAKSI) -->
             <div class="rsgm-soap-section" style="margin-top: 14px; margin-bottom: 0; border-color: #cbd5e1;">
               <div class="rsgm-soap-sec-title">
-                <i class="fa fa-pencil-square-o text-primary"></i>
-                <span>III. Pengesahan Tanda Tangan</span>
+                <span class="rsgm-soap-tag rsgm-soap-tag-e">5</span>
+                <span>Pengesahan Tanda Tangan (TTD Pasien, TTE Dokter &amp; TTE Saksi)</span>
               </div>
               <input type="hidden" name="ttd_pasien" id="input_ttd_pasien" value="{?=isset_or($data['ttd_pasien'])?}">
               <input type="hidden" name="tte_dokter" id="input_tte_dokter" value="{?=isset_or($data['tte_dokter'])?}">
@@ -457,11 +457,9 @@ td.tooth-sep { width: 16px; font-size: 13px; font-weight: bold; color: #7f8c8d; 
               </a>
             </div>
             <div class="rsgm-reg-actions">
-              {if: !empty($data.id)}
-              <a href="{?=url([ADMIN, 'form_rme', 'penandaanlokasibedahcetak'])?}&id={$data.id}" target="_blank" class="btn btn-info" style="border-radius: 6px; font-weight: 600; padding: 7px 16px;">
-                <i class="fa fa-print"></i> Cetak Dokumen Penandaan
-              </a>
-              {/if}
+              <button type="button" class="btn btn-info btn-trigger-rme-preview" style="border-radius: 6px; font-weight: 600; padding: 7px 16px;" title="Lihat output cetak A4 &amp; bubuhkan TTE/TTD">
+                <i class="fa fa-print"></i> Output Cetak &amp; Tanda Tangan
+              </button>
               <button type="submit" class="btn btn-primary" id="btn-submit" style="border-radius: 6px; font-weight: 700; padding: 7px 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
                 <i class="fa fa-save"></i> Simpan Penandaan Lokasi Bedah
               </button>

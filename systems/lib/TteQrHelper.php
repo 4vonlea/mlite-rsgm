@@ -57,6 +57,7 @@ class TteQrHelper
             'bm5' => 'RM.BM 5 Keselamatan Bedah',
             'bmi1' => 'RM.BMI 1 Anestesi Lokal',
             'bmi3' => 'RM.BMI 3 Pra Bedah Inap',
+            'penandaan' => 'Penandaan Lokasi Bedah',
             'ans' => 'Formulir Anestesi',
             'ri01b' => 'RM.RI 01B Hak & Kewajiban',
             'ri02' => 'RM.RI 02 Ringkasan Masuk Keluar',

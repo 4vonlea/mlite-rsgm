@@ -401,6 +401,49 @@ class Admin extends AdminModule
                         }
                     }
                 }
+                if ($file === 'penandaan_lokasi_bedah_mulut/cetak.html') {
+                    // Perkaya nama jelas pegawai internal (Dokter / Saksi RSGM) jika signer_info masih username/NIP
+                    foreach (['dokter', 'saksi'] as $tteSk) {
+                        if (!empty($cetakSlotsMap[$tteSk]['is_signed'])) {
+                            $curInfo = trim((string)($cetakSlotsMap[$tteSk]['signer_info'] ?? ''));
+                            $curSid  = trim((string)($cetakSlotsMap[$tteSk]['signer_id'] ?? ''));
+                            if ($curSid !== '' && ($curInfo === '' || strcasecmp($curInfo, $curSid) === 0)) {
+                                $resolvedNm = '';
+                                try {
+                                    $dokRow = $this->db('dokter')->where('kd_dokter', $curSid)->oneArray();
+                                    if (!empty($dokRow['nm_dokter'])) {
+                                        $resolvedNm = trim((string)$dokRow['nm_dokter']);
+                                    } else {
+                                        $pegNm = trim((string)$this->core->getPegawaiInfo('nama', $curSid));
+                                        if ($pegNm !== '') {
+                                            $resolvedNm = $pegNm;
+                                        }
+                                    }
+                                } catch (\Throwable $e) {
+                                }
+                                if ($resolvedNm !== '') {
+                                    $cetakSlotsMap[$tteSk]['signer_info'] = $resolvedNm;
+                                }
+                            }
+                        }
+                    }
+                    // Tentukan TTD Saksi aktif: bisa dari Pegawai Internal (TTE) atau Pihak Pasien (Canvas), pilih yang terbaru bila keduanya ada
+                    $skTte = $cetakSlotsMap['saksi'] ?? [];
+                    $skCv  = $cetakSlotsMap['saksi_pasien'] ?? [];
+                    $hasSkTte = !empty($skTte['is_signed']) && !empty($skTte['qr_uri']);
+                    $hasSkCv  = !empty($skCv['is_signed']) && !empty($skCv['canvas_data_uri']);
+                    if ($hasSkTte && $hasSkCv) {
+                        $tsTte = strtotime((string)($skTte['signed_at'] ?? '')) ?: 0;
+                        $tsCv  = strtotime((string)($skCv['signed_at'] ?? '')) ?: 0;
+                        $cetakSlotsMap['saksi_display'] = ($tsCv >= $tsTte) ? $skCv : $skTte;
+                    } elseif ($hasSkTte) {
+                        $cetakSlotsMap['saksi_display'] = $skTte;
+                    } elseif ($hasSkCv) {
+                        $cetakSlotsMap['saksi_display'] = $skCv;
+                    } else {
+                        $cetakSlotsMap['saksi_display'] = [];
+                    }
+                }
                 $variables['cetak_slots'] = $cetakSlotsMap;
                 $variables['cetak_record_id'] = (string)($preEval['record_id'] ?? '');
             }
@@ -553,6 +596,7 @@ class Admin extends AdminModule
                     $tok = $_SESSION['token'] ?? '';
                     $tteEp = url([ADMIN, 'form_rme', 'cetakttesave']);
                     $cvEp  = url([ADMIN, 'form_rme', 'cetakttdpasiensave']);
+                    $signersEp = url([ADMIN, 'form_rme', 'cetaksigners']);
                     $reloadUrl = url([ADMIN, 'form_rme', $signCfg['route_cetak']]);
                     if ($tok !== '') {
                         if (strpos($tteEp, 't=') === false) {
@@ -560,6 +604,9 @@ class Admin extends AdminModule
                         }
                         if (strpos($cvEp, 't=') === false) {
                             $cvEp .= (strpos($cvEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        }
+                        if (strpos($signersEp, 't=') === false) {
+                            $signersEp .= (strpos($signersEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
                         }
                         if (strpos($reloadUrl, 't=') === false) {
                             $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
@@ -575,7 +622,8 @@ class Admin extends AdminModule
                         $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 'no_rawat=' . urlencode($eval['no_rawat']);
                     }
 
-                    $curUser = (string)($this->core->getUserInfo('fullname') ?: ($this->core->getUserInfo('username') ?: 'Petugas RS'));
+                    $curUsername = trim((string)$this->core->getUserInfo('username'));
+                    $curUser = $this->_resolveInternalSignerName($curUsername, (string)$this->core->getUserInfo('fullname'));
                     $patName = (string)($srcData['nm_pasien'] ?? ($srcData['nama_pasien'] ?? ($variables['p']['nm_pasien'] ?? ($variables['pasien']['nm_pasien'] ?? ''))));
                     $patRm   = (string)($srcData['no_rkm_medis'] ?? ($variables['p']['no_rkm_medis'] ?? ($variables['pasien']['no_rkm_medis'] ?? '')));
 
@@ -598,6 +646,16 @@ class Admin extends AdminModule
                         }
                     }
 
+                    $slotExpectedNames = [];
+                    foreach (['saksi_rs' => ['ttd_saksi_2', 'nama_saksi_2', 'nama_saksi_rs'], 'saksi' => ['nama_saksi', 'ttd_saksi', 'nama_saksi_2'], 'dokter' => ['ttd_dokter_pelaksana', 'pemberi_informasi', 'nm_dokter'], 'perawat' => ['nama_perawat', 'petugas']] as $skHint => $srcCols) {
+                        foreach ($srcCols as $sc) {
+                            if (!empty($srcData[$sc]) && is_string($srcData[$sc]) && trim($srcData[$sc]) !== '') {
+                                $slotExpectedNames[$skHint] = trim((string)$srcData[$sc]);
+                                break;
+                            }
+                        }
+                    }
+
                     $overlayHtml = CetakSignService::buildOverlayHtml(
                         (string)$file,
                         $signCfg,
@@ -612,6 +670,9 @@ class Admin extends AdminModule
                             'mode' => $esignSvc->getConfig()['mode'],
                             'mode_label' => $esignSvc->getModeLabel(),
                             'vault_doc' => $vaultDoc,
+                            'signers_url' => $signersEp,
+                            'current_username' => $curUsername,
+                            'slot_expected_names' => $slotExpectedNames,
                         ]
                     );
                     if (stripos($rendered, '</body>') !== false) {
@@ -4549,7 +4610,132 @@ public function getPatientContext($no_rawat)
     }
 
     /**
+     * Resolusi nama jelas pegawai internal (beserta gelar) dari mlite_users / dokter / pegawai.
+     */
+    private function _resolveInternalSignerName(string $username, string $fallbackFullname = ''): string
+    {
+        $uName = trim($username);
+        $uFull = trim($fallbackFullname);
+        if ($uName !== '' && ($uFull === '' || strcasecmp($uFull, $uName) === 0)) {
+            try {
+                $dokU = $this->db('dokter')->where('kd_dokter', $uName)->oneArray();
+                if (!empty($dokU['nm_dokter'])) {
+                    $uFull = trim((string)$dokU['nm_dokter']);
+                } else {
+                    $pegU = trim((string)$this->core->getPegawaiInfo('nama', $uName));
+                    if ($pegU !== '') {
+                        $uFull = $pegU;
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+        }
+        if ($uFull !== '') {
+            return $uFull;
+        }
+        return $uName !== '' ? $uName : 'Petugas RS';
+    }
+
+    /**
+     * Endpoint daftar akun pegawai internal untuk fitur Co-Signing TTE di halaman pratinjau A4 (*cetak).
+     * Hanya mengembalikan username, nama jelas, dan role (tidak pernah mengekspos password/email/token).
+     */
+    public function anyCetaksigners()
+    {
+        while (ob_get_level()) {
+            @ob_end_clean();
+        }
+        header('Content-Type: application/json; charset=utf-8');
+        try {
+            $userId = $_SESSION['mlite_user'] ?? null;
+            if (!$userId) {
+                http_response_code(401);
+                echo json_encode(['status' => 'error', 'message' => 'Sesi login tidak valid. Silakan login ulang.']);
+                exit();
+            }
+
+            $pdo = $this->db()->pdo();
+            $sessionUser = $this->db('mlite_users')->where('id', $userId)->oneArray();
+            $sessionUsername = trim((string)($sessionUser['username'] ?? ''));
+
+            $dokMap = [];
+            try {
+                $stD = $pdo->query("SELECT kd_dokter, nm_dokter FROM dokter WHERE nm_dokter IS NOT NULL AND nm_dokter != ''");
+                if ($stD) {
+                    foreach ($stD->fetchAll(\PDO::FETCH_ASSOC) as $dr) {
+                        $dokMap[trim((string)$dr['kd_dokter'])] = trim((string)$dr['nm_dokter']);
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+
+            $pegMap = [];
+            try {
+                $stP = $pdo->query("SELECT nik, nama FROM pegawai WHERE nama IS NOT NULL AND nama != ''");
+                if ($stP) {
+                    foreach ($stP->fetchAll(\PDO::FETCH_ASSOC) as $pr) {
+                        $pegMap[trim((string)$pr['nik'])] = trim((string)$pr['nama']);
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+
+            $stU = $pdo->query("SELECT username, fullname, role FROM mlite_users WHERE username IS NOT NULL AND username != ''");
+            $rawUsers = $stU ? $stU->fetchAll(\PDO::FETCH_ASSOC) : [];
+
+            $q = mb_strtolower(trim((string)($_GET['q'] ?? '')), 'UTF-8');
+            $signers = [];
+            foreach ($rawUsers as $ru) {
+                $uName = trim((string)($ru['username'] ?? ''));
+                if ($uName === '') {
+                    continue;
+                }
+                $uFull = trim((string)($ru['fullname'] ?? ''));
+                if ($uFull === '' || strcasecmp($uFull, $uName) === 0) {
+                    if (!empty($dokMap[$uName])) {
+                        $uFull = $dokMap[$uName];
+                    } elseif (!empty($pegMap[$uName])) {
+                        $uFull = $pegMap[$uName];
+                    }
+                }
+                $displayName = $uFull !== '' ? $uFull : $uName;
+                $role = trim((string)($ru['role'] ?? ''));
+
+                if ($q !== '') {
+                    $haystack = mb_strtolower($displayName . ' ' . $uName . ' ' . $role, 'UTF-8');
+                    if (mb_strpos($haystack, $q, 0, 'UTF-8') === false) {
+                        continue;
+                    }
+                }
+
+                $signers[] = [
+                    'username' => $uName,
+                    'display_name' => $displayName,
+                    'role' => $role,
+                    'is_current' => ($sessionUsername !== '' && strcasecmp($uName, $sessionUsername) === 0),
+                ];
+            }
+
+            usort($signers, function ($a, $b) {
+                return strcasecmp($a['display_name'], $b['display_name']);
+            });
+
+            echo json_encode([
+                'status' => 'success',
+                'current_username' => $sessionUsername,
+                'signers' => $signers,
+            ], JSON_UNESCAPED_UNICODE);
+            exit();
+        } catch (\Throwable $e) {
+            http_response_code(500);
+            echo json_encode(['status' => 'error', 'message' => 'Gagal memuat daftar pegawai penandatangan.']);
+            exit();
+        }
+    }
+
+    /**
      * Endpoint simpan TTE Petugas langsung dari halaman pratinjau output A4 (*cetak) Form RME.
+     * Mendukung Co-Signing (TTE Pegawai Lain) di 1 layar tanpa logout dengan verifikasi kata sandi akun penandatangan.
      */
     public function anyCetakttesave()
     {
@@ -4562,27 +4748,35 @@ public function getPatientContext($no_rawat)
             if (!$userId) {
                 throw new \RuntimeException('Sesi login tidak valid. Silakan login ulang.');
             }
-            $user = $this->db('mlite_users')->where('id', $userId)->oneArray();
-            if (!is_array($user) || empty($user)) {
+            $sessionUser = $this->db('mlite_users')->where('id', $userId)->oneArray();
+            if (!is_array($sessionUser) || empty($sessionUser)) {
                 throw new \RuntimeException('Pengguna tidak ditemukan.');
             }
-            // Pastikan nama jelas pegawai internal (beserta gelar) dipakai pada TTE
-            $uName = trim((string)($user['username'] ?? ''));
-            $uFull = trim((string)($user['fullname'] ?? ''));
-            if ($uName !== '' && ($uFull === '' || strcasecmp($uFull, $uName) === 0)) {
-                try {
-                    $dokU = $this->db('dokter')->where('kd_dokter', $uName)->oneArray();
-                    if (!empty($dokU['nm_dokter'])) {
-                        $user['fullname'] = trim((string)$dokU['nm_dokter']);
-                    } else {
-                        $pegU = trim((string)$this->core->getPegawaiInfo('nama', $uName));
-                        if ($pegU !== '') {
-                            $user['fullname'] = $pegU;
-                        }
-                    }
-                } catch (\Throwable $e) {
+
+            $sessionUsername = trim((string)($sessionUser['username'] ?? ''));
+            $signerUsername  = trim((string)($_POST['signer_username'] ?? ''));
+            $user = $sessionUser;
+
+            if ($signerUsername !== '' && strcasecmp($signerUsername, $sessionUsername) !== 0) {
+                $coUser = $this->db('mlite_users')->where('username', $signerUsername)->oneArray();
+                if (!is_array($coUser) || empty($coUser)) {
+                    throw new \InvalidArgumentException('Akun pegawai penandatangan tidak ditemukan.');
                 }
+                $coUser['_co_signed'] = true;
+                $coUser['_session_actor'] = $sessionUsername !== '' ? $sessionUsername : (string)$userId;
+                $coUser['_session_actor_name'] = $this->_resolveInternalSignerName(
+                    $sessionUsername,
+                    trim((string)($sessionUser['fullname'] ?? ''))
+                );
+                $user = $coUser;
             }
+
+            // Pastikan nama jelas pegawai internal (beserta gelar) dipakai pada TTE
+            $user['fullname'] = $this->_resolveInternalSignerName(
+                trim((string)($user['username'] ?? '')),
+                trim((string)($user['fullname'] ?? ''))
+            );
+
             $templateKey = trim((string)($_POST['template_key'] ?? ''));
             $slotKey     = trim((string)($_POST['slot_key'] ?? ''));
             $recordId    = trim((string)($_POST['record_id'] ?? ''));
@@ -25040,6 +25234,29 @@ if (ob_get_length()) {
                 ->where('rm_penandaan_lokasi_bedah_mulut.id', $id)
                 ->select('rm_penandaan_lokasi_bedah_mulut.*, COALESCE(rm_penandaan_lokasi_bedah_mulut.no_rkm_medis, reg_periksa.no_rkm_medis) as no_rkm_medis, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
                 ->oneArray();
+        } elseif (!empty($_GET['no_rawat'])) {
+            $nrParam = trim((string)$_GET['no_rawat']);
+            $reg = $this->db('reg_periksa')
+                ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+                ->where('reg_periksa.no_rawat', $nrParam)
+                ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, reg_periksa.kd_dokter, dokter.nm_dokter, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
+                ->oneArray();
+            if ($reg) {
+                $data = [
+                    'no_rawat'             => $reg['no_rawat'] ?? $nrParam,
+                    'no_rkm_medis'         => $reg['no_rkm_medis'] ?? '',
+                    'nm_pasien'            => $reg['nm_pasien'] ?? '',
+                    'jk'                   => $reg['jk'] ?? '',
+                    'umur'                 => $reg['umur'] ?? '',
+                    'tgl_lahir'            => $reg['tgl_lahir'] ?? '',
+                    'nama_pasien_keluarga' => $reg['nm_pasien'] ?? '',
+                    'kd_dokter'            => $reg['kd_dokter'] ?? '',
+                    'nama_dokter'          => $reg['nm_dokter'] ?? '',
+                ];
+            } else {
+                $data = ['no_rawat' => $nrParam];
+            }
         }
         if (empty($data) || !is_array($data)) {
             $data = [];
@@ -25077,7 +25294,26 @@ if (ob_get_length()) {
         }
         $data['ttd_pasien'] = $this->sanitizeSignatureValue($data['ttd_pasien'] ?? '', false);
         $data['ttd_saksi'] = $this->sanitizeSignatureValue($data['ttd_saksi'] ?? '', true);
-        $tteSaksi = (strlen($data['ttd_saksi']) === 64) ? $this->resolveEsignature('penandaan_saksi', $refIds, 'Saksi', $data['ttd_saksi']) : null;
+        $tteSaksi = $this->resolveEsignature('penandaan_saksi', $refIds, 'Saksi', $data['ttd_saksi'] ?? '');
+        if ($tteSaksi && empty($data['ttd_saksi'])) {
+            $data['ttd_saksi'] = $tteSaksi['hash'];
+        }
+        // Fallback TTD canvas pasien & saksi pihak pasien dari CetakSignService (mlite_esignatures + uploads/ttd_rme)
+        if (empty($data['ttd_pasien']) || empty($data['ttd_saksi'])) {
+            $pCfg = CetakSignService::getConfigByTemplate('penandaan_lokasi_bedah_mulut/cetak.html');
+            if ($pCfg !== null) {
+                $pRow = CetakSignService::findTargetRow($this->db()->pdo(), $pCfg, (string)($data['id'] ?? ''), (string)($data['no_rawat'] ?? ''));
+                $pEval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $pCfg, $pRow, (string)($data['id'] ?? ''), (string)($data['no_rawat'] ?? ''));
+                foreach ($pEval['slots'] as $ps) {
+                    if (empty($data['ttd_pasien']) && ($ps['slot_key'] ?? '') === 'pasien' && !empty($ps['canvas_data_uri'])) {
+                        $data['ttd_pasien'] = $ps['canvas_data_uri'];
+                    }
+                    if (empty($data['ttd_saksi']) && ($ps['slot_key'] ?? '') === 'saksi_pasien' && !empty($ps['canvas_data_uri'])) {
+                        $data['ttd_saksi'] = $ps['canvas_data_uri'];
+                    }
+                }
+            }
+        }
 
         $dokter = $this->db('dokter')->where('status', '1')->toArray();
 
@@ -25135,6 +25371,8 @@ if (ob_get_length()) {
             $jam .= ':00';
         }
 
+        $rawTtdPasien = $this->sanitizeSignatureValue($_POST['ttd_pasien'] ?? '', false);
+        $rawTtdSaksi  = $this->sanitizeSignatureValue($_POST['ttd_saksi'] ?? '', true);
         $data = [
             'no_rawat' => $no_rawat,
             'no_rkm_medis' => $no_rkm_medis,
@@ -25145,16 +25383,18 @@ if (ob_get_length()) {
             'tanggal' => !empty($_POST['tanggal']) ? $_POST['tanggal'] : date('Y-m-d'),
             'jam' => $jam,
             'nama_pasien_keluarga' => trim($_POST['nama_pasien_keluarga'] ?? ''),
-            'ttd_pasien' => $this->sanitizeSignatureValue($_POST['ttd_pasien'] ?? '', false),
+            'ttd_pasien' => $rawTtdPasien,
             'hubungan_pasien' => trim($_POST['hubungan_pasien'] ?? 'Pasien'),
             'kd_dokter' => $kd_dokter,
             'nama_dokter' => $nama_dokter,
             'tte_dokter' => $this->sanitizeSignatureValue($_POST['tte_dokter'] ?? '', true),
             'nama_saksi' => trim($_POST['nama_saksi'] ?? ''),
-            'ttd_saksi' => $this->sanitizeSignatureValue($_POST['ttd_saksi'] ?? '', true),
+            'ttd_saksi' => $rawTtdSaksi,
             'catatan' => trim($_POST['catatan'] ?? ''),
             'updated_at' => date('Y-m-d H:i:s')
         ];
+        // Filter kolom sesuai struktur tabel DB aktual agar tidak gagal bila kolom ttd_*/tte_* tidak ada di tabel
+        $data = $this->sanitizeTableSaveData('rm_penandaan_lokasi_bedah_mulut', $data);
 
         if ($id) {
             $this->db('rm_penandaan_lokasi_bedah_mulut')->where('id', $id)->save($data);
@@ -25163,9 +25403,24 @@ if (ob_get_length()) {
         } else {
             $data['created_at'] = date('Y-m-d H:i:s');
             $this->db('rm_penandaan_lokasi_bedah_mulut')->save($data);
-            $last = $this->db('rm_penandaan_lokasi_bedah_mulut')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
-            $savedId = $last['id'] ?? null;
+            $savedId = $this->resolveInsertedRecordId('rm_penandaan_lokasi_bedah_mulut', $no_rawat, 'id');
             $this->setNotify('success', 'Data Penandaan Tepat Lokasi Bedah Mulut berhasil disimpan!');
+        }
+
+        // Simpan canvas TTD pasien / saksi pihak pasien ke CetakSignService (uploads/ttd_rme + mlite_esignatures) bila ada data PNG baru
+        if (!empty($savedId) && $rawTtdPasien !== '' && strpos($rawTtdPasien, 'data:image/png;base64,') === 0) {
+            try {
+                CetakSignService::saveCanvasSlot($this->db()->pdo(), 'penandaan_lokasi_bedah_mulut/cetak.html', 'pasien', (string)$savedId, $no_rawat, $rawTtdPasien);
+            } catch (\Throwable $e) {
+                error_log('[form_rme:postPenandaanlokasibedahsave:canvas:pasien] ' . $e->getMessage());
+            }
+        }
+        if (!empty($savedId) && $rawTtdSaksi !== '' && strpos($rawTtdSaksi, 'data:image/png;base64,') === 0) {
+            try {
+                CetakSignService::saveCanvasSlot($this->db()->pdo(), 'penandaan_lokasi_bedah_mulut/cetak.html', 'saksi_pasien', (string)$savedId, $no_rawat, $rawTtdSaksi);
+            } catch (\Throwable $e) {
+                error_log('[form_rme:postPenandaanlokasibedahsave:canvas:saksi] ' . $e->getMessage());
+            }
         }
 
         $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'penandaanlokasibedahmanage']), $savedId, 'Data Penandaan Lokasi Bedah Mulut berhasil disimpan.');
@@ -25191,7 +25446,8 @@ if (ob_get_length()) {
 
     public function getPenandaanlokasibedahcetak($id = null)
     {
-        $id = $id ?? ($_GET['id'] ?? null);
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('penandaanlokasibedahcetak');
         }
@@ -25288,6 +25544,7 @@ if (ob_get_length()) {
                     'qr_dokter' => $tteDokter['qr_data_uri'] ?? '',
                     'tte_dokter' => $tteDokter,
                     'qr_saksi' => $tteSaksi['qr_data_uri'] ?? '',
+                    'tte_saksi' => $tteSaksi,
                     'ttd_saksi_img' => $tteSaksi['image_data_uri'] ?? '',
                     'pdf_url' => $pdf_url,
                     'is_mpdf' => true
@@ -25313,6 +25570,7 @@ if (ob_get_length()) {
             'qr_dokter' => $tteDokter['qr_data_uri'] ?? '',
             'tte_dokter' => $tteDokter,
             'qr_saksi' => $tteSaksi['qr_data_uri'] ?? '',
+            'tte_saksi' => $tteSaksi,
             'ttd_saksi_img' => $tteSaksi['image_data_uri'] ?? '',
             'pdf_url' => $pdf_url,
             'is_mpdf' => false

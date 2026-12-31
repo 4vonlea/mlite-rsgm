@@ -4,69 +4,302 @@
     <meta charset="UTF-8">
     <title>Penandaan Tepat Lokasi Bedah Mulut - {$data.no_rawat}</title>
     <style>
-        {if: empty($is_mpdf)}
-        @page { size: A4 portrait; margin: 8mm 10mm; }
-        {/if}
-        * { box-sizing: border-box; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-        body { font-family: Arial, Helvetica, sans-serif; font-size: 9pt; line-height: 1.3; color: #000; margin: 0; padding: 0; }
-        {if: empty($is_mpdf)}
-        body { background: #e9ecef; padding: 15px 0; }
-        .page { background: #fff; width: 190mm; margin: 0 auto; padding: 0; box-shadow: 0 2px 12px rgba(0,0,0,.18); }
-        .no-print-toolbar { width: 190mm; margin: 0 auto 10px auto; padding: 8px 14px; background: #2c3e50; color: #fff; border-radius: 4px; font-size: 12px; }
-        .no-print-toolbar table { width: 100%; }
-        .btn-toolbar { padding: 6px 12px; border-radius: 3px; border: none; cursor: pointer; font-weight: bold; font-size: 11px; text-decoration: none; display: inline-block; color: #fff; }
-        .btn-print { background: #27ae60; }
-        .btn-pdf { background: #e74c3c; margin-left: 4px; }
-        .btn-close { background: #7f8c8d; margin-left: 4px; }
-        {/if}
+        @page {
+            size: A4 portrait;
+            margin: 7mm 10mm 7mm 10mm;
+        }
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 8.8pt;
+            line-height: 1.28;
+            color: #000000;
+            margin: 0;
+            padding: 0;
+        }
+        .page {
+            width: 100%;
+            max-width: 190mm;
+            margin: 0 auto;
+            background: #ffffff;
+        }
+        .outer-border {
+            border: 1.3px solid #000000;
+            width: 100%;
+        }
 
-        .outer-border { border: 1.5px solid #000; width: 100%; }
+        /* HEADER KOP & IDENTITAS PASIEN */
+        table.header-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        table.header-table td {
+            vertical-align: middle;
+        }
+        .kop-cell {
+            width: 58%;
+            padding: 5px 7px;
+            border-right: 1.3px solid #000000;
+            border-bottom: 1.3px solid #000000;
+            text-align: center;
+        }
+        .kop-cell img {
+            width: 100%;
+            height: auto;
+            max-height: 62px;
+            object-fit: contain;
+            display: block;
+            margin: 0 auto;
+        }
+        .pasien-cell {
+            width: 42%;
+            padding: 6px 8px;
+            border-bottom: 1.3px solid #000000;
+            vertical-align: middle;
+        }
+        table.id-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 8.6pt;
+        }
+        table.id-table td {
+            padding: 2.5px 1px;
+            vertical-align: middle;
+            border: none;
+        }
+        table.rm-grid {
+            border-collapse: collapse;
+            display: inline-table;
+            vertical-align: middle;
+        }
+        table.rm-grid td {
+            border: 1px solid #000000;
+            width: 15px;
+            height: 16px;
+            text-align: center;
+            font-weight: bold;
+            font-size: 8.5pt;
+            padding: 0;
+            line-height: 16px;
+        }
+        table.rm-grid td.rm-sep {
+            border: none;
+            width: 7px;
+            font-weight: bold;
+        }
+        .strike {
+            text-decoration: line-through;
+        }
+        .dots {
+            border-bottom: 1px dotted #000000;
+            padding: 0 3px;
+        }
 
-        /* HEADER */
-        .header-table { width: 100%; border-collapse: collapse; }
-        .header-table td { vertical-align: middle; }
-        .kop-cell { width: 58%; padding: 5px 6px; text-align: center; }
-        .kop-cell img { width: 100%; max-height: 70px; }
-        .pasien-cell { width: 42%; padding: 0; }
-        .pasien-box { border-left: 1.5px solid #000; border-bottom: 1.5px solid #000; padding: 6px 8px; }
-        .pasien-box table { width: 100%; border-collapse: collapse; }
-        .pasien-box td { padding: 4px 0; font-size: 9.5pt; font-weight: bold; vertical-align: middle; }
-        table.rm-table { border-collapse: collapse; width: auto !important; }
-        table.rm-table td { width: 16px; height: 17px; border: 1px solid #000; text-align: center; font-size: 9pt; padding: 0 !important; }
-        .dots { border-bottom: 1px dotted #000; font-weight: normal; }
+        /* KOTAK PERHATIAN */
+        .notice {
+            padding: 3px 8px 4px 8px;
+            font-size: 7pt;
+            line-height: 1.35;
+        }
+        .check-inline-box {
+            display: inline-block;
+            border: 1px solid #000000;
+            padding: 0 3px;
+            font-weight: bold;
+            color: #dc2626;
+            font-size: 7.5pt;
+            line-height: 1.15;
+        }
 
-        .notice { padding: 2px 8px 4px 8px; font-size: 6.8pt; line-height: 1.3; }
-        .title-bar { border-top: 1.5px solid #000; border-bottom: 1.5px solid #000; text-align: center; font-weight: bold; font-size: 11pt; padding: 4px; letter-spacing: .5px; }
-        .tindakan { padding: 6px 10px 2px 10px; font-size: 9pt; }
+        /* JUDUL & JENIS TINDAKAN */
+        .title-bar {
+            border-top: 1.3px solid #000000;
+            border-bottom: 1.3px solid #000000;
+            text-align: center;
+            font-weight: bold;
+            font-size: 10.5pt;
+            padding: 4px 6px;
+            letter-spacing: 0.3px;
+        }
+        .tindakan {
+            padding: 6px 10px 4px 10px;
+            font-size: 8.8pt;
+        }
 
         /* ODONTOGRAM */
-        .odonto-area { padding: 6px 4px 6px 4px; text-align: center; }
-        table.odo { border-collapse: collapse; margin: 0 auto; }
-        table.odo td { padding: 0; text-align: center; vertical-align: middle; }
-        td.odo-num { font-size: 9.5pt; font-weight: bold; height: 16px; width: 27px; }
-        td.odo-box { width: 27px; height: 27px; }
-        td.odo-box img { width: 26px; height: 26px; display: block; margin: 0 auto; }
-        td.odo-sep { width: 10px; font-size: 8pt; font-weight: bold; }
-        .odo-mid { font-size: 8pt; line-height: 1; text-align: center; padding: 2px 0 3px 0; }
-        .odo-gap { height: 8px; }
+        .odonto-area {
+            padding: 4px 6px 6px 6px;
+            text-align: center;
+        }
+        table.odo {
+            border-collapse: collapse;
+            margin: 0 auto;
+        }
+        table.odo td {
+            padding: 0;
+            text-align: center;
+            vertical-align: middle;
+        }
+        td.odo-num {
+            font-size: 8.8pt;
+            font-weight: bold;
+            height: 15px;
+            width: 26px;
+        }
+        td.odo-box {
+            width: 26px;
+            height: 26px;
+        }
+        td.odo-box img {
+            width: 25px;
+            height: 25px;
+            display: block;
+            margin: 0 auto;
+        }
+        td.odo-sep {
+            width: 10px;
+            font-size: 8pt;
+            font-weight: bold;
+        }
+        .odo-mid {
+            font-size: 7.5pt;
+            line-height: 1;
+            text-align: center;
+            padding: 2px 0 3px 0;
+        }
+        .odo-gap {
+            height: 6px;
+        }
 
-        /* ANATOMI */
-        .anatomi-area { padding: 4px 8px 2px 8px; text-align: center; }
-        .anatomi-area img { width: 100%; max-width: 180mm; height: auto; }
+        /* DIAGRAM ANATOMI */
+        .anatomi-area {
+            padding: 4px 10px 4px 10px;
+            text-align: center;
+        }
+        .anatomi-area img {
+            width: 100%;
+            max-width: 176mm;
+            max-height: 62mm;
+            height: auto;
+            object-fit: contain;
+            display: block;
+            margin: 0 auto;
+        }
 
-        /* PERNYATAAN */
-        .pernyataan { padding: 6px 14px 4px 14px; font-size: 9pt; }
-        .pernyataan .stmt { font-weight: bold; }
-        .sig-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 9pt; }
-        .sig-table td { width: 33.33%; text-align: center; vertical-align: top; padding: 0 6px; }
-        .sig-space { height: 70px; }
+        /* PERNYATAAN & 3 KOLOM TANDA TANGAN */
+        .pernyataan {
+            padding: 6px 14px 10px 14px;
+            font-size: 8.8pt;
+        }
+        .pernyataan .stmt {
+            font-weight: bold;
+            margin-bottom: 2px;
+        }
+        table.sig-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+            margin-top: 10px;
+            font-size: 8.6pt;
+        }
+        table.sig-table td {
+            width: 33.33%;
+            text-align: center;
+            vertical-align: top;
+            padding: 0 6px;
+        }
+        .sig-role {
+            font-weight: bold;
+            line-height: 1.25;
+        }
+        .sig-space {
+            height: 60px;
+            vertical-align: middle !important;
+            padding: 4px 4px !important;
+        }
+        .sig-qr {
+            width: 46px;
+            height: 46px;
+            border: 1px solid #94a3b8;
+            padding: 1px;
+            background: #ffffff;
+        }
+        .sig-canvas {
+            max-height: 46px;
+            max-width: 125px;
+            width: auto;
+            height: auto;
+        }
+        .sig-name {
+            font-weight: bold;
+            font-size: 8.3pt;
+            line-height: 1.2;
+        }
+        .sig-meta {
+            font-size: 6.8pt;
+            color: #334155;
+            line-height: 1.15;
+            margin-top: 2px;
+        }
 
-        .footer-note { text-align: right; font-size: 6.8pt; padding: 3px 8px; border-top: 1.5px solid #000; }
+        /* FOOTER RESMI DI LUAR BINGKAI (PERSIS PDF RESMI) */
+        .doc-note-right {
+            text-align: right;
+            font-size: 7.4pt;
+            margin-top: 4px;
+            color: #000000;
+        }
+        .doc-rev-left {
+            text-align: left;
+            font-size: 7.4pt;
+            font-weight: bold;
+            margin-top: 3px;
+            color: #000000;
+        }
+
+        {if: empty($is_mpdf)}
+        @media screen {
+            body { background: #f1f5f9 !important; padding: 14px 0 80px 0 !important; }
+            .page { padding: 8mm 10mm !important; box-shadow: 0 2px 12px rgba(15, 23, 42, 0.14) !important; }
+        }
+        {/if}
+        .no-print-toolbar {
+            width: 100%;
+            max-width: 190mm;
+            margin: 0 auto 10px auto;
+            padding: 8px 14px;
+            background: #1e293b;
+            color: #ffffff;
+            border-radius: 6px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+        }
+        .btn-toolbar {
+            padding: 5px 12px;
+            border-radius: 4px;
+            border: none;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 11px;
+            text-decoration: none;
+            display: inline-block;
+            color: #ffffff;
+        }
+        .btn-print { background: #0f766e; }
+        .btn-pdf { background: #b91c1c; margin-left: 5px; }
+        .btn-close { background: #475569; margin-left: 5px; }
 
         @media print {
             .no-print { display: none !important; }
-            body { background: #fff !important; padding: 0 !important; }
-            .page { box-shadow: none !important; width: 100% !important; margin: 0 !important; }
+            body { background: transparent !important; padding: 0 !important; }
+            .page { box-shadow: none !important; max-width: 100% !important; margin: 0 !important; padding: 0 !important; }
         }
     </style>
 </head>
@@ -74,162 +307,200 @@
 
 {if: empty($is_mpdf)}
 <div class="no-print no-print-toolbar">
-    <table>
-        <tr>
-            <td><strong>PENANDAAN TEPAT LOKASI BEDAH MULUT</strong> &nbsp;<span style="opacity:.75;">No. Rawat: {$data.no_rawat}</span></td>
-            <td style="text-align: right;">
-                <button type="button" onclick="window.print()" class="btn-toolbar btn-print">&#128438; Cetak</button>
-                <a href="{if: !empty($pdf_url)}{$pdf_url}{else}?pdf=1{/if}" target="_blank" class="btn-toolbar btn-pdf">&#128196; Download PDF</a>
-                <button type="button" onclick="window.close()" class="btn-toolbar btn-close">&#10006; Tutup</button>
-            </td>
-        </tr>
-    </table>
+    <div><strong>PENANDAAN TEPAT LOKASI BEDAH MULUT</strong> &nbsp;<span style="opacity:0.78;">No. Rawat: {$data.no_rawat}</span></div>
+    <div>
+        <button type="button" onclick="window.print()" class="btn-toolbar btn-print">Cetak Dokumen</button>
+        {if: !empty($cetak_record_id)}
+        <a href="{?=url([ADMIN, 'form_rme', 'penandaanlokasibedahcetak'])?}&id={$cetak_record_id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf">Download PDF</a>
+        {elseif: !empty($pdf_url)}
+        <a href="{$pdf_url}" target="_blank" class="btn-toolbar btn-pdf">Download PDF</a>
+        {else}
+        <a href="?pdf=1" target="_blank" class="btn-toolbar btn-pdf">Download PDF</a>
+        {/if}
+        <button type="button" onclick="window.close()" class="btn-toolbar btn-close">Tutup</button>
+    </div>
 </div>
 {/if}
 
 <div class="page">
-<div class="outer-border">
+    <div class="outer-border">
 
-    <!-- HEADER: KOP & IDENTITAS PASIEN -->
-    <table class="header-table">
-        <tr>
-            <td class="kop-cell">
-                {if: !empty($kop_img)}
-                    <img src="{$kop_img}" alt="KOP RSGM Gusti Hasan Aman">
-                {else}
-                    <div style="font-weight: bold; font-size: 8pt;">PEMERINTAH PROVINSI KALIMANTAN SELATAN</div>
-                    <div style="font-weight: bold; font-size: 10pt;">RUMAH SAKIT GIGI DAN MULUT<br>GUSTI HASAN AMAN</div>
-                    <div style="font-size: 6.5pt;">Jl. Simpang Ulin Nomor 28 Banjarmasin Kode Pos 70233<br>Telp/Fax (0511) 3260818 &nbsp; Email : rsgmgustihasanaman@yahoo.com</div>
-                {/if}
-            </td>
-            <td class="pasien-cell">
-                <div class="pasien-box">
-                    <table>
+        <!-- HEADER: KOP & IDENTITAS PASIEN -->
+        <table class="header-table">
+            <tr>
+                <td class="kop-cell">
+                    {if: !empty($kop_img)}
+                        <img src="{$kop_img}" alt="KOP RSGM Gusti Hasan Aman">
+                    {else}
+                        <div style="font-weight: bold; font-size: 8pt;">PEMERINTAH PROVINSI KALIMANTAN SELATAN</div>
+                        <div style="font-weight: bold; font-size: 10pt;">RUMAH SAKIT GIGI DAN MULUT<br>GUSTI HASAN AMAN</div>
+                        <div style="font-size: 6.5pt;">Jl. Simpang Ulin Nomor 28 Banjarmasin Kode Pos 70233<br>Telp/Fax (0511) 3260818 &nbsp; Email : rsgmgustihasanaman@yahoo.com</div>
+                    {/if}
+                </td>
+                <td class="pasien-cell">
+                    <table class="id-table">
                         <tr>
-                            <td style="width: 82px;">No. RM</td>
+                            <td style="width: 78px;"><strong>No. RM</strong></td>
                             <td style="width: 8px;">:</td>
                             <td>
-                                <table class="rm-table"><tr><td>{$data.rm0}</td><td>{$data.rm1}</td><td>{$data.rm2}</td><td>{$data.rm3}</td><td>{$data.rm4}</td><td>{$data.rm5}</td></tr></table>
+                                <table class="rm-grid">
+                                    <tr>
+                                        <td>{?=isset($data['rm0']) ? $data['rm0'] : ''?}</td>
+                                        <td>{?=isset($data['rm1']) ? $data['rm1'] : ''?}</td>
+                                        <td class="rm-sep">-</td>
+                                        <td>{?=isset($data['rm2']) ? $data['rm2'] : ''?}</td>
+                                        <td>{?=isset($data['rm3']) ? $data['rm3'] : ''?}</td>
+                                        <td class="rm-sep">-</td>
+                                        <td>{?=isset($data['rm4']) ? $data['rm4'] : ''?}</td>
+                                        <td>{?=isset($data['rm5']) ? $data['rm5'] : ''?}</td>
+                                    </tr>
+                                </table>
                             </td>
                         </tr>
                         <tr>
-                            <td>Nama Pasien</td>
+                            <td><strong>Nama Pasien</strong></td>
                             <td>:</td>
-                            <td><span class="dots">{$data.nm_pasien}</span> {if: $data.jk == 'L'}<u>L</u>/P{else}L/<u>P</u>{/if}</td>
+                            <td>
+                                <span class="dots"><strong>{$data.nm_pasien}</strong></span>
+                                <span style="float: right; font-weight: bold;">
+                                    {if: isset($data['jk']) && ($data['jk'] == 'L' || $data['jk'] == 'Laki-laki')}L/<span class="strike">P</span>{elseif: isset($data['jk']) && ($data['jk'] == 'P' || $data['jk'] == 'Perempuan')}<span class="strike">L</span>/P{else}L/P{/if}
+                                </span>
+                            </td>
                         </tr>
                         <tr>
-                            <td>Tanggal Lahir</td>
+                            <td><strong>Tanggal Lahir</strong></td>
                             <td>:</td>
                             <td><span class="dots">{$data.tgl_lahir_indo}</span></td>
                         </tr>
                     </table>
-                </div>
-            </td>
-        </tr>
-    </table>
-
-    <!-- PERHATIAN -->
-    <div class="notice">
-        <strong>Perhatian :</strong><br>
-        * Harap semua penulisan dilakukan dengan keterbacaan yang jelas, benar dan lengkap.<br>
-        * Berilah tanda centang <strong style="color:#e00000;">[&#10004;]</strong> dengan tinta permanen warna merah pada formulir odontogram di lokasi yang akan dilakukan tindakan pembedahan
-    </div>
-
-    <!-- JUDUL -->
-    <div class="title-bar">PENANDAAN TEPAT LOKASI BEDAH MULUT</div>
-
-    <!-- JENIS TINDAKAN -->
-    <div class="tindakan">
-        <strong>Jenis Tindakan :</strong> <span class="dots" style="font-weight: bold;">&nbsp;{$data.jenis_tindakan}&nbsp;</span>
-    </div>
-
-    <!-- ODONTOGRAM (CENTANG SEKOTAKAN) -->
-    <div class="odonto-area">
-        {if: !empty($odonto)}
-        {loop: $odonto as $row}
-        <table class="odo">
-            {if: $row.label == 'top'}
-            <tr>
-                {loop: $row.kanan as $t}<td class="odo-num">{$t.no}</td>{/loop}
-                <td class="odo-sep">{$row.arrow}</td>
-                {loop: $row.kiri as $t}<td class="odo-num">{$t.no}</td>{/loop}
+                </td>
             </tr>
-            {/if}
-            <tr>
-                {loop: $row.kanan as $t}<td class="odo-box">{$t.svg}</td>{/loop}
-                <td class="odo-sep"></td>
-                {loop: $row.kiri as $t}<td class="odo-box">{$t.svg}</td>{/loop}
-            </tr>
-            {if: $row.label == 'bottom'}
-            <tr>
-                {loop: $row.kanan as $t}<td class="odo-num">{$t.no}</td>{/loop}
-                <td class="odo-sep">{$row.arrow}</td>
-                {loop: $row.kiri as $t}<td class="odo-num">{$t.no}</td>{/loop}
-            </tr>
-            {/if}
         </table>
-        {if: $row.label == 'top' && $row.arrow == ''}
-        <div class="odo-mid">&#9650;<br>&#9660;</div>
-        {elseif: $row.label == 'top'}
-        <div class="odo-gap"></div>
-        {/if}
-        {if: $row.label == 'bottom' && $row.arrow == ''}
-        <div class="odo-gap"></div>
-        {/if}
-        {/loop}
-        {/if}
-    </div>
 
-    <!-- DIAGRAM ANATOMI (MULUT, DEPAN, KANAN, KIRI) -->
-    <div class="anatomi-area">
-        {if: !empty($anatomi_src)}
-        <img src="{$anatomi_src}" alt="Diagram Anatomi Mulut dan Kepala">
-        {/if}
-    </div>
-
-    <!-- PERNYATAAN & TANDA TANGAN -->
-    <div class="pernyataan">
-        <div class="stmt">Saya menyatakan bahwa lokasi operasi yang telah ditetapkan pada diagram adalah benar</div>
-        <div style="padding-left: 22px;">
-            Banjarmasin, <span class="dots">&nbsp;{$data.tgl_surat_indo}&nbsp;</span> 20<span class="dots">{$data.tahun_surat}</span> , pukul <span class="dots">&nbsp;{$data.jam}&nbsp;</span> WITA
+        <!-- PERHATIAN -->
+        <div class="notice">
+            <strong>Perhatian :</strong><br>
+            * Harap semua penulisan dilakukan dengan keterbacaan yang jelas, benar dan lengkap.<br>
+            * Berilah tanda centang <span class="check-inline-box">&#8730;</span> dengan tinta permanen warna merah pada formulir odontogram di lokasi yang akan dilakukan tindakan pembedahan
         </div>
 
-        <table class="sig-table">
-            <tr>
-                <td>Yang menyatakan,<br>Pasien/Keluarga</td>
-                <td><br>Dokter</td>
-                <td><br>Saksi</td>
-            </tr>
-            <tr>
-                <td class="sig-space">
-                    {if: !empty($data.ttd_pasien) && strpos($data.ttd_pasien, 'data:image/') === 0}
-                    <img src="{$data.ttd_pasien}" style="max-height: 46px; max-width: 120px;">
-                    {/if}
-                </td>
-                <td class="sig-space">
-                    {if: !empty($qr_dokter)}
-                    <img src="{$qr_dokter}" style="width: 46px; height: 46px;">
-                    {/if}
-                </td>
-                <td class="sig-space">
-                    {if: !empty($qr_saksi)}
-                    <img src="{$qr_saksi}" style="width: 46px; height: 46px;">
-                    {elseif: !empty($ttd_saksi_img) && strpos($ttd_saksi_img, 'data:image/') === 0}
-                    <img src="{$ttd_saksi_img}" style="max-height: 46px; max-width: 120px;">
-                    {/if}
-                </td>
-            </tr>
-            <tr>
-                <td>( <span class="dots">&nbsp;{$data.nama_pasien_keluarga}&nbsp;</span> )</td>
-                <td>( <span class="dots">&nbsp;{if: !empty($tte_dokter.signer_name)}{$tte_dokter.signer_name}{else}{$data.nama_dokter}{/if}&nbsp;</span> )</td>
-                <td>( <span class="dots">&nbsp;{if: !empty($tte_saksi.signer_name)}{$tte_saksi.signer_name}{else}{$data.nama_saksi}{/if}&nbsp;</span> )</td>
-            </tr>
-        </table>
+        <!-- JUDUL -->
+        <div class="title-bar">PENANDAAN TEPAT LOKASI BEDAH MULUT</div>
+
+        <!-- JENIS TINDAKAN -->
+        <div class="tindakan">
+            <strong>Jenis Tindakan :</strong> <span class="dots" style="font-weight: bold;">&nbsp;{$data.jenis_tindakan}&nbsp;</span>
+        </div>
+
+        <!-- ODONTOGRAM (CENTANG SEKOTAKAN) -->
+        <div class="odonto-area">
+            {if: !empty($odonto)}
+            {loop: $odonto as $row}
+            <table class="odo">
+                {if: $row.label == 'top'}
+                <tr>
+                    {loop: $row.kanan as $t}<td class="odo-num">{$t.no}</td>{/loop}
+                    <td class="odo-sep">{$row.arrow}</td>
+                    {loop: $row.kiri as $t}<td class="odo-num">{$t.no}</td>{/loop}
+                </tr>
+                {/if}
+                <tr>
+                    {loop: $row.kanan as $t}<td class="odo-box">{$t.svg}</td>{/loop}
+                    <td class="odo-sep"></td>
+                    {loop: $row.kiri as $t}<td class="odo-box">{$t.svg}</td>{/loop}
+                </tr>
+                {if: $row.label == 'bottom'}
+                <tr>
+                    {loop: $row.kanan as $t}<td class="odo-num">{$t.no}</td>{/loop}
+                    <td class="odo-sep">{$row.arrow}</td>
+                    {loop: $row.kiri as $t}<td class="odo-num">{$t.no}</td>{/loop}
+                </tr>
+                {/if}
+            </table>
+            {if: $row.label == 'top' && $row.arrow == ''}
+            <div class="odo-mid">&#9650;<br>&#9660;</div>
+            {elseif: $row.label == 'top'}
+            <div class="odo-gap"></div>
+            {/if}
+            {if: $row.label == 'bottom' && $row.arrow == ''}
+            <div class="odo-gap"></div>
+            {/if}
+            {/loop}
+            {/if}
+        </div>
+
+        <!-- DIAGRAM ANATOMI (MULUT, DEPAN, KANAN, KIRI) -->
+        <div class="anatomi-area">
+            {if: !empty($anatomi_src)}
+            <img src="{$anatomi_src}" alt="Diagram Anatomi Mulut dan Kepala">
+            {/if}
+        </div>
+
+        <!-- PERNYATAAN & TANDA TANGAN -->
+        <div class="pernyataan">
+            <div class="stmt">Saya menyatakan bahwa lokasi operasi yang telah ditetapkan pada diagram adalah benar</div>
+            <div style="padding-left: 18px;">
+                Banjarmasin, <span class="dots">&nbsp;{$data.tgl_surat_indo}&nbsp;</span> 20<span class="dots">{$data.tahun_surat}</span> , pukul <span class="dots">&nbsp;{$data.jam}&nbsp;</span> WITA
+            </div>
+
+            <table class="sig-table">
+                <tr>
+                    <td class="sig-role">Yang menyatakan,<br>Pasien/Keluarga</td>
+                    <td class="sig-role"><br>Dokter</td>
+                    <td class="sig-role"><br>Saksi</td>
+                </tr>
+                <tr>
+                    <td class="sig-space">
+                        {if: !empty($cetak_slots.pasien.canvas_data_uri)}
+                        <img src="{$cetak_slots.pasien.canvas_data_uri}" alt="TTD Pasien" height="44" class="sig-canvas">
+                        {elseif: !empty($data.ttd_pasien) && strpos($data.ttd_pasien, 'data:image/') === 0}
+                        <img src="{$data.ttd_pasien}" alt="TTD Pasien" height="44" class="sig-canvas">
+                        {/if}
+                    </td>
+                    <td class="sig-space">
+                        {if: !empty($cetak_slots.dokter.qr_uri)}
+                        <img src="{$cetak_slots.dokter.qr_uri}" alt="QR TTE Dokter" width="46" height="46" class="sig-qr">
+                        {elseif: !empty($qr_dokter)}
+                        <img src="{$qr_dokter}" alt="QR TTE Dokter" width="46" height="46" class="sig-qr">
+                        {/if}
+                    </td>
+                    <td class="sig-space">
+                        {if: !empty($cetak_slots.saksi_display.qr_uri)}
+                        <img src="{$cetak_slots.saksi_display.qr_uri}" alt="QR TTE Saksi" width="46" height="46" class="sig-qr">
+                        {elseif: !empty($cetak_slots.saksi_display.canvas_data_uri)}
+                        <img src="{$cetak_slots.saksi_display.canvas_data_uri}" alt="TTD Saksi" height="44" class="sig-canvas">
+                        {elseif: !empty($cetak_slots.saksi.qr_uri)}
+                        <img src="{$cetak_slots.saksi.qr_uri}" alt="QR TTE Saksi" width="46" height="46" class="sig-qr">
+                        {elseif: !empty($cetak_slots.saksi_pasien.canvas_data_uri)}
+                        <img src="{$cetak_slots.saksi_pasien.canvas_data_uri}" alt="TTD Saksi" height="44" class="sig-canvas">
+                        {elseif: !empty($qr_saksi)}
+                        <img src="{$qr_saksi}" alt="QR TTE Saksi" width="46" height="46" class="sig-qr">
+                        {elseif: !empty($ttd_saksi_img) && strpos($ttd_saksi_img, 'data:image/') === 0}
+                        <img src="{$ttd_saksi_img}" alt="TTD Saksi" height="44" class="sig-canvas">
+                        {/if}
+                    </td>
+                </tr>
+                <tr>
+                    <td>
+                        <div class="sig-name">( <span class="dots">&nbsp;{if: !empty($data.nama_pasien_keluarga)}{$data.nama_pasien_keluarga}{elseif: !empty($data.nm_pasien)}{$data.nm_pasien}{else}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{/if}&nbsp;</span> )</div>
+                        {if: !empty($cetak_slots.pasien.is_signed)}<div class="sig-meta">{$cetak_slots.pasien.signed_at_fmt} WITA</div>{/if}
+                    </td>
+                    <td>
+                        <div class="sig-name">( <span class="dots">&nbsp;{if: !empty($cetak_slots.dokter.signer_info)}{$cetak_slots.dokter.signer_info}{elseif: !empty($tte_dokter.signer_name)}{$tte_dokter.signer_name}{elseif: !empty($data.nama_dokter)}{$data.nama_dokter}{else}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{/if}&nbsp;</span> )</div>
+                        {if: !empty($cetak_slots.dokter.is_signed)}<div class="sig-meta">{$cetak_slots.dokter.signed_at_fmt} WITA{if: !empty($cetak_slots.dokter.short_hash)} &bull; ID: {$cetak_slots.dokter.short_hash}{/if}</div>{/if}
+                    </td>
+                    <td>
+                        <div class="sig-name">( <span class="dots">&nbsp;{if: !empty($cetak_slots.saksi_display.kind) && $cetak_slots.saksi_display.kind == 'tte' && !empty($cetak_slots.saksi_display.signer_info)}{$cetak_slots.saksi_display.signer_info}{elseif: !empty($data.nama_saksi)}{$data.nama_saksi}{elseif: !empty($cetak_slots.saksi.signer_info)}{$cetak_slots.saksi.signer_info}{elseif: !empty($tte_saksi.signer_name)}{$tte_saksi.signer_name}{else}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{/if}&nbsp;</span> )</div>
+                        {if: !empty($cetak_slots.saksi_display.is_signed)}<div class="sig-meta">{$cetak_slots.saksi_display.signed_at_fmt} WITA{if: !empty($cetak_slots.saksi_display.short_hash)} &bull; ID: {$cetak_slots.saksi_display.short_hash}{/if}</div>{elseif: !empty($cetak_slots.saksi.is_signed)}<div class="sig-meta">{$cetak_slots.saksi.signed_at_fmt} WITA{if: !empty($cetak_slots.saksi.short_hash)} &bull; ID: {$cetak_slots.saksi.short_hash}{/if}</div>{elseif: !empty($cetak_slots.saksi_pasien.is_signed)}<div class="sig-meta">{$cetak_slots.saksi_pasien.signed_at_fmt} WITA</div>{/if}
+                    </td>
+                </tr>
+            </table>
+        </div>
+
     </div>
 
-    <div class="footer-note">Terima kasih atas kerjasamanya telah mengisi formulir ini dengan benar dan jelas</div>
-
-</div>
+    <div class="doc-note-right">Terima kasih atas kerjasamanya telah mengisi formulir ini dengan benar dan jelas</div>
+    <div class="doc-rev-left">RSGM/Ed-Rev/02/2023</div>
 </div>
 
 </body>

@@ -211,10 +211,12 @@ class CetakSignService
                 'doc_title' => 'Penandaan Lokasi Bedah Mulut',
                 'table' => 'rm_penandaan_lokasi_bedah_mulut',
                 'pk_col' => 'id',
+                'auto_stamp' => false,
                 'slots' => [
-                    'dokter' => ['kind' => 'tte', 'label' => 'TTE Dokter Operator', 'ref_type' => 'penandaan_dokter', 'signer_role' => 'Dokter Operator', 'db_col' => 'tte_dokter'],
-                    'saksi' => ['kind' => 'tte', 'label' => 'TTE Saksi RSGM', 'ref_type' => 'penandaan_saksi', 'signer_role' => 'Saksi RSGM', 'db_col' => 'ttd_saksi'],
-                    'pasien' => ['kind' => 'canvas', 'label' => 'TTD Pasien / Wali', 'db_col' => 'ttd_pasien'],
+                    'dokter' => ['kind' => 'tte', 'label' => 'TTE Dokter Operator', 'ref_type' => 'penandaan_dokter', 'signer_role' => 'Dokter Operator'],
+                    'pasien' => ['kind' => 'canvas', 'label' => 'TTD Pasien / Keluarga', 'ref_type' => 'canvas_penandaan_pasien', 'signer_role' => 'Pasien / Keluarga'],
+                    'saksi' => ['kind' => 'tte', 'label' => 'TTE Saksi (Pegawai RSGM)', 'ref_type' => 'penandaan_saksi', 'signer_role' => 'Saksi RSGM'],
+                    'saksi_pasien' => ['kind' => 'canvas', 'label' => 'TTD Saksi (Pihak Pasien)', 'ref_type' => 'canvas_penandaan_saksi', 'signer_role' => 'Saksi Keluarga'],
                 ],
             ],
             'edukasipasienter/cetak.html' => [
@@ -1276,6 +1278,10 @@ class CetakSignService
 
         $esignMode = $esignService ? ($esignService->getConfig()['mode'] ?? 'internal') : 'internal';
         if ($esignMode === 'internal' && !password_verify($passphrase, (string)($user['password'] ?? ''))) {
+            if (!empty($user['_co_signed'])) {
+                $targetLabel = trim((string)($user['fullname'] ?: ($user['username'] ?? 'pegawai terpilih')));
+                throw new \InvalidArgumentException('Kata sandi akun penandatangan (' . $targetLabel . ') tidak sesuai.');
+            }
             throw new \InvalidArgumentException('Kata sandi login tidak sesuai.');
         }
 
@@ -1305,6 +1311,21 @@ class CetakSignService
         $prevColVal = !empty($slot['db_col']) ? ($row[$slot['db_col']] ?? null) : null;
         $prevFormData = !empty($slot['json_key']) ? ($row['form_data'] ?? null) : null;
 
+        $auditPayload = [
+            'source' => 'cetak_output',
+            'provider_mode' => $esignMode,
+            'template' => $templateFile,
+            'slot_key' => $slotKey,
+            'record_id' => $pkVal,
+            'no_rawat' => $resolvedNoRawat,
+            'signed_at' => $signedAt,
+        ];
+        if (!empty($user['_co_signed'])) {
+            $auditPayload['co_signed'] = true;
+            $auditPayload['session_actor'] = (string)($user['_session_actor'] ?? '');
+            $auditPayload['session_actor_name'] = (string)($user['_session_actor_name'] ?? '');
+        }
+
         $ins = $pdo->prepare("
             INSERT INTO mlite_esignatures
             (ref_type, ref_id, signer_role, signer_id, signer_name, signature_path, signature_hash, chain_hash, signed_at, ip_address, user_agent, legal_basis, audit_json)
@@ -1323,15 +1344,7 @@ class CetakSignService
             $_SERVER['REMOTE_ADDR'] ?? '127.0.0.1',
             mb_substr((string)($_SERVER['HTTP_USER_AGENT'] ?? 'MLITE-RME-Cetak'), 0, 250),
             'UU ITE No 11 Tahun 2008 & Permenkes RME No 24 Tahun 2022',
-            json_encode([
-                'source' => 'cetak_output',
-                'provider_mode' => $esignMode,
-                'template' => $templateFile,
-                'slot_key' => $slotKey,
-                'record_id' => $pkVal,
-                'no_rawat' => $resolvedNoRawat,
-                'signed_at' => $signedAt,
-            ], JSON_UNESCAPED_UNICODE),
+            json_encode($auditPayload, JSON_UNESCAPED_UNICODE),
         ]);
         $insertedEsigId = (int)$pdo->lastInsertId();
 
@@ -1646,6 +1659,7 @@ class CetakSignService
                 'signer_role' => $s['signer_role'] ?? '',
                 'is_signed' => !empty($s['is_signed']),
                 'signer_info' => (string)($s['signer_info'] ?? ''),
+                'signer_id' => (string)($s['signer_id'] ?? ''),
             ];
         }
 
@@ -1658,6 +1672,9 @@ class CetakSignService
             'slots' => $slimSlots,
             'tte_url' => $tteEndpoint,
             'canvas_url' => $canvasEndpoint,
+            'signers_url' => (string)($esignMeta['signers_url'] ?? ''),
+            'current_username' => (string)($esignMeta['current_username'] ?? ''),
+            'slot_expected_names' => is_array($esignMeta['slot_expected_names'] ?? null) ? $esignMeta['slot_expected_names'] : [],
             'reload_url' => $reloadUrl,
             'user_name' => $currentUserName,
             'patient_name' => $patientName !== '' ? $patientName : 'Pasien RSGM',
@@ -1745,6 +1762,60 @@ class CetakSignService
   padding: 12px 18px; background: #f8fafc; border-top: 1px solid #e2e8f0;
   display: flex; justify-content: flex-end; gap: 8px;
 }
+.rsgm-cosign-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin-bottom: 10px;
+}
+.rsgm-cosign-toggle {
+  background: #f8fafc; color: #0f766e; border: 1px solid #99f6e4;
+  border-radius: 6px; padding: 6px 10px; font-size: 11.5px; font-weight: 700;
+  cursor: pointer; font-family: inherit; width: 100%; text-align: left;
+  display: flex; align-items: center; justify-content: space-between;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+.rsgm-cosign-toggle:hover { background: #f0fdfa; border-color: #14b8a6; }
+.rsgm-cosign-toggle:focus-visible { outline: 2px solid #0f766e; outline-offset: 2px; }
+.rsgm-cosign-toggle.is-active {
+  background: #eff6ff; color: #1d4ed8; border-color: #93c5fd;
+}
+.rsgm-cosign-badge {
+  display: inline-block; margin-top: 5px; padding: 2px 7px; border-radius: 4px;
+  font-size: 10.5px; font-weight: 700; background: #dbeafe; color: #1e40af;
+  border: 1px solid #93c5fd;
+}
+.rsgm-cosign-hint {
+  display: none; margin-bottom: 10px; padding: 8px 10px; border-radius: 7px;
+  background: #fffbeb; border: 1px solid #fcd34d; color: #92400e;
+  font-size: 11.5px; line-height: 1.45; font-weight: 600;
+}
+.rsgm-cosign-hint.is-show { display: block; }
+.rsgm-cosign-panel {
+  display: none; margin-bottom: 12px; padding: 10px; border-radius: 8px;
+  background: #f8fafc; border: 1px solid #cbd5e1;
+}
+.rsgm-cosign-panel.is-open { display: block; }
+.rsgm-cosign-search {
+  width: 100%; box-sizing: border-box; padding: 7px 10px; font-size: 12.5px;
+  border: 1px solid #94a3b8; border-radius: 6px; color: #0f172a; background: #ffffff;
+  margin-bottom: 8px; font-family: inherit;
+}
+.rsgm-cosign-search:focus { border-color: #0f766e; outline: none; box-shadow: 0 0 0 2px rgba(15, 118, 110, 0.18); }
+.rsgm-cosign-list {
+  max-height: 156px; overflow-y: auto; border: 1px solid #e2e8f0;
+  border-radius: 6px; background: #ffffff;
+}
+.rsgm-cosign-item {
+  width: 100%; text-align: left; background: #ffffff; border: none;
+  border-bottom: 1px solid #f1f5f9; padding: 7px 10px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-family: inherit; color: #0f172a;
+}
+.rsgm-cosign-item:last-child { border-bottom: none; }
+.rsgm-cosign-item:hover { background: #f0fdfa; }
+.rsgm-cosign-item.is-selected { background: #eff6ff; color: #1d4ed8; font-weight: 700; }
+.rsgm-cosign-item-name { font-size: 12px; font-weight: 600; color: #0f172a; }
+.rsgm-cosign-item-meta { font-size: 10.5px; color: #475569; white-space: nowrap; }
+.rsgm-cosign-empty { padding: 10px; font-size: 11.5px; color: #475569; text-align: center; }
 .rsgm-canvas-full {
   position: fixed; inset: 0; z-index: 100600; background: #ffffff;
   display: none; flex-direction: column;
@@ -1860,7 +1931,35 @@ class CetakSignService
   var tteBody = document.createElement('div');
   tteBody.className = 'rsgm-cetak-dialog-body';
   var tteInfo = document.createElement('div');
-  tteInfo.style.cssText = 'font-size:12.5px;color:#334155;margin-bottom:12px;line-height:1.5;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;';
+  tteInfo.style.cssText = 'font-size:12.5px;color:#334155;margin-bottom:10px;line-height:1.5;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;';
+
+  // Panel Co-Signing (TTE Pegawai Lain tanpa logout)
+  var coSignWrap = document.createElement('div');
+  coSignWrap.style.display = cfg.signers_url ? 'block' : 'none';
+  var coSignHint = document.createElement('div');
+  coSignHint.className = 'rsgm-cosign-hint';
+  coSignWrap.appendChild(coSignHint);
+  var coSignRow = document.createElement('div');
+  coSignRow.className = 'rsgm-cosign-row';
+  var coSignToggleBtn = document.createElement('button');
+  coSignToggleBtn.type = 'button';
+  coSignToggleBtn.className = 'rsgm-cosign-toggle';
+  coSignRow.appendChild(coSignToggleBtn);
+  coSignWrap.appendChild(coSignRow);
+
+  var coSignPanel = document.createElement('div');
+  coSignPanel.className = 'rsgm-cosign-panel';
+  var coSignSearch = document.createElement('input');
+  coSignSearch.type = 'text';
+  coSignSearch.className = 'rsgm-cosign-search';
+  coSignSearch.placeholder = 'Cari nama pegawai atau username...';
+  coSignSearch.autocomplete = 'off';
+  var coSignList = document.createElement('div');
+  coSignList.className = 'rsgm-cosign-list';
+  coSignPanel.appendChild(coSignSearch);
+  coSignPanel.appendChild(coSignList);
+  coSignWrap.appendChild(coSignPanel);
+
   var tteLabel = document.createElement('label');
   tteLabel.className = 'rsgm-cetak-label';
   tteLabel.htmlFor = 'rsgm-cetak-tte-passphrase';
@@ -1875,6 +1974,7 @@ class CetakSignService
   tteErr.className = 'rsgm-cetak-err';
   tteErr.setAttribute('role', 'alert');
   tteBody.appendChild(tteInfo);
+  tteBody.appendChild(coSignWrap);
   tteBody.appendChild(tteLabel);
   tteBody.appendChild(tteInput);
   tteBody.appendChild(tteErr);
@@ -1901,28 +2001,256 @@ class CetakSignService
 
   var activeTteSlot = null;
   var tteBusy = false;
+  var selectedSigner = null;
+  var signersCache = null;
+  var signersLoading = false;
+
+  function updateTteSignerDisplay() {
+    if (!activeTteSlot) return;
+    var activeName = selectedSigner ? selectedSigner.display_name : (cfg.user_name || 'Petugas RS');
+    var isCoSign = !!(selectedSigner && selectedSigner.username && selectedSigner.username.toLowerCase() !== (cfg.current_username || '').toLowerCase());
+
+    tteInfo.textContent = '';
+    var p1 = document.createElement('div');
+    p1.textContent = 'Slot: ' + activeTteSlot.label + (activeTteSlot.signer_role ? ' (' + activeTteSlot.signer_role + ')' : '');
+    p1.style.fontWeight = '700';
+    var p2 = document.createElement('div');
+    p2.textContent = 'Penandatangan: ' + activeName + ' | Mode: ' + (cfg.esign_mode_label || 'TTE Internal RS');
+    tteInfo.appendChild(p1);
+    tteInfo.appendChild(p2);
+
+    if (isCoSign) {
+      var badge = document.createElement('div');
+      badge.className = 'rsgm-cosign-badge';
+      badge.textContent = 'Co-Signing (Pegawai Lain) - Tercatat atas nama ' + activeName;
+      tteInfo.appendChild(badge);
+    }
+
+    var p3 = document.createElement('div');
+    if (cfg.esign_mode === 'bsre') {
+      p3.textContent = isCoSign
+        ? 'Masukkan Passphrase BSrE milik ' + activeName + ' (tidak disimpan di server). PDF akan ditandatangani tersertifikasi PAdES.'
+        : 'Masukkan Passphrase BSrE Anda (tidak disimpan di server). PDF akan ditandatangani tersertifikasi PAdES dan diarsipkan permanen.';
+    } else {
+      p3.textContent = isCoSign
+        ? 'Verifikasi menggunakan kata sandi akun mLITE milik ' + activeName + ' (sesi login Anda tidak berubah).'
+        : 'Pastikan isi pratinjau dokumen A4 di belakang sudah benar sebelum membubuhkan TTE.';
+    }
+    p3.style.cssText = 'color:#b91c1c;margin-top:4px;font-size:11.5px;font-weight:600;';
+    tteInfo.appendChild(p3);
+
+    tteLabel.textContent = (cfg.esign_mode === 'bsre')
+      ? ('Passphrase BSrE (' + activeName + ')')
+      : (isCoSign ? ('Kata Sandi Akun ' + activeName) : 'Kata Sandi Akun');
+    tteInput.placeholder = (cfg.esign_mode === 'bsre')
+      ? 'Masukkan Passphrase BSrE'
+      : (isCoSign ? ('Kata sandi akun ' + selectedSigner.username) : 'Masukkan kata sandi akun');
+    tteInput.autocomplete = isCoSign ? 'off' : 'current-password';
+
+    coSignToggleBtn.textContent = '';
+    var tLeft = document.createElement('span');
+    var tRight = document.createElement('span');
+    if (isCoSign) {
+      coSignToggleBtn.classList.add('is-active');
+      tLeft.textContent = 'Penandatangan: ' + activeName;
+      tRight.textContent = 'Ganti / Kembali ke Akun Saya';
+    } else {
+      coSignToggleBtn.classList.remove('is-active');
+      tLeft.textContent = 'Ganti Penandatangan (Pegawai Lain)';
+      tRight.textContent = coSignPanel.classList.contains('is-open') ? 'Tutup' : 'Pilih';
+    }
+    coSignToggleBtn.appendChild(tLeft);
+    coSignToggleBtn.appendChild(tRight);
+  }
+
+  function renderSignersList(filterText) {
+    coSignList.textContent = '';
+    if (signersLoading) {
+      var ld = document.createElement('div');
+      ld.className = 'rsgm-cosign-empty';
+      ld.textContent = 'Memuat daftar pegawai...';
+      coSignList.appendChild(ld);
+      return;
+    }
+    var list = Array.isArray(signersCache) ? signersCache : [];
+    var q = (filterText || '').trim().toLowerCase();
+    var filtered = list.filter(function(item) {
+      if (!q) return true;
+      var hay = ((item.display_name || '') + ' ' + (item.username || '') + ' ' + (item.role || '')).toLowerCase();
+      return hay.indexOf(q) !== -1;
+    });
+
+    if (selectedSigner) {
+      var resetBtn = document.createElement('button');
+      resetBtn.type = 'button';
+      resetBtn.className = 'rsgm-cosign-item';
+      resetBtn.style.background = '#f0fdfa';
+      var rName = document.createElement('span');
+      rName.className = 'rsgm-cosign-item-name';
+      rName.style.color = '#0f766e';
+      rName.textContent = 'Kembali ke Akun Saya (' + (cfg.user_name || 'Petugas RS') + ')';
+      resetBtn.appendChild(rName);
+      resetBtn.addEventListener('click', function() {
+        selectedSigner = null;
+        coSignPanel.classList.remove('is-open');
+        tteErr.style.display = 'none';
+        tteInput.value = '';
+        updateTteSignerDisplay();
+        setTimeout(function() { tteInput.focus(); }, 40);
+      });
+      coSignList.appendChild(resetBtn);
+    }
+
+    if (!filtered.length && q) {
+      var em = document.createElement('div');
+      em.className = 'rsgm-cosign-empty';
+      em.textContent = 'Tidak ada akun yang persis cocok dengan "' + filterText.trim() + '". Hapus teks pencarian atau ketik nama lain.';
+      coSignList.appendChild(em);
+      return;
+    }
+    if (!filtered.length) {
+      var em0 = document.createElement('div');
+      em0.className = 'rsgm-cosign-empty';
+      em0.textContent = 'Pegawai tidak ditemukan.';
+      coSignList.appendChild(em0);
+      return;
+    }
+
+    filtered.slice(0, 60).forEach(function(item) {
+      var rowBtn = document.createElement('button');
+      rowBtn.type = 'button';
+      rowBtn.className = 'rsgm-cosign-item';
+      var isSel = selectedSigner
+        ? (selectedSigner.username.toLowerCase() === item.username.toLowerCase())
+        : !!item.is_current;
+      if (isSel) {
+        rowBtn.classList.add('is-selected');
+      }
+      var nEl = document.createElement('span');
+      nEl.className = 'rsgm-cosign-item-name';
+      nEl.textContent = item.display_name + (item.is_current ? ' (Akun Anda)' : '');
+      var mEl = document.createElement('span');
+      mEl.className = 'rsgm-cosign-item-meta';
+      mEl.textContent = item.username + (item.role ? ' | ' + item.role : '');
+      rowBtn.appendChild(nEl);
+      rowBtn.appendChild(mEl);
+      rowBtn.addEventListener('click', function() {
+        selectedSigner = item.is_current ? null : {
+          username: item.username,
+          display_name: item.display_name,
+          role: item.role || ''
+        };
+        coSignPanel.classList.remove('is-open');
+        coSignHint.classList.remove('is-show');
+        tteErr.style.display = 'none';
+        tteInput.value = '';
+        updateTteSignerDisplay();
+        setTimeout(function() { tteInput.focus(); }, 40);
+      });
+      coSignList.appendChild(rowBtn);
+    });
+  }
+
+  function loadSignersIfNeeded() {
+    if (!cfg.signers_url || signersCache !== null || signersLoading) {
+      renderSignersList(coSignSearch.value);
+      return;
+    }
+    signersLoading = true;
+    renderSignersList('');
+    fetch(cfg.signers_url, {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+    })
+      .then(function(r) { return r.json(); })
+      .then(function(res) {
+        signersLoading = false;
+        signersCache = (res && res.status === 'success' && Array.isArray(res.signers)) ? res.signers : [];
+        renderSignersList(coSignSearch.value);
+      })
+      .catch(function() {
+        signersLoading = false;
+        signersCache = [];
+        renderSignersList(coSignSearch.value);
+      });
+  }
+
+  coSignToggleBtn.addEventListener('click', function() {
+    var opening = !coSignPanel.classList.contains('is-open');
+    if (opening) {
+      coSignPanel.classList.add('is-open');
+      loadSignersIfNeeded();
+      setTimeout(function() { coSignSearch.focus(); }, 40);
+    } else {
+      coSignPanel.classList.remove('is-open');
+    }
+    updateTteSignerDisplay();
+  });
+
+  coSignSearch.addEventListener('input', function() {
+    renderSignersList(coSignSearch.value);
+  });
 
   function openTteModal(slot) {
     activeTteSlot = slot;
+    selectedSigner = null;
+    coSignPanel.classList.remove('is-open');
+    coSignHint.classList.remove('is-show');
+    coSignHint.textContent = '';
+    coSignSearch.value = '';
     tteErr.style.display = 'none';
     tteInput.value = '';
-    tteInput.placeholder = (cfg.esign_mode === 'bsre') ? 'Masukkan Passphrase BSrE Anda' : 'Masukkan kata sandi akun';
-    tteInfo.textContent = '';
-    var p1 = document.createElement('div');
-    p1.textContent = 'Slot: ' + slot.label + (slot.signer_role ? ' (' + slot.signer_role + ')' : '');
-    p1.style.fontWeight = '700';
-    var p2 = document.createElement('div');
-    p2.textContent = 'Penandatangan: ' + (cfg.user_name || 'Petugas RS') + ' | Mode: ' + (cfg.esign_mode_label || 'TTE Internal RS');
-    var p3 = document.createElement('div');
-    p3.textContent = (cfg.esign_mode === 'bsre')
-      ? 'Masukkan Passphrase BSrE Anda (tidak disimpan di server). PDF akan ditandatangani tersertifikasi PAdES dan diarsipkan permanen.'
-      : 'Pastikan isi pratinjau dokumen A4 di belakang sudah benar sebelum membubuhkan TTE.';
-    p3.style.cssText = 'color:#b91c1c;margin-top:4px;font-size:11.5px;font-weight:600;';
-    tteInfo.appendChild(p1);
-    tteInfo.appendChild(p2);
-    tteInfo.appendChild(p3);
+
+    var curUserLow = (cfg.user_name || '').trim().toLowerCase();
+    var curUidLow = (cfg.current_username || '').trim().toLowerCase();
+    var expectedMap = (cfg.slot_expected_names && typeof cfg.slot_expected_names === 'object') ? cfg.slot_expected_names : {};
+    var expectedName = (expectedMap[slot.slot_key] || '').trim();
+    var expectedLow = expectedName.toLowerCase();
+
+    var alreadySignedOtherTte = false;
+    (cfg.slots || []).forEach(function(s) {
+      if (s.kind === 'tte' && s.slot_key !== slot.slot_key && s.is_signed) {
+        var sUid = (s.signer_id || '').trim().toLowerCase();
+        var sName = (s.signer_info || '').trim().toLowerCase();
+        if ((curUidLow && sUid && sUid === curUidLow) || (curUserLow && sName && sName === curUserLow)) {
+          alreadySignedOtherTte = true;
+        }
+      }
+    });
+
+    var expectedDiffers = false;
+    if (expectedLow && curUserLow) {
+      var coreExp = expectedLow.replace(/\b(drg|dr|ns|prof|sp|s\.kep|s\.kg|amd\.kep|a\.md\.kep)\b\.?/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+      var coreCur = curUserLow.replace(/\b(drg|dr|ns|prof|sp|s\.kep|s\.kg|amd\.kep|a\.md\.kep)\b\.?/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+      if (coreExp && coreCur && coreCur.indexOf(coreExp) === -1 && coreExp.indexOf(coreCur) === -1) {
+        expectedDiffers = true;
+      }
+    }
+
+    var shouldPromptCoSign = !!(cfg.signers_url && (expectedDiffers || alreadySignedOtherTte));
+    if (shouldPromptCoSign) {
+      coSignHint.textContent = expectedDiffers
+        ? ('Nama pada formulir tercatat "' + expectedName + '". Pilih akun pegawai yang bersangkutan di bawah sebelum memasukkan kata sandi.')
+        : 'Akun login Anda sudah menandatangani slot lain pada dokumen ini. Pilih akun pegawai lain di bawah untuk Co-Signing Saksi/Petugas kedua.';
+      coSignHint.classList.add('is-show');
+      coSignPanel.classList.add('is-open');
+      if (expectedDiffers && expectedName) {
+        var searchSeed = expectedName.replace(/\b(drg|dr|ns|prof)\b\.?/ig, '').split(',')[0].trim();
+        coSignSearch.value = searchSeed || expectedName;
+      }
+      loadSignersIfNeeded();
+    }
+
+    updateTteSignerDisplay();
     tteOverlay.classList.add('is-open');
-    setTimeout(function() { tteInput.focus(); }, 60);
+    setTimeout(function() {
+      if (shouldPromptCoSign) {
+        coSignSearch.focus();
+      } else {
+        tteInput.focus();
+      }
+    }, 60);
   }
 
   function closeTteModal() {
@@ -1932,6 +2260,11 @@ class CetakSignService
 
   tteCloseX.addEventListener('click', closeTteModal);
   tteCancelBtn.addEventListener('click', closeTteModal);
+  document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape' && tteOverlay.classList.contains('is-open')) {
+      closeTteModal();
+    }
+  });
   tteInput.addEventListener('keydown', function(e) {
     if (e.key === 'Enter') { e.preventDefault(); submitTte(); }
   });
@@ -1957,6 +2290,9 @@ class CetakSignService
     fd.append('record_id', cfg.record_id || '');
     fd.append('no_rawat', cfg.no_rawat || '');
     fd.append('passphrase', pwd);
+    if (selectedSigner && selectedSigner.username) {
+      fd.append('signer_username', selectedSigner.username);
+    }
 
     fetch(cfg.tte_url, {
       method: 'POST',

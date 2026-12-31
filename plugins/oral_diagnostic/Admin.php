@@ -344,19 +344,63 @@ class Admin extends AdminModule
         }
       }
 
-      // 3. Fallback jika dokter rujukan belum ada tapi di SEP sudah tersimpan
-      if ($bridging_sep && empty($row['dokter_rujukan'])) {
-        $nmdok = !empty($bridging_sep['nmdpjppelayanan']) ? $bridging_sep['nmdpjppelayanan'] : (!empty($bridging_sep['nmdpdjp']) ? $bridging_sep['nmdpdjp'] : '');
-        if (!empty($nmdok)) {
-          $row['dokter_rujukan'] = $nmdok;
+      // 3. Fallback jika dokter/poli rujukan belum tersimpan di reg_periksa/rujukan_internal tapi di SEP sudah ada:
+      // SELALU petakan dulu kode/nama BPJS ke master SIMRS (maping_poli_bpjs -> poliklinik, maping_dokter_dpjpvclaim -> dokter)
+      if ($bridging_sep) {
+        if (empty($row['dokter_rujukan']) || empty($row['kd_dokter_rujukan'])) {
+          $kddokBpjs = trim((string)(!empty($bridging_sep['kddpjppelayanan']) ? $bridging_sep['kddpjppelayanan'] : (!empty($bridging_sep['kddpdjp']) ? $bridging_sep['kddpdjp'] : '')));
+          $nmdokBpjs = trim((string)(!empty($bridging_sep['nmdpjppelayanan']) ? $bridging_sep['nmdpjppelayanan'] : (!empty($bridging_sep['nmdpdjp']) ? $bridging_sep['nmdpdjp'] : '')));
+          $resolvedKdDok = '';
+          $resolvedNmDok = '';
+          if ($kddokBpjs !== '') {
+            try {
+              $mapDokSep = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter_bpjs', $kddokBpjs)->oneArray();
+              if ($mapDokSep && !empty($mapDokSep['kd_dokter'])) {
+                $dokRsSep = $this->db('dokter')->where('kd_dokter', $mapDokSep['kd_dokter'])->oneArray();
+                if ($dokRsSep) {
+                  $resolvedKdDok = (string)$dokRsSep['kd_dokter'];
+                  $resolvedNmDok = (string)$dokRsSep['nm_dokter'];
+                }
+              }
+            } catch (\Throwable $eMapD) {
+            }
+          }
+          if ($resolvedNmDok !== '') {
+            if (empty($row['dokter_rujukan'])) $row['dokter_rujukan'] = $resolvedNmDok;
+            if (empty($row['kd_dokter_rujukan'])) $row['kd_dokter_rujukan'] = $resolvedKdDok;
+          } elseif ($nmdokBpjs !== '' && empty($row['dokter_rujukan'])) {
+            $row['dokter_rujukan'] = $nmdokBpjs;
+          }
         }
-        $kddok = !empty($bridging_sep['kddpjppelayanan']) ? $bridging_sep['kddpjppelayanan'] : (!empty($bridging_sep['kddpdjp']) ? $bridging_sep['kddpdjp'] : '');
-        if (!empty($kddok)) {
-          $row['kd_dokter_rujukan'] = $kddok;
-        }
-        if (empty($row['poli_rujukan']) && !empty($bridging_sep['nmpolitujuan'])) {
-          $row['poli_rujukan'] = $bridging_sep['nmpolitujuan'];
-          $row['kd_poli_rujukan'] = $bridging_sep['kdpolitujuan'];
+
+        if (empty($row['poli_rujukan']) || empty($row['kd_poli_rujukan'])) {
+          $kdPoliBpjsSep = trim((string)($bridging_sep['kdpolitujuan'] ?? ''));
+          $nmPoliBpjsSep = trim((string)($bridging_sep['nmpolitujuan'] ?? ''));
+          $resolvedKdPoli = '';
+          $resolvedNmPoli = '';
+          if ($kdPoliBpjsSep !== '') {
+            try {
+              $rowsMapPoliSep = $this->db('maping_poli_bpjs')->where('kd_poli_bpjs', $kdPoliBpjsSep)->toArray();
+              foreach ($rowsMapPoliSep as $mpSep) {
+                $kdRsCand = trim((string)($mpSep['kd_poli_rs'] ?? ''));
+                if ($kdRsCand !== '' && !$this->_isOdPoli($kdRsCand)) {
+                  $poliRsSep = $this->db('poliklinik')->where('kd_poli', $kdRsCand)->oneArray();
+                  if ($poliRsSep) {
+                    $resolvedKdPoli = (string)$poliRsSep['kd_poli'];
+                    $resolvedNmPoli = (string)$poliRsSep['nm_poli'];
+                    break;
+                  }
+                }
+              }
+            } catch (\Throwable $eMapP) {
+            }
+          }
+          if ($resolvedNmPoli !== '') {
+            $row['poli_rujukan'] = $resolvedNmPoli;
+            $row['kd_poli_rujukan'] = $resolvedKdPoli;
+          } elseif ($nmPoliBpjsSep !== '' && empty($row['poli_rujukan'])) {
+            $row['poli_rujukan'] = $nmPoliBpjsSep;
+          }
         }
       }
 
@@ -601,79 +645,300 @@ class Admin extends AdminModule
     exit();
   }
 
-  public function postSave()
+  /**
+   * Generate nomor rawat berikutnya secara aman dengan mengecek MAX nomor urut
+   * pada KEDUA tabel: reg_periksa dan mlite_pendaftaran_oral_diagnostic.
+   */
+  private function _generateNextOdNoRawat(\PDO $pdo, string $tglReg): string
   {
-    $this->_ensureOdIntegrasiPoli();
-    $targetOdPoli = $this->_enforceOdUnitAccess($_POST['kd_poli'] ?? '', false);
-    if (!$this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->oneArray()) {
+    $ts = strtotime($tglReg);
+    $dateNorm = ($ts !== false) ? date('Y-m-d', $ts) : date('Y-m-d');
+    $prefix = date('Y/m/d', strtotime($dateNorm)) . '/';
+    $maxNum = 0;
+    $forUpdateSql = ($pdo->inTransaction() && $pdo->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'mysql')
+      ? ' FOR UPDATE'
+      : '';
 
-      $_POST['status_lanjut'] = 'Ralan';
-      $_POST['stts'] = 'Belum';
-      $_POST['status_bayar'] = 'Belum Bayar';
-      $_POST['p_jawab'] = '-';
-      $_POST['almt_pj'] = '-';
-      $_POST['hubunganpj'] = '-';
-
-      $poliklinik = $this->db('poliklinik')->where('kd_poli', $targetOdPoli)->oneArray();
-
-      $_POST['biaya_reg'] = isset($poliklinik['registrasi']) ? $poliklinik['registrasi'] : 0;
-
-      $pasien = $this->db('pasien')->where('no_rkm_medis', $_POST['no_rkm_medis'])->oneArray();
-
-      $birthDate = new \DateTime($pasien['tgl_lahir']);
-      $today = new \DateTime("today");
-      $umur_daftar = "0";
-      $status_umur = 'Hr';
-      if ($birthDate < $today) {
-        $y = $today->diff($birthDate)->y;
-        $m = $today->diff($birthDate)->m;
-        $d = $today->diff($birthDate)->d;
-        $umur_daftar = $d;
-        $status_umur = "Hr";
-        if ($y != '0') {
-          $umur_daftar = $y;
-          $status_umur = "Th";
+    foreach (['reg_periksa', 'mlite_pendaftaran_oral_diagnostic'] as $tbl) {
+      try {
+        $st = $pdo->prepare("SELECT no_rawat FROM `{$tbl}` WHERE (tgl_registrasi = ? OR no_rawat LIKE ?)" . $forUpdateSql);
+        $st->execute([$dateNorm, $prefix . '%']);
+        while ($nr = $st->fetchColumn()) {
+          $nrStr = (string)$nr;
+          if (strpos($nrStr, $prefix) === 0) {
+            $suffix = substr($nrStr, strlen($prefix));
+            if (ctype_digit($suffix)) {
+              $num = (int)$suffix;
+              if ($num > $maxNum) {
+                $maxNum = $num;
+              }
+            }
+          }
         }
-        if ($y == '0' && $m != '0') {
-          $umur_daftar = $m;
-          $status_umur = "Bl";
-        }
-      }
-
-      $_POST['umurdaftar'] = $umur_daftar;
-      $_POST['sttsumur'] = $status_umur;
-      $_POST['status_poli'] = 'Lama';
-      $_POST['kd_poli'] = $targetOdPoli;
-
-      $query = $this->db('mlite_pendaftaran_oral_diagnostic')->save($_POST);
-      if ($query) {
-        $reg_periksa = $this->db('reg_periksa')->save($_POST);
-      }
-    } else {
-      $query = $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $_POST['no_rawat'])->save([
-        'kd_poli' => $targetOdPoli,
-        'kd_dokter' => $_POST['kd_dokter'],
-        'kd_pj' => $_POST['kd_pj']
-      ]);
-      if ($query) {
-        $regUpd = [
-          'kd_dokter' => $_POST['kd_dokter'],
-          'kd_pj' => $_POST['kd_pj']
-        ];
-        $currRegEdit = $this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->oneArray();
-        if ($currRegEdit && $this->_isOdPoli($currRegEdit['kd_poli'] ?? '')) {
-          $regUpd['kd_poli'] = $targetOdPoli;
-        }
-        $this->db('reg_periksa')->where('no_rawat', $_POST['no_rawat'])->save($regUpd);
+      } catch (\Throwable $e) {
       }
     }
 
-    if ($query) {
-      $pdoOd = $this->db()->pdo();
+    return $prefix . sprintf('%06d', $maxNum + 1);
+  }
+
+  /**
+   * Generate nomor antrean (no_reg) berikutnya secara aman untuk unit OD/ODI pada tanggal tertentu
+   * dengan mengecek reg_periksa dan mlite_pendaftaran_oral_diagnostic.
+   */
+  private function _generateNextOdNoReg(\PDO $pdo, string $kdPoli, string $tglReg): string
+  {
+    $ts = strtotime($tglReg);
+    $dateNorm = ($ts !== false) ? date('Y-m-d', $ts) : date('Y-m-d');
+    $maxReg = 0;
+
+    foreach (['reg_periksa', 'mlite_pendaftaran_oral_diagnostic'] as $tbl) {
+      try {
+        $st = $pdo->prepare("SELECT no_reg FROM `{$tbl}` WHERE kd_poli = ? AND tgl_registrasi = ?");
+        $st->execute([$kdPoli, $dateNorm]);
+        while ($rg = $st->fetchColumn()) {
+          $digits = preg_replace('/\D+/', '', (string)$rg);
+          if ($digits !== '') {
+            $num = (int)$digits;
+            if ($num > $maxReg) {
+              $maxReg = $num;
+            }
+          }
+        }
+      } catch (\Throwable $e) {
+      }
+    }
+
+    return sprintf('%03d', $maxReg + 1);
+  }
+
+  public function postSave()
+  {
+    header('Content-Type: application/json; charset=utf-8');
+    $this->_ensureOdIntegrasiPoli();
+    $pdo = $this->db()->pdo();
+    $targetOdPoli = $this->_enforceOdUnitAccess($_POST['kd_poli'] ?? '', false);
+
+    $noRawatPost = trim((string)($_POST['no_rawat'] ?? ''));
+    $noRegPost   = trim((string)($_POST['no_reg'] ?? ''));
+    $tglRegRaw   = trim((string)($_POST['tgl_registrasi'] ?? ''));
+    $tglReg      = ($tglRegRaw !== '' && strtotime($tglRegRaw) !== false) ? date('Y-m-d', strtotime($tglRegRaw)) : date('Y-m-d');
+    $jamRegRaw   = trim((string)($_POST['jam_reg'] ?? ''));
+    $jamReg      = ($jamRegRaw !== '') ? $jamRegRaw : date('H:i:s');
+    $noRm        = trim((string)($_POST['no_rkm_medis'] ?? ''));
+    $kdDokter    = trim((string)($_POST['kd_dokter'] ?? ''));
+    $kdPj        = trim((string)($_POST['kd_pj'] ?? ''));
+    $isEditReq   = (($_POST['is_edit'] ?? '0') === '1');
+
+    if ($noRm === '') {
+      echo json_encode(['status' => 'error', 'msg' => 'Data pasien (No. RM) masih kosong. Silakan pilih pasien terlebih dahulu.']);
+      exit();
+    }
+    if ($kdDokter === '') {
+      echo json_encode(['status' => 'error', 'msg' => 'Dokter belum dipilih. Silakan pilih dokter terlebih dahulu.']);
+      exit();
+    }
+    if ($kdPj === '') {
+      echo json_encode(['status' => 'error', 'msg' => 'Penjamin belum dipilih. Silakan pilih penjamin terlebih dahulu.']);
+      exit();
+    }
+
+    $poliklinik = $this->db('poliklinik')->where('kd_poli', $targetOdPoli)->oneArray();
+    if (!$poliklinik) {
+      echo json_encode(['status' => 'error', 'msg' => 'Data poliklinik (' . $targetOdPoli . ') belum tersedia di master poliklinik.']);
+      exit();
+    }
+
+    // Cek mode edit secara akurat agar bentrok no_rawat dari loket lain TIDAK pernah salah masuk mode edit
+    $existingOdRow = ($noRawatPost !== '')
+      ? $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $noRawatPost)->oneArray()
+      : null;
+    $isEditMode = $isEditReq || ($existingOdRow && strcasecmp((string)($existingOdRow['no_rkm_medis'] ?? ''), $noRm) === 0);
+
+    if ($isEditMode) {
+      if (!$existingOdRow) {
+        echo json_encode(['status' => 'error', 'msg' => 'Data pendaftaran Oral Diagnostic dengan No. Rawat tersebut tidak ditemukan untuk diubah.']);
+        exit();
+      }
+      try {
+        $pdo->beginTransaction();
+        $this->db('mlite_pendaftaran_oral_diagnostic')->where('no_rawat', $noRawatPost)->save([
+          'kd_poli'   => $targetOdPoli,
+          'kd_dokter' => $kdDokter,
+          'kd_pj'     => $kdPj,
+        ]);
+        $currRegEdit = $this->db('reg_periksa')->where('no_rawat', $noRawatPost)->oneArray();
+        if ($currRegEdit) {
+          $regUpd = [
+            'kd_dokter' => $kdDokter,
+            'kd_pj'     => $kdPj,
+          ];
+          if ($this->_isOdPoli($currRegEdit['kd_poli'] ?? '')) {
+            $regUpd['kd_poli'] = $targetOdPoli;
+          }
+          $this->db('reg_periksa')->where('no_rawat', $noRawatPost)->save($regUpd);
+        }
+        $pdo->commit();
+        echo json_encode(['status' => 'success', 'no_rawat' => $noRawatPost, 'no_reg' => (string)($existingOdRow['no_reg'] ?? $noRegPost)]);
+      } catch (\Throwable $e) {
+        if ($pdo->inTransaction()) {
+          $pdo->rollBack();
+        }
+        echo json_encode(['status' => 'error', 'msg' => 'Gagal memperbarui pendaftaran OD: ' . $e->getMessage()]);
+      }
+      exit();
+    }
+
+    // Mode pendaftaran baru: validasi pasien, status daftar, dan simpan atomik dengan auto-retry saat bentrok no_rawat
+    $pasien = $this->db('pasien')->where('no_rkm_medis', $noRm)->oneArray();
+    if (!$pasien) {
+      echo json_encode(['status' => 'error', 'msg' => 'Data master pasien dengan No. RM ' . $noRm . ' tidak ditemukan.']);
+      exit();
+    }
+
+    $rawSttsDaftar = trim((string)($_POST['stts_daftar'] ?? ''));
+    if ($rawSttsDaftar !== '' && !in_array($rawSttsDaftar, ['-', 'Lama', 'Baru'], true)) {
+      if (stripos($rawSttsDaftar, 'Transaksi tanggal') === 0 && $this->settings->get('settings.cekstatusbayar') != 'false') {
+        echo json_encode(['status' => 'error', 'msg' => $rawSttsDaftar]);
+        exit();
+      }
+      $rawSttsDaftar = '';
+    }
+    if ($rawSttsDaftar === '') {
+      $prevReg = $this->db('reg_periksa')->where('no_rkm_medis', $noRm)->limit(1)->oneArray();
+      $rawSttsDaftar = !empty($prevReg['no_rawat']) ? 'Lama' : 'Baru';
+    }
+
+    $umur_daftar = 0;
+    $status_umur = 'Hr';
+    $tglLahirRaw = trim((string)($pasien['tgl_lahir'] ?? ''));
+    if ($tglLahirRaw !== '' && $tglLahirRaw !== '0000-00-00') {
+      try {
+        $birthDate = new \DateTime($tglLahirRaw);
+        $today = new \DateTime('today');
+        if ($birthDate < $today) {
+          $diff = $today->diff($birthDate);
+          $umur_daftar = (int)$diff->d;
+          $status_umur = 'Hr';
+          if ($diff->y > 0) {
+            $umur_daftar = (int)$diff->y;
+            $status_umur = 'Th';
+          } elseif ($diff->m > 0) {
+            $umur_daftar = (int)$diff->m;
+            $status_umur = 'Bl';
+          }
+        }
+      } catch (\Throwable $eDob) {
+      }
+    }
+
+    $biayaReg = isset($poliklinik['registrasi']) ? $poliklinik['registrasi'] : 0;
+    $lockKey = KuotaDokterService::acquireLock(
+      $pdo,
+      'mlite_od_reg_' . substr(md5($tglReg . '|' . $targetOdPoli), 0, 20),
+      10
+    );
+
+    $maxRetries = 5;
+    $retryCount = 0;
+    $saved = false;
+    $lastError = '';
+    $finalNoRawat = $noRawatPost;
+    $finalNoReg   = $noRegPost;
+
+    try {
+      while ($retryCount < $maxRetries && !$saved) {
+        $pdo->beginTransaction();
+        try {
+          // Cek apakah no_rawat kosong atau sudah dipakai di reg_periksa / mlite_pendaftaran_oral_diagnostic
+          $needNewNoRawat = ($retryCount > 0 || $finalNoRawat === '');
+          if (!$needNewNoRawat) {
+            $stCekReg = $pdo->prepare("SELECT 1 FROM reg_periksa WHERE no_rawat = ? LIMIT 1");
+            $stCekReg->execute([$finalNoRawat]);
+            $stCekOd = $pdo->prepare("SELECT 1 FROM mlite_pendaftaran_oral_diagnostic WHERE no_rawat = ? LIMIT 1");
+            $stCekOd->execute([$finalNoRawat]);
+            if ($stCekReg->fetchColumn() !== false || $stCekOd->fetchColumn() !== false) {
+              $needNewNoRawat = true;
+            }
+          }
+          if ($needNewNoRawat) {
+            $finalNoRawat = $this->_generateNextOdNoRawat($pdo, $tglReg);
+          }
+
+          // Cek apakah no_reg kosong atau sudah terpakai pada poli & tanggal yang sama
+          $needNewNoReg = ($retryCount > 0 || $finalNoReg === '');
+          if (!$needNewNoReg) {
+            $stCekRg1 = $pdo->prepare("SELECT 1 FROM reg_periksa WHERE kd_poli = ? AND tgl_registrasi = ? AND no_reg = ? LIMIT 1");
+            $stCekRg1->execute([$targetOdPoli, $tglReg, $finalNoReg]);
+            $stCekRg2 = $pdo->prepare("SELECT 1 FROM mlite_pendaftaran_oral_diagnostic WHERE kd_poli = ? AND tgl_registrasi = ? AND no_reg = ? LIMIT 1");
+            $stCekRg2->execute([$targetOdPoli, $tglReg, $finalNoReg]);
+            if ($stCekRg1->fetchColumn() !== false || $stCekRg2->fetchColumn() !== false) {
+              $needNewNoReg = true;
+            }
+          }
+          if ($needNewNoReg) {
+            $finalNoReg = $this->_generateNextOdNoReg($pdo, $targetOdPoli, $tglReg);
+          }
+
+          $insertData = [
+            'no_reg'         => $finalNoReg,
+            'no_rawat'       => $finalNoRawat,
+            'tgl_registrasi' => $tglReg,
+            'jam_reg'        => $jamReg,
+            'kd_dokter'      => $kdDokter,
+            'no_rkm_medis'   => $noRm,
+            'kd_poli'        => $targetOdPoli,
+            'p_jawab'        => '-',
+            'almt_pj'        => '-',
+            'hubunganpj'     => '-',
+            'biaya_reg'      => $biayaReg,
+            'stts'           => 'Belum',
+            'stts_daftar'    => $rawSttsDaftar,
+            'status_lanjut'  => 'Ralan',
+            'kd_pj'          => $kdPj,
+            'umurdaftar'     => $umur_daftar,
+            'sttsumur'       => $status_umur,
+            'status_bayar'   => 'Belum Bayar',
+            'status_poli'    => 'Lama',
+          ];
+
+          $qOd = $this->db('mlite_pendaftaran_oral_diagnostic')->save($insertData);
+          if (!$qOd) {
+            throw new \RuntimeException('Gagal menyimpan ke tabel pendaftaran Oral Diagnostic.');
+          }
+          $qReg = $this->db('reg_periksa')->save($insertData);
+          if (!$qReg) {
+            throw new \RuntimeException('Gagal menyimpan ke tabel reg_periksa.');
+          }
+
+          $pdo->commit();
+          $saved = true;
+        } catch (\Throwable $e) {
+          if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+          }
+          $code = (string)$e->getCode();
+          $msgLow = strtolower($e->getMessage());
+          if (($code === '23000' || strpos($msgLow, 'duplicate entry') !== false) && strpos($msgLow, 'foreign key') === false) {
+            $retryCount++;
+            $finalNoRawat = '';
+            $finalNoReg = '';
+            usleep(100000);
+            continue;
+          }
+          $lastError = $e->getMessage();
+          break;
+        }
+      }
+    } finally {
+      KuotaDokterService::releaseLock($pdo, $lockKey);
+    }
+
+    if ($saved) {
       try {
         KuotaDokterService::syncStagingPasienBaruByOfficialRm(
-          $pdoOd,
-          (string)($_POST['no_rkm_medis'] ?? ''),
+          $pdo,
+          $noRm,
           '',
           '',
           (string)$this->core->getUserInfo('username', null, true),
@@ -681,22 +946,29 @@ class Admin extends AdminModule
         );
       } catch (\Throwable $eStg) {
       }
-      KuotaDokterService::logPendaftaran($pdoOd, [
-        'tanggal_periksa' => (string)($_POST['tgl_registrasi'] ?? date('Y-m-d')),
-        'no_rawat'        => (string)($_POST['no_rawat'] ?? ''),
-        'no_rkm_medis'    => (string)($_POST['no_rkm_medis'] ?? ''),
-        'kd_poli'         => (string)$targetOdPoli,
-        'kd_dokter'       => (string)($_POST['kd_dokter'] ?? ''),
-        'sumber'          => ($targetOdPoli === $this->oral_diagnostic_integrasi ? 'Loket OD Integrasi (Coass)' : 'Loket Oral Diagnostic'),
-        'username'        => (string)$this->core->getUserInfo('username', null, true),
-        'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+      try {
+        KuotaDokterService::logPendaftaran($pdo, [
+          'tanggal_periksa' => $tglReg,
+          'no_rawat'        => $finalNoRawat,
+          'no_rkm_medis'    => $noRm,
+          'kd_poli'         => (string)$targetOdPoli,
+          'kd_dokter'       => $kdDokter,
+          'sumber'          => ($targetOdPoli === $this->oral_diagnostic_integrasi ? 'Loket OD Integrasi (Coass)' : 'Loket Oral Diagnostic'),
+          'username'        => (string)$this->core->getUserInfo('username', null, true),
+          'nama_user'       => (string)$this->core->getUserInfo('fullname', null, true),
+        ]);
+      } catch (\Throwable $eLog) {
+      }
+      echo json_encode([
+        'status'   => 'success',
+        'no_rawat' => $finalNoRawat,
+        'no_reg'   => $finalNoReg,
       ]);
-      $data['status'] = 'success';
-      echo json_encode(htmlspecialchars_array($data));
     } else {
-      $data['status'] = 'error';
-      $data['msg'] = htmlspecialchars($query->errorInfo()['2'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-      echo json_encode(htmlspecialchars_array($data));
+      echo json_encode([
+        'status' => 'error',
+        'msg'    => htmlspecialchars($lastError ?: 'Gagal menyimpan data pendaftaran Oral Diagnostic.', ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'),
+      ]);
     }
 
     exit();
@@ -1212,11 +1484,7 @@ class Admin extends AdminModule
 
   private function _generateNextNoRawat($tgl_registrasi)
   {
-    $tgl = !empty($tgl_registrasi) ? $tgl_registrasi : date('Y-m-d');
-    $urut = $this->db('reg_periksa')
-      ->where('tgl_registrasi', $tgl)
-      ->nextRightNumber('no_rawat', 6);
-    return date('Y/m/d', strtotime($tgl)) . '/' . sprintf('%06d', $urut);
+    return $this->_generateNextOdNoRawat($this->db()->pdo(), (string)$tgl_registrasi);
   }
 
   private function _extractLinkedTargetNoRawat($rujukanRow): string
@@ -1328,10 +1596,19 @@ class Admin extends AdminModule
       }
     }
 
+    $nmPoliRsDefault = '';
+    try {
+      $pRowDef = $this->db('poliklinik')->where('kd_poli', $mappedPolis[0])->oneArray();
+      if ($pRowDef && !empty($pRowDef['nm_poli'])) {
+        $nmPoliRsDefault = trim((string)$pRowDef['nm_poli']);
+      }
+    } catch (\Throwable $e) {
+    }
+
     $out['locked'] = true;
     $out['no_sep'] = trim((string)$sep['no_sep']);
     $out['kd_poli_bpjs'] = $sepPoliBpjs;
-    $out['nm_poli_bpjs'] = $nmPoliDisplay !== '' ? $nmPoliDisplay : $sepPoliBpjs;
+    $out['nm_poli_bpjs'] = $nmPoliRsDefault !== '' ? $nmPoliRsDefault : ($nmPoliDisplay !== '' ? $nmPoliDisplay : $sepPoliBpjs);
     $out['kd_poli_rs_list'] = $mappedPolis;
     $out['kd_poli_rs_default'] = $mappedPolis[0];
     $out['kd_dokter_rs_default'] = $kdDokterRsDefault;
@@ -1376,6 +1653,31 @@ class Admin extends AdminModule
 
     if (!empty($no_rawat) && !empty($kd_poli)) {
       $pdo = $this->db()->pdo();
+
+      // Pastikan kode poli & dokter yang diterima adalah kode master SIMRS (bukan kode BPJS)
+      if (!$this->db('poliklinik')->where('kd_poli', $kd_poli)->oneArray()) {
+        try {
+          $mpFix = $this->db('maping_poli_bpjs')->where('kd_poli_bpjs', $kd_poli)->toArray();
+          foreach ($mpFix as $mpr) {
+            $kRs = trim((string)($mpr['kd_poli_rs'] ?? ''));
+            if ($kRs !== '' && !$this->_isOdPoli($kRs) && $this->db('poliklinik')->where('kd_poli', $kRs)->oneArray()) {
+              $kd_poli = $kRs;
+              break;
+            }
+          }
+        } catch (\Throwable $eMpFix) {
+        }
+      }
+      if ($kd_dokter !== '' && !$this->db('dokter')->where('kd_dokter', $kd_dokter)->oneArray()) {
+        try {
+          $mdFix = $this->db('maping_dokter_dpjpvclaim')->where('kd_dokter_bpjs', $kd_dokter)->oneArray();
+          if ($mdFix && !empty($mdFix['kd_dokter']) && $this->db('dokter')->where('kd_dokter', $mdFix['kd_dokter'])->oneArray()) {
+            $kd_dokter = trim((string)$mdFix['kd_dokter']);
+          }
+        } catch (\Throwable $eMdFix) {
+        }
+      }
+
       $curr_preview = $this->db('reg_periksa')->where('no_rawat', $no_rawat)->oneArray();
       if (!$curr_preview) {
         header('Content-Type: application/json');
@@ -1634,8 +1936,29 @@ class Admin extends AdminModule
 
           $insertedTarget = false;
           $newNoRawat = '';
-          for ($attempt = 0; $attempt < 5; $attempt++) {
-            $newNoRawat = $this->_generateNextNoRawat($tglReg);
+          $lastInsErr = '';
+          $sttsDaftarSafe = trim((string)($curr_reg['stts_daftar'] ?? 'Lama'));
+          if (!in_array($sttsDaftarSafe, ['-', 'Lama', 'Baru'], true)) {
+            $sttsDaftarSafe = 'Lama';
+          }
+          $sttsUmurSafe = trim((string)($curr_reg['sttsumur'] ?? 'Th'));
+          if (!in_array($sttsUmurSafe, ['Th', 'Bl', 'Hr'], true)) {
+            $sttsUmurSafe = 'Th';
+          }
+          $tsTgl = strtotime($tglReg);
+          $nrPrefix = date('Y/m/d', $tsTgl !== false ? $tsTgl : time()) . '/';
+          $lastAttemptNum = 0;
+
+          for ($attempt = 0; $attempt < 10; $attempt++) {
+            $candNr = $this->_generateNextNoRawat($tglReg);
+            $candSuffix = (strpos($candNr, $nrPrefix) === 0) ? substr($candNr, strlen($nrPrefix)) : '';
+            $candNum = ctype_digit($candSuffix) ? (int)$candSuffix : 1;
+            if ($candNum <= $lastAttemptNum) {
+              $candNum = $lastAttemptNum + 1;
+            }
+            $lastAttemptNum = $candNum;
+            $newNoRawat = $nrPrefix . sprintf('%06d', $candNum);
+
             try {
               $savedNew = $this->db('reg_periksa')->save([
                 'no_reg'        => $targetNoReg,
@@ -1650,11 +1973,11 @@ class Admin extends AdminModule
                 'hubunganpj'    => (string)($curr_reg['hubunganpj'] ?? '-'),
                 'biaya_reg'     => 0,
                 'stts'          => 'Belum',
-                'stts_daftar'   => (string)($curr_reg['stts_daftar'] ?? 'Lama'),
+                'stts_daftar'   => $sttsDaftarSafe,
                 'status_lanjut' => 'Ralan',
                 'kd_pj'         => (string)($curr_reg['kd_pj'] ?? ''),
-                'umurdaftar'    => (string)($curr_reg['umurdaftar'] ?? '0'),
-                'sttsumur'      => (string)($curr_reg['sttsumur'] ?? 'Th'),
+                'umurdaftar'    => (int)($curr_reg['umurdaftar'] ?? 0),
+                'sttsumur'      => $sttsUmurSafe,
                 'status_bayar'  => 'Belum Bayar',
                 'status_poli'   => 'Lama',
               ]);
@@ -1663,7 +1986,14 @@ class Admin extends AdminModule
                 break;
               }
             } catch (\Throwable $eIns) {
-              if ((string)$eIns->getCode() === '23000') {
+              $lastInsErr = $eIns->getMessage();
+              $errLow = strtolower($lastInsErr);
+              $isDupKey = (
+                ((string)$eIns->getCode() === '23000' && strpos($errLow, 'foreign key') === false)
+                || strpos($errLow, 'duplicate entry') !== false
+                || strpos($errLow, 'unique constraint') !== false
+              );
+              if ($isDupKey) {
                 usleep(50000);
                 continue;
               }
@@ -1671,7 +2001,7 @@ class Admin extends AdminModule
             }
           }
           if (!$insertedTarget || $newNoRawat === '') {
-            throw new \RuntimeException('Gagal membuat nomor rawat baru untuk poli tujuan.');
+            throw new \RuntimeException('Gagal membuat nomor rawat baru untuk poli tujuan.' . ($lastInsErr !== '' ? ' Detail: ' . $lastInsErr : ''));
           }
           $targetNoRawat = $newNoRawat;
 
@@ -2656,41 +2986,17 @@ class Admin extends AdminModule
 
   public function postMaxid()
   {
-    if (isset($_POST['tgl_registrasi'])) {
-      $tgl_registrasi = $_POST['tgl_registrasi'];
-    } else {
-      $tgl_registrasi = date('Y-m-d');
-    }
-    $urut = $this->db('reg_periksa')
-      ->where('tgl_registrasi', $tgl_registrasi)
-      ->nextRightNumber('no_rawat', 6);
-
-    $next_no_rawat =
-      date('Y/m/d', strtotime($tgl_registrasi)) .
-      '/' .
-      sprintf('%06d', $urut);
-
-    echo $next_no_rawat;
-
+    $tgl_registrasi = !empty($_POST['tgl_registrasi']) ? (string)$_POST['tgl_registrasi'] : date('Y-m-d');
+    echo $this->_generateNextOdNoRawat($this->db()->pdo(), $tgl_registrasi);
     exit();
   }
 
   public function postMaxAntrian()
   {
     $this->_ensureOdIntegrasiPoli();
-    if (isset($_POST['tgl_registrasi'])) {
-      $tgl_registrasi = $_POST['tgl_registrasi'];
-    } else {
-      $tgl_registrasi = date('Y-m-d');
-    }
+    $tgl_registrasi = !empty($_POST['tgl_registrasi']) ? (string)$_POST['tgl_registrasi'] : date('Y-m-d');
     $targetOdPoli = $this->_enforceOdUnitAccess($_POST['kd_poli'] ?? '', false);
-
-    $urut = $this->db('reg_periksa')
-      ->where('kd_poli', $targetOdPoli)
-      ->where('tgl_registrasi', $tgl_registrasi)
-      ->nextRightNumber('no_reg', 3);
-
-    echo sprintf('%03d', $urut);
+    echo $this->_generateNextOdNoReg($this->db()->pdo(), $targetOdPoli, $tgl_registrasi);
     exit();
   }
 

@@ -173,35 +173,36 @@ $("#form").on("click", "#simpan", function(event){
   var btnSimpan = $(this);
   if (btnSimpan.prop('disabled')) return false;
 
-  var no_rawat = $('input:text[name=no_rawat]').val();
-  var no_reg = $('input:text[name=no_reg]').val();
-  var tgl_registrasi = $('#tgl_registrasi').val();
-  var jam_reg = $('#jam_reg').val();
-  var no_rkm_medis = $('input:text[name=no_rkm_medis]').val();
-  var kd_poli = $('#od_kd_poli').val() || $('select[name=kd_poli]').val() || getActiveUnitOd();
+  var $regForm = btnSimpan.closest('.rsgm-reg-form');
+  if (!$regForm.length) $regForm = $('#form');
+
+  var $noRawatEl = $regForm.find('#no_rawat');
+  var no_rawat = ($noRawatEl.val() || '').trim();
+  var no_reg = ($regForm.find('#no_reg').val() || '').trim();
+  var tgl_registrasi = ($regForm.find('#tgl_registrasi').val() || '').trim();
+  var jam_reg = ($regForm.find('#jam_reg').val() || '').trim();
+  var no_rkm_medis = ($regForm.find('input:text[name=no_rkm_medis]').val() || '').trim();
+  var kd_poli = $regForm.find('#od_kd_poli').val() || $regForm.find('select[name=kd_poli]').val() || getActiveUnitOd();
   if (kd_poli === 'ALL') kd_poli = 'OD';
-  var kd_dokter = $('select[name=kd_dokter]').val();
-  var kd_pj = $('select[name=kd_pj]').val();
-  var stts_daftar = $('input:hidden[name=stts_daftar]').val();
+  var kd_dokter = $regForm.find('select[name=kd_dokter]').val() || '';
+  var kd_pj = $regForm.find('select[name=kd_pj]').val() || '';
+  var stts_daftar = $regForm.find('input:hidden[name=stts_daftar]').val() || '';
+  var is_edit = $noRawatEl.prop('disabled') ? '1' : '0';
 
   var url = baseURL + '/oral_diagnostic/save?t=' + mlite.token;
 
-  if(no_rawat == '') {
-    alert('Nomor rawat masih kosong!')
-    return false;
-  }
-
-  if(no_reg == '') {
-    alert('Nomor antrian masih kosong!')
-    return false;
-  }
-
   if(no_rkm_medis == '') {
-    alert('Data pasien rawat masih kosong! Silahkan pilih pasien.')
-  } else {
-    var origHtml = btnSimpan.html();
-    btnSimpan.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
-    $.post(url,{
+    alert('Data pasien rawat masih kosong! Silahkan pilih pasien.');
+    return false;
+  }
+
+  var origHtml = btnSimpan.html();
+  btnSimpan.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
+  $.ajax({
+    url: url,
+    method: 'POST',
+    dataType: 'json',
+    data: {
       no_rawat: no_rawat,
       no_reg: no_reg,
       tgl_registrasi: tgl_registrasi,
@@ -210,39 +211,57 @@ $("#form").on("click", "#simpan", function(event){
       kd_poli: kd_poli,
       kd_dokter: kd_dokter,
       kd_pj: kd_pj,
-      stts_daftar: stts_daftar
-    },function(data) {
-      console.log(data);
-    }, 'json').done(function(data){
-      if(data.status == 'success') {
-        if(typeof ws != 'undefined' && typeof ws.readyState != 'undefined' && ws.readyState == 1){
-          let payload = {
-              'action' : 'simpan',
-              'modul' : 'oral_diagnostic'
-          }
-          ws.send(JSON.stringify(payload));
-          console.log(payload);
-        } else {
-          reloadOdDisplayByActiveUnit('');
+      stts_daftar: stts_daftar,
+      is_edit: is_edit
+    }
+  }).done(function(data){
+    if(data && data.status == 'success') {
+      if(typeof ws != 'undefined' && typeof ws.readyState != 'undefined' && ws.readyState == 1){
+        let payload = {
+            'action' : 'simpan',
+            'modul' : 'oral_diagnostic'
         }
-        bersih();
-        $("#status_pendaftaran").hide();
-        $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
-        "Data pendaftaran oral diagnostic telah disimpan!"+
-        "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
-        "</div>").show();
+        ws.send(JSON.stringify(payload));
+        console.log(payload);
+      } else {
+        reloadOdDisplayByActiveUnit('');
       }
-      if(data.status == 'error') {
-        $('#notif').html("<div class=\"alert alert-danger alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
-        "Gagal menyimpan data pendaftaran oral diagnostic!<br>"+
-        data.msg+
-        "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
-        "</div>").show();
+      bersih();
+      $("#status_pendaftaran").hide();
+      $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+      "Data pendaftaran oral diagnostic telah disimpan!"+
+      (data.no_rawat ? " (No. Rawat: <strong>" + $('<div>').text(data.no_rawat).html() + "</strong>)" : "") +
+      "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+      "</div>").show();
+    } else {
+      var errMsg = (data && (data.msg || data.message)) ? (data.msg || data.message) : 'Terjadi kesalahan saat menyimpan pendaftaran Oral Diagnostic.';
+      $('#notif').html("<div class=\"alert alert-danger alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+      "Gagal menyimpan data pendaftaran oral diagnostic!<br>"+
+      errMsg+
+      "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+      "</div>").show();
+    }
+  }).fail(function(xhr){
+    var errMsg = 'Terjadi gangguan saat menyimpan data pendaftaran (HTTP ' + (xhr.status || '0') + ').';
+    try {
+      var parsed = JSON.parse(xhr.responseText || '{}');
+      if (parsed && (parsed.msg || parsed.message)) {
+        errMsg = parsed.msg || parsed.message;
       }
-    }).always(function(){
-      btnSimpan.prop('disabled', false).html(origHtml);
-    });
-  }
+    } catch (e) {
+      if (xhr.responseText) {
+        var plain = $('<div>').html(xhr.responseText).text().replace(/\s+/g, ' ').trim();
+        if (plain) errMsg += ' ' + plain.substring(0, 220);
+      }
+    }
+    $('#notif').html("<div class=\"alert alert-danger alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+    "Gagal menyimpan data pendaftaran oral diagnostic!<br>"+
+    $('<div>').text(errMsg).html()+
+    "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+    "</div>").show();
+  }).always(function(){
+    btnSimpan.prop('disabled', false).html(origHtml);
+  });
 });
 
 $("#display").on("click",".antrian", function(event){
@@ -1567,16 +1586,20 @@ $("#rincian").on("click",".hapus_permintaan_rad", function(event){
 });
 
 function bersih(){
-  $('input:text[name=no_rawat]').val("");
+  $('input:text[name=no_rawat]').val("").prop("disabled", false);
   $('input:text[name=no_rkm_medis]').val("");
   $('input:text[name=nm_pasien]').val("");
+  $('input:text[name=pasien]').val("");
   $('input:text[name=tgl_perawatan]').val("{?=date('Y-m-d')?}");
   $('input:text[name=tgl_registrasi]').val("{?=date('Y-m-d')?}");
   $('input:text[name=tgl_lahir]').val("");
+  $('input:text[name=jk]').val("");
   $('input:text[name=jenis_kelamin]').val("");
   $('input:text[name=alamat]').val("");
+  $('input:text[name=no_tlp]').val("");
   $('input:text[name=telepon]').val("");
   $('input:text[name=pekerjaan]').val("");
+  $('#stts_daftar').html("").hide();
   $('input:text[name=layanan]').val("");
   $('input:text[name=radiologi]').val("");
   $('textarea[name=informasi_tambahan]').val("");
@@ -1589,7 +1612,7 @@ function bersih(){
   $('input:text[name=potongan]').attr("disabled", true);
   $('input:text[name=harga_jual]').val("");
   $('input:text[name=total]').val("");
-  $('input:text[name=no_reg]').val("");
+  $('input:text[name=no_reg]').val("").prop("disabled", false);
 }
 
 $(document).click(function (event) {

@@ -959,7 +959,9 @@
       if (sepKdPoliList.length === 1) {
         $('#kd_poli').prop('disabled', true);
       }
-      var defaultDokter = curDokterRujukan || sepKdDokterRs;
+      var defaultDokter = (curDokterRujukan && $('#kd_dokter option[value="' + curDokterRujukan.replace(/"/g, '\\"') + '"]').length)
+        ? curDokterRujukan
+        : sepKdDokterRs;
       if (defaultDokter) {
         $('#kd_dokter').val(defaultDokter);
       }

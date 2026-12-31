@@ -98,37 +98,64 @@ $("#form").on("change", "select[name=kd_pj], select[name=kd_poli], select[name=k
 });
 
 $("#form").on("click", "#simpan", function(event){
+  event.preventDefault();
+  var btnSimpan = $(this);
+  if (btnSimpan.prop('disabled')) return false;
+
   var baseURL = mlite.url + '/' + mlite.admin;
-  var no_rawat = $('input:text[name=no_rawat]').val();
-  var no_reg = $('input:text[name=no_reg]').val();
-  var tgl_registrasi = $('#tgl_registrasi').val();
-  var jam_reg = $('#jam_reg').val();
-  var no_rkm_medis = $('input:text[name=no_rkm_medis]').val();
-  var kd_poli = $('select[name=kd_poli]').val();
-  var kd_dokter = $('select[name=kd_dokter]').val();
-  var kd_pj = $('select[name=kd_pj]').val();
-  var stts_daftar = $('input:hidden[name=stts_daftar]').val();
+  var $regForm = btnSimpan.closest('.rsgm-reg-form');
+  if (!$regForm.length) $regForm = $('#form');
+
+  var $noRawatEl = $regForm.find('#no_rawat');
+  var no_rawat = ($noRawatEl.val() || '').trim();
+  var no_reg = ($regForm.find('#no_reg').val() || '').trim();
+  var tgl_registrasi = ($regForm.find('#tgl_registrasi').val() || '').trim();
+  var jam_reg = ($regForm.find('#jam_reg').val() || '').trim();
+  var no_rkm_medis = ($regForm.find('input:text[name=no_rkm_medis]').val() || '').trim();
+  var kd_poli = ($regForm.find('select[name=kd_poli]').val() || '').trim();
+  var kd_dokter = ($regForm.find('select[name=kd_dokter]').val() || '').trim();
+  var kd_pj = ($regForm.find('select[name=kd_pj]').val() || '').trim();
+  var stts_daftar = ($regForm.find('input:hidden[name=stts_daftar]').val() || '').trim();
+  var is_edit = $noRawatEl.prop('disabled') ? '1' : '0';
 
   var url = baseURL + '/rawat_jalan/save?t=' + mlite.token;
 
   function kirimPendaftaran(overrideKuota, overrideAlasan) {
-    $.post(url,{
-      no_rawat: no_rawat,
-      no_reg: no_reg,
-      tgl_registrasi: tgl_registrasi,
-      jam_reg: jam_reg,
-      no_rkm_medis: no_rkm_medis,
-      kd_poli: kd_poli,
-      kd_dokter: kd_dokter,
-      kd_pj: kd_pj,
-      stts_daftar: stts_daftar,
-      override_kuota: overrideKuota || '',
-      override_alasan: overrideAlasan || ''
-    },function(data) {
-      console.log(data);
-      data = JSON.parse(data);
-      var audio = new Audio('{?=url()?}/assets/sound/' + data.status + '.mp3');
-      audio.play();
+    var origHtml = btnSimpan.html();
+    btnSimpan.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> Menyimpan...');
+    $.ajax({
+      url: url,
+      method: 'POST',
+      dataType: 'json',
+      data: {
+        no_rawat: no_rawat,
+        no_reg: no_reg,
+        tgl_registrasi: tgl_registrasi,
+        jam_reg: jam_reg,
+        no_rkm_medis: no_rkm_medis,
+        kd_poli: kd_poli,
+        kd_dokter: kd_dokter,
+        kd_pj: kd_pj,
+        stts_daftar: stts_daftar,
+        is_edit: is_edit,
+        override_kuota: overrideKuota || '',
+        override_alasan: overrideAlasan || ''
+      }
+    }).done(function(raw) {
+      var data = raw;
+      if (typeof raw === 'string') {
+        try { data = JSON.parse(raw); } catch (e) { data = { status: 'error', msg: 'Respon server tidak valid.' }; }
+      }
+      if (!data || typeof data !== 'object') {
+        data = { status: 'error', msg: 'Respon server kosong.' };
+      }
+      try {
+        if (data.status === 'success' || data.status === 'error') {
+          var audio = new Audio('{?=url()?}/assets/sound/' + data.status + '.mp3');
+          var p = audio.play();
+          if (p && typeof p.catch === 'function') p.catch(function(){});
+        }
+      } catch (eAud) {}
       if(data.status == 'success') {
         if(typeof ws != 'undefined' && typeof ws.readyState != 'undefined' && ws.readyState == 1){
           let payload = {
@@ -144,10 +171,10 @@ $("#form").on("click", "#simpan", function(event){
         $("#status_pendaftaran").hide();
         $('#notif').html("<div class=\"alert alert-success alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
         "Data pendaftaran rawat jalan telah disimpan!"+
+        (data.no_rawat ? " (No. Rawat: <strong>" + $('<div>').text(data.no_rawat).html() + "</strong>)" : "") +
         "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
         "</div>").show();
-      }
-      if(data.status == 'error') {
+      } else {
         if (data.code == 'QUOTA_FULL' && data.can_override) {
           bootbox.dialog({
             title: '<i class="fa fa-ban text-danger"></i> Kuota Dokter Penuh',
@@ -172,33 +199,49 @@ $("#form").on("click", "#simpan", function(event){
               }
             }
           });
-        } else if (data.code == 'QUOTA_FULL' || data.code == 'OVERRIDE_FORBIDDEN') {
-          bootbox.alert('<div class="alert alert-danger" style="margin-bottom:0;">' + (data.msg || 'Kuota dokter penuh.') + '<br><small class="text-muted">Untuk kasus Cito/Darurat, hanya Admin atau Dokter/Medis yang berwenang melakukan Override.</small></div>');
+        } else if (data.code == 'QUOTA_FULL' || data.code == 'OVERRIDE_FORBIDDEN' || data.code == 'DOKTER_CUTI') {
+          bootbox.alert('<div class="alert alert-danger" style="margin-bottom:0;">' + (data.msg || 'Pendaftaran tidak dapat dilanjutkan.') + '</div>');
         }
         $('#notif').html("<div class=\"alert alert-danger alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
         "Gagal menyimpan data pendaftaran rawat jalan!<br>"+
-        data.msg+
+        (data.msg || data.message || 'Terjadi kesalahan saat menyimpan data.')+
         "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
         "</div>").show();
       }
+    }).fail(function(xhr) {
+      var errMsg = 'Terjadi gangguan saat menyimpan data pendaftaran (HTTP ' + (xhr.status || '0') + ').';
+      try {
+        var parsed = JSON.parse(xhr.responseText || '{}');
+        if (parsed && (parsed.msg || parsed.message)) {
+          errMsg = parsed.msg || parsed.message;
+        }
+      } catch (e) {
+        if (xhr.responseText) {
+          var plain = $('<div>').html(xhr.responseText).text().replace(/\s+/g, ' ').trim();
+          if (plain) errMsg += ' ' + plain.substring(0, 220);
+        }
+      }
+      $('#notif').html("<div class=\"alert alert-danger alert-dismissible fade in\" role=\"alert\" style=\"border-radius:0px;margin-top:-15px;\">"+
+      "Gagal menyimpan data pendaftaran rawat jalan!<br>"+
+      $('<div>').text(errMsg).html()+
+      "<button type=\"button\" class=\"close\" data-dismiss=\"alert\" aria-label=\"Close\">&times;</button>"+
+      "</div>").show();
+    }).always(function() {
+      btnSimpan.prop('disabled', false).html(origHtml);
     });
   }
 
-  if(no_rawat == '') {
-    alert('Nomor rawat masih kosong!')
-  }
-  else if(no_reg == '') {
-    alert('Nomor antrian masih kosong!')
-  }
-  else if(no_rkm_medis == '') {
-    alert('Data pasien rawat masih kosong! Silahkan pilih pasien.')
-  }
-  else if(!(stts_daftar == 'Baru' || stts_daftar == 'Lama')) {
-    bootbox.alert("Ada tagihan belum diselesaikan. Silahkan hubungi kasir atau admin!");
+  if(no_rkm_medis == '') {
+    alert('Data pasien rawat masih kosong! Silahkan pilih pasien.');
+  } else if(!kd_poli || kd_poli === '-') {
+    alert('Silahkan pilih Poliklinik terlebih dahulu.');
+  } else if(!kd_dokter || kd_dokter === '-') {
+    alert('Silahkan pilih Dokter terlebih dahulu.');
+  } else if(stts_daftar !== '' && stts_daftar !== 'Baru' && stts_daftar !== 'Lama' && stts_daftar !== '-') {
+    bootbox.alert(stts_daftar.indexOf('Transaksi tanggal') === 0 ? (stts_daftar + '. Silahkan hubungi kasir atau admin!') : 'Ada tagihan belum diselesaikan. Silahkan hubungi kasir atau admin!');
   } else {
     kirimPendaftaran('', '');
   }
-  event.preventDefault();
 });
 
 
@@ -1492,16 +1535,20 @@ $("#form_kontrol").on("click", "#simpan_kontrol_bpjs", function(event){
 });
 
 function bersih(){
-  $('input:text[name=no_rawat]').val("");
+  $('input:text[name=no_rawat]').val("").prop("disabled", false);
   $('input:text[name=no_rkm_medis]').val("");
   $('input:text[name=nm_pasien]').val("");
+  $('input:text[name=pasien]').val("");
   $('input:text[name=tgl_perawatan]').val("{?=date('Y-m-d')?}");
   $('input:text[name=tgl_registrasi]').val("{?=date('Y-m-d')?}");
   $('input:text[name=tgl_lahir]').val("");
+  $('input:text[name=jk]').val("");
   $('input:text[name=jenis_kelamin]').val("");
   $('input:text[name=alamat]').val("");
+  $('input:text[name=no_tlp]').val("");
   $('input:text[name=telepon]').val("");
   $('input:text[name=pekerjaan]').val("");
+  $('#stts_daftar').html("").hide();
   $('input:text[name=layanan]').val("");
   $('input:text[name=obat]').val("");
   $('input:text[name=nama_jenis]').val("");
@@ -1509,7 +1556,7 @@ function bersih(){
   $('input:text[name=potongan]').attr("disabled", true);
   $('input:text[name=harga_jual]').val("");
   $('input:text[name=total]').val("");
-  $('input:text[name=no_reg]').val("");
+  $('input:text[name=no_reg]').val("").prop("disabled", false);
 }
 
 $(document).click(function (event) {

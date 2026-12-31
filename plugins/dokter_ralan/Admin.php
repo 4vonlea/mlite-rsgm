@@ -1692,9 +1692,41 @@ class Admin extends AdminModule
           $source_info .= " oleh " . $nama;
         }
       } else {
-        // 2. Belum ada record hari itu
-        if ($status_poli == 'Lama') {
-          // Pasien lama -> ambil data terakhir dari kunjungan sebelumnya
+        // 1B. Belum ada record pada no_rawat ini -> cek pemeriksaan hari ini dari no_rawat lain (terutama Oral Diagnosa OD/ODI)
+        $tglRegVisit = !empty($reg['tgl_registrasi']) ? (string)$reg['tgl_registrasi'] : date('Y-m-d');
+        $todayOther = null;
+        try {
+          $sqlTodayOd = "SELECT p.tensi, p.suhu_tubuh, p.nadi, p.respirasi, p.tinggi, p.berat, p.kesadaran, p.spo2, p.gcs, p.alergi, p.lingkar_perut, p.keluhan, p.pemeriksaan, p.penilaian, p.rtl, p.tgl_perawatan, p.jam_rawat, p.no_rawat, p.nip, r.kd_poli
+                         FROM pemeriksaan_ralan p
+                         INNER JOIN reg_periksa r ON p.no_rawat = r.no_rawat
+                         WHERE r.no_rkm_medis = ?
+                           AND p.no_rawat != ?
+                           AND (r.tgl_registrasi = ? OR p.tgl_perawatan = ?)
+                         ORDER BY CASE WHEN r.kd_poli IN ('OD', 'ODI') THEN 0 ELSE 1 END ASC,
+                                  p.tgl_perawatan DESC, p.jam_rawat DESC
+                         LIMIT 1";
+          $stTodayOd = $this->db()->pdo()->prepare($sqlTodayOd);
+          $stTodayOd->execute([$no_rkm_medis, $no_rawat, $tglRegVisit, $tglRegVisit]);
+          $todayOther = $stTodayOd->fetch(\PDO::FETCH_ASSOC) ?: null;
+        } catch (\Throwable $eTodayOd) {
+          $todayOther = null;
+        }
+
+        if (!empty($todayOther)) {
+          $data = $mapPemeriksaan($todayOther);
+          $isFromOd = in_array(strtoupper(trim((string)($todayOther['kd_poli'] ?? ''))), ['OD', 'ODI'], true);
+          $source = $isFromOd ? 'today_od' : 'today_other';
+          $tgl = date('d/m/Y', strtotime($todayOther['tgl_perawatan']));
+          $jam = $todayOther['jam_rawat'] ?? '';
+          $nama = $namaPegawai($todayOther['nip'] ?? '');
+          $source_info = $isFromOd
+            ? ("Data diambil dari pemeriksaan Oral Diagnosa hari ini (" . trim($tgl . ' ' . $jam) . ")")
+            : ("Data diambil dari pemeriksaan hari ini (" . trim($tgl . ' ' . $jam) . ")");
+          if (!empty($nama)) {
+            $source_info .= " oleh " . $nama;
+          }
+        } elseif ($status_poli == 'Lama') {
+          // 2. Belum ada pemeriksaan hari ini -> pasien lama ambil data terakhir dari kunjungan sebelumnya
           $sql = "SELECT p.tensi, p.suhu_tubuh, p.nadi, p.respirasi, p.tinggi, p.berat, p.kesadaran, p.spo2, p.gcs, p.alergi, p.lingkar_perut, p.keluhan, p.pemeriksaan, p.penilaian, p.rtl, p.tgl_perawatan, p.jam_rawat, p.no_rawat, p.nip
                   FROM pemeriksaan_ralan p
                   INNER JOIN reg_periksa r ON p.no_rawat = r.no_rawat
