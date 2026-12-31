@@ -455,7 +455,7 @@ class CetakSignService
                 'doc_title' => 'RM.BMI 1 - Persetujuan Tindakan Anestesi Lokal',
                 'table' => 'rm_bmi1_persetujuan_anestesi_lokal',
                 'pk_col' => 'id',
-                'auto_stamp' => true,
+                'auto_stamp' => false,
                 'slots' => [
                     'dokter' => ['kind' => 'tte', 'label' => 'TTE Dokter Pelaksana', 'ref_type' => 'bmi1_dokter', 'signer_role' => 'Dokter Pelaksana'],
                     'saksi_rs' => ['kind' => 'tte', 'label' => 'TTE Saksi 2 (RSGM)', 'ref_type' => 'bmi1_saksi_rs', 'signer_role' => 'Saksi 2 RSGM'],
@@ -1047,7 +1047,7 @@ class CetakSignService
         $base = defined('BASE_DIR') ? BASE_DIR : dirname(__DIR__, 2);
         $dir = rtrim($base, '/\\') . '/uploads/ttd_rme';
         if (!is_dir($dir)) {
-            @mkdir($dir, 0750, true);
+            @mkdir($dir, 0775, true);
         }
         $htaccess = $dir . '/.htaccess';
         if (is_dir($dir) && !is_file($htaccess)) {
@@ -1488,9 +1488,12 @@ class CetakSignService
             $hash = hash('sha256', $rawPng . '|' . $refType . '|' . $refId . '|' . bin2hex(random_bytes(8)));
             $filename = 'canvas_' . substr($hash, 0, 24) . '.png';
             $dir = self::getCanvasStorageDir();
+            if (!is_dir($dir) || !is_writable($dir)) {
+                throw new \RuntimeException('Direktori penyimpanan tanda tangan (uploads/ttd_rme) belum dapat ditulisi server. Hubungi administrator IT.');
+            }
             $targetPath = $dir . DIRECTORY_SEPARATOR . $filename;
             if (@file_put_contents($targetPath, $rawPng) === false) {
-                throw new \RuntimeException('Gagal menyimpan berkas tanda tangan pasien ke server.');
+                throw new \RuntimeException('Gagal menyimpan berkas tanda tangan pasien ke server (uploads/ttd_rme).');
             }
             @chmod($targetPath, 0640);
 
@@ -1955,16 +1958,31 @@ class CetakSignService
     fd.append('no_rawat', cfg.no_rawat || '');
     fd.append('passphrase', pwd);
 
-    fetch(cfg.tte_url, { method: 'POST', body: fd, credentials: 'same-origin' })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
+    fetch(cfg.tte_url, {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+    })
+      .then(function(r) {
+        return r.text().then(function(txt) {
+          var parsed = null;
+          try { parsed = JSON.parse(txt); } catch (e) {}
+          return { ok: r.ok, status: r.status, data: parsed };
+        });
+      })
+      .then(function(out) {
+        var res = out.data;
         tteBusy = false;
         tteSubmitBtn.disabled = false;
         tteSubmitBtn.textContent = 'Verifikasi & Bubuhkan TTE';
         if (res && res.status === 'success') {
           if (cfg.reload_url) { window.location.href = cfg.reload_url; } else { window.location.reload(); }
+        } else if (out.status === 401 || (res && res.status === 'idle_locked')) {
+          tteErr.textContent = (res && res.message) ? res.message : 'Sesi login telah berakhir/terkunci. Silakan login kembali.';
+          tteErr.style.display = 'block';
         } else {
-          tteErr.textContent = (res && res.message) ? res.message : 'Verifikasi TTE gagal.';
+          tteErr.textContent = (res && res.message) ? res.message : ('Verifikasi TTE gagal (HTTP ' + out.status + ').');
           tteErr.style.display = 'block';
           tteInput.focus();
           tteInput.select();
@@ -2050,7 +2068,7 @@ class CetakSignService
 
   function setupCanvas() {
     var rect = canvas.getBoundingClientRect();
-    var ratio = Math.max(window.devicePixelRatio || 1, 1);
+    var ratio = Math.min(Math.max(window.devicePixelRatio || 1, 1), 2);
     var w = rect.width || (window.innerWidth - 44);
     var h = rect.height || (window.innerHeight - 170);
     canvas.width = Math.floor(w * ratio);
@@ -2140,15 +2158,30 @@ class CetakSignService
     fd.append('no_rawat', cfg.no_rawat || '');
     fd.append('signature_data', canvas.toDataURL('image/png'));
 
-    fetch(cfg.canvas_url, { method: 'POST', body: fd, credentials: 'same-origin' })
-      .then(function(r) { return r.json(); })
-      .then(function(res) {
+    fetch(cfg.canvas_url, {
+      method: 'POST',
+      body: fd,
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+    })
+      .then(function(r) {
+        return r.text().then(function(txt) {
+          var parsed = null;
+          try { parsed = JSON.parse(txt); } catch (e) {}
+          return { ok: r.ok, status: r.status, data: parsed };
+        });
+      })
+      .then(function(out) {
+        var res = out.data;
         cvSaveBtn.disabled = false;
         cvSaveBtn.textContent = 'Simpan Tanda Tangan';
         if (res && res.status === 'success') {
           if (cfg.reload_url) { window.location.href = cfg.reload_url; } else { window.location.reload(); }
+        } else if (out.status === 401 || (res && res.status === 'idle_locked')) {
+          cvErr.textContent = (res && res.message) ? res.message : 'Sesi login telah berakhir/terkunci. Silakan login kembali.';
+          cvErr.style.display = 'block';
         } else {
-          cvErr.textContent = (res && res.message) ? res.message : 'Gagal menyimpan tanda tangan.';
+          cvErr.textContent = (res && res.message) ? res.message : ('Gagal menyimpan tanda tangan (HTTP ' + out.status + ').');
           cvErr.style.display = 'block';
         }
       })

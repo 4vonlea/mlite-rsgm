@@ -18,6 +18,12 @@
         .dotted { border-bottom: 1px dotted #000; display: inline-block; padding: 0 5px; }
         
         .ttd-box { text-align: center; width: 24%; display: inline-block; vertical-align: top; }
+        .ttd-cell { height: 78px; vertical-align: bottom; text-align: center; padding: 5px 4px; }
+        .ttd-visual { margin: 2px auto 4px auto; text-align: center; min-height: 46px; }
+        .ttd-qr { width: 50px; height: 50px; border: 1px solid #cbd5e1; padding: 1px; background: #ffffff; }
+        .ttd-canvas { max-width: 115px; max-height: 44px; width: auto; height: auto; }
+        .ttd-name { font-size: 9.5px; font-weight: bold; line-height: 1.25; color: #000; }
+        .ttd-meta { font-size: 7.5px; color: #334155; line-height: 1.2; margin-top: 2px; }
         
         .section-box { padding: 10px; border-bottom: 2px solid #000; }
     
@@ -44,9 +50,15 @@
 
     {if: empty($is_mpdf)}
     <div class="no-print-toolbar">
-        <button onclick="window.print()" class="btn-toolbar btn-print"><i class="fa fa-print"></i> Cetak Dokumen</button>
+        <button type="button" onclick="window.print()" class="btn-toolbar btn-print"><i class="fa fa-print"></i> Cetak Dokumen</button>
+        {if: !empty($cetak_record_id)}
+        <a href="{?=url([ADMIN, 'form_rme', 'bmi1cetak'])?}&id={$cetak_record_id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf"><i class="fa fa-file-pdf-o"></i> Download PDF</a>
+        {elseif: !empty($data.id)}
+        <a href="{?=url([ADMIN, 'form_rme', 'bmi1cetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf"><i class="fa fa-file-pdf-o"></i> Download PDF</a>
+        {else}
         <a href="#" onclick="window.open(window.location.href + (window.location.href.indexOf('?') !== -1 ? (window.location.href.indexOf('pdf=1') !== -1 ? '' : '&pdf=1') : '?pdf=1'), '_blank'); return false;" class="btn-toolbar btn-pdf"><i class="fa fa-file-pdf-o"></i> Download PDF</a>
-        <button onclick="window.close()" class="btn-toolbar btn-close"><i class="fa fa-times"></i> Tutup</button>
+        {/if}
+        <button type="button" onclick="window.close()" class="btn-toolbar btn-close"><i class="fa fa-times"></i> Tutup</button>
     </div>
     {/if}
 
@@ -155,17 +167,27 @@
                 <td colspan="3" style="padding: 10px;">
                     Dengan ini menyatakan bahwa saya (Dokter) telah menerangkan hal-hal di atas secara benar dan jelas dan memberikan kesempatan untuk bertanya dan/atau berdiskusi.
                 </td>
-                <td class="text-center" style="vertical-align: middle; font-size:10px;">
-                    Tanda Tangan<br><br><br>
-                    {?=isset($data['ttd_dokter_pemberi']) ? $data['ttd_dokter_pemberi'] : ''?}
+                <td class="text-center" style="vertical-align: middle; font-size:9px; padding:4px;">
+                    Tanda Tangan<br>
+                    {if: !empty($cetak_slots.dokter.qr_uri)}
+                        <img src="{$cetak_slots.dokter.qr_uri}" alt="QR TTE Dokter" width="38" height="38" style="width:38px; height:38px; border:1px solid #cbd5e1; padding:1px; background:#fff; margin:2px auto;"><br>
+                    {else}
+                        <br><br>
+                    {/if}
+                    {if: !empty($data.ttd_dokter_pemberi)}{$data.ttd_dokter_pemberi}{elseif: !empty($cetak_slots.dokter.signer_info)}{$cetak_slots.dokter.signer_info}{/if}
                 </td>
             </tr>
             <tr>
                 <td colspan="3" style="padding: 10px;">
                     Dengan ini menyatakan bahwa saya (Pasien/Keluarga pasien) telah menerima informasi dari dokter sebagaimana di atas kemudian yang saya beri tanda/paraf dikolom kanannya, dan telah memahaminya.
                 </td>
-                <td class="text-center" style="vertical-align: middle; font-size:10px;">
-                    Tanda Tangan<br><br><br>
+                <td class="text-center" style="vertical-align: middle; font-size:9px; padding:4px;">
+                    Tanda Tangan<br>
+                    {if: !empty($cetak_slots.menyatakan.canvas_data_uri)}
+                        <img src="{$cetak_slots.menyatakan.canvas_data_uri}" alt="TTD Penerima Informasi" style="max-width:85px; max-height:34px; width:auto; height:auto; margin:2px auto;"><br>
+                    {else}
+                        <br><br>
+                    {/if}
                     {?=isset($data['ttd_pasien_penerima']) ? $data['ttd_pasien_penerima'] : ''?}
                 </td>
             </tr>
@@ -192,10 +214,10 @@
         <!-- FOOTER / TTD -->
         <table class="content-table" style="border-top: none; text-align:center;">
             <tr>
-                <td colspan="4" class="text-center" style="border-top: none; padding: 10px;">
-                    <span class="dotted" style="width: 250px;">{?=isset($data['kota_ttd']) ? $data['kota_ttd'] : 'Banjarmasin'?}</span>, 
-                    tanggal <span class="dotted" style="width: 200px;">{?=isset($data['tgl_dokumen_indo']) ? $data['tgl_dokumen_indo'] : '&nbsp;'?}</span>, 
-                    pukul <span class="dotted" style="width: 150px;">{?=isset($data['waktu_dokumen']) ? $data['waktu_dokumen'] : '&nbsp;'?}</span>
+                <td colspan="4" class="text-center" style="border-top: none; padding: 8px;">
+                    <span class="dotted" style="min-width: 140px;">{?=isset($data['kota_ttd']) ? $data['kota_ttd'] : 'Banjarmasin'?}</span>, 
+                    tanggal <span class="dotted" style="min-width: 140px;">{?=isset($data['tgl_dokumen_indo']) ? $data['tgl_dokumen_indo'] : '&nbsp;'?}</span>, 
+                    pukul <span class="dotted" style="min-width: 80px;">{?=isset($data['waktu_dokumen']) ? $data['waktu_dokumen'] : '&nbsp;'?}</span> WITA
                 </td>
             </tr>
             <tr>
@@ -205,10 +227,50 @@
                 <td style="width: 25%;">Saksi 2</td>
             </tr>
             <tr>
-                <td style="height: 60px; vertical-align: bottom;">(<span class="dotted" style="width:130px; text-align:center;">{?=isset($data['ttd_menyatakan']) ? $data['ttd_menyatakan'] : '&nbsp;'?}</span>)</td>
-                <td style="height: 60px; vertical-align: bottom;">(<span class="dotted" style="width:130px; text-align:center;">{?=isset($data['ttd_dokter_pelaksana']) ? $data['ttd_dokter_pelaksana'] : '&nbsp;'?}</span>)</td>
-                <td style="height: 60px; vertical-align: bottom;">(<span class="dotted" style="width:130px; text-align:center;">{?=isset($data['ttd_saksi_1']) ? $data['ttd_saksi_1'] : '&nbsp;'?}</span>)</td>
-                <td style="height: 60px; vertical-align: bottom;">(<span class="dotted" style="width:130px; text-align:center;">{?=isset($data['ttd_saksi_2']) ? $data['ttd_saksi_2'] : '&nbsp;'?}</span>)</td>
+                <td class="ttd-cell">
+                    <div class="ttd-visual">
+                        {if: !empty($cetak_slots.menyatakan.canvas_data_uri)}
+                            <img src="{$cetak_slots.menyatakan.canvas_data_uri}" alt="TTD Yang Menyatakan" class="ttd-canvas">
+                        {/if}
+                    </div>
+                    <div class="ttd-name">({if: !empty($data.ttd_menyatakan)}{$data.ttd_menyatakan}{elseif: !empty($data.nama_pj)}{$data.nama_pj}{else}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{/if})</div>
+                    {if: !empty($cetak_slots.menyatakan.is_signed)}
+                        <div class="ttd-meta">{$cetak_slots.menyatakan.signed_at_fmt} WITA</div>
+                    {/if}
+                </td>
+                <td class="ttd-cell">
+                    <div class="ttd-visual">
+                        {if: !empty($cetak_slots.dokter.qr_uri)}
+                            <img src="{$cetak_slots.dokter.qr_uri}" alt="QR TTE Dokter" width="50" height="50" class="ttd-qr">
+                        {/if}
+                    </div>
+                    <div class="ttd-name">({if: !empty($cetak_slots.dokter.signer_info)}{$cetak_slots.dokter.signer_info}{elseif: !empty($data.ttd_dokter_pelaksana)}{$data.ttd_dokter_pelaksana}{else}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{/if})</div>
+                    {if: !empty($cetak_slots.dokter.is_signed)}
+                        <div class="ttd-meta">{$cetak_slots.dokter.signed_at_fmt} WITA{if: !empty($cetak_slots.dokter.short_hash)}<br>ID: {$cetak_slots.dokter.short_hash}{/if}</div>
+                    {/if}
+                </td>
+                <td class="ttd-cell">
+                    <div class="ttd-visual">
+                        {if: !empty($cetak_slots.saksi_pasien.canvas_data_uri)}
+                            <img src="{$cetak_slots.saksi_pasien.canvas_data_uri}" alt="TTD Saksi 1" class="ttd-canvas">
+                        {/if}
+                    </div>
+                    <div class="ttd-name">({if: !empty($data.ttd_saksi_1)}{$data.ttd_saksi_1}{else}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{/if})</div>
+                    {if: !empty($cetak_slots.saksi_pasien.is_signed)}
+                        <div class="ttd-meta">{$cetak_slots.saksi_pasien.signed_at_fmt} WITA</div>
+                    {/if}
+                </td>
+                <td class="ttd-cell">
+                    <div class="ttd-visual">
+                        {if: !empty($cetak_slots.saksi_rs.qr_uri)}
+                            <img src="{$cetak_slots.saksi_rs.qr_uri}" alt="QR TTE Saksi 2" width="50" height="50" class="ttd-qr">
+                        {/if}
+                    </div>
+                    <div class="ttd-name">({if: !empty($cetak_slots.saksi_rs.signer_info)}{$cetak_slots.saksi_rs.signer_info}{elseif: !empty($data.ttd_saksi_2)}{$data.ttd_saksi_2}{else}&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;{/if})</div>
+                    {if: !empty($cetak_slots.saksi_rs.is_signed)}
+                        <div class="ttd-meta">{$cetak_slots.saksi_rs.signed_at_fmt} WITA{if: !empty($cetak_slots.saksi_rs.short_hash)}<br>ID: {$cetak_slots.saksi_rs.short_hash}{/if}</div>
+                    {/if}
+                </td>
             </tr>
         </table>
         

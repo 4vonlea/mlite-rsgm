@@ -297,6 +297,72 @@ class Admin extends AdminModule
             }
         }
 
+        $isCetakTemplate = (strpos((string)$file, 'cetak.html') !== false);
+        $preSignCfg = null;
+        $preEval = null;
+        $preSrcData = [];
+        if ($isCetakTemplate) {
+            $preSignCfg = CetakSignService::getConfigByTemplate((string)$file);
+            if ($preSignCfg !== null) {
+                $preSrcData = (isset($variables['data']) && is_array($variables['data']) && !isset($variables['data'][0]))
+                    ? $variables['data']
+                    : ((isset($variables['d']) && is_array($variables['d']))
+                        ? $variables['d']
+                        : ((isset($variables['pasien']) && is_array($variables['pasien']))
+                            ? $variables['pasien']
+                            : ((isset($variables['p']) && is_array($variables['p'])) ? $variables['p'] : [])));
+                $prePkCol = $preSignCfg['pk_col'];
+                $preRecId = (string)($preSrcData[$prePkCol] ?? ($_REQUEST[$prePkCol] ?? ($_REQUEST['id'] ?? '')));
+                $preRecNr = trim((string)($preSrcData['no_rawat'] ?? ($variables['pasien']['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? ''))));
+                $preTargetRow = CetakSignService::findTargetRow($this->db()->pdo(), $preSignCfg, $preRecId, $preRecNr);
+                $preEval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $preSignCfg, $preTargetRow, $preRecId, $preRecNr);
+
+                $instansiNamePre = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+                $cetakSlotsMap = [];
+                foreach ($preEval['slots'] as $s) {
+                    $sk = (string)($s['slot_key'] ?? '');
+                    if ($sk === '') {
+                        continue;
+                    }
+                    $signedAtFmt = '';
+                    if (!empty($s['signed_at'])) {
+                        $ts = strtotime((string)$s['signed_at']);
+                        $signedAtFmt = $ts ? date('d/m/Y H:i', $ts) : (string)$s['signed_at'];
+                    }
+                    $hash = (string)($s['signature_hash'] ?? '');
+                    $qrUri = '';
+                    if (!empty($s['is_signed']) && ($s['kind'] ?? '') === 'tte') {
+                        $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload([
+                            'ref_type' => (string)($s['ref_type'] ?? ''),
+                            'ref_id' => (string)($preEval['record_id'] ?? ''),
+                            'signer_role' => (string)($s['signer_role'] ?? ''),
+                            'signer_id' => (string)($s['signer_id'] ?? ''),
+                            'signer_name' => (string)($s['signer_info'] ?: 'Petugas RS'),
+                            'signature_hash' => $hash,
+                            'signed_at' => (string)($s['signed_at'] ?? ''),
+                        ], $instansiNamePre);
+                        $qrUri = \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 3, 2);
+                    }
+                    $cetakSlotsMap[$sk] = [
+                        'slot_key' => $sk,
+                        'kind' => (string)($s['kind'] ?? ''),
+                        'label' => (string)($s['label'] ?? ''),
+                        'signer_role' => (string)($s['signer_role'] ?? ''),
+                        'is_signed' => !empty($s['is_signed']),
+                        'signer_info' => (string)($s['signer_info'] ?? ''),
+                        'signer_id' => (string)($s['signer_id'] ?? ''),
+                        'signed_at' => (string)($s['signed_at'] ?? ''),
+                        'signed_at_fmt' => $signedAtFmt,
+                        'short_hash' => $hash !== '' ? strtoupper(substr($hash, 0, 10)) : '',
+                        'qr_uri' => $qrUri,
+                        'canvas_data_uri' => (string)($s['canvas_data_uri'] ?? ''),
+                    ];
+                }
+                $variables['cetak_slots'] = $cetakSlotsMap;
+                $variables['cetak_record_id'] = (string)($preEval['record_id'] ?? '');
+            }
+        }
+
         $rendered = parent::draw($file, $variables);
 
         if ($isRajalManage && !empty($rajalManageRowsMeta)) {
@@ -404,20 +470,26 @@ class Admin extends AdminModule
         }
 
         if ($isCetakTemplate && is_string($rendered) && $rendered !== '') {
-            $signCfg = CetakSignService::getConfigByTemplate((string)$file);
+            $signCfg = $preSignCfg ?? CetakSignService::getConfigByTemplate((string)$file);
             if ($signCfg !== null) {
-                $srcData = (isset($variables['data']) && is_array($variables['data']) && !isset($variables['data'][0]))
-                    ? $variables['data']
-                    : ((isset($variables['d']) && is_array($variables['d']))
-                        ? $variables['d']
-                        : ((isset($variables['pasien']) && is_array($variables['pasien']))
-                            ? $variables['pasien']
-                            : ((isset($variables['p']) && is_array($variables['p'])) ? $variables['p'] : [])));
+                $srcData = !empty($preSrcData)
+                    ? $preSrcData
+                    : ((isset($variables['data']) && is_array($variables['data']) && !isset($variables['data'][0]))
+                        ? $variables['data']
+                        : ((isset($variables['d']) && is_array($variables['d']))
+                            ? $variables['d']
+                            : ((isset($variables['pasien']) && is_array($variables['pasien']))
+                                ? $variables['pasien']
+                                : ((isset($variables['p']) && is_array($variables['p'])) ? $variables['p'] : []))));
                 $pkCol = $signCfg['pk_col'];
-                $recId = (string)($srcData[$pkCol] ?? ($_REQUEST[$pkCol] ?? ($_REQUEST['id'] ?? '')));
-                $recNr = trim((string)($srcData['no_rawat'] ?? ($variables['pasien']['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? ''))));
-                $targetRow = CetakSignService::findTargetRow($this->db()->pdo(), $signCfg, $recId, $recNr);
-                $eval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $signCfg, $targetRow, $recId, $recNr);
+                if ($preEval !== null) {
+                    $eval = $preEval;
+                } else {
+                    $recId = (string)($srcData[$pkCol] ?? ($_REQUEST[$pkCol] ?? ($_REQUEST['id'] ?? '')));
+                    $recNr = trim((string)($srcData['no_rawat'] ?? ($variables['pasien']['no_rawat'] ?? ($_REQUEST['no_rawat'] ?? ''))));
+                    $targetRow = CetakSignService::findTargetRow($this->db()->pdo(), $signCfg, $recId, $recNr);
+                    $eval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $signCfg, $targetRow, $recId, $recNr);
+                }
 
                 // Untuk formulir lama (auto_stamp), sisipkan blok Pengesahan Elektronik (QR TTE / TTD Canvas)
                 // pada hasil cetak HTML maupun mPDF/BSrE saat minimal 1 slot telah ditandatangani.
@@ -440,9 +512,15 @@ class Admin extends AdminModule
                     $cvEp  = url([ADMIN, 'form_rme', 'cetakttdpasiensave']);
                     $reloadUrl = url([ADMIN, 'form_rme', $signCfg['route_cetak']]);
                     if ($tok !== '') {
-                        $tteEp     .= (strpos($tteEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
-                        $cvEp      .= (strpos($cvEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
-                        $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        if (strpos($tteEp, 't=') === false) {
+                            $tteEp .= (strpos($tteEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        }
+                        if (strpos($cvEp, 't=') === false) {
+                            $cvEp .= (strpos($cvEp, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        }
+                        if (strpos($reloadUrl, 't=') === false) {
+                            $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . 't=' . urlencode($tok);
+                        }
                     }
                     if (!empty($eval['record_id'])) {
                         $reloadUrl .= (strpos($reloadUrl, '?') !== false ? '&' : '?') . urlencode($pkCol) . '=' . urlencode($eval['record_id']);
@@ -6439,92 +6517,115 @@ public function getPatientContext($no_rawat)
         return $this->getAns7cetak($id);
     }
 
-    public function anyBm1cetak()
+    private function extractCetakPathId($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        if ($id !== null && $id !== '' && (strpos((string)$id, '?') !== false || strpos((string)$id, '&') !== false)) {
+            $parts = preg_split('/[?&]/', (string)$id);
+            if (isset($parts[1]) && strpos($parts[1], 'pdf=1') !== false) {
+                $_GET['pdf'] = '1';
+            }
+            $id = $parts[0];
+        }
+        return $id;
+    }
+
+    public function anyBm1cetak($id = null)
+    {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('bm1cetak');
         }
-        return $this->getBm1cetak();
+        return $this->getBm1cetak($id);
     }
 
-    public function anyBm2cetak()
+    public function anyBm2cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('bm2cetak');
         }
-        return $this->getBm2cetak();
+        return $this->getBm2cetak($id);
     }
 
-    public function anyBm4cetak()
+    public function anyBm4cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('bm4cetak');
         }
-        return $this->getBm4cetak();
+        return $this->getBm4cetak($id);
     }
 
-    public function anyBmi1cetak()
+    public function anyBmi1cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('bmi1cetak');
         }
-        return $this->getBmi1cetak();
+        return $this->getBmi1cetak($id);
     }
 
-    public function anyBmi4cetak()
+    public function anyBmi4cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('bmi4cetak');
         }
-        return $this->getBmi4cetak();
+        return $this->getBmi4cetak($id);
     }
 
-    public function anyBmi5cetak()
+    public function anyBmi5cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('bmi5cetak');
         }
-        return $this->getBmi5cetak();
+        return $this->getBmi5cetak($id);
     }
 
-    public function anyPulangapscetak()
+    public function anyPulangapscetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('pulangapscetak');
         }
-        return $this->getPulangapscetak();
+        return $this->getPulangapscetak($id);
     }
 
-    public function anyRi01bcetak()
+    public function anyRi01bcetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('ri01bcetak');
         }
-        return $this->getRi01bcetak();
+        return $this->getRi01bcetak($id);
     }
 
-    public function anyRi02cetak()
+    public function anyRi02cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('ri02cetak');
         }
-        return $this->getRi02cetak();
+        return $this->getRi02cetak($id);
     }
 
-    public function anyRi03cetak()
+    public function anyRi03cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('ri03cetak');
         }
-        return $this->getRi03cetak();
+        return $this->getRi03cetak($id);
     }
 
-    public function anyRi04cetak()
+    public function anyRi04cetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('ri04cetak');
         }
-        return $this->getRi04cetak();
+        return $this->getRi04cetak($id);
     }
 
     public function anyRi09cetak()
@@ -13280,6 +13381,60 @@ if (ob_get_length()) {
         return array_intersect_key($data, array_flip($cache[$table]));
     }
 
+    private function sanitizeTableSaveData($table, array $data)
+    {
+        static $metaCache = [];
+        unset(
+            $data['id'],
+            $data['id_triase'],
+            $data['entry_created_at'],
+            $data['last_revised_at'],
+            $data['revision_count'],
+            $data['deleted_at'],
+            $data['deleted_by'],
+            $data['void_reason']
+        );
+        $data = $this->filterTableDataColumns($table, $data);
+        if (!preg_match('/^[a-zA-Z0-9_]+$/', (string)$table)) {
+            return $data;
+        }
+        if (!isset($metaCache[$table])) {
+            $meta = [];
+            try {
+                $stmt = $this->db()->pdo()->query("SHOW COLUMNS FROM `{$table}`");
+                if ($stmt) {
+                    foreach ($stmt->fetchAll(\PDO::FETCH_ASSOC) as $col) {
+                        $meta[$col['Field']] = $col;
+                    }
+                }
+            } catch (\Throwable $e) {
+            }
+            $metaCache[$table] = $meta;
+        }
+        foreach ($data as $k => $v) {
+            $colMeta = $metaCache[$table][$k] ?? null;
+            if (!$colMeta) {
+                continue;
+            }
+            $type = strtolower((string)($colMeta['Type'] ?? ''));
+            $isNullable = strtoupper((string)($colMeta['Null'] ?? 'NO')) === 'YES';
+            $isTemporalOrNum = (bool)preg_match('/^(date|time|datetime|timestamp|tinyint|smallint|mediumint|int|bigint|decimal|numeric|float|double)/', $type);
+            if ($isTemporalOrNum && is_string($v)) {
+                $trimmed = trim($v);
+                if ($trimmed === '') {
+                    if ($isNullable) {
+                        $data[$k] = null;
+                    } else {
+                        unset($data[$k]);
+                    }
+                } elseif (strpos($type, 'datetime') === 0 || strpos($type, 'timestamp') === 0) {
+                    $data[$k] = str_replace('T', ' ', $trimmed);
+                }
+            }
+        }
+        return $data;
+    }
+
     public function postAns4save()
     {
         try {
@@ -13954,19 +14109,18 @@ if (ob_get_length()) {
     public function postAns7save()
     {
         $id = $_POST['id'] ?? '';
-        $data = $_POST;
-        
-        unset($data['id']);
-        unset($data['nm_pasien']);
+        $data = $this->sanitizeTableSaveData('rm_ans7_serah_terima', $_POST);
         
         if ($id) {
             $this->db('rm_ans7_serah_terima')->where('id', $id)->save($data);
+            $savedId = (int)$id;
         } else {
             $this->db('rm_ans7_serah_terima')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_ans7_serah_terima', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
         }
         
         $this->notify('success', 'Simpan berhasil');
-        redirect(url([ADMIN, 'form_rme', 'ans7manage']));
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'ans7manage']), $savedId, 'Simpan berhasil');
     }
 
     public function getAns7hapus()
@@ -14072,19 +14226,18 @@ if (ob_get_length()) {
     public function postBm1save()
     {
         $id = $_POST['id'] ?? '';
-        $data = $_POST;
-        
-        unset($data['id']);
-        unset($data['nm_pasien']);
+        $data = $this->sanitizeTableSaveData('rm_bm1_informasi_tindakan', $_POST);
         
         if ($id) {
             $this->db('rm_bm1_informasi_tindakan')->where('id', $id)->save($data);
+            $savedId = (int)$id;
         } else {
             $this->db('rm_bm1_informasi_tindakan')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_bm1_informasi_tindakan', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
         }
         
         $this->notify('success', 'Simpan berhasil');
-        redirect(url([ADMIN, 'form_rme', 'bm1manage']));
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'bm1manage']), $savedId, 'Simpan berhasil');
     }
 
     public function getBm1hapus()
@@ -14097,9 +14250,10 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'bm1manage']));
     }
 
-    public function getBm1cetak()
+    public function getBm1cetak($id = null)
     {
-        $id = $_GET['id'] ?? '';
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('bm1cetak');
         }
@@ -14218,19 +14372,18 @@ if (ob_get_length()) {
     public function postBm2save()
     {
         $id = $_POST['id'] ?? '';
-        $data = $_POST;
-        
-        unset($data['id']);
-        unset($data['nm_pasien']); // we only save nama_pasien_form
+        $data = $this->sanitizeTableSaveData('rm_bm2_persetujuan_tindakan', $_POST);
         
         if ($id) {
             $this->db('rm_bm2_persetujuan_tindakan')->where('id', $id)->save($data);
+            $savedId = (int)$id;
         } else {
             $this->db('rm_bm2_persetujuan_tindakan')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_bm2_persetujuan_tindakan', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
         }
         
         $this->notify('success', 'Simpan berhasil');
-        redirect(url([ADMIN, 'form_rme', 'bm2manage']));
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'bm2manage']), $savedId, 'Simpan berhasil');
     }
 
     public function getBm2hapus()
@@ -14243,9 +14396,10 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'bm2manage']));
     }
 
-    public function getBm2cetak()
+    public function getBm2cetak($id = null)
     {
-        $id = $_GET['id'] ?? '';
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('bm2cetak');
         }
@@ -14350,19 +14504,18 @@ if (ob_get_length()) {
     public function postBm4save()
     {
         $id = $_POST['id'] ?? '';
-        $data = $_POST;
-        
-        unset($data['id']);
-        unset($data['nm_pasien']);
+        $data = $this->sanitizeTableSaveData('rm_bm4_laporan_pembedahan', $_POST);
         
         if ($id) {
             $this->db('rm_bm4_laporan_pembedahan')->where('id', $id)->save($data);
+            $savedId = (int)$id;
         } else {
             $this->db('rm_bm4_laporan_pembedahan')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_bm4_laporan_pembedahan', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
         }
         
         $this->notify('success', 'Simpan berhasil');
-        redirect(url([ADMIN, 'form_rme', 'bm4manage']));
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'bm4manage']), $savedId, 'Simpan berhasil');
     }
 
     public function getBm4hapus()
@@ -14375,9 +14528,10 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'bm4manage']));
     }
 
-    public function getBm4cetak()
+    public function getBm4cetak($id = null)
     {
-        $id = $_GET['id'] ?? '';
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('bm4cetak');
         }
@@ -14496,19 +14650,18 @@ if (ob_get_length()) {
     public function postBmi1save()
     {
         $id = $_POST['id'] ?? '';
-        $data = $_POST;
-        
-        unset($data['id']);
-        unset($data['nm_pasien']);
+        $data = $this->sanitizeTableSaveData('rm_bmi1_persetujuan_anestesi_lokal', $_POST);
         
         if ($id) {
             $this->db('rm_bmi1_persetujuan_anestesi_lokal')->where('id', $id)->save($data);
+            $savedId = (int)$id;
         } else {
             $this->db('rm_bmi1_persetujuan_anestesi_lokal')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_bmi1_persetujuan_anestesi_lokal', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
         }
         
         $this->notify('success', 'Simpan berhasil');
-        redirect(url([ADMIN, 'form_rme', 'bmi1manage']));
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'bmi1manage']), $savedId, 'Simpan berhasil');
     }
 
     public function getBmi1hapus()
@@ -14521,9 +14674,10 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'bmi1manage']));
     }
 
-    public function getBmi1cetak()
+    public function getBmi1cetak($id = null)
     {
-        $id = $_GET['id'] ?? '';
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('bmi1cetak');
         }
@@ -14547,11 +14701,12 @@ if (ob_get_length()) {
             }
         }
         
-        $rm = str_pad($data['no_rkm_medis'], 6, '0', STR_PAD_LEFT);
+        $rm = str_pad((string)($data['no_rkm_medis'] ?? ''), 6, '0', STR_PAD_LEFT);
         for ($i=0; $i<6; $i++) {
             $data['rm'.$i] = $rm[$i];
         }
-        $data['lp'] = $data['jk'] == 'L' ? '(Laki-laki)' : ($data['jk'] == 'P' ? '(Perempuan)' : '');
+        $jkVal = $data['jk'] ?? ($data['jk_db'] ?? '');
+        $data['lp'] = $jkVal == 'L' ? '(Laki-laki)' : ($jkVal == 'P' ? '(Perempuan)' : '');
 
         if (!empty($data['tgl_lahir'])) {
             $tgl2 = explode('-', $data['tgl_lahir']);
@@ -14628,19 +14783,18 @@ if (ob_get_length()) {
     public function postBmi4save()
     {
         $id = $_POST['id'] ?? '';
-        $data = $_POST;
-        
-        unset($data['id']);
-        unset($data['nm_pasien']);
+        $data = $this->sanitizeTableSaveData('rm_bmi4_pra_anestesi_lokal', $_POST);
         
         if ($id) {
             $this->db('rm_bmi4_pra_anestesi_lokal')->where('id', $id)->save($data);
+            $savedId = (int)$id;
         } else {
             $this->db('rm_bmi4_pra_anestesi_lokal')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_bmi4_pra_anestesi_lokal', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
         }
         
         $this->notify('success', 'Simpan berhasil');
-        redirect(url([ADMIN, 'form_rme', 'bmi4manage']));
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'bmi4manage']), $savedId, 'Simpan berhasil');
     }
 
     public function getBmi4hapus()
@@ -14653,9 +14807,10 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'bmi4manage']));
     }
 
-    public function getBmi4cetak()
+    public function getBmi4cetak($id = null)
     {
-        $id = $_GET['id'] ?? '';
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('bmi4cetak');
         }
@@ -14763,18 +14918,20 @@ if (ob_get_length()) {
     public function postBmi5save()
     {
         $id = isset($_POST['id']) ? $_POST['id'] : 0;
-        $data = $_POST;
-        unset($data['id']);
-        unset($data['nm_pasien']);
+        $data = $this->sanitizeTableSaveData('rm_bmi5_bedah_minor', $_POST);
 
         if ($id) {
             $this->db('rm_bmi5_bedah_minor')->where('id', $id)->save($data);
+            $savedId = (int)$id;
             $this->notify('success', 'Ubah data berhasil');
+            $msg = 'Ubah data berhasil';
         } else {
             $this->db('rm_bmi5_bedah_minor')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_bmi5_bedah_minor', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
             $this->notify('success', 'Simpan data berhasil');
+            $msg = 'Simpan data berhasil';
         }
-        redirect(url([ADMIN, 'form_rme', 'bmi5manage']));
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'bmi5manage']), $savedId, $msg);
     }
 
     public function getBmi5hapus()
@@ -14787,15 +14944,22 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'bmi5manage']));
     }
 
-    public function getBmi5cetak()
+    public function getBmi5cetak($id = null)
     {
-        $id = isset($_GET['id']) ? $_GET['id'] : 0;
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: (isset($_GET['id']) ? $_GET['id'] : 0);
+        if (!$id) {
+            return $this->renderLiveCetakPreview('bmi5cetak');
+        }
         $data = $this->db('rm_bmi5_bedah_minor')
             ->join('reg_periksa', 'reg_periksa.no_rawat = rm_bmi5_bedah_minor.no_rawat')
             ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
             ->select('rm_bmi5_bedah_minor.*, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, reg_periksa.no_rkm_medis')
             ->where('rm_bmi5_bedah_minor.id', $id)
             ->oneArray();
+        if (!$data) {
+            return $this->renderLiveCetakPreview('bmi5cetak');
+        }
             
         $data['no_rkm_medis'] = $data['no_rkm_medis'] ?? '';
 
@@ -14959,9 +15123,10 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'ri01bmanage']));
     }
 
-    public function getRi01bcetak()
+    public function getRi01bcetak($id = null)
     {
-        $id = $_GET['id'] ?? '';
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('ri01bcetak');
         }
@@ -15107,10 +15272,20 @@ if (ob_get_length()) {
                 unset($data[$f]);
             }
         }
+        $data = $this->sanitizeTableSaveData('rm_ri02_ringkasan', $data);
 
-        if ($id) { $this->db('rm_ri02_ringkasan')->where('id', $id)->save($data); $this->notify('success', 'Data diupdate'); } 
-        else { $this->db('rm_ri02_ringkasan')->save($data); $this->notify('success', 'Data disimpan'); }
-        redirect(url([ADMIN, 'form_rme', 'ri02manage']));
+        if ($id) {
+            $this->db('rm_ri02_ringkasan')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $this->notify('success', 'Data diupdate');
+            $msg = 'Data diupdate';
+        } else {
+            $this->db('rm_ri02_ringkasan')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_ri02_ringkasan', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
+            $this->notify('success', 'Data disimpan');
+            $msg = 'Data disimpan';
+        }
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'ri02manage']), $savedId, $msg);
     }
     public function getRi02hapus() {
         if ($id = $_GET['id'] ?? '') { $this->db('rm_ri02_ringkasan')->where('id', $id)->delete(); $this->notify('success', 'Dihapus'); }
@@ -15327,10 +15502,20 @@ if (ob_get_length()) {
             // Also unset the raw array if it exists to prevent clutter
             unset($data[$f . '_raw']);
         }
+        $data = $this->sanitizeTableSaveData('rm_ri03_serah_terima', $data);
         
-        if ($id) { $this->db('rm_ri03_serah_terima')->where('id', $id)->save($data); $this->notify('success', 'Data diupdate'); } 
-        else { $this->db('rm_ri03_serah_terima')->save($data); $this->notify('success', 'Data disimpan'); }
-        redirect(url([ADMIN, 'form_rme', 'ri03manage']));
+        if ($id) {
+            $this->db('rm_ri03_serah_terima')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $this->notify('success', 'Data diupdate');
+            $msg = 'Data diupdate';
+        } else {
+            $this->db('rm_ri03_serah_terima')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_ri03_serah_terima', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
+            $this->notify('success', 'Data disimpan');
+            $msg = 'Data disimpan';
+        }
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'ri03manage']), $savedId, $msg);
     }
     public function getRi03hapus() {
         if ($id = $_GET['id'] ?? '') { $this->db('rm_ri03_serah_terima')->where('id', $id)->delete(); $this->notify('success', 'Dihapus'); }
@@ -15442,10 +15627,20 @@ if (ob_get_length()) {
             unset($data['json_' . $f]);
             unset($data[$f . '_raw']);
         }
+        $data = $this->sanitizeTableSaveData('rm_ri04_transfer_internal', $data);
         
-        if ($id) { $this->db('rm_ri04_transfer_internal')->where('id', $id)->save($data); $this->notify('success', 'Data diupdate'); } 
-        else { $this->db('rm_ri04_transfer_internal')->save($data); $this->notify('success', 'Data ditambahkan'); }
-        redirect(url([ADMIN, 'form_rme', 'ri04manage']));
+        if ($id) {
+            $this->db('rm_ri04_transfer_internal')->where('id', $id)->save($data);
+            $savedId = (int)$id;
+            $this->notify('success', 'Data diupdate');
+            $msg = 'Data diupdate';
+        } else {
+            $this->db('rm_ri04_transfer_internal')->save($data);
+            $savedId = $this->resolveInsertedRecordId('rm_ri04_transfer_internal', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
+            $this->notify('success', 'Data ditambahkan');
+            $msg = 'Data ditambahkan';
+        }
+        $this->respondAjaxOrRedirect(url([ADMIN, 'form_rme', 'ri04manage']), $savedId, $msg);
     }
 
     public function getRi04hapus() {
@@ -17755,9 +17950,10 @@ if (ob_get_length()) {
         redirect(url([ADMIN, 'form_rme', 'pulangapsmanage']));
     }
 
-    public function getPulangapscetak()
+    public function getPulangapscetak($id = null)
     {
-        $id = $_GET['id'] ?? '';
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
         if (!$id) {
             return $this->renderLiveCetakPreview('pulangapscetak');
         }

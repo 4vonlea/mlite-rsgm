@@ -297,7 +297,7 @@ class Admin extends Main
                         $isAjaxReq = (
                             (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') ||
                             !empty($_POST['ajax_save']) ||
-                            $rawMethodLower === 'tteverifysave'
+                            in_array($rawMethodLower, ['tteverifysave', 'cetakttesave', 'cetakttdpasiensave'], true)
                         );
                         if ($isAjaxReq) {
                             header('Content-Type: application/json; charset=utf-8');
@@ -443,9 +443,12 @@ class Admin extends Main
             }
         } catch (\Throwable $e) {}
 
-        $denyRmeAccess = function (string $msg) {
+        $isSignAjaxMethod = in_array($methodLower, ['tteverifysave', 'cetakttesave', 'cetakttdpasiensave'], true);
+
+        $denyRmeAccess = function (string $msg) use ($isSignAjaxMethod) {
             $isAjax = (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower((string)$_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest')
-                || !empty($_POST['ajax_save']);
+                || !empty($_POST['ajax_save'])
+                || $isSignAjaxMethod;
             if ($isAjax) {
                 http_response_code(403);
                 header('Content-Type: application/json; charset=utf-8');
@@ -514,7 +517,18 @@ class Admin extends Main
             $allowedForms = [];
         }
 
-        $methodStem = preg_replace('/(form|manage|cetak|save|simpan|hapus|delete|void)$/i', '', $methodLower);
+        $matchTargetMethod = $methodLower;
+        if (in_array($methodLower, ['cetakttesave', 'cetakttdpasiensave'], true)) {
+            $tplKeyPost = trim((string)($_POST['template_key'] ?? ''));
+            if ($tplKeyPost !== '' && class_exists('\Plugins\Form_Rme\CetakSignService')) {
+                $signCfgCheck = \Plugins\Form_Rme\CetakSignService::getConfigByTemplate($tplKeyPost);
+                if (!empty($signCfgCheck['route_cetak'])) {
+                    $matchTargetMethod = strtolower(trim((string)$signCfgCheck['route_cetak']));
+                }
+            }
+        }
+
+        $methodStem = preg_replace('/(form|manage|cetak|save|simpan|hapus|delete|void)$/i', '', $matchTargetMethod);
         $matchedForms = [];
         foreach ($allowedForms as $af) {
             $candidates = array_filter([
@@ -525,10 +539,10 @@ class Admin extends Main
             foreach ($candidates as $ar) {
                 $arStem = preg_replace('/(form|manage|cetak|save|simpan|hapus|delete|void)$/i', '', $ar);
                 if (
-                    $methodLower === $ar ||
+                    $matchTargetMethod === $ar ||
                     ($methodStem !== '' && $arStem !== '' && $methodStem === $arStem) ||
-                    strpos($methodLower, $ar) !== false ||
-                    strpos($ar, $methodLower) !== false
+                    strpos($matchTargetMethod, $ar) !== false ||
+                    strpos($ar, $matchTargetMethod) !== false
                 ) {
                     $matchedForms[] = $af;
                     break;
@@ -541,7 +555,8 @@ class Admin extends Main
         }
 
         // 4. Penegakan target_aktor di backend untuk SEMUA role non-IT
-        if ($methodLower !== 'tteverifysave') {
+        // (Pengecualian untuk aksi TTE & TTD Canvas agar Saksi / perawat pendamping tablet pasien di unit yang sama tetap dapat menandatangani)
+        if (!$isSignAjaxMethod) {
             $canWriteForm = false;
             foreach ($matchedForms as $mf) {
                 $rawTarget = trim((string)($mf['target_aktor'] ?? ''));
