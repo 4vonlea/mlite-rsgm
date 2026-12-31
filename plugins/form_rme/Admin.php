@@ -358,6 +358,49 @@ class Admin extends AdminModule
                         'canvas_data_uri' => (string)($s['canvas_data_uri'] ?? ''),
                     ];
                 }
+                // Jika pratinjau langsung (POST dari form BMI1) membawa canvas TTD pasien/saksi yang baru digambar,
+                // tampilkan langsung pada slot media TTD tanpa harus menunggu simpan ulang.
+                if ($file === 'bmi1/cetak.html') {
+                    $liveCanvasMap = [
+                        'menyatakan'   => trim((string)($preSrcData['ttd_menyatakan_canvas'] ?? ($_POST['ttd_menyatakan_canvas'] ?? ''))),
+                        'saksi_pasien' => trim((string)($preSrcData['ttd_saksi1_canvas'] ?? ($_POST['ttd_saksi1_canvas'] ?? ''))),
+                    ];
+                    foreach ($liveCanvasMap as $liveSk => $liveUri) {
+                        if ($liveUri !== '' && strpos($liveUri, 'data:image/png;base64,') === 0 && isset($cetakSlotsMap[$liveSk])) {
+                            $cetakSlotsMap[$liveSk]['canvas_data_uri'] = $liveUri;
+                            $cetakSlotsMap[$liveSk]['is_signed'] = true;
+                            if (empty($cetakSlotsMap[$liveSk]['signed_at_fmt'])) {
+                                $cetakSlotsMap[$liveSk]['signed_at_fmt'] = date('d/m/Y H:i');
+                            }
+                        }
+                    }
+                    // Jika pegawai internal sudah TTE dan signer_info masih berupa username/NIP,
+                    // perkaya dengan nama jelas dari tabel dokter/pegawai.
+                    foreach (['dokter', 'saksi_rs'] as $tteSk) {
+                        if (!empty($cetakSlotsMap[$tteSk]['is_signed'])) {
+                            $curInfo = trim((string)($cetakSlotsMap[$tteSk]['signer_info'] ?? ''));
+                            $curSid  = trim((string)($cetakSlotsMap[$tteSk]['signer_id'] ?? ''));
+                            if ($curSid !== '' && ($curInfo === '' || strcasecmp($curInfo, $curSid) === 0)) {
+                                $resolvedNm = '';
+                                try {
+                                    $dokRow = $this->db('dokter')->where('kd_dokter', $curSid)->oneArray();
+                                    if (!empty($dokRow['nm_dokter'])) {
+                                        $resolvedNm = trim((string)$dokRow['nm_dokter']);
+                                    } else {
+                                        $pegNm = trim((string)$this->core->getPegawaiInfo('nama', $curSid));
+                                        if ($pegNm !== '') {
+                                            $resolvedNm = $pegNm;
+                                        }
+                                    }
+                                } catch (\Throwable $e) {
+                                }
+                                if ($resolvedNm !== '') {
+                                    $cetakSlotsMap[$tteSk]['signer_info'] = $resolvedNm;
+                                }
+                            }
+                        }
+                    }
+                }
                 $variables['cetak_slots'] = $cetakSlotsMap;
                 $variables['cetak_record_id'] = (string)($preEval['record_id'] ?? '');
             }
@@ -3719,43 +3762,70 @@ public function getJs()
                     try { activePad.off(); } catch(e) {}
                 }
                 activePad = new SignaturePad(canvas, {
-                    penColor: 'rgb(15, 23, 42)',
-                    minWidth: 2,
-                    maxWidth: 4.5,
-                    throttle: 16
+                    penColor: '#000000',
+                    minWidth: 4.5,
+                    maxWidth: 11.5,
+                    velocityFilterWeight: 0.65,
+                    minDistance: 2,
+                    throttle: 12
                 });
                 activePad.clear();
             } else {
-                ctx.strokeStyle = '#0f172a';
-                ctx.lineWidth = 3;
+                ctx.strokeStyle = '#000000';
+                ctx.fillStyle = '#000000';
                 ctx.lineJoin = 'round';
                 ctx.lineCap = 'round';
-                var isDown = false, lastX = 0, lastY = 0;
+                var isDown = false, pts = [], lastVel = 0, lastW = 8.5;
 
                 function getTouchPos(c, e) {
                     var r = c.getBoundingClientRect();
                     var t = e.touches ? e.touches[0] : e;
-                    return { x: (t.clientX - r.left), y: (t.clientY - r.top) };
+                    return { x: (t.clientX - r.left), y: (t.clientY - r.top), time: Date.now() };
                 }
 
                 $(canvas).off('mousedown mousemove mouseup touchstart touchmove touchend');
                 $(canvas).on('mousedown touchstart', function(e) {
                     e.preventDefault();
                     isDown = true;
+                    lastVel = 0;
+                    lastW = 8.5;
                     var p = getTouchPos(canvas, e.originalEvent || e);
-                    lastX = p.x; lastY = p.y;
+                    pts = [p];
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, lastW / 2, 0, Math.PI * 2);
+                    ctx.fill();
                 });
                 $(canvas).on('mousemove touchmove', function(e) {
                     if (!isDown) return;
                     e.preventDefault();
                     var p = getTouchPos(canvas, e.originalEvent || e);
+                    var prev = pts[pts.length - 1];
+                    var dx = p.x - prev.x, dy = p.y - prev.y;
+                    var dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 1.5) return;
+                    var dt = Math.max(1, p.time - prev.time);
+                    var vel = 0.65 * (dist / dt) + 0.35 * lastVel;
+                    var targetW = Math.max(4.5, Math.min(11.5, 11.5 - vel * 2.6));
+                    var curW = lastW * 0.55 + targetW * 0.45;
+                    pts.push(p);
                     ctx.beginPath();
-                    ctx.moveTo(lastX, lastY);
-                    ctx.lineTo(p.x, p.y);
+                    ctx.lineWidth = curW;
+                    if (pts.length >= 3) {
+                        var p0 = pts[pts.length - 3];
+                        var p1 = pts[pts.length - 2];
+                        var m1x = (p0.x + p1.x) / 2, m1y = (p0.y + p1.y) / 2;
+                        var m2x = (p1.x + p.x) / 2, m2y = (p1.y + p.y) / 2;
+                        ctx.moveTo(m1x, m1y);
+                        ctx.quadraticCurveTo(p1.x, p1.y, m2x, m2y);
+                    } else {
+                        ctx.moveTo(prev.x, prev.y);
+                        ctx.lineTo(p.x, p.y);
+                    }
                     ctx.stroke();
-                    lastX = p.x; lastY = p.y;
+                    lastVel = vel;
+                    lastW = curW;
                 });
-                $(window).on('mouseup touchend', function() { isDown = false; });
+                $(window).on('mouseup touchend', function() { isDown = false; pts = []; });
             }
         }
 
@@ -3798,6 +3868,61 @@ public function getJs()
             $('#modal-ttd-pasien-fullscreen').removeClass('is-open');
         });
 
+        function exportTrimmedSignaturePng(srcCanvas) {
+            try {
+                var w = srcCanvas.width, h = srcCanvas.height;
+                var sctx = srcCanvas.getContext('2d');
+                var imgData = sctx.getImageData(0, 0, w, h).data;
+                var minX = w, minY = h, maxX = -1, maxY = -1;
+                for (var y = 0; y < h; y++) {
+                    var rowOff = y * w * 4;
+                    for (var x = 0; x < w; x++) {
+                        if (imgData[rowOff + x * 4 + 3] > 10) {
+                            if (x < minX) minX = x;
+                            if (x > maxX) maxX = x;
+                            if (y < minY) minY = y;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+                if (maxX < minX || maxY < minY) {
+                    return srcCanvas.toDataURL('image/png');
+                }
+                var pad = Math.max(12, Math.round(Math.max(maxX - minX, maxY - minY) * 0.06));
+                var sx = Math.max(0, minX - pad);
+                var sy = Math.max(0, minY - pad);
+                var sw = Math.min(w - sx, (maxX - minX + 1) + pad * 2);
+                var sh = Math.min(h - sy, (maxY - minY + 1) + pad * 2);
+                var maxOutW = 480;
+                var scale = sw > maxOutW ? (maxOutW / sw) : 1;
+                var outW = Math.max(1, Math.round(sw * scale));
+                var outH = Math.max(1, Math.round(sh * scale));
+                var outCanvas = document.createElement('canvas');
+                outCanvas.width = outW;
+                outCanvas.height = outH;
+                var octx = outCanvas.getContext('2d');
+                octx.imageSmoothingEnabled = true;
+                var offsets = [[0, 0], [-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6]];
+                for (var oi = 0; oi < offsets.length; oi++) {
+                    octx.drawImage(srcCanvas, sx, sy, sw, sh, offsets[oi][0], offsets[oi][1], outW, outH);
+                }
+                var outImg = octx.getImageData(0, 0, outW, outH);
+                var od = outImg.data;
+                for (var p = 0; p < od.length; p += 4) {
+                    if (od[p + 3] > 20) {
+                        od[p] = 0;
+                        od[p + 1] = 0;
+                        od[p + 2] = 0;
+                        od[p + 3] = Math.min(255, Math.round(od[p + 3] * 2.4));
+                    }
+                }
+                octx.putImageData(outImg, 0, 0);
+                return outCanvas.toDataURL('image/png');
+            } catch (e) {
+                return srcCanvas.toDataURL('image/png');
+            }
+        }
+
         $(document).on('click', '#btn-save-ttd-fullscreen', function() {
             var canvas = document.getElementById('canvas_ttd_fullscreen_pasien');
             if (!canvas) return;
@@ -3808,7 +3933,7 @@ public function getJs()
                 return;
             }
 
-            var dataUrl = canvas.toDataURL('image/png');
+            var dataUrl = exportTrimmedSignaturePng(canvas);
             if (activeTargetInput) {
                 $('#' + activeTargetInput).val(dataUrl);
             }
@@ -4440,6 +4565,23 @@ public function getPatientContext($no_rawat)
             $user = $this->db('mlite_users')->where('id', $userId)->oneArray();
             if (!is_array($user) || empty($user)) {
                 throw new \RuntimeException('Pengguna tidak ditemukan.');
+            }
+            // Pastikan nama jelas pegawai internal (beserta gelar) dipakai pada TTE
+            $uName = trim((string)($user['username'] ?? ''));
+            $uFull = trim((string)($user['fullname'] ?? ''));
+            if ($uName !== '' && ($uFull === '' || strcasecmp($uFull, $uName) === 0)) {
+                try {
+                    $dokU = $this->db('dokter')->where('kd_dokter', $uName)->oneArray();
+                    if (!empty($dokU['nm_dokter'])) {
+                        $user['fullname'] = trim((string)$dokU['nm_dokter']);
+                    } else {
+                        $pegU = trim((string)$this->core->getPegawaiInfo('nama', $uName));
+                        if ($pegU !== '') {
+                            $user['fullname'] = $pegU;
+                        }
+                    }
+                } catch (\Throwable $e) {
+                }
             }
             $templateKey = trim((string)($_POST['template_key'] ?? ''));
             $slotKey     = trim((string)($_POST['slot_key'] ?? ''));
@@ -6197,6 +6339,20 @@ public function getPatientContext($no_rawat)
             $prepData['jam_fmt'] = (!empty($prepData['jam']) && preg_match('/^(\d{2}:\d{2}):00$/', (string)$prepData['jam'], $jm)) ? $jm[1] : ($prepData['jam'] ?? '');
             $prepData['tgl_lahir_fmt'] = (!empty($prepData['tgl_lahir']) && $prepData['tgl_lahir'] !== '0000-00-00') ? date('d-m-Y', strtotime($prepData['tgl_lahir'])) : ($prepData['tgl_lahir'] ?? '');
             $extraFormVars['rm'] = $rmDigitMap;
+        } elseif ($routeCetak === 'bmi1cetak') {
+            $bulanBmi1 = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            if (!empty($prepData['tgl_dokumen']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', (string)$prepData['tgl_dokumen'], $mTgl)) {
+                $prepData['tgl_dokumen_indo'] = (int)$mTgl[3] . ' ' . ($bulanBmi1[(int)$mTgl[2]] ?? '') . ' ' . $mTgl[1];
+            }
+            if (!empty($prepData['tgl_lahir']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', (string)$prepData['tgl_lahir'], $mLhr)) {
+                $prepData['tgl_lahir_indo'] = (int)$mLhr[3] . ' ' . ($bulanBmi1[(int)$mLhr[2]] ?? '') . ' ' . $mLhr[1];
+            }
+            foreach ($rmDigitMap as $rmK => $rmV) {
+                $prepData[$rmK] = $rmV;
+            }
+            if (empty($prepData['jk_db']) && !empty($prepData['jk'])) {
+                $prepData['jk_db'] = $prepData['jk'];
+            }
         } elseif ($routeCetak === 'penjelasanbiayacetak') {
             $prepData['ttd_petugas_admisi'] = $this->sanitizeSignatureValue($prepData['ttd_petugas_admisi'] ?? '', true);
             $prepData['ttd_pasien_keluarga'] = $this->sanitizeSignatureValue($prepData['ttd_pasien_keluarga'] ?? '', false);
@@ -14661,13 +14817,24 @@ if (ob_get_length()) {
         if (isset($_GET['ajax_patient']) && !empty($_GET['no_rawat'])) {
             $patient = $this->db('reg_periksa')
                 ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
                 ->where('reg_periksa.no_rawat', $_GET['no_rawat'])
-                ->select('pasien.*')
+                ->select('reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.umur, pasien.jk, pasien.tgl_lahir, pasien.alamat, dokter.nm_dokter')
                 ->oneArray();
                 
             header('Content-Type: application/json');
             if ($patient) {
-                echo json_encode(['success' => true, 'no_rawat' => $_GET['no_rawat'], 'nama_pasien' => $patient['nm_pasien'], 'umur' => $patient['umur'], 'jk' => $patient['jk'], 'alamat' => $patient['alamat']]);
+                echo json_encode([
+                    'success'       => true,
+                    'no_rawat'      => $_GET['no_rawat'],
+                    'no_rkm_medis'  => $patient['no_rkm_medis'] ?? '',
+                    'nama_pasien'   => $patient['nm_pasien'] ?? '',
+                    'umur'          => $patient['umur'] ?? '',
+                    'jk'            => $patient['jk'] ?? '',
+                    'tanggal_lahir' => $patient['tgl_lahir'] ?? '',
+                    'alamat'        => $patient['alamat'] ?? '',
+                    'nm_dokter'     => $patient['nm_dokter'] ?? '',
+                ]);
             } else {
                 echo json_encode(['success' => false]);
             }
@@ -14678,15 +14845,25 @@ if (ob_get_length()) {
             $data = $this->db('rm_bmi1_persetujuan_anestesi_lokal')
                 ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi1_persetujuan_anestesi_lokal.no_rawat')
                 ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
                 ->where('rm_bmi1_persetujuan_anestesi_lokal.id', $id)
-                ->select('rm_bmi1_persetujuan_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_db, pasien.umur as umur_db, pasien.alamat')
+                ->select('rm_bmi1_persetujuan_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_db, pasien.tgl_lahir, pasien.umur as umur_db, pasien.alamat, dokter.nm_dokter')
                 ->oneArray();
+            if ($data) {
+                if (empty($data['jk']) && !empty($data['jk_db'])) {
+                    $data['jk'] = $data['jk_db'];
+                }
+                if (empty($data['umur']) && !empty($data['umur_db'])) {
+                    $data['umur'] = $data['umur_db'];
+                }
+            }
         } elseif (!empty($_GET['no_rawat'])) {
             $no_rawat = $_GET['no_rawat'];
             $reg = $this->db('reg_periksa')
                 ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
                 ->where('reg_periksa.no_rawat', $no_rawat)
-                ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.umur, pasien.alamat')
+                ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur, pasien.alamat, dokter.nm_dokter')
                 ->oneArray();
             if ($reg) {
                 $data = $reg;
@@ -14694,10 +14871,59 @@ if (ob_get_length()) {
                 $data['umur_pasien_form'] = $reg['umur'];
                 $data['jk_pasien_form'] = ($reg['jk'] === 'L' ? 'Laki-laki' : ($reg['jk'] === 'P' ? 'Perempuan' : $reg['jk']));
                 $data['alamat_pasien_form'] = $reg['alamat'];
+                if (!empty($reg['nm_dokter'])) {
+                    $data['pemberi_informasi'] = $reg['nm_dokter'];
+                    $data['ttd_dokter_pemberi'] = $reg['nm_dokter'];
+                    $data['ttd_dokter_pelaksana'] = $reg['nm_dokter'];
+                }
             }
         }
 
-        return $this->draw('bmi1/form.html', ['data' => $data]);
+        // Muat status TTE pegawai internal & TTD layar sentuh pasien/saksi yang sudah tersimpan
+        $bmi1Slots = [];
+        $bmi1NoRawat = (string)($data['no_rawat'] ?? ($_GET['no_rawat'] ?? ''));
+        $bmi1RecId = (string)($data['id'] ?? $id);
+        $bmi1Cfg = CetakSignService::getConfigByTemplate('bmi1/cetak.html');
+        if ($bmi1Cfg !== null && ($bmi1RecId !== '' || $bmi1NoRawat !== '')) {
+            $bmi1TargetRow = CetakSignService::findTargetRow($this->db()->pdo(), $bmi1Cfg, $bmi1RecId, $bmi1NoRawat);
+            $bmi1Eval = CetakSignService::evaluateSlotStatuses($this->db()->pdo(), $bmi1Cfg, $bmi1TargetRow, $bmi1RecId, $bmi1NoRawat);
+            $instansiBmi1 = (string)($this->settings->get('settings.nama_instansi') ?: 'RSGM Gusti Hasan Aman');
+            foreach ($bmi1Eval['slots'] as $s) {
+                $sk = (string)($s['slot_key'] ?? '');
+                if ($sk === '') {
+                    continue;
+                }
+                $qrUri = '';
+                if (!empty($s['is_signed']) && ($s['kind'] ?? '') === 'tte') {
+                    $qrPayload = \Systems\Lib\TteQrHelper::buildMetadataPayload([
+                        'ref_type'       => (string)($s['ref_type'] ?? ''),
+                        'ref_id'         => (string)($bmi1Eval['record_id'] ?: $bmi1NoRawat),
+                        'signer_role'    => (string)($s['signer_role'] ?? ''),
+                        'signer_id'      => (string)($s['signer_id'] ?? ''),
+                        'signer_name'    => (string)($s['signer_info'] ?: 'Petugas RS'),
+                        'signature_hash' => (string)($s['signature_hash'] ?? ''),
+                        'signed_at'      => (string)($s['signed_at'] ?? ''),
+                    ], $instansiBmi1);
+                    $qrUri = \Systems\Lib\TteQrHelper::buildQrDataUri($qrPayload, 3, 2);
+                }
+                $bmi1Slots[$sk] = [
+                    'is_signed'       => !empty($s['is_signed']),
+                    'signer_name'     => (string)($s['signer_info'] ?? ''),
+                    'signed_at'       => (string)($s['signed_at'] ?? ''),
+                    'signature_hash'  => (string)($s['signature_hash'] ?? ''),
+                    'qr_data_uri'     => $qrUri,
+                    'canvas_data_uri' => (string)($s['canvas_data_uri'] ?? ''),
+                ];
+            }
+        }
+
+        return $this->draw('bmi1/form.html', [
+            'data'             => $data,
+            'tte_dokter'       => $bmi1Slots['dokter'] ?? [],
+            'tte_saksi_rs'     => $bmi1Slots['saksi_rs'] ?? [],
+            'ttd_menyatakan_s' => $bmi1Slots['menyatakan'] ?? [],
+            'ttd_saksi1_s'     => $bmi1Slots['saksi_pasien'] ?? [],
+        ]);
     }
 
     public function postBmi1save()
@@ -14711,6 +14937,38 @@ if (ob_get_length()) {
         } else {
             $this->db('rm_bmi1_persetujuan_anestesi_lokal')->save($data);
             $savedId = $this->resolveInsertedRecordId('rm_bmi1_persetujuan_anestesi_lokal', $data['no_rawat'] ?? ($_POST['no_rawat'] ?? ''), 'id');
+        }
+
+        // Simpan atau hapus TTD layar sentuh pasien / saksi 1 yang digambar langsung di form BMI1
+        $noRawatPost = trim((string)($data['no_rawat'] ?? ($_POST['no_rawat'] ?? '')));
+        if ($savedId > 0) {
+            $pdo = $this->db()->pdo();
+            $canvasSlots = [
+                'menyatakan'   => ['post' => 'ttd_menyatakan_canvas', 'clear' => 'clear_ttd_menyatakan', 'ref_type' => 'canvas_bmi1_menyatakan'],
+                'saksi_pasien' => ['post' => 'ttd_saksi1_canvas',     'clear' => 'clear_ttd_saksi1',     'ref_type' => 'canvas_bmi1_saksi1'],
+            ];
+            foreach ($canvasSlots as $slotKey => $meta) {
+                $rawCanvas = trim((string)($_POST[$meta['post']] ?? ''));
+                $isClear = !empty($_POST[$meta['clear']]) && (string)$_POST[$meta['clear']] === '1';
+                if ($rawCanvas !== '' && strpos($rawCanvas, 'data:image/png;base64,') === 0) {
+                    try {
+                        CetakSignService::saveCanvasSlot($pdo, 'bmi1/cetak.html', $slotKey, (string)$savedId, $noRawatPost, $rawCanvas);
+                    } catch (\Throwable $e) {
+                        error_log('[form_rme:postBmi1save:canvas:' . $slotKey . '] ' . $e->getMessage());
+                    }
+                } elseif ($isClear) {
+                    try {
+                        $delIds = array_values(array_unique(array_filter([(string)$savedId, $noRawatPost])));
+                        if (!empty($delIds)) {
+                            $ph = implode(',', array_fill(0, count($delIds), '?'));
+                            $stDel = $pdo->prepare("DELETE FROM mlite_esignatures WHERE ref_type = ? AND ref_id IN ({$ph})");
+                            $stDel->execute(array_merge([$meta['ref_type']], $delIds));
+                        }
+                    } catch (\Throwable $e) {
+                        error_log('[form_rme:postBmi1save:clear:' . $slotKey . '] ' . $e->getMessage());
+                    }
+                }
+            }
         }
         
         $this->notify('success', 'Simpan berhasil');
@@ -14739,7 +14997,7 @@ if (ob_get_length()) {
             ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi1_persetujuan_anestesi_lokal.no_rawat')
             ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
             ->where('rm_bmi1_persetujuan_anestesi_lokal.id', $id)
-            ->select('rm_bmi1_persetujuan_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_db, pasien.tgl_lahir, pasien.umur as umur_db')
+            ->select('rm_bmi1_persetujuan_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk as jk_db, pasien.tgl_lahir, pasien.umur as umur_db, pasien.alamat')
             ->oneArray();
 
         if (!$data) {
@@ -14774,7 +15032,7 @@ if (ob_get_length()) {
         $html = $this->draw('bmi1/cetak.html', ['data' => $data, 'kop_img' => $data['kop_img'], 'is_mpdf' => $is_mpdf]);
         if ($is_mpdf) {
 @ini_set('display_errors', '0');
-            $mpdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10]);
+            $mpdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'margin_left' => 9, 'margin_right' => 9, 'margin_top' => 6, 'margin_bottom' => 6]);
             $mpdf->WriteHTML($html);
 if (ob_get_length()) {
     ob_clean();

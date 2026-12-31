@@ -55,6 +55,7 @@ class TteQrHelper
             'rmgd6' => 'RM.GD 6 Asesmen Medis Umum IGD',
             'bm3' => 'RM.BM 3 Pra Bedah',
             'bm5' => 'RM.BM 5 Keselamatan Bedah',
+            'bmi1' => 'RM.BMI 1 Anestesi Lokal',
             'bmi3' => 'RM.BMI 3 Pra Bedah Inap',
             'ans' => 'Formulir Anestesi',
             'ri01b' => 'RM.RI 01B Hak & Kewajiban',

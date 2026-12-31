@@ -2063,7 +2063,9 @@ class CetakSignService
   var activeCanvasSlot = null;
   var hasStroke = false;
   var isDrawing = false;
-  var lastPt = { x: 0, y: 0 };
+  var strokePts = [];
+  var lastVel = 0;
+  var lastWidth = 8.5;
   var ctx = null;
 
   function setupCanvas() {
@@ -2075,43 +2077,71 @@ class CetakSignService
     canvas.height = Math.floor(h * ratio);
     ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#000000';
+    ctx.fillStyle = '#000000';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    strokePts = [];
+    lastVel = 0;
+    lastWidth = 8.5;
     hasStroke = false;
   }
 
   function getPt(e) {
     var rect = canvas.getBoundingClientRect();
     var src = (e.touches && e.touches.length) ? e.touches[0] : e;
-    return { x: src.clientX - rect.left, y: src.clientY - rect.top };
+    return { x: src.clientX - rect.left, y: src.clientY - rect.top, time: Date.now() };
   }
 
   function startDraw(e) {
     e.preventDefault();
     isDrawing = true;
-    lastPt = getPt(e);
+    lastVel = 0;
+    lastWidth = 8.5;
+    var pt = getPt(e);
+    strokePts = [pt];
     if (ctx) {
       ctx.beginPath();
-      ctx.moveTo(lastPt.x, lastPt.y);
-      ctx.lineTo(lastPt.x + 0.1, lastPt.y + 0.1);
-      ctx.stroke();
+      ctx.arc(pt.x, pt.y, lastWidth / 2, 0, Math.PI * 2);
+      ctx.fill();
       hasStroke = true;
     }
   }
   function moveDraw(e) {
-    if (!isDrawing || !ctx) return;
+    if (!isDrawing || !ctx || !strokePts.length) return;
     e.preventDefault();
     var pt = getPt(e);
+    var prev = strokePts[strokePts.length - 1];
+    var dx = pt.x - prev.x;
+    var dy = pt.y - prev.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist < 1.5) return;
+
+    var dt = Math.max(1, pt.time - prev.time);
+    var vel = 0.65 * (dist / dt) + 0.35 * lastVel;
+    var targetW = Math.max(4.5, Math.min(11.5, 11.5 - vel * 2.6));
+    var curW = lastWidth * 0.55 + targetW * 0.45;
+
+    strokePts.push(pt);
     ctx.beginPath();
-    ctx.moveTo(lastPt.x, lastPt.y);
-    ctx.lineTo(pt.x, pt.y);
+    ctx.lineWidth = curW;
+    if (strokePts.length >= 3) {
+      var p0 = strokePts[strokePts.length - 3];
+      var p1 = strokePts[strokePts.length - 2];
+      var m1x = (p0.x + p1.x) / 2, m1y = (p0.y + p1.y) / 2;
+      var m2x = (p1.x + pt.x) / 2, m2y = (p1.y + pt.y) / 2;
+      ctx.moveTo(m1x, m1y);
+      ctx.quadraticCurveTo(p1.x, p1.y, m2x, m2y);
+    } else {
+      ctx.moveTo(prev.x, prev.y);
+      ctx.lineTo(pt.x, pt.y);
+    }
     ctx.stroke();
-    lastPt = pt;
+    lastVel = vel;
+    lastWidth = curW;
     hasStroke = true;
   }
-  function endDraw() { isDrawing = false; }
+  function endDraw() { isDrawing = false; strokePts = []; }
 
   canvas.addEventListener('mousedown', startDraw);
   canvas.addEventListener('mousemove', moveDraw);
@@ -2140,6 +2170,61 @@ class CetakSignService
       hasStroke = false;
     }
   });
+  function exportTrimmedCanvasPng(srcCanvas) {
+    try {
+      var w = srcCanvas.width, h = srcCanvas.height;
+      var sctx = srcCanvas.getContext('2d');
+      var imgData = sctx.getImageData(0, 0, w, h).data;
+      var minX = w, minY = h, maxX = -1, maxY = -1;
+      for (var y = 0; y < h; y++) {
+        var rowOff = y * w * 4;
+        for (var x = 0; x < w; x++) {
+          if (imgData[rowOff + x * 4 + 3] > 10) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX < minX || maxY < minY) {
+        return srcCanvas.toDataURL('image/png');
+      }
+      var pad = Math.max(12, Math.round(Math.max(maxX - minX, maxY - minY) * 0.06));
+      var sx = Math.max(0, minX - pad);
+      var sy = Math.max(0, minY - pad);
+      var sw = Math.min(w - sx, (maxX - minX + 1) + pad * 2);
+      var sh = Math.min(h - sy, (maxY - minY + 1) + pad * 2);
+      var maxOutW = 480;
+      var scale = sw > maxOutW ? (maxOutW / sw) : 1;
+      var outW = Math.max(1, Math.round(sw * scale));
+      var outH = Math.max(1, Math.round(sh * scale));
+      var outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      var octx = outCanvas.getContext('2d');
+      octx.imageSmoothingEnabled = true;
+      var offsets = [[0, 0], [-0.6, 0], [0.6, 0], [0, -0.6], [0, 0.6]];
+      for (var oi = 0; oi < offsets.length; oi++) {
+        octx.drawImage(srcCanvas, sx, sy, sw, sh, offsets[oi][0], offsets[oi][1], outW, outH);
+      }
+      var outImg = octx.getImageData(0, 0, outW, outH);
+      var od = outImg.data;
+      for (var p = 0; p < od.length; p += 4) {
+        if (od[p + 3] > 20) {
+          od[p] = 0;
+          od[p + 1] = 0;
+          od[p + 2] = 0;
+          od[p + 3] = Math.min(255, Math.round(od[p + 3] * 2.4));
+        }
+      }
+      octx.putImageData(outImg, 0, 0);
+      return outCanvas.toDataURL('image/png');
+    } catch (e) {
+      return srcCanvas.toDataURL('image/png');
+    }
+  }
+
   cvSaveBtn.addEventListener('click', function() {
     if (!activeCanvasSlot) return;
     if (!hasStroke) {
@@ -2156,7 +2241,7 @@ class CetakSignService
     fd.append('slot_key', activeCanvasSlot.slot_key);
     fd.append('record_id', cfg.record_id || '');
     fd.append('no_rawat', cfg.no_rawat || '');
-    fd.append('signature_data', canvas.toDataURL('image/png'));
+    fd.append('signature_data', exportTrimmedCanvasPng(canvas));
 
     fetch(cfg.canvas_url, {
       method: 'POST',
