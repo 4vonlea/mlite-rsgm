@@ -1,3 +1,24 @@
+<style>
+  #rad_table_toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 12px; padding: 9px 12px; margin-bottom: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+  #rad_table_toolbar .rad-tb-left { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  #rad_table_toolbar .rad-tb-right { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  #rad_table_toolbar .rad-date-box { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; }
+  #rad_table_toolbar .rad-date-box .fa-calendar { color: #0f766e; font-size: 12px; margin-right: 2px; }
+  #rad_table_toolbar .rad-date-box input.periode_rawat_jalan { width: 88px; height: 26px !important; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; color: #0f172a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+  #rad_table_toolbar .rad-date-sep { color: #94a3b8; font-weight: 600; }
+  #rad_table_toolbar .rad-seg-group { display: inline-flex; align-items: center; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px; gap: 2px; }
+  #rad_table_toolbar .rad-seg-btn { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 10px; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: #475569 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+  #rad_table_toolbar .rad-seg-btn:hover { background: #f1f5f9 !important; color: #0f172a !important; }
+  #rad_table_toolbar .rad-seg-btn.is-active { background: #0f766e !important; color: #ffffff !important; }
+  #rad_table_toolbar .rad-audit-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px !important; border: 1px solid #cbd5e1 !important; background: #ffffff !important; color: #334155 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  #rad_table_toolbar .rad-audit-btn .rad-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  #rad_table_toolbar .rad-audit-btn .rad-audit-ico { color: #d97706; }
+  #rad_table_toolbar .rad-audit-btn:hover { background: #fffbeb !important; border-color: #f59e0b !important; color: #92400e !important; }
+  #rad_table_toolbar .rad-audit-btn.is-active { background: #92400e !important; border-color: #92400e !important; color: #ffffff !important; }
+  #rad_table_toolbar .rad-audit-btn.is-active .rad-audit-ico { color: #fde68a; }
+  #rad_table_toolbar .rad-audit-btn.is-active .rad-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+  @media (max-width: 991px) { #rad_table_toolbar .rad-tb-right { margin-left: 0; } }
+</style>
 <div class="row" id="manage" style="margin-bottom:100px;">
   <div class="col-md-12">
     <div class="panel panel-default">
@@ -5,25 +26,6 @@
         <h3 class="panel-title">Kelola Pasien</h3>
         <div class="rsgm-filter-bar">
           <input type="hidden" name="status" value="{?=isset_or($type)?}">
-          <div class="rsgm-date-range">
-            <i class="fa fa-calendar rsgm-date-ico"></i>
-            <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" required>
-            <span class="rsgm-date-sep">&ndash;</span>
-            <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" required>
-          </div>
-          <div class="rsgm-filter-pills">
-            {if: $type == 'ranap'}
-            <button type="button" id="submit_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-all">Semua</button>
-            <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Dirawat</button>
-            <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Tanggal Masuk</button>
-            <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Tanggal Pulang</button>
-            {else}
-            <button type="button" id="submit_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-all">Semua</button>
-            <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Belum Diperiksa</button>
-            <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Selesai Diperiksa</button>
-            <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Sudah Bayar</button>
-            {/if}
-          </div>
           <div class="rsgm-mode-switch">
             <a href="{?=url([ADMIN,'radiologi','manage'])?}" class="{if: $type != 'ranap'}active{/if}"><i class="fa fa-wheelchair"></i> Rawat Jalan</a>
             <a href="{?=url([ADMIN,'radiologi','manage','ranap'])?}" class="{if: $type == 'ranap'}active{/if}"><i class="fa fa-hotel"></i> Rawat Inap</a>
@@ -41,6 +43,36 @@
           </div>
         </div>
         {/if}
+        <div id="rad_table_toolbar" role="region" aria-label="Filter Daftar Pasien Radiologi">
+          <div class="rad-tb-left">
+            <div class="rad-date-box" title="Rentang tanggal kunjungan">
+              <i class="fa fa-calendar" aria-hidden="true"></i>
+              <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" aria-label="Tanggal Awal" required>
+              <span class="rad-date-sep">&ndash;</span>
+              <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" aria-label="Tanggal Akhir" required>
+            </div>
+            <div class="rad-seg-group" role="group" aria-label="Filter Status Radiologi">
+              {if: $type == 'ranap'}
+              <button type="button" id="submit_periode_rawat_jalan" class="btn rad-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_jalan" class="btn rad-seg-btn">Dirawat</button>
+              <button type="button" id="selesai_periode_rawat_jalan" class="btn rad-seg-btn">Tgl. Masuk</button>
+              <button type="button" id="lunas_periode_rawat_jalan" class="btn rad-seg-btn">Tgl. Pulang</button>
+              {else}
+              <button type="button" id="submit_periode_rawat_jalan" class="btn rad-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_jalan" class="btn rad-seg-btn">Belum Diperiksa</button>
+              <button type="button" id="selesai_periode_rawat_jalan" class="btn rad-seg-btn">Selesai</button>
+              <button type="button" id="lunas_periode_rawat_jalan" class="btn rad-seg-btn">Sudah Bayar</button>
+              {/if}
+            </div>
+          </div>
+          <div class="rad-tb-right" role="group" aria-label="Filter Kelengkapan Pengisian Radiologi">
+            <button type="button" id="belum_lengkap_rad_periode_rawat_jalan" class="btn rad-audit-btn" title="Tampilkan hanya pemeriksaan radiologi yang belum diisi teks expertise, foto DICOM belum masuk, atau belum mapping">
+              <i class="fa fa-exclamation-circle rad-audit-ico" aria-hidden="true"></i>
+              <span>Belum Expertise / DICOM</span>
+              <span class="rad-cnt" id="rad_cnt_belum" style="{if: isset_or($rawat_jalan.ss_rad_belum_lengkap_count, 0) <= 0}display:none;{/if}">{?=isset_or($rawat_jalan.ss_rad_belum_lengkap_count, 0)?}</span>
+            </button>
+          </div>
+        </div>
         <div id="radiologi" class="display">
           {include: ../plugins/radiologi/view/admin/display.html}
         </div>
@@ -77,6 +109,20 @@
        $('#periode_rawat_jalan').on('dp.change', function(e) {
            $('#periode_rawat_jalan_akhir').data('DateTimePicker').date(e.date);
        });
+
+       $('#rad_table_toolbar').on('click', '.rad-seg-btn, .rad-audit-btn', function() {
+           $('#rad_table_toolbar .rad-seg-btn, #rad_table_toolbar .rad-audit-btn').removeClass('is-active');
+           $(this).addClass('is-active');
+       });
+       function syncRadToolbarVisibility() {
+           var $disp = $('#radiologi #display');
+           if ($disp.length) { $('#rad_table_toolbar').toggle($disp.is(':visible')); }
+       }
+       var radWrap = document.getElementById('radiologi');
+       if (radWrap && typeof MutationObserver !== 'undefined') {
+           var radObs = new MutationObserver(syncRadToolbarVisibility);
+           radObs.observe(radWrap, { attributes: true, attributeFilter: ['style', 'class'], subtree: true, childList: true });
+       }
    });
 
    {if: $rawat_jalan.post_no_rawat != ''}

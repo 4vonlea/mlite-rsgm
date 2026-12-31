@@ -1,311 +1,692 @@
 <!DOCTYPE html>
-<html>
+<html lang="id">
 <head>
-    <meta charset="utf-8">
-    <title>Cetak BMI4 - Formulir Pemeriksaan Pra Anestesi Lokal</title>
+    <meta charset="UTF-8">
+    <title>BMI4 - Formulir Pemeriksaan Pra Anestesi Lokal - {$data.no_rawat}</title>
     <style>
-        body { font-family: Arial, sans-serif; font-size: 11px; color: #000; margin: 0; padding: 0; }
-        .page { width: 100%; max-width: 800px; margin: auto; border: 1px solid #000; box-sizing: border-box; }
-        
-        .box-title { text-align: center; font-weight: bold; border-bottom: 1px solid #000; border-top: 1px solid #000; padding: 5px; font-size: 12px; background-color: #f9f9f9; }
-        
-        table.content-table { width: 100%; border-collapse: collapse; }
-        table.content-table td { border: 1px solid #000; padding: 4px; vertical-align: top; line-height: 1.5; }
-        
-        .checkbox-box { display: inline-block; width: 10px; height: 10px; border: 1px solid #000; margin-right: 3px; vertical-align: middle; text-align: center; line-height: 10px; font-size: 10px;}
-        .checked::after { content: '✓'; }
-        
-        .dotted { border-bottom: 1px dotted #000; display: inline-block; padding: 0 5px; }
-        .text-center { text-align: center; }
-        
-        .mini-table { width: 100%; border-collapse: collapse; }
-        .mini-table td { border: none; padding: 2px; }
-        .mini-table-bordered td { border: 1px solid #000; padding: 4px; }
-    
-{if: empty($is_mpdf)}
-@media screen {
-    body { background-color: #f4f6f9 !important; padding: 15px 0 !important; }
-    .container, .page, .main-box, .main-container { background: #fff !important; box-shadow: 0 2px 10px rgba(0,0,0,0.15) !important; margin: 0 auto 20px auto !important; padding: 8mm 10mm !important; }
-}
-{/if}
-.no-print-toolbar { width: 100%; max-width: 195mm; margin: 0 auto 12px auto; padding: 8px 14px; background: #2c3e50; color: #fff; border-radius: 4px; box-sizing: border-box; }
-.btn-toolbar { padding: 5px 12px; border-radius: 3px; border: none; cursor: pointer; font-weight: bold; font-size: 11px; text-decoration: none; display: inline-block; }
-.btn-print { background: #27ae60; color: #fff; }
-.btn-pdf { background: #e74c3c; color: #fff; margin-left: 5px; }
-.btn-close { background: #7f8c8d; color: #fff; margin-left: 5px; }
-@media print {
-    .no-print-toolbar { display: none !important; }
-    body { background: transparent !important; padding: 0 !important; }
-    .container, .page, .main-box, .main-container { box-shadow: none !important; margin: 0 !important; padding: 0 !important; }
-}
+        {if: empty($is_mpdf)}
+        @page {
+            size: A4 portrait;
+            margin: 6mm 8mm 6mm 8mm;
+        }
+        {/if}
+        * {
+            box-sizing: border-box;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 7.9pt;
+            line-height: 1.24;
+            color: #000;
+            margin: 0;
+            padding: 0;
+        }
+        {if: empty($is_mpdf)}
+        body {
+            background-color: #f1f5f9;
+            padding: 10px 0 24px 0;
+        }
+        .page {
+            background: #fff;
+            width: 210mm;
+            min-height: 297mm;
+            margin: 0 auto;
+            padding: 6mm 8mm;
+            box-shadow: 0 4px 18px rgba(15, 23, 42, 0.12);
+            position: relative;
+        }
+        {else}
+        .page {
+            width: 100%;
+            margin: 0;
+            padding: 0;
+        }
+        {/if}
 
-</style>
+        /* Toolbar Layar Browser */
+        .no-print-toolbar {
+            max-width: 210mm;
+            margin: 0 auto 10px auto;
+            padding: 9px 14px;
+            background: #1e293b;
+            color: #f8fafc;
+            border-radius: 8px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+            font-size: 12px;
+        }
+        .btn-toolbar {
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid transparent;
+            cursor: pointer;
+            font-weight: 700;
+            font-size: 11.5px;
+            text-decoration: none;
+            display: inline-block;
+            font-family: inherit;
+        }
+        .btn-print { background: #0f766e; color: #fff; }
+        .btn-print:hover { background: #115e59; }
+        .btn-pdf { background: #b91c1c; color: #fff; margin-left: 4px; }
+        .btn-pdf:hover { background: #991b1b; }
+        .btn-close { background: #475569; color: #fff; margin-left: 4px; }
+        .btn-close:hover { background: #334155; }
+
+        /* BOX 1: HEADER & JUDUL */
+        .hdr-box {
+            border: 1.5px solid #000;
+            width: 100%;
+        }
+        .kop-table {
+            width: 100%;
+            border-collapse: collapse;
+            border-bottom: 1.5px solid #000;
+        }
+        .kop-left {
+            width: 55%;
+            border-right: 1.5px solid #000;
+            padding: 3px 6px;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .kop-left img {
+            width: 100%;
+            max-height: 46px;
+            object-fit: contain;
+            display: block;
+            margin: 0 auto;
+        }
+        .kop-right {
+            width: 45%;
+            padding: 4px 8px;
+            font-size: 7.9pt;
+            vertical-align: middle;
+        }
+        .id-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 7.9pt;
+        }
+        .id-table td {
+            padding: 1.5px 1px;
+            vertical-align: middle;
+        }
+        .id-label {
+            width: 74px;
+            white-space: nowrap;
+        }
+        .id-colon {
+            width: 8px;
+            text-align: center;
+        }
+        .id-line {
+            border-bottom: 1px dotted #000;
+            min-height: 13px;
+        }
+        .rm-box-table {
+            border-collapse: collapse;
+            display: inline-table;
+            vertical-align: middle;
+        }
+        .rm-digit-cell {
+            width: 15px;
+            height: 16px;
+            border: 1px solid #000;
+            text-align: center;
+            font-weight: bold;
+            font-size: 8.6pt;
+            padding: 0;
+            line-height: 15px;
+        }
+        .rm-dash-cell {
+            padding: 0 3px;
+            font-weight: bold;
+            font-size: 8.6pt;
+            text-align: center;
+        }
+        .strike {
+            text-decoration: line-through;
+            color: #444;
+        }
+        .title-bar {
+            text-align: center;
+            font-size: 10.2pt;
+            font-weight: bold;
+            text-decoration: underline;
+            letter-spacing: 0.3px;
+            padding: 4px 4px 3px 4px;
+        }
+
+        /* BOX 2: DIAGNOSIS & RENCANA TINDAKAN */
+        .diag-box {
+            border: 1.5px solid #000;
+            width: 100%;
+            margin-top: 4px;
+            padding: 4px 7px;
+            font-size: 8pt;
+            line-height: 1.45;
+        }
+        .dot-fill {
+            display: inline-block;
+            border-bottom: 1px dotted #000;
+            padding: 0 4px;
+            font-weight: bold;
+        }
+
+        /* BOX 3: TABEL UTAMA PEMERIKSAAN PRA ANESTESI */
+        .main-table {
+            width: 100%;
+            border-collapse: collapse;
+            border: 1.5px solid #000;
+            margin-top: 5px;
+            table-layout: fixed;
+        }
+        .main-table td {
+            border: 1px solid #000;
+            padding: 3px 6px;
+            vertical-align: top;
+            font-size: 7.8pt;
+            line-height: 1.28;
+            word-wrap: break-word;
+        }
+
+        /* KOTAK CENTANG EXPLISIT (KOMPATIBEL PENUH MPDF) */
+        .chk-box {
+            display: inline-block;
+            width: 10px;
+            height: 10px;
+            border: 1px solid #000;
+            text-align: center;
+            line-height: 9px;
+            font-size: 8pt;
+            font-weight: bold;
+            margin-right: 2px;
+            vertical-align: -1px;
+            background: #fff;
+        }
+        .u-blank {
+            display: inline-block;
+            min-width: 22px;
+            border-bottom: 1px solid #000;
+            text-align: center;
+            font-weight: bold;
+            font-size: 8.2pt;
+            line-height: 1;
+            padding: 0 2px;
+            margin-right: 3px;
+        }
+
+        .inner-table {
+            width: 100%;
+            border-collapse: collapse;
+            table-layout: fixed;
+        }
+        .inner-table td {
+            border: 1px solid #000;
+            padding: 2.5px 6px;
+            font-size: 7.8pt;
+            line-height: 1.25;
+            vertical-align: top;
+        }
+
+        .sig-visual {
+            height: 48px;
+            padding: 2px 0;
+            text-align: center;
+            vertical-align: middle;
+        }
+        .sig-qr {
+            width: 44px;
+            height: 44px;
+            display: block;
+            margin: 0 auto;
+        }
+        .sig-name {
+            font-size: 7.9pt;
+            font-weight: bold;
+            margin-top: 2px;
+        }
+        .sig-meta {
+            font-size: 6.4pt;
+            color: #333;
+            line-height: 1.2;
+            margin-top: 1px;
+        }
+
+        /* FOOTER RESMI */
+        .doc-note-right {
+            text-align: right;
+            font-size: 7pt;
+            font-style: italic;
+            margin-top: 6px;
+            color: #000;
+        }
+        .doc-rev-foot {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 5px;
+            font-size: 7.1pt;
+            font-weight: bold;
+        }
+        .doc-rev-foot td {
+            padding: 0;
+        }
+
+        @media print {
+            .no-print-toolbar { display: none !important; }
+            body { background: #fff !important; padding: 0 !important; }
+            .page { width: 100% !important; min-height: auto !important; padding: 0 !important; box-shadow: none !important; margin: 0 !important; }
+        }
+    </style>
 </head>
-<body >
+<body>
 
-    {if: empty($is_mpdf)}
-    <div class="no-print-toolbar">
-        <button onclick="window.print()" class="btn-toolbar btn-print"><i class="fa fa-print"></i> Cetak Dokumen</button>
-        <a href="#" onclick="window.open(window.location.href + (window.location.href.indexOf('?') !== -1 ? (window.location.href.indexOf('pdf=1') !== -1 ? '' : '&pdf=1') : '?pdf=1'), '_blank'); return false;" class="btn-toolbar btn-pdf"><i class="fa fa-file-pdf-o"></i> Download PDF</a>
-        <button onclick="window.close()" class="btn-toolbar btn-close"><i class="fa fa-times"></i> Tutup</button>
+{if: empty($is_mpdf)}
+<div class="no-print-toolbar">
+    <div>
+        <strong>Pratinjau Cetak: RM.BMI 4 &mdash; Formulir Pemeriksaan Pra Anestesi Lokal</strong>
     </div>
-    {/if}
+    <div>
+        <button type="button" onclick="window.print()" class="btn-toolbar btn-print">Cetak Dokumen</button>
+        {if: !empty($pdf_url)}
+        <a href="{$pdf_url}" target="_blank" class="btn-toolbar btn-pdf">Unduh PDF</a>
+        {elseif: !empty($data.id)}
+        <a href="{?=url([ADMIN, 'form_rme', 'bmi4cetak'])?}&id={$data.id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf">Unduh PDF</a>
+        {/if}
+        <button type="button" onclick="window.close()" class="btn-toolbar btn-close">Tutup</button>
+    </div>
+</div>
+{/if}
 
-    <div class="page">
-        <!-- Header -->
-        <table style="width: 100%; padding-bottom: 5px;">
+<div class="page">
+    <!-- BOX 1: KOP SURAT + IDENTITAS + JUDUL -->
+    <div class="hdr-box">
+        <table class="kop-table">
             <tr>
-                <td style="width: 60%; padding: 0; vertical-align: middle;">
-                    <img src="{if: !empty($kop_img)}{$kop_img}{elseif: !empty($data.kop_img)}{$data.kop_img}{elseif: !empty($p.kop_img)}{$p.kop_img}{elseif: !empty($d.kop_img)}{$d.kop_img}{else}{?=url('assets/img/KOP-SURAT.png')?}{/if}" alt="Kop Surat" style="width: 100%; height: auto; max-height: 80px; object-fit: contain;">
+                <td class="kop-left">
+                    {if: !empty($kop_img)}
+                        <img src="{$kop_img}" alt="KOP RSGM Gusti Hasan Aman">
+                    {elseif: !empty($data.kop_img)}
+                        <img src="{$data.kop_img}" alt="KOP RSGM Gusti Hasan Aman">
+                    {else}
+                        <div style="font-size: 8.5pt; font-weight: bold;">PEMERINTAH PROVINSI KALIMANTAN SELATAN</div>
+                        <div style="font-size: 10.5pt; font-weight: bold;">RSGM GUSTI HASAN AMAN</div>
+                        <div style="font-size: 7pt;">Jl. Simpang Ulin No.28 Telp. (0511) 3260818 BANJARMASIN</div>
+                    {/if}
                 </td>
-                <td style="width: 40%; border-left: 2px solid #000; padding-left: 10px; vertical-align: middle;">
-                    <table style="width: 100%; font-size: 11px;">
-                        <tr><td width="70"><b>No. RM</b></td><td width="10">:</td><td>{?=isset($data['no_rkm_medis']) ? $data['no_rkm_medis'] : ''?}</td></tr>
-                        <tr><td><b>Nama Pasien</b></td><td>:</td><td>{?=isset($data['nm_pasien']) ? $data['nm_pasien'] : ''?} <span style="float:right;">{?=isset($data['jk']) && $data['jk'] == 'L' ? 'L' : 'P'?}</span></td></tr>
-                        <tr><td><b>Tanggal Lahir</b></td><td>:</td><td>{?=isset($data['tgl_lahir_indo']) ? $data['tgl_lahir_indo'] : ''?}</td></tr>
+                <td class="kop-right">
+                    <table class="id-table">
+                        <tr>
+                            <td class="id-label">No. RM</td>
+                            <td class="id-colon">:</td>
+                            <td>
+                                <table class="rm-box-table">
+                                    <tr>
+                                        <td class="rm-digit-cell">{?=isset($rm_digits[0]) && $rm_digits[0] !== '' ? $rm_digits[0] : (isset($data['rm0']) && $data['rm0'] !== '' ? $data['rm0'] : '&nbsp;')?}</td>
+                                        <td class="rm-digit-cell">{?=isset($rm_digits[1]) && $rm_digits[1] !== '' ? $rm_digits[1] : (isset($data['rm1']) && $data['rm1'] !== '' ? $data['rm1'] : '&nbsp;')?}</td>
+                                        <td class="rm-dash-cell">-</td>
+                                        <td class="rm-digit-cell">{?=isset($rm_digits[2]) && $rm_digits[2] !== '' ? $rm_digits[2] : (isset($data['rm2']) && $data['rm2'] !== '' ? $data['rm2'] : '&nbsp;')?}</td>
+                                        <td class="rm-digit-cell">{?=isset($rm_digits[3]) && $rm_digits[3] !== '' ? $rm_digits[3] : (isset($data['rm3']) && $data['rm3'] !== '' ? $data['rm3'] : '&nbsp;')?}</td>
+                                        <td class="rm-dash-cell">-</td>
+                                        <td class="rm-digit-cell">{?=isset($rm_digits[4]) && $rm_digits[4] !== '' ? $rm_digits[4] : (isset($data['rm4']) && $data['rm4'] !== '' ? $data['rm4'] : '&nbsp;')?}</td>
+                                        <td class="rm-digit-cell">{?=isset($rm_digits[5]) && $rm_digits[5] !== '' ? $rm_digits[5] : (isset($data['rm5']) && $data['rm5'] !== '' ? $data['rm5'] : '&nbsp;')?}</td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="id-label">Nama Pasien</td>
+                            <td class="id-colon">:</td>
+                            <td>
+                                <table style="width: 100%; border-collapse: collapse;">
+                                    <tr>
+                                        <td class="id-line" style="font-weight: bold;">{if: !empty($data.nm_pasien)}{$data.nm_pasien}{elseif: !empty($data.nama_pasien)}{$data.nama_pasien}{else}&nbsp;{/if}</td>
+                                        <td style="width: 30px; text-align: right; white-space: nowrap; font-weight: bold; padding-left: 4px;">
+                                            {if: isset($data.jk) && ($data.jk == 'L' || $data.jk == 'Laki-laki' || $data.jk == 'Laki-Laki')}L/<span class="strike">P</span>{elseif: isset($data.jk) && ($data.jk == 'P' || $data.jk == 'Perempuan')}<span class="strike">L</span>/P{else}L/P{/if}
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td class="id-label">Tanggal Lahir</td>
+                            <td class="id-colon">:</td>
+                            <td class="id-line">{if: !empty($data.tgl_lahir_indo)}{$data.tgl_lahir_indo}{elseif: !empty($data.tgl_lahir)}{$data.tgl_lahir}{else}&nbsp;{/if}</td>
+                        </tr>
                     </table>
                 </td>
             </tr>
         </table>
-        
-        <div class="box-title">FORMULIR PEMERIKSAAN PRA ANESTESI LOKAL</div>
-        
-        <div style="padding: 5px; border-bottom: 1px solid #000;">
-            Diagnosis : <span class="dotted" style="width: 85%;">{?=isset($data['diagnosis']) ? $data['diagnosis'] : '&nbsp;'?}</span><br>
-            Rencana tindakan : <span class="dotted" style="width: 40%;">{?=isset($data['rencana_tindakan']) ? $data['rencana_tindakan'] : '&nbsp;'?}</span> Hari <span class="dotted" style="width: 100px;">{?=isset($data['hari_tindakan']) ? $data['hari_tindakan'] : '&nbsp;'?}</span> Tanggal <span class="dotted" style="width: 150px;">{?=isset($data['tgl_tindakan_indo']) ? $data['tgl_tindakan_indo'] : '&nbsp;'?}</span>
-        </div>
-        
-        <table class="content-table" style="border-top: none;">
-            <tr>
-                <td style="width: 50%;">
-                    Riwayat operasi : 
-                    <span class="checkbox-box {if: isset($data['riwayat_operasi']) && $data['riwayat_operasi'] == 'Tidak'}checked{/if}"></span> Tidak &nbsp;&nbsp;
-                    <span class="checkbox-box {if: isset($data['riwayat_operasi']) && $data['riwayat_operasi'] == 'Ya'}checked{/if}"></span> Ya, bila ya <span class="dotted" style="width:150px;">{?=isset($data['riwayat_operasi_ket']) ? $data['riwayat_operasi_ket'] : '&nbsp;'?}</span>
-                </td>
-                <td rowspan="2" style="width: 50%;">
-                    Hipertensi : 
-                    <span class="checkbox-box {if: isset($data['hipertensi']) && $data['hipertensi'] == 'Tidak'}checked{/if}"></span> Tidak &nbsp;&nbsp;
-                    <span class="checkbox-box {if: isset($data['hipertensi']) && $data['hipertensi'] == 'Ya'}checked{/if}"></span> Ya, bila ya <span class="dotted" style="width:150px;">{?=isset($data['hipertensi_ket']) ? $data['hipertensi_ket'] : '&nbsp;'?}</span><br>
-                    Pengobatan : <span class="dotted" style="width:300px;">{?=isset($data['pengobatan_hipertensi']) ? $data['pengobatan_hipertensi'] : '&nbsp;'?}</span>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    Penyakit yang pernah diderita : <span class="dotted" style="width:60%;">{?=isset($data['penyakit_dahulu']) ? $data['penyakit_dahulu'] : '&nbsp;'?}</span>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    Asma : 
-                    <span class="checkbox-box {if: isset($data['asma']) && $data['asma'] == 'Tidak'}checked{/if}"></span> Tidak &nbsp;&nbsp;
-                    <span class="checkbox-box {if: isset($data['asma']) && $data['asma'] == 'Ya'}checked{/if}"></span> Ya, bila ya, serangan terakhir<br>
-                    <span class="dotted" style="width:300px; margin-left:50px;">{?=isset($data['asma_serangan_terakhir']) ? $data['asma_serangan_terakhir'] : '&nbsp;'?}</span><br>
-                    <span style="margin-left:50px;">Pengobatan :</span> <span class="dotted" style="width:220px;">{?=isset($data['asma_pengobatan']) ? $data['asma_pengobatan'] : '&nbsp;'?}</span>
-                </td>
-                <td>
-                    Merokok : 
-                    <span class="checkbox-box {if: isset($data['merokok']) && $data['merokok'] == 'Tidak'}checked{/if}"></span> Tidak &nbsp;&nbsp;
-                    <span class="checkbox-box {if: isset($data['merokok']) && $data['merokok'] == 'Ya'}checked{/if}"></span> Ya, bila ya<br>
-                    Terakhir merokok : <span class="dotted" style="width:250px;">{?=isset($data['terakhir_merokok']) ? $data['terakhir_merokok'] : '&nbsp;'?}</span>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    Alergi : 
-                    <span class="checkbox-box {if: isset($data['alergi']) && $data['alergi'] == 'Tidak'}checked{/if}"></span> Tidak &nbsp;&nbsp;
-                    <span class="checkbox-box {if: isset($data['alergi']) && $data['alergi'] == 'Ya'}checked{/if}"></span> Ya, bila ya, obat: <span class="dotted" style="width:100px;">{?=isset($data['alergi_obat']) ? $data['alergi_obat'] : '&nbsp;'?}</span><br>
-                    <span style="margin-left: 135px;">Makanan :</span> <span class="dotted" style="width:150px;">{?=isset($data['alergi_makanan']) ? $data['alergi_makanan'] : '&nbsp;'?}</span>
-                </td>
-                <td>
-                    Gastritis : 
-                    <span class="checkbox-box {if: isset($data['gastritis']) && $data['gastritis'] == 'Tidak'}checked{/if}"></span> Tidak &nbsp;&nbsp;
-                    <span class="checkbox-box {if: isset($data['gastritis']) && $data['gastritis'] == 'Ya'}checked{/if}"></span> Ya, bila ya <span class="dotted" style="width:150px;">{?=isset($data['gastritis_ket']) ? $data['gastritis_ket'] : '&nbsp;'?}</span><br>
-                    Pengobatan : <span class="dotted" style="width:300px;">{?=isset($data['gastritis_pengobatan']) ? $data['gastritis_pengobatan'] : '&nbsp;'?}</span>
-                </td>
-            </tr>
-            
-            <tr>
-                <td style="padding: 0;">
-                    <table class="mini-table-bordered" style="width: 100%; border:none; height:100%;">
-                        <tr>
-                            <td style="border-top:none; border-left:none; width:50%;">
-                                Angina : 
-                                <span class="checkbox-box {if: isset($data['angina']) && $data['angina'] == 'Ya'}checked{/if}"></span> Ya &nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['angina']) && $data['angina'] == 'Tidak'}checked{/if}"></span> Tidak
-                            </td>
-                            <td style="border-top:none; border-right:none; width:50%;">
-                                Diabetes : 
-                                <span class="checkbox-box {if: isset($data['diabetes']) && $data['diabetes'] == 'Ya'}checked{/if}"></span> Ya &nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['diabetes']) && $data['diabetes'] == 'Tidak'}checked{/if}"></span> Tidak
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="border-bottom:none; border-left:none;">
-                                Kejang : 
-                                <span class="checkbox-box {if: isset($data['kejang']) && $data['kejang'] == 'Ya'}checked{/if}"></span> Ya &nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['kejang']) && $data['kejang'] == 'Tidak'}checked{/if}"></span> Tidak
-                            </td>
-                            <td style="border-bottom:none; border-right:none;">
-                                Bila ya, pengobatan :<br>
-                                <span class="dotted" style="width:100%;">{?=isset($data['pengobatan_diabetes']) ? $data['pengobatan_diabetes'] : '&nbsp;'?}</span>
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-                <td>
-                    Lain-lain:<br>
-                    {?=isset($data['lain_lain_penyakit']) ? nl2br($data['lain_lain_penyakit']) : ''?}
-                </td>
-            </tr>
-            
-            <tr>
-                <td colspan="2">
-                    Obat yang sedang dikonsumsi<br>
-                    {?=isset($data['obat_dikonsumsi']) ? nl2br($data['obat_dikonsumsi']) : ''?}
-                </td>
-            </tr>
-            
-            <tr>
-                <td colspan="2" style="padding: 0;">
-                    <table class="content-table" style="width:100%; border:none;">
-                        <tr>
-                            <td style="width: 30%; border-top:none; border-left:none; border-bottom:none;">
-                                kesadaran<br><br>
-                                {?=isset($data['kesadaran']) ? $data['kesadaran'] : ''?}
-                            </td>
-                            <td style="width: 70%; border-top:none; border-right:none; border-bottom:none;">
-                                Skor nyeri : 
-                                0 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '0'}checked{/if}"></span> &nbsp;&nbsp;
-                                1 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '1'}checked{/if}"></span> &nbsp;&nbsp;
-                                2 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '2'}checked{/if}"></span> &nbsp;&nbsp;
-                                3 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '3'}checked{/if}"></span> &nbsp;&nbsp;
-                                4 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '4'}checked{/if}"></span> &nbsp;&nbsp;
-                                5 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '5'}checked{/if}"></span> &nbsp;&nbsp;
-                                6 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '6'}checked{/if}"></span> &nbsp;&nbsp;
-                                7 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '7'}checked{/if}"></span> &nbsp;&nbsp;
-                                8 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '8'}checked{/if}"></span> &nbsp;&nbsp;
-                                9 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '9'}checked{/if}"></span> &nbsp;&nbsp;
-                                10 <span class="checkbox-box {if: isset($data['skor_nyeri']) && $data['skor_nyeri'] == '10'}checked{/if}"></span>
-                                <br><br><br>
-                                <span class="checkbox-box {if: isset($data['tingkat_nyeri']) && $data['tingkat_nyeri'] == 'Tdk nyeri'}checked{/if}"></span> Tdk nyeri &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['tingkat_nyeri']) && $data['tingkat_nyeri'] == 'nyeri ringan'}checked{/if}"></span> nyeri ringan &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['tingkat_nyeri']) && $data['tingkat_nyeri'] == 'nyeri sedang'}checked{/if}"></span> nyeri sedang &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['tingkat_nyeri']) && $data['tingkat_nyeri'] == 'nyeri berat'}checked{/if}"></span> nyeri berat
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-            
-            <tr>
-                <td colspan="2" style="padding: 0;">
-                    <table class="content-table" style="width:100%; border:none;">
-                        <tr>
-                            <td width="150" style="border-top:none; border-left:none;">Tanda vital</td>
-                            <td colspan="3" style="border-top:none; border-right:none;">TD: <span class="dotted" style="width:150px;">{?=isset($data['tanda_vital_td']) ? $data['tanda_vital_td'] : '&nbsp;'?}</span> &nbsp;&nbsp;&nbsp;&nbsp;&nbsp; N: <span class="dotted" style="width:150px;">{?=isset($data['tanda_vital_n']) ? $data['tanda_vital_n'] : '&nbsp;'?}</span></td>
-                        </tr>
-                        <tr>
-                            <td style="border-left:none;">Buka Mulut</td>
-                            <td width="200"><span class="checkbox-box {if: isset($data['buka_mulut']) && $data['buka_mulut'] == '>3 jari'}checked{/if}"></span> &gt;3 jari</td>
-                            <td colspan="2" style="border-right:none;"><span class="checkbox-box {if: isset($data['buka_mulut']) && $data['buka_mulut'] == '<3 jari'}checked{/if}"></span> &lt;3 jari</td>
-                        </tr>
-                        <tr>
-                            <td style="border-left:none;">Gigi</td>
-                            <td><span class="checkbox-box {if: isset($data['gigi']) && $data['gigi'] == 'komplit'}checked{/if}"></span> komplit</td>
-                            <td width="200"><span class="checkbox-box {if: isset($data['gigi']) && $data['gigi'] == 'Goyang'}checked{/if}"></span> Goyang</td>
-                            <td style="border-right:none;"><span class="checkbox-box {if: isset($data['gigi']) && $data['gigi'] == 'Gigi Palsu'}checked{/if}"></span> Gigi Palsu</td>
-                        </tr>
-                        <tr>
-                            <td style="border-left:none;">Leher</td>
-                            <td><span class="checkbox-box {if: isset($data['leher']) && $data['leher'] == 'mobile'}checked{/if}"></span> mobile</td>
-                            <td><span class="checkbox-box {if: isset($data['leher']) && $data['leher'] == 'Terbatas'}checked{/if}"></span> Terbatas</td>
-                            <td style="border-right:none;"><span class="checkbox-box {if: isset($data['leher']) && $data['leher'] == 'Trauma'}checked{/if}"></span> Trauma</td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" style="border-left:none; border-right:none;">Paru &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <span class="dotted" style="width: 80%;">{?=isset($data['paru']) ? $data['paru'] : '&nbsp;'?}</span></td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" style="border-left:none; border-right:none;">Jantung &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <span class="dotted" style="width: 80%;">{?=isset($data['jantung']) ? $data['jantung'] : '&nbsp;'?}</span></td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" style="border-left:none; border-right:none;">Abdomen &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <span class="dotted" style="width: 80%;">{?=isset($data['abdomen']) ? $data['abdomen'] : '&nbsp;'?}</span></td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" style="border-left:none; border-right:none;">Ekstremitas &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <span class="dotted" style="width: 80%;">{?=isset($data['ekstremitas']) ? $data['ekstremitas'] : '&nbsp;'?}</span></td>
-                        </tr>
-                        <tr>
-                            <td colspan="4" style="border-bottom:none; border-left:none; border-right:none;">Lain-lain &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; <span class="dotted" style="width: 80%;">{?=isset($data['lain_lain_fisik']) ? $data['lain_lain_fisik'] : '&nbsp;'?}</span></td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-            
-            <tr>
-                <td style="padding: 0;">
-                    <div style="padding: 4px;">Pemerikasaan penunjang</div>
-                </td>
-                <td style="padding: 0;">
-                    <table class="mini-table-bordered" style="width:100%;">
-                        <tr><td style="border-top:none; border-left:none; border-right:none;">Laboratorium : {?=isset($data['lab']) ? $data['lab'] : ''?}</td></tr>
-                        <tr><td style="border-left:none; border-right:none;">X-RAY : {?=isset($data['xray']) ? $data['xray'] : ''?}</td></tr>
-                        <tr><td style="border-bottom:none; border-left:none; border-right:none;">Lain-lain : {?=isset($data['lain_lain_penunjang']) ? $data['lain_lain_penunjang'] : ''?}</td></tr>
-                    </table>
-                </td>
-            </tr>
-            
-            <tr>
-                <td colspan="2" style="padding: 0;">
-                    <table class="content-table" style="width:100%; border:none;">
-                        <tr>
-                            <td colspan="3" style="border-top:none; border-left:none; border-right:none;">
-                                Hasil konsultasi bagian lain : <br>
-                                {?=isset($data['hasil_konsultasi']) ? nl2br($data['hasil_konsultasi']) : '&nbsp;'?}
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="width: 30%; text-align: center; border-left:none;"><b>Preoperatif</b></td>
-                            <td style="width: 35%;">Premedikasi:<br><span class="dotted" style="width:90%;">{?=isset($data['premedikasi']) ? $data['premedikasi'] : '&nbsp;'?}</span></td>
-                            <td style="width: 35%; border-right:none;">Lain-lain:<br><span class="dotted" style="width:90%;">{?=isset($data['preoperatif_lain']) ? $data['preoperatif_lain'] : '&nbsp;'?}</span></td>
-                        </tr>
-                        <tr>
-                            <td style="text-align: center; border-left:none;"><b>Intraoperatif</b></td>
-                            <td colspan="2" style="border-right:none;">Jenis Anestesi Lokal : <span class="dotted" style="width:70%;">{?=isset($data['jenis_anestesi_lokal']) ? $data['jenis_anestesi_lokal'] : '&nbsp;'?}</span></td>
-                        </tr>
-                        <tr>
-                            <td style="text-align: center; border-left:none;"><b>Postoperatif</b></td>
-                            <td colspan="2" style="border-right:none;">
-                                Rencana penanganan nyeri : <span class="dotted" style="width:60%;">{?=isset($data['rencana_penanganan_nyeri']) ? $data['rencana_penanganan_nyeri'] : '&nbsp;'?}</span><br>
-                                Perawatan pasca operatif : <span class="dotted" style="width:60%;">{?=isset($data['perawatan_pasca_operatif']) ? $data['perawatan_pasca_operatif'] : '&nbsp;'?}</span>
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="text-align: center; vertical-align: middle; border-left:none;"><b>Surat ijin anestesi</b></td>
-                            <td style="vertical-align: middle;">
-                                <span class="checkbox-box {if: isset($data['surat_ijin_anestesi']) && $data['surat_ijin_anestesi'] == 'Ya'}checked{/if}"></span> Ya &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['surat_ijin_anestesi']) && $data['surat_ijin_anestesi'] == 'Tidak'}checked{/if}"></span> Tidak
-                            </td>
-                            <td rowspan="2" style="text-align: center; vertical-align: middle; border-right:none; border-bottom:none;">
-                                Dokter<br>Penanggung Jawab Pelayanan<br><br><br><br>
-                                (<span class="dotted" style="width: 80%;">{?=isset($data['ttd_dpjp']) ? $data['ttd_dpjp'] : '&nbsp;'?}</span>)
-                            </td>
-                        </tr>
-                        <tr>
-                            <td style="text-align: center; vertical-align: middle; border-left:none; border-bottom:none;"><b>Edukasi</b></td>
-                            <td style="vertical-align: middle; border-bottom:none;">
-                                <span class="checkbox-box {if: isset($data['edukasi']) && $data['edukasi'] == 'Ya'}checked{/if}"></span> Ya &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
-                                <span class="checkbox-box {if: isset($data['edukasi']) && $data['edukasi'] == 'Tidak'}checked{/if}"></span> Tidak
-                            </td>
-                        </tr>
-                    </table>
-                </td>
-            </tr>
-            
-        </table>
-        
-        <div style="text-align: right; font-size: 8px; margin-top: 15px; color: #555;">
-            <i>Terima kasih atas kerjasamanya telah mengisi formulir ini dengan benar dan jelas</i>
-        </div>
-        
+        <div class="title-bar">FORMULIR PEMERIKSAAN PRA ANESTESI LOKAL</div>
     </div>
+
+    <!-- BOX 2: DIAGNOSIS & RENCANA TINDAKAN -->
+    <div class="diag-box">
+        <div>
+            Diagnosis : <span class="dot-fill" style="width: 86%;">{if: !empty($data.diagnosis)}{$data.diagnosis}{else}&nbsp;{/if}</span>
+        </div>
+        <div>
+            Rencana tindakan : <span class="dot-fill" style="width: 44%;">{if: !empty($data.rencana_tindakan)}{$data.rencana_tindakan}{else}&nbsp;{/if}</span>
+            Hari <span class="dot-fill" style="width: 14%;">{if: !empty($data.hari_tindakan)}{$data.hari_tindakan}{else}&nbsp;{/if}</span>
+            Tanggal <span class="dot-fill" style="width: 18%;">{if: !empty($data.tgl_tindakan_indo)}{$data.tgl_tindakan_indo}{elseif: !empty($data.tanggal_tindakan)}{$data.tanggal_tindakan}{else}&nbsp;{/if}</span>
+        </div>
+    </div>
+
+    <!-- BOX 3: TABEL UTAMA PRA ANESTESI LOKAL -->
+    <table class="main-table">
+        <colgroup>
+            <col style="width: 50%;">
+            <col style="width: 50%;">
+        </colgroup>
+
+        <!-- BARIS 1-2: RIWAYAT OPERASI / PENYAKIT DAHULU vs HIPERTENSI -->
+        <tr>
+            <td>
+                Riwayat operasi :
+                <span class="chk-box">{if: isset($data.riwayat_operasi) && $data.riwayat_operasi == 'Tidak'}&#10003;{/if}</span> Tidak &nbsp;&nbsp;
+                <span class="chk-box">{if: isset($data.riwayat_operasi) && $data.riwayat_operasi == 'Ya'}&#10003;{/if}</span> Ya, bila ya{if: !empty($data.riwayat_operasi_ket)} : <strong>{$data.riwayat_operasi_ket}</strong>{/if}
+            </td>
+            <td rowspan="2">
+                <div>
+                    Hipertensi :
+                    <span class="chk-box">{if: isset($data.hipertensi) && $data.hipertensi == 'Tidak'}&#10003;{/if}</span> Tidak &nbsp;&nbsp;
+                    <span class="chk-box">{if: isset($data.hipertensi) && $data.hipertensi == 'Ya'}&#10003;{/if}</span> Ya, bila ya{if: !empty($data.hipertensi_ket)} : <strong>{$data.hipertensi_ket}</strong>{/if}
+                </div>
+                <div style="margin-top: 2px;">
+                    Pengobatan : {if: !empty($data.pengobatan_hipertensi)}<strong>{$data.pengobatan_hipertensi}</strong>{/if}
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td>
+                Penyakit yang pernah diderita : {if: !empty($data.penyakit_dahulu)}<strong>{$data.penyakit_dahulu}</strong>{/if}
+            </td>
+        </tr>
+
+        <!-- BARIS 3: ASMA vs MEROKOK -->
+        <tr>
+            <td>
+                <div>
+                    Asma :
+                    <span class="chk-box">{if: isset($data.asma) && $data.asma == 'Tidak'}&#10003;{/if}</span> Tidak &nbsp;&nbsp;
+                    <span class="chk-box">{if: isset($data.asma) && $data.asma == 'Ya'}&#10003;{/if}</span> Ya, bila ya, serangan terakhir
+                </div>
+                <div style="padding-left: 52px; margin-top: 1px;">
+                    <span class="dot-fill" style="width: 92%;">{if: !empty($data.asma_serangan_terakhir)}{$data.asma_serangan_terakhir}{else}&nbsp;{/if}</span>
+                </div>
+                <div style="padding-left: 52px; margin-top: 1px;">
+                    Pengobatan : {if: !empty($data.asma_pengobatan)}<strong>{$data.asma_pengobatan}</strong>{/if}
+                </div>
+            </td>
+            <td>
+                <div>
+                    Merokok :
+                    <span class="chk-box">{if: isset($data.merokok) && $data.merokok == 'Tidak'}&#10003;{/if}</span> Tidak &nbsp;&nbsp;
+                    <span class="chk-box">{if: isset($data.merokok) && $data.merokok == 'Ya'}&#10003;{/if}</span> Ya, bila ya
+                </div>
+                <div style="margin-top: 2px;">
+                    Terakhir merokok : {if: !empty($data.terakhir_merokok)}<strong>{$data.terakhir_merokok}</strong>{/if}
+                </div>
+            </td>
+        </tr>
+
+        <!-- BARIS 4: ALERGI vs GASTRITIS -->
+        <tr>
+            <td>
+                <div>
+                    Alergi :
+                    <span class="chk-box">{if: isset($data.alergi) && $data.alergi == 'Tidak'}&#10003;{/if}</span> Tidak &nbsp;&nbsp;
+                    <span class="chk-box">{if: isset($data.alergi) && $data.alergi == 'Ya'}&#10003;{/if}</span> Ya, bila ya, obat: {if: !empty($data.alergi_obat)}<strong>{$data.alergi_obat}</strong>{/if}
+                </div>
+                <div style="padding-left: 98px; margin-top: 1px;">
+                    Makanan : {if: !empty($data.alergi_makanan)}<strong>{$data.alergi_makanan}</strong>{/if}
+                </div>
+            </td>
+            <td>
+                <div>
+                    Gastritis :
+                    <span class="chk-box">{if: isset($data.gastritis) && $data.gastritis == 'Tidak'}&#10003;{/if}</span> Tidak &nbsp;&nbsp;
+                    <span class="chk-box">{if: isset($data.gastritis) && $data.gastritis == 'Ya'}&#10003;{/if}</span> Ya, bila ya{if: !empty($data.gastritis_ket)} : <strong>{$data.gastritis_ket}</strong>{/if}
+                </div>
+                <div style="margin-top: 2px;">
+                    Pengobatan : {if: !empty($data.gastritis_pengobatan)}<strong>{$data.gastritis_pengobatan}</strong>{/if}
+                </div>
+            </td>
+        </tr>
+
+        <!-- BARIS 5: ANGINA / KEJANG | DIABETES | LAIN-LAIN (3 KOLOM PERSIS PDF) -->
+        <tr>
+            <td colspan="2" style="padding: 0;">
+                <table class="inner-table">
+                    <colgroup>
+                        <col style="width: 30%;">
+                        <col style="width: 35%;">
+                        <col style="width: 35%;">
+                    </colgroup>
+                    <tr>
+                        <td style="border-top: none; border-left: none;">
+                            Angina :
+                            <span class="chk-box">{if: isset($data.angina) && $data.angina == 'Ya'}&#10003;{/if}</span> Ya &nbsp;&nbsp;
+                            <span class="chk-box">{if: isset($data.angina) && $data.angina == 'Tidak'}&#10003;{/if}</span> Tidak
+                        </td>
+                        <td rowspan="2" style="border-top: none; border-bottom: none;">
+                            <div>
+                                Diabetes :
+                                <span class="chk-box">{if: isset($data.diabetes) && $data.diabetes == 'Ya'}&#10003;{/if}</span> Ya &nbsp;&nbsp;
+                                <span class="chk-box">{if: isset($data.diabetes) && $data.diabetes == 'Tidak'}&#10003;{/if}</span> Tidak
+                            </div>
+                            <div style="margin-top: 3px;">
+                                Bila ya, pengobatan : {if: !empty($data.pengobatan_diabetes)}<strong>{$data.pengobatan_diabetes}</strong>{/if}
+                            </div>
+                        </td>
+                        <td rowspan="2" style="border-top: none; border-right: none; border-bottom: none;">
+                            <div>Lain-lain:</div>
+                            <div style="margin-top: 1px;">{if: !empty($data.lain_lain_penyakit)}{?=nl2br($data['lain_lain_penyakit'])?}{else}&nbsp;{/if}</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="border-left: none; border-bottom: none;">
+                            Kejang :
+                            <span class="chk-box">{if: isset($data.kejang) && $data.kejang == 'Ya'}&#10003;{/if}</span> Ya &nbsp;&nbsp;
+                            <span class="chk-box">{if: isset($data.kejang) && $data.kejang == 'Tidak'}&#10003;{/if}</span> Tidak
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+
+        <!-- BARIS 6: OBAT YANG SEDANG DIKONSUMSI -->
+        <tr>
+            <td colspan="2" style="min-height: 22px;">
+                Obat yang sedang dikonsumsi{if: !empty($data.obat_dikonsumsi)} : <strong>{?=nl2br($data['obat_dikonsumsi'])?}</strong>{else}&nbsp;{/if}
+            </td>
+        </tr>
+
+        <!-- BARIS 7: KESADARAN | SKOR NYERI & TINGKAT NYERI -->
+        <tr>
+            <td colspan="2" style="padding: 0;">
+                <table class="inner-table">
+                    <colgroup>
+                        <col style="width: 30%;">
+                        <col style="width: 70%;">
+                    </colgroup>
+                    <tr>
+                        <td style="border: none; border-right: 1px solid #000;">
+                            <div>kesadaran</div>
+                            <div style="margin-top: 6px; font-weight: bold;">{if: !empty($data.kesadaran)}{$data.kesadaran}{else}&nbsp;{/if}</div>
+                        </td>
+                        <td style="border: none;">
+                            <div style="margin-bottom: 8px;">
+                                Skor nyeri :
+                                0 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '0'}&#10003;{/if}</span>&nbsp;
+                                1 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '1'}&#10003;{/if}</span>&nbsp;
+                                2 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '2'}&#10003;{/if}</span>&nbsp;
+                                3 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '3'}&#10003;{/if}</span>&nbsp;
+                                4 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '4'}&#10003;{/if}</span>&nbsp;
+                                5 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '5'}&#10003;{/if}</span>&nbsp;
+                                6 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '6'}&#10003;{/if}</span>&nbsp;
+                                7 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '7'}&#10003;{/if}</span>&nbsp;
+                                8 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '8'}&#10003;{/if}</span>&nbsp;
+                                9 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '9'}&#10003;{/if}</span>&nbsp;
+                                10 <span class="chk-box">{if: isset($data.skor_nyeri) && (string)$data.skor_nyeri === '10'}&#10003;{/if}</span>
+                            </div>
+                            <div>
+                                <span class="chk-box">{if: isset($data.tingkat_nyeri) && $data.tingkat_nyeri == 'Tdk nyeri'}&#10003;{/if}</span> Tdk nyeri &nbsp;&nbsp;&nbsp;&nbsp;
+                                <span class="chk-box">{if: isset($data.tingkat_nyeri) && $data.tingkat_nyeri == 'nyeri ringan'}&#10003;{/if}</span> nyeri ringan &nbsp;&nbsp;&nbsp;&nbsp;
+                                <span class="chk-box">{if: isset($data.tingkat_nyeri) && $data.tingkat_nyeri == 'nyeri sedang'}&#10003;{/if}</span> nyeri sedang &nbsp;&nbsp;&nbsp;&nbsp;
+                                <span class="chk-box">{if: isset($data.tingkat_nyeri) && $data.tingkat_nyeri == 'nyeri berat'}&#10003;{/if}</span> nyeri berat
+                            </div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+
+        <!-- BARIS 8: TANDA VITAL & PEMERIKSAAN FISIK -->
+        <tr>
+            <td colspan="2">
+                <span style="display: inline-block; width: 105px;">Tanda vital</span>
+                TD : <strong style="display: inline-block; min-width: 145px;">{if: !empty($data.tanda_vital_td)}{$data.tanda_vital_td} mmHg{else}&nbsp;{/if}</strong>
+                N : <strong>{if: !empty($data.tanda_vital_n)}{$data.tanda_vital_n} x/mnt{else}&nbsp;{/if}</strong>
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <span style="display: inline-block; width: 105px;">Buka Mulut</span>
+                <span class="u-blank">{if: isset($data.buka_mulut) && $data.buka_mulut == '>3 jari'}&#10003;{else}&nbsp;{/if}</span>&gt;3 jari &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                <span class="u-blank">{if: isset($data.buka_mulut) && $data.buka_mulut == '<3 jari'}&#10003;{else}&nbsp;{/if}</span>&lt;3 jari
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <span style="display: inline-block; width: 105px;">Gigi</span>
+                <span class="u-blank">{if: isset($data.gigi) && $data.gigi == 'komplit'}&#10003;{else}&nbsp;{/if}</span>komplit &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                <span class="u-blank">{if: isset($data.gigi) && $data.gigi == 'Goyang'}&#10003;{else}&nbsp;{/if}</span>Goyang &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                <span class="u-blank">{if: isset($data.gigi) && $data.gigi == 'Gigi Palsu'}&#10003;{else}&nbsp;{/if}</span>Gigi Palsu
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2">
+                <span style="display: inline-block; width: 105px;">Leher</span>
+                <span class="u-blank">{if: isset($data.leher) && $data.leher == 'mobile'}&#10003;{else}&nbsp;{/if}</span>mobile &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                <span class="u-blank">{if: isset($data.leher) && $data.leher == 'Terbatas'}&#10003;{else}&nbsp;{/if}</span>Terbatas &nbsp;&nbsp;&nbsp;&nbsp;
+                <span class="u-blank">{if: isset($data.leher) && $data.leher == 'Trauma'}&#10003;{else}&nbsp;{/if}</span>Trauma
+            </td>
+        </tr>
+        <tr>
+            <td colspan="2"><span style="display: inline-block; width: 105px;">Paru</span> {if: !empty($data.paru)}: <strong>{$data.paru}</strong>{/if}</td>
+        </tr>
+        <tr>
+            <td colspan="2"><span style="display: inline-block; width: 105px;">Jantung</span> {if: !empty($data.jantung)}: <strong>{$data.jantung}</strong>{/if}</td>
+        </tr>
+        <tr>
+            <td colspan="2"><span style="display: inline-block; width: 105px;">Abdomen</span> {if: !empty($data.abdomen)}: <strong>{$data.abdomen}</strong>{/if}</td>
+        </tr>
+        <tr>
+            <td colspan="2"><span style="display: inline-block; width: 105px;">Ekstremitas</span> {if: !empty($data.ekstremitas)}: <strong>{$data.ekstremitas}</strong>{/if}</td>
+        </tr>
+        <tr>
+            <td colspan="2"><span style="display: inline-block; width: 105px;">Lain-lain</span> {if: !empty($data.lain_lain_fisik)}: <strong>{$data.lain_lain_fisik}</strong>{/if}</td>
+        </tr>
+
+        <!-- BARIS 9: PEMERIKSAAN PENUNJANG -->
+        <tr>
+            <td rowspan="3">Pemeriksaan penunjang</td>
+            <td>Laboratorium : {if: !empty($data.lab)}<strong>{$data.lab}</strong>{/if}</td>
+        </tr>
+        <tr>
+            <td>X-RAY : {if: !empty($data.xray)}<strong>{$data.xray}</strong>{/if}</td>
+        </tr>
+        <tr>
+            <td>Lain-lain : {if: !empty($data.lain_lain_penunjang)}<strong>{$data.lain_lain_penunjang}</strong>{/if}</td>
+        </tr>
+
+        <!-- BARIS 10: HASIL KONSULTASI BAGIAN LAIN -->
+        <tr>
+            <td colspan="2">
+                Hasil konsultasi bagian lain : {if: !empty($data.hasil_konsultasi)}<strong>{?=nl2br($data['hasil_konsultasi'])?}</strong>{else}&nbsp;{/if}
+            </td>
+        </tr>
+
+        <!-- BARIS 11: PREOPERATIF / INTRAOPERATIF / POSTOPERATIF / SURAT IJIN / EDUKASI + TTE DPJP -->
+        <tr>
+            <td colspan="2" style="padding: 0;">
+                <table class="inner-table">
+                    <colgroup>
+                        <col style="width: 31%;">
+                        <col style="width: 34%;">
+                        <col style="width: 35%;">
+                    </colgroup>
+                    <tr>
+                        <td style="text-align: center; font-weight: bold; border-top: none; border-left: none;">Preoperatif</td>
+                        <td style="border-top: none;">Premedikasi: {if: !empty($data.premedikasi)}<strong>{$data.premedikasi}</strong>{/if}</td>
+                        <td style="border-top: none; border-right: none;">Lain-lain: {if: !empty($data.preoperatif_lain)}<strong>{$data.preoperatif_lain}</strong>{/if}</td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: center; font-weight: bold; border-left: none;">Intraoperatif</td>
+                        <td colspan="2" style="border-right: none;">Jenis Anestesi Lokal : {if: !empty($data.jenis_anestesi_lokal)}<strong>{$data.jenis_anestesi_lokal}</strong>{/if}</td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: center; font-weight: bold; border-left: none;">Postoperatif</td>
+                        <td colspan="2" style="border-right: none;">
+                            <div>Rencana penanganan nyeri : {if: !empty($data.rencana_penanganan_nyeri)}<strong>{$data.rencana_penanganan_nyeri}</strong>{/if}</div>
+                            <div style="margin-top: 2px;">Perawatan pasca operatif : {if: !empty($data.perawatan_pasca_operatif)}<strong>{$data.perawatan_pasca_operatif}</strong>{/if}</div>
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: center; font-weight: bold; vertical-align: middle; border-left: none;">Surat ijin anestesi</td>
+                        <td style="vertical-align: middle;">
+                            <span class="chk-box">{if: isset($data.surat_ijin_anestesi) && $data.surat_ijin_anestesi == 'Ya'}&#10003;{/if}</span> Ya &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                            <span class="chk-box">{if: isset($data.surat_ijin_anestesi) && $data.surat_ijin_anestesi == 'Tidak'}&#10003;{/if}</span> Tidak
+                        </td>
+                        <td rowspan="2" style="text-align: center; vertical-align: top; border-right: none; border-bottom: none; padding-top: 4px;">
+                            <div style="font-size: 7.8pt; line-height: 1.25;">Dokter<br>Penanggung Jawab Pelayanan</div>
+                            <div class="sig-visual">
+                                {if: !empty($cetak_slots.dpjp.qr_uri)}
+                                    <img src="{$cetak_slots.dpjp.qr_uri}" alt="QR TTE DPJP" class="sig-qr">
+                                {elseif: !empty($qr_dpjp)}
+                                    <img src="{$qr_dpjp}" alt="QR TTE DPJP" class="sig-qr">
+                                {else}
+                                    &nbsp;
+                                {/if}
+                            </div>
+                            <div class="sig-name">
+                                ({if: !empty($cetak_slots.dpjp.signer_info)}{$cetak_slots.dpjp.signer_info}{elseif: !empty($tte_dpjp.signer_name)}{$tte_dpjp.signer_name}{elseif: !empty($data.ttd_dpjp)}{$data.ttd_dpjp}{else}..........................................{/if})
+                            </div>
+                            {if: !empty($cetak_slots.dpjp.is_signed)}
+                                <div class="sig-meta">{$cetak_slots.dpjp.signed_at_fmt} WITA{if: !empty($cetak_slots.dpjp.short_hash)} | ID: {$cetak_slots.dpjp.short_hash}{/if}</div>
+                            {elseif: !empty($tte_dpjp.signed_at)}
+                                <div class="sig-meta">{$tte_dpjp.signed_at} WITA</div>
+                            {/if}
+                        </td>
+                    </tr>
+                    <tr>
+                        <td style="text-align: center; font-weight: bold; vertical-align: middle; border-left: none; border-bottom: none;">Edukasi</td>
+                        <td style="vertical-align: middle; border-bottom: none;">
+                            <span class="chk-box">{if: isset($data.edukasi) && $data.edukasi == 'Ya'}&#10003;{/if}</span> Ya &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;
+                            <span class="chk-box">{if: isset($data.edukasi) && $data.edukasi == 'Tidak'}&#10003;{/if}</span> Tidak
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    <!-- FOOTER RESMI PERSIS PDF -->
+    <div class="doc-note-right">Terima kasih atas kerjasamanya telah mengisi formulir ini dengan benar dan jelas</div>
+    <table class="doc-rev-foot">
+        <tr>
+            <td style="text-align: left;">RSGM/Ed-Rev/02/2023</td>
+            <td style="text-align: right;">RM.RJ</td>
+        </tr>
+    </table>
+</div>
+
 </body>
 </html>

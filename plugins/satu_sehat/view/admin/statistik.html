@@ -362,6 +362,59 @@
         border-color: var(--ss-border);
         background: var(--ss-surface);
     }
+    .mw-item.is-clickable {
+        cursor: pointer;
+    }
+    .mw-item.is-clickable:hover {
+        border-color: var(--ss-primary);
+        box-shadow: 0 2px 6px rgba(15, 118, 110, 0.08);
+    }
+    .mw-footer {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 10px;
+        margin-top: 7px;
+    }
+    .mw-footer .mw-source {
+        margin-top: 0;
+        flex: 1 1 auto;
+    }
+    .mw-trace-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 9px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        text-decoration: none !important;
+        white-space: nowrap;
+        flex-shrink: 0;
+        border: 1px solid #fecaca;
+        background: #fef2f2;
+        color: #b91c1c !important;
+        transition: background-color 140ms ease, border-color 140ms ease;
+    }
+    .mw-trace-btn:hover {
+        background: #fee2e2;
+        border-color: #f87171;
+        color: #991b1b !important;
+    }
+    .mw-trace-ok {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 2px 8px;
+        border-radius: 4px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+        flex-shrink: 0;
+        background: var(--ss-success-soft);
+        color: var(--ss-success);
+        border: 1px solid #a7f3d0;
+    }
     .mw-top {
         display: flex;
         align-items: center;
@@ -1463,6 +1516,44 @@
         'id_composition': 'Otomatis dirangkum sistem dari data kunjungan, SOAP, diagnosis & tindakan.'
     };
 
+    var MODUL_RESPONSE_KEY = {
+        'id_encounter': 'encounter',
+        'se_encounter_finished': 'se_encounter_finished',
+        'se_observation': 'se_observation',
+        'id_condition': 'condition',
+        'id_procedure': 'procedure',
+        'id_medication_request': 'med_req',
+        'id_medication_dispense': 'med_disp',
+        'se_service_request': 'se_service_request',
+        'id_lab_pk_specimen': 'lab_spec',
+        'se_diagnostic_report': 'se_diagnostic_report',
+        'id_imaging_study': 'se_imaging',
+        'id_composition': 'resume_medis'
+    };
+
+    function buildTraceUrl(modulKey) {
+        var itemKey = MODUL_RESPONSE_KEY[modulKey];
+        if (!itemKey) return '';
+        var params = ['t=' + encodeURIComponent(mlite.token)];
+        var awal = $('#tanggal_awal').val() || '';
+        var akhir = $('#tanggal_akhir').val() || '';
+        var layanan = $('#stat_filter_layanan').val() || '';
+        var penjab = $('#stat_filter_penjab').val() || '';
+        var dokter = $('#stat_filter_dokter').val() || '';
+        var poli = $('#stat_filter_poli').val() || '';
+        var bayar = $('#stat_filter_bayar').val() || 'Sudah Bayar';
+        if (awal) params.push('tanggal_awal=' + encodeURIComponent(awal));
+        if (akhir) params.push('tanggal_akhir=' + encodeURIComponent(akhir));
+        if (layanan) params.push('layanan_filter=' + encodeURIComponent(layanan));
+        if (poli) params.push('filter_poli=' + encodeURIComponent(poli));
+        if (dokter) params.push('filter_dokter=' + encodeURIComponent(dokter));
+        if (penjab) params.push('filter_penjab=' + encodeURIComponent(penjab));
+        if (bayar && bayar !== 'Semua') params.push('filter_bayar=' + encodeURIComponent(bayar));
+        params.push('item_filter=' + encodeURIComponent(itemKey));
+        params.push('item_state=se_missing');
+        return baseURL + '/response?' + params.join('&');
+    }
+
     function renderModul(res) {
         $('#mw_base').text(nf(res.kunjungan_eligible != null ? res.kunjungan_eligible : res.total_kunjungan));
         var list = res.modul_wajib || [];
@@ -1494,14 +1585,24 @@
             var barCls = pct < 75 ? 'low' : (pct < 95 ? 'mid' : '');
             var pctCls = pct < 75 ? 'pct-low' : (pct < 95 ? 'pct-mid' : 'pct-ok');
             var pctStr = pct.toFixed(pct % 1 === 0 ? 0 : 1).replace('.', ',') + '%';
+            var kurang = Math.max(0, (Number(m.kunjungan) || 0) - (Number(m.terkirim) || 0));
+            var traceUrl = kurang > 0 ? buildTraceUrl(m.key) : '';
+            var traceAction = '';
+            if (kurang > 0 && traceUrl) {
+                traceAction = '<a class="mw-trace-btn" href="' + escHtml(traceUrl) + '" target="_blank" title="Buka daftar ' + nf(kurang) + ' kunjungan yang belum sukses pada modul ini"><i class="fa fa-search" aria-hidden="true"></i> Telusuri ' + nf(kurang) + ' kurang</a>';
+            } else if (kurang === 0) {
+                traceAction = '<span class="mw-trace-ok"><i class="fa fa-check" aria-hidden="true"></i> Lengkap</span>';
+            }
+            var itemCls = traceUrl ? 'mw-item is-clickable' : 'mw-item';
+            var itemData = traceUrl ? ' data-trace-url="' + escHtml(traceUrl) + '"' : '';
 
-            html += '<div class="mw-item">'
+            html += '<div class="' + itemCls + '"' + itemData + '>'
                 + '<div class="mw-top">'
                 +   '<div class="mw-left"><span class="mw-num">' + escHtml(parsed.num) + '</span><div class="mw-label-wrap"><span class="mw-name">' + escHtml(parsed.name) + '</span>' + fhirHtml + '</div></div>'
                 +   '<div class="mw-right"><span class="mw-ratio">' + nf(m.terkirim) + ' / ' + nf(m.kunjungan) + '</span><span class="mw-pct-badge ' + pctCls + '">' + pctStr + '</span></div>'
                 + '</div>'
                 + '<div class="mw-bar ' + barCls + '"><div style="width:' + Math.min(pct, 100) + '%"></div></div>'
-                + srcHtml
+                + '<div class="mw-footer">' + srcHtml + traceAction + '</div>'
                 + '</div>';
         });
 
@@ -1516,6 +1617,12 @@
 
         $('#mw_list').html(html || '<div style="color:#94a3b8;font-size:12.5px;">Tidak ada data.</div>');
     }
+
+    $(document).on('click', '.mw-item.is-clickable', function (e) {
+        if ($(e.target).closest('a').length) return;
+        var url = $(this).attr('data-trace-url');
+        if (url) window.open(url, '_blank');
+    });
 
     $(document).ready(function () {
         if (typeof mlite === 'undefined' || !mlite.url || !mlite.token) {

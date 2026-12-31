@@ -3,34 +3,34 @@
     background: #ffffff;
     border: 1px solid #e2e8f0;
     border-radius: 8px;
-    padding: 16px;
-    margin-bottom: 16px;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+    padding: 15px 16px;
+    margin-bottom: 14px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
 }
 .rsgm-sub-section-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding-bottom: 10px;
-    margin-bottom: 14px;
+    padding-bottom: 9px;
+    margin-bottom: 12px;
     border-bottom: 1px solid #e2e8f0;
 }
 .rsgm-sub-section-title {
     font-size: 13.5px;
     font-weight: 700;
-    color: #1e293b;
+    color: #0f172a;
     margin: 0;
     display: flex;
     align-items: center;
     gap: 8px;
 }
 .rsgm-sub-section-title i {
-    color: #2563eb;
+    color: #0f766e;
 }
 .chk-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 6px 12px;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 6px 10px;
 }
 .chk-item-card {
     display: flex;
@@ -41,18 +41,25 @@
     border: 1px solid #e2e8f0;
     background: #f8fafc;
     font-size: 12px;
+    color: #1e293b;
     cursor: pointer;
     margin: 0;
-    font-weight: normal;
-    transition: all 0.15s ease;
+    font-weight: 500;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .chk-item-card:hover {
-    background: #f1f5f9;
-    border-color: #cbd5e1;
+    background: #f0fdfa;
+    border-color: #99f6e4;
 }
 .chk-item-card input[type="checkbox"] {
     margin: 0;
     cursor: pointer;
+}
+.chk-item-card.is-none {
+    background: #f0fdf4;
+    border-color: #bbf7d0;
+    color: #166534;
+    font-weight: 700;
 }
 </style>
 
@@ -63,7 +70,7 @@
     <div class="rsgm-soap-flex-row clearfix">
 
       <!-- ============================================================
-           KOLOM KIRI (3): SIDEBAR IDENTITAS & WAKTU & DOKTER GIGI
+           KOLOM KIRI (3): SIDEBAR IDENTITAS, WAKTU OPERASI & DOKTER GIGI
            ============================================================ -->
       <div class="col-md-3">
         <div class="rsgm-reg-shell rsgm-patient-side-shell">
@@ -76,14 +83,14 @@
           </div>
 
           <div class="rsgm-reg-body">
-            <!-- No. Rawat with Search button -->
+            <!-- No. Rawat -->
             <div class="form-group" style="margin-bottom: 10px;">
               <label for="no_rawat" class="rsgm-compact-label"><i class="fa fa-hashtag text-muted"></i> No. Rawat <span class="text-danger">*</span></label>
               {if: !empty($data.no_rawat)}
               <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{?=isset_or($data['no_rawat'])?}" readonly style="background-color: #f8fafc; font-weight: 700; color: #1d4ed8; border-radius: 6px; height: 34px;">
               {else}
-<div class="input-group">
-                <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" required placeholder="2026/10/25/000001" autocomplete="off" style="font-weight: 700; color: #1d4ed8;">
+              <div class="input-group">
+                <input type="text" name="no_rawat" id="no_rawat" class="form-control" value="{$data.no_rawat}" required placeholder="2026/12/31/000001" autocomplete="off" style="font-weight: 700; color: #1d4ed8;">
                 <span class="input-group-btn">
                   <button type="button" class="btn btn-default" id="btn-modal-pasien" data-toggle="modal" data-target="#modalPasien" title="Cari Pasien" style="border: 1px solid #cbd5e1; border-left: 0; border-radius: 0 6px 6px 0; height: 34px;">
                     <i class="fa fa-search text-primary"></i>
@@ -105,7 +112,7 @@
               <input type="text" id="nm_pasien" class="form-control" value="{$data.nm_pasien}" readonly style="background-color: #f8fafc; font-weight: 600;">
             </div>
 
-            <!-- Gender & Umur Pasien -->
+            <!-- Gender & Umur -->
             <div class="row" style="margin-left: -4px; margin-right: -4px;">
               <div class="col-xs-5" style="padding-left: 4px; padding-right: 4px;">
                 <div class="form-group" style="margin-bottom: 10px;">
@@ -129,27 +136,27 @@
 
             <hr style="margin: 12px 0; border-top: 1px solid #e2e8f0;">
 
-            <!-- Tanggal Operasi & Jam -->
+            <!-- Tanggal Operasi & Pukul -->
             <div class="row" style="margin-left: -4px; margin-right: -4px;">
               <div class="col-xs-7" style="padding-left: 4px; padding-right: 4px;">
                 <div class="form-group" style="margin-bottom: 10px;">
-                  <label for="tanggal_operasi" class="rsgm-compact-label"><i class="fa fa-calendar text-muted"></i> Tgl Operasi <span class="text-danger">*</span></label>
-                  <input type="date" name="tanggal_operasi" id="tanggal_operasi" class="form-control" value="{$data.tanggal_operasi}" required>
+                  <label for="tanggal_operasi" class="rsgm-compact-label"><i class="fa fa-calendar text-muted"></i> Tgl Operasi</label>
+                  <input type="date" name="tanggal_operasi" id="tanggal_operasi" class="form-control" value="{$data.tanggal_operasi}">
                 </div>
               </div>
               <div class="col-xs-5" style="padding-left: 4px; padding-right: 4px;">
                 <div class="form-group" style="margin-bottom: 10px;">
-                  <label for="jam_operasi" class="rsgm-compact-label"><i class="fa fa-clock-o text-muted"></i> Jam <span class="text-danger">*</span></label>
-                  <input type="time" name="jam_operasi" id="jam_operasi" class="form-control" value="{$data.jam_operasi}" required>
+                  <label for="jam_operasi" class="rsgm-compact-label"><i class="fa fa-clock-o text-muted"></i> Pukul</label>
+                  <input type="time" name="jam_operasi" id="jam_operasi" class="form-control" value="{$data.jam_operasi}">
                 </div>
               </div>
             </div>
 
-            <!-- Dokter Gigi Operator -->
+            <!-- Dokter Gigi -->
             <div class="form-group" style="margin-bottom: 12px;">
-              <label for="nm_dokter" class="rsgm-compact-label"><i class="fa fa-user-md text-muted"></i> Dokter Gigi Operator <span class="text-danger">*</span></label>
+              <label for="nm_dokter" class="rsgm-compact-label"><i class="fa fa-user-md text-muted"></i> Dokter Gigi</label>
               <div class="input-group">
-                <input type="text" name="nm_dokter" id="nm_dokter" class="form-control" value="{$data.nm_dokter}" placeholder="Pilih Dokter Gigi..." required style="font-size: 12px;">
+                <input type="text" name="nm_dokter" id="nm_dokter" class="form-control" value="{$data.nm_dokter}" placeholder="Pilih Dokter Gigi..." style="font-size: 12px;">
                 <input type="hidden" name="kd_dokter" id="kd_dokter" value="{$data.kd_dokter}">
                 <div class="input-group-btn">
                   <button type="button" class="btn btn-default dropdown-toggle" data-toggle="dropdown" style="border: 1px solid #cbd5e1; border-left: 0; border-radius: 0 6px 6px 0; height: 34px;">
@@ -170,7 +177,7 @@
             <div class="form-group" style="margin-bottom: 12px;">
               <label class="rsgm-compact-label"><i class="fa fa-comments text-muted"></i> Jenis Anamnesis</label>
               <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px;">
-                <label class="radio-inline" style="font-weight: 600; font-size: 12px; margin-right: 12px;">
+                <label class="radio-inline" style="font-weight: 600; font-size: 12px; margin-right: 10px;">
                   <input type="radio" name="jenis_anamnesis" value="Autoanamnesis" {if: $data.jenis_anamnesis == 'Autoanamnesis'}checked{/if}> Autoanamnesis
                 </label>
                 <label class="radio-inline" style="font-weight: 600; font-size: 12px; margin-left: 0;">
@@ -179,8 +186,8 @@
               </div>
             </div>
 
-            <div class="alert alert-info" style="font-size: 11px; padding: 10px; margin-bottom: 0; border-radius: 6px; line-height: 1.4;">
-              <i class="fa fa-info-circle"></i> Formulir Asesmen Bedah Minor Gigi &amp; Mulut (BMI 3) untuk tindakan odontektomi, operkulektomi, eksisi mucocele, frenektomi, dll.
+            <div class="alert alert-info" style="font-size: 11px; padding: 9px 10px; margin-bottom: 0; border-radius: 6px; line-height: 1.45; background: #f0f9ff; border-color: #bae6fd; color: #0c4a6e;">
+              <i class="fa fa-info-circle"></i> Simpan formulir terlebih dahulu, lalu klik <strong>Output Cetak &amp; Tanda Tangan</strong> untuk pratinjau 1 halaman A4 dan pembubuhan TTE Dokter Gigi.
             </div>
 
           </div>
@@ -194,12 +201,12 @@
         <div class="rsgm-reg-shell">
           <div class="rsgm-reg-header">
             <h4 class="rsgm-reg-title">
-              <span class="rsgm-reg-icon"><i class="fa fa-stethoscope text-primary"></i></span>
+              <span class="rsgm-reg-icon"><i class="fa fa-stethoscope"></i></span>
               <span>Asesmen Bedah Minor (Gigi dan Mulut)</span>
             </h4>
             <div style="display: flex; align-items: center; gap: 8px;">
-              <span class="rsgm-reg-badge-hint hidden-xs" style="background-color: #eff6ff; color: #1d4ed8; font-weight: 700;">FORM BMI 3</span>
-              <span class="rsgm-reg-badge-hint hidden-xs"><i class="fa fa-medkit"></i> Bedah Minor</span>
+              <span class="rsgm-reg-badge-hint hidden-xs" style="background-color: #f0fdfa; color: #0f766e; border: 1px solid #99f6e4; font-weight: 700;">RM.BMI 3</span>
+              <span class="rsgm-reg-badge-hint hidden-xs">Bedah Minor</span>
             </div>
           </div>
 
@@ -211,7 +218,7 @@
                 <h5 class="rsgm-sub-section-title">
                   <i class="fa fa-comments-o"></i> 1. Anamnesis &amp; Keluhan Utama
                 </h5>
-                <span class="badge" style="background: #e2e8f0; color: #475569; font-size: 11px;">Riwayat Keluhan</span>
+                <span class="badge" style="background: #f1f5f9; color: #475569; font-size: 11px;">Riwayat Keluhan</span>
               </div>
               <div class="row">
                 <div class="col-md-6">
@@ -230,50 +237,46 @@
             </div>
 
             <!-- 2. RIWAYAT PENYAKIT PASIEN -->
-            <div class="rsgm-sub-section">
+            <div class="rsgm-sub-section" data-chk-group="rp">
               <div class="rsgm-sub-section-header">
                 <h5 class="rsgm-sub-section-title">
-                  <i class="fa fa-heartbeat text-danger"></i> 2. Riwayat Penyakit Pasien
+                  <i class="fa fa-heartbeat" style="color: #dc2626;"></i> 2. Riwayat Penyakit
                 </h5>
-                <span class="badge" style="background: #fee2e2; color: #991b1b; font-size: 11px;">Skrining Sistemik</span>
+                <span class="badge" style="background: #fef2f2; color: #991b1b; font-size: 11px;">Skrining Sistemik</span>
               </div>
               <div class="chk-grid">
-                <label class="chk-item-card"><input type="checkbox" name="rp_hipertensi" value="1" {if: $data.rp_hipertensi == '1'}checked{/if}> Hipertensi</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_diabetes" value="1" {if: $data.rp_diabetes == '1'}checked{/if}> Diabetes Melitus</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_gastritis" value="1" {if: $data.rp_gastritis == '1'}checked{/if}> Gastritis / Dispepsia</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_darah" value="1" {if: $data.rp_darah == '1'}checked{/if}> Gangguan Darah</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_jantung" value="1" {if: $data.rp_jantung == '1'}checked{/if}> Gangguan Jantung</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_hati" value="1" {if: $data.rp_hati == '1'}checked{/if}> Gangguan Hati</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_ginjal" value="1" {if: $data.rp_ginjal == '1'}checked{/if}> Gangguan Ginjal</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_pengobatan_panjang" value="1" {if: $data.rp_pengobatan_panjang == '1'}checked{/if}> Pengobatan Jangka Panjang</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_operasi" value="1" {if: $data.rp_operasi == '1'}checked{/if}> Riwayat Operasi</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_alergi_obat" value="1" {if: $data.rp_alergi_obat == '1'}checked{/if}> Alergi Obat-obatan</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_alergi_makanan" value="1" {if: $data.rp_alergi_makanan == '1'}checked{/if}> Alergi Makanan</label>
-                <label class="chk-item-card"><input type="checkbox" name="rp_sistemik_lain" value="1" {if: $data.rp_sistemik_lain == '1'}checked{/if}> Penyakit / Gangguan Lain</label>
-                <label class="chk-item-card" style="background: #f0fdf4; border-color: #bbf7d0;"><input type="checkbox" name="rp_tidak_ada" value="1" {if: $data.rp_tidak_ada == '1'}checked{/if}> <strong class="text-success">Tidak Ada Penyakit</strong></label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_hipertensi" value="1" {if: $data.rp_hipertensi == '1'}checked{/if}> Hipertensi</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_diabetes" value="1" {if: $data.rp_diabetes == '1'}checked{/if}> Diabetes Melitus</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_gastritis" value="1" {if: $data.rp_gastritis == '1'}checked{/if}> Gastritis / Dispepsia / Masalah lambung</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_darah" value="1" {if: $data.rp_darah == '1'}checked{/if}> Gangguan Darah</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_jantung" value="1" {if: $data.rp_jantung == '1'}checked{/if}> Gangguan Jantung</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_hati" value="1" {if: $data.rp_hati == '1'}checked{/if}> Gangguan Hati</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_ginjal" value="1" {if: $data.rp_ginjal == '1'}checked{/if}> Gangguan Ginjal</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_pengobatan_panjang" value="1" {if: $data.rp_pengobatan_panjang == '1'}checked{/if}> Pengobatan Jangka Panjang</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_operasi" value="1" {if: $data.rp_operasi == '1'}checked{/if}> Riwayat Operasi</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_alergi_obat" value="1" {if: $data.rp_alergi_obat == '1'}checked{/if}> Alergi Obat-obatan</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_alergi_makanan" value="1" {if: $data.rp_alergi_makanan == '1'}checked{/if}> Alergi Makanan</label>
+                <label class="chk-item-card"><input type="checkbox" class="rp-item" name="rp_sistemik_lain" value="1" {if: $data.rp_sistemik_lain == '1'}checked{/if}> Penyakit / gangguan sistemik lainnya</label>
+                <label class="chk-item-card is-none"><input type="checkbox" class="rp-none" name="rp_tidak_ada" value="1" {if: $data.rp_tidak_ada == '1'}checked{/if}> Tidak ada</label>
               </div>
-              <div class="row" style="margin-top: 10px;">
-                <div class="col-md-12">
-                  <div class="form-group" style="margin-bottom: 0;">
-                    <label class="rsgm-compact-label">Catatan Tambahan Riwayat Penyakit (jika ada)</label>
-                    <input type="text" name="rp_keterangan" class="form-control input-sm" placeholder="Contoh: Hipertensi terkontrol rutin minum amlodipine 5mg..." value="{$data.rp_keterangan}">
-                  </div>
-                </div>
+              <div style="margin-top: 10px;">
+                <label class="rsgm-compact-label">Catatan Tambahan Riwayat Penyakit (opsional)</label>
+                <input type="text" name="rp_keterangan" class="form-control input-sm" placeholder="Contoh: Hipertensi terkontrol rutin minum amlodipine 5mg..." value="{$data.rp_keterangan}">
               </div>
             </div>
 
-            <!-- 3. RIWAYAT ALERGI & RIWAYAT PENGOBATAN -->
+            <!-- 3. RIWAYAT ALERGI & 4. RIWAYAT PENGOBATAN -->
             <div class="row">
               <div class="col-md-6">
                 <div class="rsgm-sub-section">
                   <div class="rsgm-sub-section-header">
                     <h5 class="rsgm-sub-section-title">
-                      <i class="fa fa-ban text-danger"></i> 3. Riwayat Alergi
+                      <i class="fa fa-ban" style="color: #dc2626;"></i> 3. Riwayat Alergi
                     </h5>
                   </div>
                   <div class="form-group" style="margin-bottom: 0;">
                     <label class="rsgm-compact-label">Riwayat Alergi Obat / Makanan / Lainnya</label>
-                    <textarea name="riwayat_alergi" rows="4" class="form-control" placeholder="Tuliskan jenis obat/makanan penyebab alergi atau 'Tidak Ada'...">{$data.riwayat_alergi}</textarea>
+                    <textarea name="riwayat_alergi" rows="5" class="form-control" placeholder="Tuliskan jenis obat/makanan penyebab alergi atau 'Tidak ada'...">{$data.riwayat_alergi}</textarea>
                   </div>
                 </div>
               </div>
@@ -281,52 +284,48 @@
                 <div class="rsgm-sub-section">
                   <div class="rsgm-sub-section-header">
                     <h5 class="rsgm-sub-section-title">
-                      <i class="fa fa-medkit text-warning"></i> 4. Riwayat Pengobatan
+                      <i class="fa fa-medkit" style="color: #d97706;"></i> 4. Riwayat Pengobatan
                     </h5>
                   </div>
                   <div style="display: flex; flex-direction: column; gap: 6px;">
                     <label class="chk-item-card"><input type="checkbox" name="pengobatan_pengencer_darah" value="1" {if: $data.pengobatan_pengencer_darah == '1'}checked{/if}> Pengencer darah (Aspirin, Clopidogrel, Warfarin)</label>
-                    <label class="chk-item-card"><input type="checkbox" name="pengobatan_osteoporosis_kanker" value="1" {if: $data.pengobatan_osteoporosis_kanker == '1'}checked{/if}> Obat osteoporosis / kanker (Bisfosfonat, Denosumab)</label>
+                    <label class="chk-item-card"><input type="checkbox" name="pengobatan_osteoporosis_kanker" value="1" {if: $data.pengobatan_osteoporosis_kanker == '1'}checked{/if}> Obat-obatan osteoporosis / kanker (Bisfosfonat, Denosumab)</label>
                     <label class="chk-item-card"><input type="checkbox" name="pengobatan_antibiotik" value="1" {if: $data.pengobatan_antibiotik == '1'}checked{/if}> Antibiotik</label>
-                    <label class="chk-item-card"><input type="checkbox" name="pengobatan_analgetik" value="1" {if: $data.pengobatan_analgetik == '1'}checked{/if}> Analgetik / Anti-inflamasi</label>
+                    <label class="chk-item-card"><input type="checkbox" name="pengobatan_analgetik" value="1" {if: $data.pengobatan_analgetik == '1'}checked{/if}> Analgetik</label>
                   </div>
                   <div class="form-group" style="margin-top: 8px; margin-bottom: 0;">
-                    <input type="text" name="pengobatan_keterangan" class="form-control input-sm" placeholder="Nama obat / dosis yang sedang dikonsumsi..." value="{$data.pengobatan_keterangan}">
+                    <input type="text" name="pengobatan_keterangan" class="form-control input-sm" placeholder="Nama obat / dosis yang sedang dikonsumsi (opsional)..." value="{$data.pengobatan_keterangan}">
                   </div>
                 </div>
               </div>
             </div>
 
             <!-- 5. RIWAYAT PENYAKIT DALAM KELUARGA -->
-            <div class="rsgm-sub-section">
+            <div class="rsgm-sub-section" data-chk-group="rpk">
               <div class="rsgm-sub-section-header">
                 <h5 class="rsgm-sub-section-title">
-                  <i class="fa fa-users text-primary"></i> 5. Riwayat Penyakit dalam Keluarga
+                  <i class="fa fa-users"></i> 5. Riwayat Penyakit dalam Keluarga
                 </h5>
-                <span class="badge" style="background: #e2e8f0; color: #475569; font-size: 11px;">Herediter</span>
+                <span class="badge" style="background: #f1f5f9; color: #475569; font-size: 11px;">Herediter</span>
               </div>
               <div class="chk-grid">
-                <label class="chk-item-card"><input type="checkbox" name="rpk_hipertensi" value="1" {if: $data.rpk_hipertensi == '1'}checked{/if}> Hipertensi</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_diabetes" value="1" {if: $data.rpk_diabetes == '1'}checked{/if}> Diabetes Melitus</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_gastritis" value="1" {if: $data.rpk_gastritis == '1'}checked{/if}> Gastritis / Dispepsia</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_darah" value="1" {if: $data.rpk_darah == '1'}checked{/if}> Gangguan Darah</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_jantung" value="1" {if: $data.rpk_jantung == '1'}checked{/if}> Gangguan Jantung</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_hati" value="1" {if: $data.rpk_hati == '1'}checked{/if}> Gangguan Hati</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_ginjal" value="1" {if: $data.rpk_ginjal == '1'}checked{/if}> Gangguan Ginjal</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_pengobatan_panjang" value="1" {if: $data.rpk_pengobatan_panjang == '1'}checked{/if}> Pengobatan Jangka Panjang</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_operasi" value="1" {if: $data.rpk_operasi == '1'}checked{/if}> Riwayat Operasi</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_alergi_obat" value="1" {if: $data.rpk_alergi_obat == '1'}checked{/if}> Alergi Obat-obatan</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_alergi_makanan" value="1" {if: $data.rpk_alergi_makanan == '1'}checked{/if}> Alergi Makanan</label>
-                <label class="chk-item-card"><input type="checkbox" name="rpk_sistemik_lain" value="1" {if: $data.rpk_sistemik_lain == '1'}checked{/if}> Penyakit / Gangguan Lain</label>
-                <label class="chk-item-card" style="background: #f0fdf4; border-color: #bbf7d0;"><input type="checkbox" name="rpk_tidak_ada" value="1" {if: $data.rpk_tidak_ada == '1'}checked{/if}> <strong class="text-success">Tidak Ada Penyakit</strong></label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_hipertensi" value="1" {if: $data.rpk_hipertensi == '1'}checked{/if}> Hipertensi</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_diabetes" value="1" {if: $data.rpk_diabetes == '1'}checked{/if}> Diabetes Melitus</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_gastritis" value="1" {if: $data.rpk_gastritis == '1'}checked{/if}> Gastritis / Dispepsia / Masalah lambung</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_darah" value="1" {if: $data.rpk_darah == '1'}checked{/if}> Gangguan Darah</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_jantung" value="1" {if: $data.rpk_jantung == '1'}checked{/if}> Gangguan Jantung</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_hati" value="1" {if: $data.rpk_hati == '1'}checked{/if}> Gangguan Hati</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_ginjal" value="1" {if: $data.rpk_ginjal == '1'}checked{/if}> Gangguan Ginjal</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_pengobatan_panjang" value="1" {if: $data.rpk_pengobatan_panjang == '1'}checked{/if}> Pengobatan Jangka Panjang</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_operasi" value="1" {if: $data.rpk_operasi == '1'}checked{/if}> Riwayat Operasi</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_alergi_obat" value="1" {if: $data.rpk_alergi_obat == '1'}checked{/if}> Alergi Obat-obatan</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_alergi_makanan" value="1" {if: $data.rpk_alergi_makanan == '1'}checked{/if}> Alergi Makanan</label>
+                <label class="chk-item-card"><input type="checkbox" class="rpk-item" name="rpk_sistemik_lain" value="1" {if: $data.rpk_sistemik_lain == '1'}checked{/if}> Penyakit / gangguan sistemik lainnya</label>
+                <label class="chk-item-card is-none"><input type="checkbox" class="rpk-none" name="rpk_tidak_ada" value="1" {if: $data.rpk_tidak_ada == '1'}checked{/if}> Tidak ada</label>
               </div>
-              <div class="row" style="margin-top: 10px;">
-                <div class="col-md-12">
-                  <div class="form-group" style="margin-bottom: 0;">
-                    <label class="rsgm-compact-label">Catatan Riwayat Penyakit Keluarga (jika ada)</label>
-                    <input type="text" name="rpk_keterangan" class="form-control input-sm" placeholder="Contoh: Ibu riwayat Diabetes Melitus..." value="{$data.rpk_keterangan}">
-                  </div>
-                </div>
+              <div style="margin-top: 10px;">
+                <label class="rsgm-compact-label">Catatan Riwayat Penyakit Keluarga (opsional)</label>
+                <input type="text" name="rpk_keterangan" class="form-control input-sm" placeholder="Contoh: Ibu riwayat Diabetes Melitus..." value="{$data.rpk_keterangan}">
               </div>
             </div>
 
@@ -334,27 +333,27 @@
             <div class="rsgm-sub-section">
               <div class="rsgm-sub-section-header">
                 <h5 class="rsgm-sub-section-title">
-                  <i class="fa fa-eye text-primary"></i> 6. Pemeriksaan Fisik
+                  <i class="fa fa-eye"></i> 6. Pemeriksaan Fisik
                 </h5>
-                <span class="badge" style="background: #e2e8f0; color: #475569; font-size: 11px;">Ekstraoral &amp; Intraoral</span>
+                <span class="badge" style="background: #f1f5f9; color: #475569; font-size: 11px;">Ekstraoral &amp; Intraoral</span>
               </div>
               <div class="row">
                 <div class="col-md-6">
                   <div class="form-group" style="margin-bottom: 0;">
-                    <label style="font-weight: 700; font-size: 12px; margin-bottom: 6px; display: inline-flex; align-items: center; gap: 6px;">
-                      <input type="checkbox" name="fisik_ekstraoral_check" value="1" {if: $data.fisik_ekstraoral_check == '1'}checked{/if}>
+                    <label style="font-weight: 700; font-size: 12px; margin-bottom: 6px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                      <input type="checkbox" id="fisik_ekstraoral_check" name="fisik_ekstraoral_check" value="1" {if: $data.fisik_ekstraoral_check == '1'}checked{/if}>
                       Ekstraoral
                     </label>
-                    <textarea name="fisik_ekstraoral" rows="3" class="form-control" placeholder="Tuliskan temuan pemeriksaan ekstraoral (simetri wajah, pembengkakan, KGB, TMJ, dll)...">{$data.fisik_ekstraoral}</textarea>
+                    <textarea id="fisik_ekstraoral" name="fisik_ekstraoral" rows="3" class="form-control" placeholder="Simetri wajah, pembengkakan, KGB, TMJ, dll...">{$data.fisik_ekstraoral}</textarea>
                   </div>
                 </div>
                 <div class="col-md-6">
                   <div class="form-group" style="margin-bottom: 0;">
-                    <label style="font-weight: 700; font-size: 12px; margin-bottom: 6px; display: inline-flex; align-items: center; gap: 6px;">
-                      <input type="checkbox" name="fisik_intraoral_check" value="1" {if: $data.fisik_intraoral_check == '1'}checked{/if}>
+                    <label style="font-weight: 700; font-size: 12px; margin-bottom: 6px; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;">
+                      <input type="checkbox" id="fisik_intraoral_check" name="fisik_intraoral_check" value="1" {if: $data.fisik_intraoral_check == '1'}checked{/if}>
                       Intraoral
                     </label>
-                    <textarea name="fisik_intraoral" rows="3" class="form-control" placeholder="Tuliskan temuan pemeriksaan intraoral (kondisi gigi, mukosa, lidah, gingiva, dll)...">{$data.fisik_intraoral}</textarea>
+                    <textarea id="fisik_intraoral" name="fisik_intraoral" rows="3" class="form-control" placeholder="Kondisi gigi, mukosa, lidah, gingiva, oklusi, dll...">{$data.fisik_intraoral}</textarea>
                   </div>
                 </div>
               </div>
@@ -364,60 +363,29 @@
             <div class="rsgm-sub-section" style="margin-bottom: 0;">
               <div class="rsgm-sub-section-header">
                 <h5 class="rsgm-sub-section-title">
-                  <i class="fa fa-file-text-o text-primary"></i> 7. Pemeriksaan Penunjang, Diagnosis &amp; Rencana Tindakan
+                  <i class="fa fa-file-text-o"></i> 7. Pemeriksaan Penunjang, Diagnosis &amp; Rencana Tindakan
                 </h5>
-                <span class="badge" style="background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 700;">Kesimpulan</span>
+                <span class="badge" style="background: #eff6ff; color: #1d4ed8; font-size: 11px; font-weight: 700;">Kesimpulan Klinis</span>
               </div>
               <div class="form-group" style="margin-bottom: 12px;">
                 <label class="rsgm-compact-label">Pemeriksaan Penunjang (Rontgen / Laboratorium)</label>
                 <textarea name="pemeriksaan_penunjang" rows="2" class="form-control" placeholder="Contoh: Foto Panoramik / Periapikal: Impaksi gigi 48 klas II posisi B mesioangular...">{$data.pemeriksaan_penunjang}</textarea>
               </div>
               <div class="form-group" style="margin-bottom: 12px;">
-                <label class="rsgm-compact-label">Diagnosis <span class="text-danger">*</span></label>
-                <textarea name="diagnosis" rows="2" class="form-control" placeholder="Contoh: Impaksi Gigi 48 Klas II Posisi B Mesioangular..." required>{$data.diagnosis}</textarea>
+                <label class="rsgm-compact-label">Diagnosis</label>
+                <textarea name="diagnosis" rows="2" class="form-control" placeholder="Contoh: Impaksi Gigi 48 Klas II Posisi B Mesioangular...">{$data.diagnosis}</textarea>
               </div>
               <div class="form-group" style="margin-bottom: 0;">
-                <label class="rsgm-compact-label">Rencana Tindakan <span class="text-danger">*</span></label>
-                <textarea name="rencana_tindakan" rows="2" class="form-control" placeholder="Contoh: Odontektomi Gigi 48 dengan Anestesi Lokal..." required>{$data.rencana_tindakan}</textarea>
+                <label class="rsgm-compact-label">Rencana Tindakan</label>
+                <textarea name="rencana_tindakan" rows="2" class="form-control" placeholder="Contoh: Odontektomi Gigi 48 dengan Anestesi Lokal...">{$data.rencana_tindakan}</textarea>
               </div>
             </div>
 
-            <!-- Pengesahan TTE Dokter Gigi Operator -->
-            <div class="rsgm-soap-section" style="margin-top: 12px; margin-bottom: 0;">
-              <div class="rsgm-soap-sec-title">
-                <i class="fa fa-lock text-primary"></i>
-                <span>Pengesahan Tanda Tangan Elektronik (TTE)</span>
-              </div>
-              <input type="hidden" name="tte_dokter" id="input_tte_dokter_bmi3" value="{$data.tte_dokter}">
-              <div style="max-width: 340px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; text-align: center;">
-                <div id="sign_container_bmi3_dokter" style="min-height: 86px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; background: #fff; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 6px;">
-                  {if: !empty($tte_dokter.hash)}
-                  <div class="rsgm-tte-verified-card" style="padding: 4px 8px;">
-                    <div style="color: #16a34a; font-weight: 700; font-size: 11px;"><i class="fa fa-check-circle"></i> Terverifikasi TTE</div>
-                    {if: !empty($tte_dokter.qr_data_uri)}<img src="{$tte_dokter.qr_data_uri}" style="width: 64px; height: 64px; margin: 4px auto; display: block;">{/if}
-                    <div style="font-weight: 700; font-size: 11px; color: #0f172a;">{$tte_dokter.signer_name}</div>
-                    <a href="{$tte_dokter.verify_url}" target="_blank" style="font-size: 9.5px; color: #2563eb; text-decoration: underline;">Verifikasi Legalitas</a>
-                  </div>
-                  {else}
-                  <div style="color: #475569; font-size: 11.5px; font-style: italic;"><i class="fa fa-clock-o"></i> Belum ditandatangani (TTE)</div>
-                  {/if}
-                </div>
-                <button type="button" class="btn btn-primary btn-xs btn-tte-rme"
-                  data-ref_type="bmi3_dokter"
-                  data-ref_id="{if: !empty($data.id)}{$data.id}{else}{$data.no_rawat}{/if}"
-                  data-signer_name="{$data.nm_dokter}"
-                  data-signer_role="Dokter Gigi Operator"
-                  data-target_input="input_tte_dokter_bmi3"
-                  data-container_id="sign_container_bmi3_dokter"
-                  style="border-radius: 5px; font-weight: 600; width: 100%; padding: 5px 8px;">
-                  <i class="fa fa-lock"></i> {if: !empty($tte_dokter.hash)}Tanda Tangani Ulang (TTE){else}Tanda Tangani (TTE Dokter){/if}
-                </button>
-              </div>
-            </div>
+            <input type="hidden" name="tte_dokter" id="input_tte_dokter_bmi3" value="{$data.tte_dokter}">
 
           </div> <!-- /.rsgm-reg-body -->
 
-          <!-- FOOTER ACTIONS INTEGRATED -->
+          <!-- FOOTER ACTIONS -->
           <div class="rsgm-reg-footer">
             <div>
               <a href="{?=url([ADMIN, 'form_rme', 'bmi3manage'])?}" class="btn btn-default" style="border-radius: 6px; font-weight: 600; padding: 7px 18px;">
@@ -427,7 +395,7 @@
             <div class="rsgm-reg-actions">
               {if: !empty($data.id)}
               <a href="{?=url([ADMIN, 'form_rme', 'bmi3cetak'])?}&id={$data.id}" target="_blank" class="btn btn-info" style="border-radius: 6px; font-weight: 600; padding: 7px 16px;">
-                <i class="fa fa-print"></i> Cetak Asesmen Bedah Minor
+                <i class="fa fa-print"></i> Output Cetak &amp; Tanda Tangan
               </a>
               {/if}
               <button type="submit" class="btn btn-primary" style="border-radius: 6px; font-weight: 700; padding: 7px 20px; box-shadow: 0 2px 4px rgba(0,0,0,0.1);">
@@ -505,20 +473,12 @@
 $(document).ready(function() {
     // Pilih pasien dari modal
     $(document).on('click', '.pilih-pasien', function() {
-        var noRawat = $(this).data('norawat');
-        var noRm = $(this).data('norm');
-        var nama = $(this).data('nama');
-        var jk = $(this).data('jk');
-        var umur = $(this).data('umur');
-        var tglLahir = $(this).data('tgl_lahir');
-
-        $('#no_rawat').val(noRawat);
-        $('#no_rkm_medis').val(noRm);
-        $('#nm_pasien').val(nama);
-        $('#jk').val(jk);
-        $('#umur').val(umur);
-        $('#tgl_lahir').val(tglLahir);
-
+        $('#no_rawat').val($(this).data('norawat'));
+        $('#no_rkm_medis').val($(this).data('norm'));
+        $('#nm_pasien').val($(this).data('nama'));
+        $('#jk').val($(this).data('jk'));
+        $('#umur').val($(this).data('umur'));
+        $('#tgl_lahir').val($(this).data('tgl_lahir'));
         $('#modalPasien').modal('hide');
     });
 
@@ -555,13 +515,36 @@ $(document).ready(function() {
     // Dropdown Dokter Gigi
     $('.pilih-dr-gigi').on('click', function(e) {
         e.preventDefault();
-        var nama = $(this).data('nama');
-        $('#nm_dokter').val(nama);
+        $('#nm_dokter').val($(this).data('nama'));
         $('#kd_dokter').val($(this).data('kd'));
-        $('.btn-tte-rme[data-ref_type="bmi3_dokter"]').attr('data-signer_name', nama);
     });
-    $('#nm_dokter').on('input change', function() {
-        $('.btn-tte-rme[data-ref_type="bmi3_dokter"]').attr('data-signer_name', $(this).val().trim());
+
+    // Logika saling eksklusif "Tidak ada" vs item penyakit (Riwayat Penyakit & Keluarga)
+    function bindExclusiveNone(itemSel, noneSel) {
+        $(noneSel).on('change', function() {
+            if ($(this).is(':checked')) {
+                $(itemSel).prop('checked', false);
+            }
+        });
+        $(itemSel).on('change', function() {
+            if ($(this).is(':checked')) {
+                $(noneSel).prop('checked', false);
+            }
+        });
+    }
+    bindExclusiveNone('.rp-item', '.rp-none');
+    bindExclusiveNone('.rpk-item', '.rpk-none');
+
+    // Auto-centang Ekstraoral / Intraoral saat dokter mengetik hasil pemeriksaan
+    $('#fisik_ekstraoral').on('input', function() {
+        if ($(this).val().trim() !== '') {
+            $('#fisik_ekstraoral_check').prop('checked', true);
+        }
+    });
+    $('#fisik_intraoral').on('input', function() {
+        if ($(this).val().trim() !== '') {
+            $('#fisik_intraoral_check').prop('checked', true);
+        }
     });
 });
 </script>

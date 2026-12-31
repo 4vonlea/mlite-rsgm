@@ -103,6 +103,11 @@ class Admin extends AdminModule
         $params[] = $tgl_kunjungan;
         $params[] = $tgl_kunjungan_akhir;
       }
+      if ($status_periksa == 'belum_lengkap_rad') {
+        $sql .= " AND kamar_inap.tgl_masuk BETWEEN ? AND ?";
+        $params[] = $tgl_kunjungan;
+        $params[] = $tgl_kunjungan_akhir;
+      }
     } else {
       $sql = "SELECT reg_periksa.*, pasien.nm_pasien, dokter.nm_dokter, poliklinik.nm_poli, penjab.png_jawab 
                     FROM reg_periksa 
@@ -732,6 +737,11 @@ class Admin extends AdminModule
         $params[] = $tgl_kunjungan;
         $params[] = $tgl_kunjungan_akhir;
       }
+      if ($status_periksa == 'belum_lengkap_rad') {
+        $sql .= " AND kamar_inap.tgl_masuk BETWEEN ? AND ?";
+        $params[] = $tgl_kunjungan;
+        $params[] = $tgl_kunjungan_akhir;
+      }
 
     }
 
@@ -807,6 +817,7 @@ class Admin extends AdminModule
     $radBelumExpertiseCount = 0;
     $radBelumDicomCount = 0;
     $radUnmappedCount = 0;
+    $radBelumLengkapCount = 0;
 
     $this->assign['list'] = [];
     foreach ($rows as $row) {
@@ -857,6 +868,8 @@ class Admin extends AdminModule
       $hasExp = !empty($radHasHasil[$nr]);
       $hasDcm = !empty($radHasDicom[$nr]);
       $isUnmap = !empty($radUnmapped[$nr]);
+      $radBelumLengkap = ($hasRadActivity && ($row['stts'] ?? '') !== 'Batal' && (!$hasExp || !$hasDcm || $isUnmap));
+
       $row['ss_rad_active'] = $hasRadActivity ? '1' : '0';
       $row['ss_rad_expertise'] = $hasExp ? '1' : '0';
       $row['ss_rad_dicom'] = $hasDcm ? '1' : '0';
@@ -865,6 +878,11 @@ class Admin extends AdminModule
         if (!$hasExp) $radBelumExpertiseCount++;
         if (!$hasDcm) $radBelumDicomCount++;
         if ($isUnmap) $radUnmappedCount++;
+        if ($radBelumLengkap) $radBelumLengkapCount++;
+      }
+
+      if ($status_periksa == 'belum_lengkap_rad' && !$radBelumLengkap) {
+        continue;
       }
       
       $this->assign['list'][] = $row;
@@ -873,6 +891,8 @@ class Admin extends AdminModule
     $this->assign['ss_rad_belum_expertise'] = $radBelumExpertiseCount;
     $this->assign['ss_rad_belum_dicom'] = $radBelumDicomCount;
     $this->assign['ss_rad_unmapped'] = $radUnmappedCount;
+    $this->assign['ss_rad_belum_lengkap_count'] = $radBelumLengkapCount;
+    $this->assign['status_periksa_aktif'] = $status_periksa;
 
     usort($this->assign['list'], function ($a, $b) {
       $pa = isset($a['status_radiologi_prioritas']) ? $a['status_radiologi_prioritas'] : 0;

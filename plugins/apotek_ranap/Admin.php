@@ -113,6 +113,11 @@ class Admin extends AdminModule
           $params[] = $tgl_masuk;
           $params[] = $tgl_masuk_akhir;
         }
+        if($status_pulang == 'belum_serah_kfa' && $tgl_masuk !== '' && $tgl_masuk_akhir !== '') {
+          $sql .= " AND kamar_inap.tgl_masuk BETWEEN ? AND ?";
+          $params[] = $tgl_masuk;
+          $params[] = $tgl_masuk_akhir;
+        }
 
         $stmt = $this->db()->pdo()->prepare($sql);
         $stmt->execute($params);
@@ -175,6 +180,7 @@ class Admin extends AdminModule
 
         $aptRiBelumSerahCount = 0;
         $aptRiUnmappedKfaCount = 0;
+        $aptRiBelumLengkapCount = 0;
 
         $this->assign['list'] = [];
         foreach ($rows as $row) {
@@ -188,16 +194,25 @@ class Admin extends AdminModule
           $hasResep = !empty($aptRiHasResep[$nr]);
           $belumSerah = ($hasResep && !empty($aptRiBelumSerah[$nr]));
           $unmapKfa = ($hasResep && !empty($aptRiUnmappedKfa[$nr]));
+          $belumLengkap = ($hasResep && ($belumSerah || $unmapKfa));
+
           $row['ss_apt_active'] = $hasResep ? '1' : '0';
           $row['ss_apt_belum_serah'] = $belumSerah ? '1' : '0';
           $row['ss_apt_unmapped_kfa'] = $unmapKfa ? '1' : '0';
           if ($belumSerah) $aptRiBelumSerahCount++;
           if ($unmapKfa) $aptRiUnmappedKfaCount++;
+          if ($belumLengkap) $aptRiBelumLengkapCount++;
+
+          if ($status_pulang == 'belum_serah_kfa' && !$belumLengkap) {
+            continue;
+          }
 
           $this->assign['list'][] = $row;
         }
         $this->assign['ss_apt_belum_serah_count'] = $aptRiBelumSerahCount;
         $this->assign['ss_apt_unmapped_kfa_count'] = $aptRiUnmappedKfaCount;
+        $this->assign['ss_apt_belum_lengkap_count'] = $aptRiBelumLengkapCount;
+        $this->assign['status_periksa_aktif'] = $status_pulang;
 
     }
 

@@ -1,25 +1,215 @@
+<style>
+  /* Rawat Jalan Clean Header & Table Filter Toolbar (DESIGN.md ENERGY 1 / RHYTHM 2 / MOTION 1) */
+  #manage .rj-head-actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+  }
+  #manage .rj-util-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    text-decoration: none !important;
+    text-transform: none !important;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  #manage .rj-util-btn:hover {
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+  }
+  #manage .rj-util-btn:focus-visible,
+  #manage .rj-seg-btn:focus-visible,
+  #manage .rj-audit-btn:focus-visible {
+    outline: 2px solid #1d4ed8 !important;
+    outline-offset: 2px;
+  }
+  #manage .rj-export-group {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #ffffff;
+  }
+  #manage .rj-export-group .rj-util-btn {
+    border: 0 !important;
+    border-radius: 0 !important;
+    height: 28px;
+  }
+  #manage .rj-export-group .rj-util-btn + .rj-util-btn {
+    border-left: 1px solid #e2e8f0 !important;
+  }
+
+  /* Toolbar Filter di Atas Tabel */
+  #rj_table_toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+  }
+  #rj_table_toolbar .rj-tb-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  #rj_table_toolbar .rj-tb-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: auto;
+  }
+  #rj_table_toolbar .rj-date-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 8px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+  }
+  #rj_table_toolbar .rj-date-box .fa-calendar {
+    color: #0f766e;
+    font-size: 12px;
+    margin-right: 2px;
+  }
+  #rj_table_toolbar .rj-date-box input.periode_rawat_jalan {
+    width: 88px;
+    height: 26px !important;
+    padding: 0 4px !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: #0f172a;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  #rj_table_toolbar .rj-date-sep {
+    color: #94a3b8;
+    font-weight: 600;
+  }
+  #rj_table_toolbar .rj-seg-group {
+    display: inline-flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+  #rj_table_toolbar .rj-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 10px;
+    border: 0 !important;
+    border-radius: 4px !important;
+    background: transparent !important;
+    color: #475569 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    text-transform: none !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  #rj_table_toolbar .rj-seg-btn:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+  }
+  #rj_table_toolbar .rj-seg-btn.is-active {
+    background: #0f766e !important;
+    color: #ffffff !important;
+  }
+  #rj_table_toolbar .rj-audit-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    text-transform: none !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  #rj_table_toolbar .rj-audit-btn .rj-cnt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-warn .rj-audit-ico { color: #d97706; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-warn .rj-cnt { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-warn:hover { background: #fffbeb !important; border-color: #f59e0b !important; color: #92400e !important; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-warn.is-active { background: #92400e !important; border-color: #92400e !important; color: #ffffff !important; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-warn.is-active .rj-audit-ico { color: #fde68a; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-warn.is-active .rj-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+
+  #rj_table_toolbar .rj-audit-btn.rj-audit-danger .rj-audit-ico { color: #dc2626; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-danger .rj-cnt { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-danger:hover { background: #fef2f2 !important; border-color: #dc2626 !important; color: #b91c1c !important; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-danger.is-active { background: #b91c1c !important; border-color: #b91c1c !important; color: #ffffff !important; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-danger.is-active .rj-audit-ico { color: #fecaca; }
+  #rj_table_toolbar .rj-audit-btn.rj-audit-danger.is-active .rj-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+
+  @media (max-width: 991px) {
+    #rj_table_toolbar .rj-tb-right { margin-left: 0; }
+  }
+</style>
 <div class="row" id="manage" style="margin-bottom:100px;">
   <div class="col-md-12">
     <div class="panel panel-default">
       <div class="panel-heading rsgm-panel-head">
         <h3 class="panel-title">Kelola Pasien</h3>
-        <div class="rsgm-filter-bar">
-          <div class="rsgm-date-range">
-            <i class="fa fa-calendar rsgm-date-ico"></i>
-            <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" required>
-            <span class="rsgm-date-sep">&ndash;</span>
-            <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" required>
-          </div>
-          <div class="rsgm-filter-pills">
-            <button type="button" id="submit_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-all">Semua</button>
-            <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Belum Diperiksa</button>
-            <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Selesai Diperiksa</button>
-            <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Sudah Bayar</button>
-            <button type="button" id="belum_rme_periode_rawat_jalan" class="btn btn-sm rsgm-fpill" style="background:#fffbeb; color:#92400e; border-color:#fcd34d;" title="Tampilkan pasien yang SOAP/Tanda Vital-nya masih kosong"><i class="fa fa-exclamation-circle"></i> Belum SOAP/TTV</button>
-            <span class="rsgm-filter-sep hidden-xs"></span>
-            <button type="button" id="btn_cetak" class="btn btn-sm rsgm-fpill rsgm-fpill-pdf" data-toggle="modal"><i class="fa fa-file-pdf-o"></i> PDF</button>
-            <a href="{?=url([ADMIN,'rawat_jalan','excel'])?}" target="_blank" class="btn btn-sm rsgm-fpill rsgm-fpill-xls"><i class="fa fa-file-excel-o"></i> XLS</a>
-            <a href="{?=url([ADMIN,'rawat_jalan','monitorkuota'])?}" class="btn btn-sm rsgm-fpill" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;" title="Monitoring Over-Kuota Dokter &amp; Audit Override Cito"><i class="fa fa-shield"></i> Monitor Kuota</a>
+        <div class="rj-head-actions">
+          <a href="{?=url([ADMIN,'rawat_jalan','monitorkuota'])?}" class="rj-util-btn" title="Monitoring Over-Kuota Dokter &amp; Audit Override Cito">
+            <i class="fa fa-shield" style="color:#0f766e;" aria-hidden="true"></i> Monitor Kuota
+          </a>
+          <div class="rj-export-group" role="group" aria-label="Ekspor Data">
+            <button type="button" id="btn_cetak" class="rj-util-btn" data-toggle="modal" title="Cetak / Unduh PDF">
+              <i class="fa fa-file-pdf-o" style="color:#b91c1c;" aria-hidden="true"></i> PDF
+            </button>
+            <a href="{?=url([ADMIN,'rawat_jalan','excel'])?}" target="_blank" class="rj-util-btn" title="Unduh Excel (XLS)">
+              <i class="fa fa-file-excel-o" style="color:#047857;" aria-hidden="true"></i> XLS
+            </a>
           </div>
         </div>
       </div>
@@ -36,6 +226,29 @@
         </div>
         {/if}
         {/if}
+        <div id="rj_table_toolbar" role="region" aria-label="Filter Daftar Pasien Rawat Jalan">
+          <div class="rj-tb-left">
+            <div class="rj-date-box" title="Rentang tanggal kunjungan">
+              <i class="fa fa-calendar" aria-hidden="true"></i>
+              <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" aria-label="Tanggal Awal" required>
+              <span class="rj-date-sep">&ndash;</span>
+              <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" aria-label="Tanggal Akhir" required>
+            </div>
+            <div class="rj-seg-group" role="group" aria-label="Filter Status Kunjungan">
+              <button type="button" id="submit_periode_rawat_jalan" class="btn rj-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_jalan" class="btn rj-seg-btn">Belum Diperiksa</button>
+              <button type="button" id="selesai_periode_rawat_jalan" class="btn rj-seg-btn">Selesai</button>
+              <button type="button" id="lunas_periode_rawat_jalan" class="btn rj-seg-btn">Sudah Bayar</button>
+            </div>
+          </div>
+          <div class="rj-tb-right" role="group" aria-label="Filter Kelengkapan Pengisian RME">
+            <button type="button" id="belum_rme_periode_rawat_jalan" class="btn rj-audit-btn rj-audit-warn" title="Tampilkan pasien yang SOAP atau Tanda Vital-nya belum diisi">
+              <i class="fa fa-exclamation-circle rj-audit-ico" aria-hidden="true"></i>
+              <span>Belum SOAP/TTV</span>
+              <span class="rj-cnt" id="rj_cnt_rme" style="{if: isset_or($rawat_jalan.rme_belum_ttv_count, 0) <= 0}display:none;{/if}">{?=isset_or($rawat_jalan.rme_belum_ttv_count, 0)?}</span>
+            </button>
+          </div>
+        </div>
         <div id="rawat_jalan" class="display">
           {include: ../plugins/rawat_jalan/view/admin/display.html}
         </div>
@@ -75,6 +288,25 @@
        $('#periode_rawat_jalan').on('dp.change', function(e) {
            $('#periode_rawat_jalan_akhir').data('DateTimePicker').date(e.date);
        });
+
+       // Sinkronkan state aktif tombol filter di toolbar tabel
+       $('#rj_table_toolbar').on('click', '.rj-seg-btn, .rj-audit-btn', function() {
+           $('#rj_table_toolbar .rj-seg-btn, #rj_table_toolbar .rj-audit-btn').removeClass('is-active');
+           $(this).addClass('is-active');
+       });
+
+       // Sembunyikan toolbar tabel otomatis saat #display disembunyikan (mis. buka form SOAP/Layanan)
+       function syncRjToolbarVisibility() {
+           var $disp = $('#rawat_jalan #display');
+           if ($disp.length) {
+               $('#rj_table_toolbar').toggle($disp.is(':visible'));
+           }
+       }
+       var rjWrap = document.getElementById('rawat_jalan');
+       if (rjWrap && typeof MutationObserver !== 'undefined') {
+           var rjObs = new MutationObserver(syncRjToolbarVisibility);
+           rjObs.observe(rjWrap, { attributes: true, attributeFilter: ['style', 'class'], subtree: true, childList: true });
+       }
        
         let searchParams = new URLSearchParams(window.location.search);
         if (searchParams.has('no_rawat')) {

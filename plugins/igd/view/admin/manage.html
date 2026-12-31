@@ -1,23 +1,36 @@
+<style>
+  #manage .igd-head-actions { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; }
+  #manage .igd-util-btn { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border-radius: 6px !important; border: 1px solid #cbd5e1 !important; background: #ffffff !important; color: #334155 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  #manage .igd-util-btn:hover { background: #f1f5f9 !important; border-color: #94a3b8 !important; color: #0f172a !important; }
+  #igd_table_toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 12px; padding: 9px 12px; margin-bottom: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+  #igd_table_toolbar .igd-tb-left { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  #igd_table_toolbar .igd-tb-right { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  #igd_table_toolbar .igd-date-box { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; }
+  #igd_table_toolbar .igd-date-box .fa-calendar { color: #0f766e; font-size: 12px; margin-right: 2px; }
+  #igd_table_toolbar .igd-date-box input.periode_rawat_jalan { width: 88px; height: 26px !important; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; color: #0f172a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+  #igd_table_toolbar .igd-date-sep { color: #94a3b8; font-weight: 600; }
+  #igd_table_toolbar .igd-seg-group { display: inline-flex; align-items: center; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px; gap: 2px; }
+  #igd_table_toolbar .igd-seg-btn { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 10px; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: #475569 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+  #igd_table_toolbar .igd-seg-btn:hover { background: #f1f5f9 !important; color: #0f172a !important; }
+  #igd_table_toolbar .igd-seg-btn.is-active { background: #0f766e !important; color: #ffffff !important; }
+  #igd_table_toolbar .igd-audit-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px !important; border: 1px solid #cbd5e1 !important; background: #ffffff !important; color: #334155 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  #igd_table_toolbar .igd-audit-btn .igd-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  #igd_table_toolbar .igd-audit-btn .igd-audit-ico { color: #d97706; }
+  #igd_table_toolbar .igd-audit-btn:hover { background: #fffbeb !important; border-color: #f59e0b !important; color: #92400e !important; }
+  #igd_table_toolbar .igd-audit-btn.is-active { background: #92400e !important; border-color: #92400e !important; color: #ffffff !important; }
+  #igd_table_toolbar .igd-audit-btn.is-active .igd-audit-ico { color: #fde68a; }
+  #igd_table_toolbar .igd-audit-btn.is-active .igd-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+  @media (max-width: 991px) { #igd_table_toolbar .igd-tb-right { margin-left: 0; } }
+</style>
 <div class="row" id="manage" style="margin-bottom:100px;">
   <div class="col-md-12">
     <div class="panel panel-default">
       <div class="panel-heading rsgm-panel-head">
         <h3 class="panel-title">Kelola Pasien</h3>
-        <div class="rsgm-filter-bar btn-group pull-right">
-          <div class="rsgm-date-range">
-            <i class="fa fa-calendar rsgm-date-ico"></i>
-            <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" required>
-            <span class="rsgm-date-sep">&ndash;</span>
-            <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" required>
-          </div>
-          <div class="rsgm-filter-pills">
-            <button type="button" id="submit_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-all">Semua</button>
-            <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Belum Diperiksa</button>
-            <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Selesai Diperiksa</button>
-            <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Sudah Bayar</button>
-            <span class="rsgm-filter-sep hidden-xs"></span>
-            <button type="button" id="btn_cetak" class="btn btn-sm rsgm-fpill rsgm-fpill-pdf" data-toggle="modal"><i class="fa fa-print"></i> Cetak</button>
-          </div>
+        <div class="igd-head-actions">
+          <button type="button" id="btn_cetak" class="igd-util-btn" data-toggle="modal" title="Cetak Daftar Pasien IGD">
+            <i class="fa fa-print" style="color:#0f766e;" aria-hidden="true"></i> Cetak
+          </button>
         </div>
       </div>
       <div class="panel-body">
@@ -33,6 +46,29 @@
         </div>
         {/if}
         {/if}
+        <div id="igd_table_toolbar" role="region" aria-label="Filter Daftar Pasien IGD">
+          <div class="igd-tb-left">
+            <div class="igd-date-box" title="Rentang tanggal kunjungan">
+              <i class="fa fa-calendar" aria-hidden="true"></i>
+              <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" aria-label="Tanggal Awal" required>
+              <span class="igd-date-sep">&ndash;</span>
+              <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" aria-label="Tanggal Akhir" required>
+            </div>
+            <div class="igd-seg-group" role="group" aria-label="Filter Status Kunjungan">
+              <button type="button" id="submit_periode_rawat_jalan" class="btn igd-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_jalan" class="btn igd-seg-btn">Belum Diperiksa</button>
+              <button type="button" id="selesai_periode_rawat_jalan" class="btn igd-seg-btn">Selesai</button>
+              <button type="button" id="lunas_periode_rawat_jalan" class="btn igd-seg-btn">Sudah Bayar</button>
+            </div>
+          </div>
+          <div class="igd-tb-right" role="group" aria-label="Filter Kelengkapan Pengisian RME IGD">
+            <button type="button" id="belum_rme_periode_rawat_jalan" class="btn igd-audit-btn" title="Tampilkan hanya kunjungan IGD yang SOAP atau Diagnosa ICD-10 belum diisi">
+              <i class="fa fa-exclamation-circle igd-audit-ico" aria-hidden="true"></i>
+              <span>Belum Lengkap RME</span>
+              <span class="igd-cnt" id="igd_cnt_rme" style="{if: isset_or($rawat_jalan.rme_belum_count, 0) <= 0}display:none;{/if}">{?=isset_or($rawat_jalan.rme_belum_count, 0)?}</span>
+            </button>
+          </div>
+        </div>
         <div id="igd" class="display">
           {include: ../plugins/igd/view/admin/display.html}
         </div>
@@ -69,5 +105,19 @@
        $('#periode_rawat_jalan').on('dp.change', function(e) {
            $('#periode_rawat_jalan_akhir').data('DateTimePicker').date(e.date);
        });
+
+       $('#igd_table_toolbar').on('click', '.igd-seg-btn, .igd-audit-btn', function() {
+           $('#igd_table_toolbar .igd-seg-btn, #igd_table_toolbar .igd-audit-btn').removeClass('is-active');
+           $(this).addClass('is-active');
+       });
+       function syncIgdToolbarVisibility() {
+           var $disp = $('#igd #display');
+           if ($disp.length) { $('#igd_table_toolbar').toggle($disp.is(':visible')); }
+       }
+       var igdWrap = document.getElementById('igd');
+       if (igdWrap && typeof MutationObserver !== 'undefined') {
+           var igdObs = new MutationObserver(syncIgdToolbarVisibility);
+           igdObs.observe(igdWrap, { attributes: true, attributeFilter: ['style', 'class'], subtree: true, childList: true });
+       }
    });
 </script>

@@ -1,27 +1,217 @@
+<style>
+  /* Oral Diagnostic Clean Header & Table Filter Toolbar (DESIGN.md ENERGY 1 / RHYTHM 2 / MOTION 1) */
+  #manage .od-head-actions {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-left: auto;
+  }
+  #manage .od-util-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 0 11px;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    text-decoration: none !important;
+    text-transform: none !important;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  #manage .od-util-btn:hover {
+    background: #f1f5f9 !important;
+    border-color: #94a3b8 !important;
+    color: #0f172a !important;
+  }
+  #manage .od-util-btn:focus-visible,
+  #manage .od-seg-btn:focus-visible,
+  #manage .od-audit-btn:focus-visible {
+    outline: 2px solid #1d4ed8 !important;
+    outline-offset: 2px;
+  }
+  #manage .od-export-group {
+    display: inline-flex;
+    align-items: center;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #ffffff;
+  }
+  #manage .od-export-group .od-util-btn {
+    border: 0 !important;
+    border-radius: 0 !important;
+    height: 28px;
+  }
+  #manage .od-export-group .od-util-btn + .od-util-btn {
+    border-left: 1px solid #e2e8f0 !important;
+  }
+
+  /* Toolbar Filter di Atas Tabel */
+  #od_table_toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+    padding: 9px 12px;
+    margin-bottom: 12px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+  }
+  #od_table_toolbar .od-tb-left {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  #od_table_toolbar .od-tb-right {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-left: auto;
+  }
+  #od_table_toolbar .od-date-box {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 32px;
+    padding: 0 8px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+  }
+  #od_table_toolbar .od-date-box .fa-calendar {
+    color: #0f766e;
+    font-size: 12px;
+    margin-right: 2px;
+  }
+  #od_table_toolbar .od-date-box input.periode_rawat_jalan {
+    width: 88px;
+    height: 26px !important;
+    padding: 0 4px !important;
+    border: 0 !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    color: #0f172a;
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
+  }
+  #od_table_toolbar .od-date-sep {
+    color: #94a3b8;
+    font-weight: 600;
+  }
+  #od_table_toolbar .od-seg-group {
+    display: inline-flex;
+    align-items: center;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 2px;
+    gap: 2px;
+  }
+  #od_table_toolbar .od-seg-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 26px;
+    padding: 0 10px;
+    border: 0 !important;
+    border-radius: 4px !important;
+    background: transparent !important;
+    color: #475569 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    text-transform: none !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: background-color 150ms ease, color 150ms ease;
+  }
+  #od_table_toolbar .od-seg-btn:hover {
+    background: #f1f5f9 !important;
+    color: #0f172a !important;
+  }
+  #od_table_toolbar .od-seg-btn.is-active {
+    background: #0f766e !important;
+    color: #ffffff !important;
+  }
+  #od_table_toolbar .od-audit-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 10px;
+    border-radius: 6px !important;
+    border: 1px solid #cbd5e1 !important;
+    background: #ffffff !important;
+    color: #334155 !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    line-height: 1 !important;
+    text-transform: none !important;
+    box-shadow: none !important;
+    cursor: pointer;
+    transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease;
+  }
+  #od_table_toolbar .od-audit-btn .od-cnt {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 20px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  #od_table_toolbar .od-audit-btn.od-audit-warn .od-audit-ico { color: #d97706; }
+  #od_table_toolbar .od-audit-btn.od-audit-warn .od-cnt { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  #od_table_toolbar .od-audit-btn.od-audit-warn:hover { background: #fffbeb !important; border-color: #f59e0b !important; color: #92400e !important; }
+  #od_table_toolbar .od-audit-btn.od-audit-warn.is-active { background: #92400e !important; border-color: #92400e !important; color: #ffffff !important; }
+  #od_table_toolbar .od-audit-btn.od-audit-warn.is-active .od-audit-ico { color: #fde68a; }
+  #od_table_toolbar .od-audit-btn.od-audit-warn.is-active .od-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+
+  #od_table_toolbar .od-audit-btn.od-audit-danger .od-audit-ico { color: #dc2626; }
+  #od_table_toolbar .od-audit-btn.od-audit-danger .od-cnt { background: #fef2f2; color: #b91c1c; border: 1px solid #fecaca; }
+  #od_table_toolbar .od-audit-btn.od-audit-danger:hover { background: #fef2f2 !important; border-color: #dc2626 !important; color: #b91c1c !important; }
+  #od_table_toolbar .od-audit-btn.od-audit-danger.is-active { background: #b91c1c !important; border-color: #b91c1c !important; color: #ffffff !important; }
+  #od_table_toolbar .od-audit-btn.od-audit-danger.is-active .od-audit-ico { color: #fecaca; }
+  #od_table_toolbar .od-audit-btn.od-audit-danger.is-active .od-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+
+  @media (max-width: 991px) {
+    #od_table_toolbar .od-tb-right { margin-left: 0; }
+  }
+</style>
 <div class="row" id="manage" style="margin-bottom:100px;">
   <div class="col-md-12">
     <div class="panel panel-default">
       <div class="panel-heading rsgm-panel-head">
         <h3 class="panel-title">Kelola Pasien</h3>
-        <div class="rsgm-filter-bar">
-          <div class="rsgm-date-range">
-            <i class="fa fa-calendar rsgm-date-ico"></i>
-            <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" required>
-            <span class="rsgm-date-sep">&ndash;</span>
-            <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" required>
-          </div>
-          <div class="rsgm-filter-pills">
-            <button type="button" id="submit_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-all">Semua</button>
-            <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Belum Diperiksa</button>
-            <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Selesai Diperiksa</button>
-            <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Sudah Bayar</button>
-            <button type="button" id="belum_rme_periode_rawat_jalan" class="btn btn-sm rsgm-fpill" style="background:#fffbeb; color:#92400e; border-color:#fcd34d;" title="Tampilkan pasien OD/ODI yang SOAP/Tanda Vital-nya masih kosong"><i class="fa fa-exclamation-circle"></i> Belum SOAP/TTV</button>
-            <span class="rsgm-filter-sep hidden-xs"></span>
-            <button type="button" id="btn_cetak" class="btn btn-sm rsgm-fpill rsgm-fpill-pdf" data-toggle="modal"><i class="fa fa-file-pdf-o"></i> PDF</button>
-            <a href="{?=url([ADMIN,'oral_diagnostic','excel'])?}" target="_blank" class="btn btn-sm rsgm-fpill rsgm-fpill-xls"><i class="fa fa-file-excel-o"></i> XLS</a>
-            {if: $this->core->getUserInfo('access') == 'all' || in_array('rawat_jalan', explode(',', (string)$this->core->getUserInfo('access')))}
-            <a href="{?=url([ADMIN,'rawat_jalan','monitorkuota'])?}" class="btn btn-sm rsgm-fpill" style="background:#fff7ed; color:#c2410c; border-color:#fdba74;" title="Monitoring Over-Kuota Dokter &amp; Audit Override Cito"><i class="fa fa-shield"></i> Monitor Kuota</a>
-            {/if}
+        <div class="od-head-actions">
+          {if: $this->core->getUserInfo('access') == 'all' || in_array('rawat_jalan', explode(',', (string)$this->core->getUserInfo('access')))}
+          <a href="{?=url([ADMIN,'rawat_jalan','monitorkuota'])?}" class="od-util-btn" title="Monitoring Over-Kuota Dokter &amp; Audit Override Cito">
+            <i class="fa fa-shield" style="color:#0f766e;" aria-hidden="true"></i> Monitor Kuota
+          </a>
+          {/if}
+          <div class="od-export-group" role="group" aria-label="Ekspor Data">
+            <button type="button" id="btn_cetak" class="od-util-btn" data-toggle="modal" title="Cetak / Unduh PDF">
+              <i class="fa fa-file-pdf-o" style="color:#b91c1c;" aria-hidden="true"></i> PDF
+            </button>
+            <a href="{?=url([ADMIN,'oral_diagnostic','excel'])?}" target="_blank" class="od-util-btn" title="Unduh Excel (XLS)">
+              <i class="fa fa-file-excel-o" style="color:#047857;" aria-hidden="true"></i> XLS
+            </a>
           </div>
         </div>
       </div>
@@ -101,6 +291,29 @@
           </div>
         </div>
         {/if}
+        <div id="od_table_toolbar" role="region" aria-label="Filter Daftar Pasien Oral Diagnostic">
+          <div class="od-tb-left">
+            <div class="od-date-box" title="Rentang tanggal kunjungan">
+              <i class="fa fa-calendar" aria-hidden="true"></i>
+              <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" aria-label="Tanggal Awal" required>
+              <span class="od-date-sep">&ndash;</span>
+              <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" aria-label="Tanggal Akhir" required>
+            </div>
+            <div class="od-seg-group" role="group" aria-label="Filter Status Kunjungan">
+              <button type="button" id="submit_periode_rawat_jalan" class="btn od-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_jalan" class="btn od-seg-btn">Belum Diperiksa</button>
+              <button type="button" id="selesai_periode_rawat_jalan" class="btn od-seg-btn">Selesai</button>
+              <button type="button" id="lunas_periode_rawat_jalan" class="btn od-seg-btn">Sudah Bayar</button>
+            </div>
+          </div>
+          <div class="od-tb-right" role="group" aria-label="Filter Kelengkapan Pengisian RME">
+            <button type="button" id="belum_rme_periode_rawat_jalan" class="btn od-audit-btn od-audit-warn" title="Tampilkan pasien OD/ODI yang SOAP atau Tanda Vital-nya belum diisi">
+              <i class="fa fa-exclamation-circle od-audit-ico" aria-hidden="true"></i>
+              <span>Belum SOAP/TTV</span>
+              <span class="od-cnt" id="od_cnt_rme" style="{if: isset_or($rawat_jalan.rme_belum_ttv_count, 0) <= 0}display:none;{/if}">{?=isset_or($rawat_jalan.rme_belum_ttv_count, 0)?}</span>
+            </button>
+          </div>
+        </div>
         <div id="oral_diagnostic" class="display">
           {include: ../plugins/oral_diagnostic/view/admin/display.html}
         </div>
@@ -161,6 +374,25 @@
        $('#periode_rawat_jalan').on('dp.change', function(e) {
            $('#periode_rawat_jalan_akhir').data('DateTimePicker').date(e.date);
        });
+
+       // Sinkronkan state aktif tombol filter di toolbar tabel OD
+       $('#od_table_toolbar').on('click', '.od-seg-btn, .od-audit-btn', function() {
+           $('#od_table_toolbar .od-seg-btn, #od_table_toolbar .od-audit-btn').removeClass('is-active');
+           $(this).addClass('is-active');
+       });
+
+       // Sembunyikan toolbar tabel otomatis saat #display disembunyikan (mis. buka SOAP/Layanan)
+       function syncOdToolbarVisibility() {
+           var $disp = $('#oral_diagnostic #display');
+           if ($disp.length) {
+               $('#od_table_toolbar').toggle($disp.is(':visible'));
+           }
+       }
+       var odWrap = document.getElementById('oral_diagnostic');
+       if (odWrap && typeof MutationObserver !== 'undefined') {
+           var odObs = new MutationObserver(syncOdToolbarVisibility);
+           odObs.observe(odWrap, { attributes: true, attributeFilter: ['style', 'class'], subtree: true, childList: true });
+       }
 
        // Toggle panduan alur OD (ingat pilihan pengguna di browser)
        var guideKey = 'rsgm_od_workflow_guide_hidden_v1';

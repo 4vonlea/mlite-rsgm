@@ -289,6 +289,7 @@ class Admin extends AdminModule
 
     $aptBelumSerahCount = 0;
     $aptUnmappedKfaCount = 0;
+    $aptBelumLengkapCount = 0;
 
     $this->assign['list'] = [];
     foreach ($rows as $row) {
@@ -307,18 +308,28 @@ class Admin extends AdminModule
       $hasResep = ($st !== null);
       $belumSerah = ($hasResep && $st['status'] !== 'Selesai');
       $unmapKfa = ($hasResep && !empty($aptUnmappedKfa[$row['no_rawat']]));
+      $belumLengkap = ($hasResep && ($row['stts'] ?? '') !== 'Batal' && ($belumSerah || $unmapKfa));
+
       $row['ss_apt_active'] = $hasResep ? '1' : '0';
       $row['ss_apt_belum_serah'] = $belumSerah ? '1' : '0';
       $row['ss_apt_unmapped_kfa'] = $unmapKfa ? '1' : '0';
+
       if ($hasResep && ($row['stts'] ?? '') !== 'Batal') {
         if ($belumSerah) $aptBelumSerahCount++;
         if ($unmapKfa) $aptUnmappedKfaCount++;
+        if ($belumLengkap) $aptBelumLengkapCount++;
+      }
+
+      if ($status_periksa == 'belum_serah_kfa' && !$belumLengkap) {
+        continue;
       }
 
       $this->assign['list'][] = $row;
     }
     $this->assign['ss_apt_belum_serah_count'] = $aptBelumSerahCount;
     $this->assign['ss_apt_unmapped_kfa_count'] = $aptUnmappedKfaCount;
+    $this->assign['ss_apt_belum_lengkap_count'] = $aptBelumLengkapCount;
+    $this->assign['status_periksa_aktif'] = $status_periksa;
     usort($this->assign['list'], function ($a, $b) {
       if ($a['apotek_prioritas'] != $b['apotek_prioritas']) {
         return $b['apotek_prioritas'] - $a['apotek_prioritas'];

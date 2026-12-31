@@ -179,7 +179,7 @@ class CetakSignService
                 'table' => 'rm_bmi3_asesmen_bedah_minor',
                 'pk_col' => 'id',
                 'slots' => [
-                    'dokter' => ['kind' => 'tte', 'label' => 'TTE Dokter Operator', 'ref_type' => 'bmi3_dokter', 'signer_role' => 'Dokter Operator', 'db_col' => 'tte_dokter'],
+                    'dokter' => ['kind' => 'tte', 'label' => 'TTE Dokter Gigi', 'ref_type' => 'bmi3_dokter', 'signer_role' => 'Dokter Gigi'],
                 ],
             ],
             'bm5/cetak.html' => [
@@ -470,9 +470,9 @@ class CetakSignService
                 'doc_title' => 'RM.BMI 4 - Asesmen Pra Anestesi Lokal',
                 'table' => 'rm_bmi4_pra_anestesi_lokal',
                 'pk_col' => 'id',
-                'auto_stamp' => true,
+                'auto_stamp' => false,
                 'slots' => [
-                    'dpjp' => ['kind' => 'tte', 'label' => 'TTE DPJP', 'ref_type' => 'bmi4_dpjp', 'signer_role' => 'DPJP'],
+                    'dpjp' => ['kind' => 'tte', 'label' => 'TTE Dokter DPJP', 'ref_type' => 'bmi4_dpjp', 'signer_role' => 'Dokter Penanggung Jawab Pelayanan'],
                 ],
             ],
             'bmi5/cetak.html' => [

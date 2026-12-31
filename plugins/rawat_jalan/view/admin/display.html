@@ -31,23 +31,32 @@
   <div class="tab-content" style="margin-top: 10px;">
     <!-- Tab Rawat Jalan -->
     <div role="tabpanel" class="tab-pane active" id="rawat-jalan">
-      {if: isset_or($rawat_jalan.rme_belum_ttv_count, 0) > 0 || isset_or($rawat_jalan.rme_nik_invalid_count, 0) > 0}
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
+      {if: isset_or($rawat_jalan.rme_nik_invalid_count, 0) > 0}
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:7px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
         <span>
-          <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
-          <strong>Pengingat RME &amp; SATUSEHAT:</strong>
-          {if: isset_or($rawat_jalan.rme_belum_ttv_count, 0) > 0}
-          <b>{$rawat_jalan.rme_belum_ttv_count}</b> kunjungan belum diisi SOAP/Tanda Vital
-          {/if}
-          {if: isset_or($rawat_jalan.rme_nik_invalid_count, 0) > 0}
-          {if: isset_or($rawat_jalan.rme_belum_ttv_count, 0) > 0} &middot; {/if}<b>{$rawat_jalan.rme_nik_invalid_count}</b> pasien NIK belum 16 digit (IHS)
-          {/if}
+          <i class="fa fa-id-card-o" aria-hidden="true"></i>
+          <strong>Perhatian Loket:</strong> <b>{$rawat_jalan.rme_nik_invalid_count}</b> pasien memiliki NIK belum 16 digit (menghambat nomor IHS &amp; Encounter SATUSEHAT).
         </span>
-        {if: isset_or($rawat_jalan.status_periksa_aktif) != 'belum_rme' && isset_or($rawat_jalan.rme_belum_ttv_count, 0) > 0}
-        <button type="button" class="btn btn-xs btn-warning" onclick="$('#belum_rme_periode_rawat_jalan').trigger('click');"><i class="fa fa-filter"></i> Filter Belum SOAP/TTV</button>
-        {/if}
       </div>
       {/if}
+      <script>
+        (function() {
+          var cntRme = {?=intval(isset_or($rawat_jalan.rme_belum_ttv_count, 0))?};
+          var act    = '{?=isset_or($rawat_jalan.status_periksa_aktif, '')?}';
+          var $rme = $('#rj_cnt_rme');
+          if ($rme.length) { $rme.text(cntRme).toggle(cntRme > 0); }
+          var mapBtn = {
+            '': '#submit_periode_rawat_jalan',
+            'belum': '#belum_periode_rawat_jalan',
+            'selesai': '#selesai_periode_rawat_jalan',
+            'lunas': '#lunas_periode_rawat_jalan',
+            'belum_rme': '#belum_rme_periode_rawat_jalan'
+          };
+          var targetSel = mapBtn[act] || '#submit_periode_rawat_jalan';
+          $('#rj_table_toolbar .rj-seg-btn, #rj_table_toolbar .rj-audit-btn').removeClass('is-active');
+          $(targetSel).addClass('is-active');
+        })();
+      </script>
       <div class="table-responsive no-margin">
         <table class="table table-striped no-padding dataTables" width="100%">
       <thead>

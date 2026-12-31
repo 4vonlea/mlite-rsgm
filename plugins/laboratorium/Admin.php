@@ -99,6 +99,11 @@ class Admin extends AdminModule
         $params[] = $tgl_kunjungan;
         $params[] = $tgl_kunjungan_akhir;
       }
+      if ($status_periksa == 'belum_lengkap_lab') {
+        $sql .= " AND kamar_inap.tgl_masuk BETWEEN ? AND ?";
+        $params[] = $tgl_kunjungan;
+        $params[] = $tgl_kunjungan_akhir;
+      }
     } else {
       $sql = "SELECT reg_periksa.*, pasien.nm_pasien, pasien.jk, pasien.tgl_lahir, pasien.no_tlp, pasien.alamat, dokter.nm_dokter, poliklinik.nm_poli, penjab.png_jawab 
                     FROM reg_periksa 
@@ -871,6 +876,11 @@ class Admin extends AdminModule
         $params[] = $tgl_kunjungan;
         $params[] = $tgl_kunjungan_akhir;
       }
+      if ($status_periksa == 'belum_lengkap_lab') {
+        $sql .= " AND kamar_inap.tgl_masuk BETWEEN ? AND ?";
+        $params[] = $tgl_kunjungan;
+        $params[] = $tgl_kunjungan_akhir;
+      }
 
     }
 
@@ -960,6 +970,7 @@ class Admin extends AdminModule
 
     $labBelumNilaiCount = 0;
     $labUnmappedCount = 0;
+    $labBelumLengkapCount = 0;
 
     $this->assign['list'] = [];
     foreach ($rows as $row) {
@@ -1009,6 +1020,8 @@ class Admin extends AdminModule
       $hasLabActivity = !empty($labHasOrderPk[$nr]) || !empty($labHasPeriksa[$nr]);
       $hasNilai = !empty($labHasNilai[$nr]);
       $isUnmap = !empty($labUnmapped[$nr]);
+      $labBelumLengkap = ($hasLabActivity && ($row['stts'] ?? '') !== 'Batal' && (!$hasNilai || $isUnmap));
+
       $row['ss_lab_active'] = $hasLabActivity ? '1' : '0';
       $row['ss_lab_nilai'] = $hasNilai ? '1' : '0';
       $row['ss_lab_unmapped'] = $isUnmap ? '1' : '0';
@@ -1020,6 +1033,11 @@ class Admin extends AdminModule
           }
         }
         if ($isUnmap) $labUnmappedCount++;
+        if ($labBelumLengkap) $labBelumLengkapCount++;
+      }
+
+      if ($status_periksa == 'belum_lengkap_lab' && !$labBelumLengkap) {
+        continue;
       }
 
       $this->assign['list'][] = $row;
@@ -1027,6 +1045,8 @@ class Admin extends AdminModule
 
     $this->assign['ss_lab_belum_nilai'] = $labBelumNilaiCount;
     $this->assign['ss_lab_unmapped'] = $labUnmappedCount;
+    $this->assign['ss_lab_belum_lengkap_count'] = $labBelumLengkapCount;
+    $this->assign['status_periksa_aktif'] = $status_periksa;
 
     usort($this->assign['list'], function ($a, $b) {
       $pa = isset($a['status_laboratorium_prioritas']) ? $a['status_laboratorium_prioritas'] : 0;

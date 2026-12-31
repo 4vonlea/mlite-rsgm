@@ -647,7 +647,7 @@ class Admin extends AdminModule
                     }
 
                     $slotExpectedNames = [];
-                    foreach (['saksi_rs' => ['ttd_saksi_2', 'nama_saksi_2', 'nama_saksi_rs'], 'saksi' => ['nama_saksi', 'ttd_saksi', 'nama_saksi_2'], 'dokter' => ['ttd_dokter_pelaksana', 'pemberi_informasi', 'nm_dokter'], 'perawat' => ['nama_perawat', 'petugas']] as $skHint => $srcCols) {
+                    foreach (['saksi_rs' => ['ttd_saksi_2', 'nama_saksi_2', 'nama_saksi_rs'], 'saksi' => ['nama_saksi', 'ttd_saksi', 'nama_saksi_2'], 'dokter' => ['ttd_dokter_pelaksana', 'pemberi_informasi', 'nm_dokter'], 'dpjp' => ['ttd_dpjp', 'nm_dokter'], 'perawat' => ['nama_perawat', 'petugas']] as $skHint => $srcCols) {
                         foreach ($srcCols as $sc) {
                             if (!empty($srcData[$sc]) && is_string($srcData[$sc]) && trim($srcData[$sc]) !== '') {
                                 $slotExpectedNames[$skHint] = trim((string)$srcData[$sc]);
@@ -6543,6 +6543,57 @@ public function getPatientContext($no_rawat)
             }
             foreach ($rmDigitMap as $rmK => $rmV) {
                 $prepData[$rmK] = $rmV;
+            }
+        } elseif ($routeCetak === 'bmi3cetak') {
+            $bulanBmi3 = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            if (!empty($prepData['tanggal_operasi']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', (string)$prepData['tanggal_operasi'], $mOp)) {
+                $prepData['tgl_operasi_indo'] = (int)$mOp[3] . ' ' . ($bulanBmi3[(int)$mOp[2]] ?? '') . ' ' . $mOp[1];
+            } else {
+                $prepData['tgl_operasi_indo'] = '';
+            }
+            if (!empty($prepData['tgl_lahir']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', (string)$prepData['tgl_lahir'], $mLhr3)) {
+                $prepData['tgl_lahir_indo'] = (int)$mLhr3[3] . ' ' . ($bulanBmi3[(int)$mLhr3[2]] ?? '') . ' ' . $mLhr3[1];
+            } else {
+                $prepData['tgl_lahir_indo'] = '';
+            }
+            $jamOpLive = trim((string)($prepData['jam_operasi'] ?? ''));
+            $prepData['jam_operasi_fmt'] = preg_match('/^(\d{2}:\d{2})/', $jamOpLive, $jm3) ? $jm3[1] : $jamOpLive;
+            $extraFormVars['rm_digits'] = [
+                $rmDigitMap['rm0'], $rmDigitMap['rm1'], $rmDigitMap['rm2'],
+                $rmDigitMap['rm3'], $rmDigitMap['rm4'], $rmDigitMap['rm5']
+            ];
+            $baseBmi3Url = url([ADMIN, 'form_rme', 'bmi3cetak']);
+            $pdfUrl = $baseBmi3Url . (strpos($baseBmi3Url, '?') !== false ? '&pdf=1' : '?pdf=1');
+            if ($reqId !== '') {
+                $pdfUrl .= '&id=' . urlencode((string)$reqId);
+            } elseif ($no_rawat !== '') {
+                $pdfUrl .= '&no_rawat=' . urlencode((string)$no_rawat);
+            }
+        } elseif ($routeCetak === 'bmi4cetak') {
+            $bulanBmi4 = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+            if (!empty($prepData['tgl_lahir']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', (string)$prepData['tgl_lahir'], $mLhr4)) {
+                $prepData['tgl_lahir_indo'] = (int)$mLhr4[3] . ' ' . ($bulanBmi4[(int)$mLhr4[2]] ?? '') . ' ' . $mLhr4[1];
+            } else {
+                $prepData['tgl_lahir_indo'] = '';
+            }
+            if (!empty($prepData['tanggal_tindakan']) && preg_match('/^(\d{4})-(\d{2})-(\d{2})/', (string)$prepData['tanggal_tindakan'], $mTnd4)) {
+                $prepData['tgl_tindakan_indo'] = (int)$mTnd4[3] . ' ' . ($bulanBmi4[(int)$mTnd4[2]] ?? '') . ' ' . $mTnd4[1];
+            } else {
+                $prepData['tgl_tindakan_indo'] = '';
+            }
+            $extraFormVars['rm_digits'] = [
+                $rmDigitMap['rm0'], $rmDigitMap['rm1'], $rmDigitMap['rm2'],
+                $rmDigitMap['rm3'], $rmDigitMap['rm4'], $rmDigitMap['rm5']
+            ];
+            $tteDpjpLive = $this->resolveEsignature('bmi4_dpjp', [$reqId, $no_rawat], 'Dokter Penanggung Jawab Pelayanan', '');
+            $extraFormVars['tte_dpjp'] = $tteDpjpLive;
+            $extraFormVars['qr_dpjp'] = $tteDpjpLive['qr_data_uri'] ?? '';
+            $baseBmi4Url = url([ADMIN, 'form_rme', 'bmi4cetak']);
+            $pdfUrl = $baseBmi4Url . (strpos($baseBmi4Url, '?') !== false ? '&pdf=1' : '?pdf=1');
+            if ($reqId !== '') {
+                $pdfUrl .= '&id=' . urlencode((string)$reqId);
+            } elseif ($no_rawat !== '') {
+                $pdfUrl .= '&no_rawat=' . urlencode((string)$no_rawat);
             }
             if (empty($prepData['jk_db']) && !empty($prepData['jk'])) {
                 $prepData['jk_db'] = $prepData['jk'];
@@ -15255,18 +15306,30 @@ if (ob_get_length()) {
     public function getBmi4form()
     {
         $id = $_GET['id'] ?? '';
+        $reqNoRawat = trim((string)($_GET['no_rawat'] ?? ''));
         $data = [];
-        
+
         if (isset($_GET['ajax_patient']) && !empty($_GET['no_rawat'])) {
             $patient = $this->db('reg_periksa')
                 ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
                 ->where('reg_periksa.no_rawat', $_GET['no_rawat'])
-                ->select('pasien.*')
+                ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, dokter.nm_dokter, pasien.nm_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur')
                 ->oneArray();
-                
+
             header('Content-Type: application/json');
             if ($patient) {
-                echo json_encode(['success' => true, 'no_rawat' => $_GET['no_rawat'], 'nama_pasien' => $patient['nm_pasien']]);
+                echo json_encode([
+                    'success' => true,
+                    'no_rawat' => $patient['no_rawat'],
+                    'no_rkm_medis' => $patient['no_rkm_medis'],
+                    'nama_pasien' => $patient['nm_pasien'],
+                    'jk' => $patient['jk'],
+                    'jenis_kelamin' => $patient['jk'],
+                    'tanggal_lahir' => $patient['tgl_lahir'],
+                    'umur' => $patient['umur'],
+                    'nm_dokter' => $patient['nm_dokter'] ?? ''
+                ]);
             } else {
                 echo json_encode(['success' => false]);
             }
@@ -15278,11 +15341,46 @@ if (ob_get_length()) {
                 ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi4_pra_anestesi_lokal.no_rawat')
                 ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
                 ->where('rm_bmi4_pra_anestesi_lokal.id', $id)
-                ->select('rm_bmi4_pra_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.umur')
+                ->select('rm_bmi4_pra_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur')
                 ->oneArray();
+        } elseif ($reqNoRawat !== '') {
+            $data = $this->db('rm_bmi4_pra_anestesi_lokal')
+                ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi4_pra_anestesi_lokal.no_rawat')
+                ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->where('rm_bmi4_pra_anestesi_lokal.no_rawat', $reqNoRawat)
+                ->select('rm_bmi4_pra_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur')
+                ->desc('rm_bmi4_pra_anestesi_lokal.id')
+                ->oneArray();
+            if (empty($data) || !is_array($data)) {
+                $regInit = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+                    ->where('reg_periksa.no_rawat', $reqNoRawat)
+                    ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, dokter.nm_dokter, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur')
+                    ->oneArray();
+                if ($regInit) {
+                    $data = [
+                        'no_rawat' => $regInit['no_rawat'],
+                        'no_rkm_medis' => $regInit['no_rkm_medis'],
+                        'nm_pasien' => $regInit['nm_pasien'],
+                        'nama_pasien' => $regInit['nm_pasien'],
+                        'jk' => $regInit['jk'],
+                        'tgl_lahir' => $regInit['tgl_lahir'],
+                        'umur' => $regInit['umur'],
+                        'ttd_dpjp' => $regInit['nm_dokter'] ?? ''
+                    ];
+                } else {
+                    $data = ['no_rawat' => $reqNoRawat];
+                }
+            }
         }
 
-        return $this->draw('bmi4/form.html', ['data' => $data]);
+        if (!is_array($data)) {
+            $data = [];
+        }
+        $dokter = $this->db('dokter')->where('status', '1')->toArray();
+
+        return $this->draw('bmi4/form.html', ['data' => $data, 'dokter' => $dokter]);
     }
 
     public function postBmi4save()
@@ -15314,56 +15412,96 @@ if (ob_get_length()) {
 
     public function getBmi4cetak($id = null)
     {
-        $id = $this->extractCetakPathId($id);
+        $id = $this->extractCetakPathId($id, 'bmi4cetak');
         $id = $id ?: ($_GET['id'] ?? '');
-        if (!$id) {
-            return $this->renderLiveCetakPreview('bmi4cetak');
-        }
+        $reqNoRawat = trim((string)($_GET['no_rawat'] ?? ''));
 
-        $data = $this->db('rm_bmi4_pra_anestesi_lokal')
-            ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi4_pra_anestesi_lokal.no_rawat')
-            ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
-            ->where('rm_bmi4_pra_anestesi_lokal.id', $id)
-            ->select('rm_bmi4_pra_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur')
-            ->oneArray();
+        $data = null;
+        if ($id) {
+            $data = $this->db('rm_bmi4_pra_anestesi_lokal')
+                ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi4_pra_anestesi_lokal.no_rawat')
+                ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->where('rm_bmi4_pra_anestesi_lokal.id', $id)
+                ->select('rm_bmi4_pra_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur')
+                ->oneArray();
+        } elseif ($reqNoRawat !== '') {
+            $data = $this->db('rm_bmi4_pra_anestesi_lokal')
+                ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi4_pra_anestesi_lokal.no_rawat')
+                ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                ->where('rm_bmi4_pra_anestesi_lokal.no_rawat', $reqNoRawat)
+                ->select('rm_bmi4_pra_anestesi_lokal.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur')
+                ->desc('rm_bmi4_pra_anestesi_lokal.id')
+                ->oneArray();
+        }
 
         if (!$data) {
             return $this->renderLiveCetakPreview('bmi4cetak');
         }
-        
-        $bulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-        $rm = str_pad($data['no_rkm_medis'], 6, '0', STR_PAD_LEFT);
-        for ($i=0; $i<6; $i++) {
-            $data['rm'.$i] = $rm[$i];
-        }
-        $data['lp'] = $data['jk'] == 'L' ? '(Laki-laki)' : ($data['jk'] == 'P' ? '(Perempuan)' : '');
 
-        if (!empty($data['tgl_lahir'])) {
+        $bulan = ['', 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+        $cleanRm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($cleanRm !== '') {
+            $paddedRm = str_pad(substr($cleanRm, -6), 6, '0', STR_PAD_LEFT);
+            $rmDigits = str_split($paddedRm);
+        } else {
+            $rmDigits = ['', '', '', '', '', ''];
+        }
+        for ($i = 0; $i < 6; $i++) {
+            $data['rm' . $i] = $rmDigits[$i];
+        }
+
+        if (!empty($data['tgl_lahir']) && $data['tgl_lahir'] != '0000-00-00') {
             $tgl2 = explode('-', $data['tgl_lahir']);
             if (count($tgl2) == 3) {
-                $data['tgl_lahir_indo'] = (int)$tgl2[2] . ' ' . $bulan[(int)$tgl2[1]] . ' ' . $tgl2[0];
-            }
-        }
-        
-        if (!empty($data['tanggal_tindakan'])) {
-            $tgl = explode('-', $data['tanggal_tindakan']);
-            if (count($tgl) == 3) {
-                $data['tgl_tindakan_indo'] = (int)$tgl[2] . ' ' . $bulan[(int)$tgl[1]] . ' ' . $tgl[0];
+                $data['tgl_lahir_indo'] = (int)$tgl2[2] . ' ' . ($bulan[(int)$tgl2[1]] ?? '') . ' ' . $tgl2[0];
             }
         }
 
-        $data['kop_img'] = !empty($_GET['pdf']) ? (defined('BASE_DIR') ? BASE_DIR . '/assets/img/KOP-SURAT.png' : url('assets/img/KOP-SURAT.png')) : url('assets/img/KOP-SURAT.png');
+        if (!empty($data['tanggal_tindakan']) && $data['tanggal_tindakan'] != '0000-00-00') {
+            $tgl = explode('-', $data['tanggal_tindakan']);
+            if (count($tgl) == 3) {
+                $data['tgl_tindakan_indo'] = (int)$tgl[2] . ' ' . ($bulan[(int)$tgl[1]] ?? '') . ' ' . $tgl[0];
+            }
+        }
+
         $is_mpdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
+        $kop_file = BASE_DIR . '/assets/img/KOP-SURAT.png';
+        $kop_img = is_file($kop_file) ? ($is_mpdf ? $kop_file : url('assets/img/KOP-SURAT.png')) : '';
+        $data['kop_img'] = $kop_img;
+
+        $refIds = [!empty($data['id']) ? (string)$data['id'] : '', !empty($data['no_rawat']) ? (string)$data['no_rawat'] : ''];
+        $tteDpjp = $this->resolveEsignature('bmi4_dpjp', $refIds, 'Dokter Penanggung Jawab Pelayanan', '');
+
+        $baseBmi4Url = url([ADMIN, 'form_rme', 'bmi4cetak']);
+        $pdfUrl = $baseBmi4Url . (strpos($baseBmi4Url, '?') !== false ? '&' : '?') . 'id=' . urlencode((string)$data['id']) . '&pdf=1';
+
         $data = $this->prepareCetakData($data, 'bmi4/cetak.html');
-        $html = $this->draw('bmi4/cetak.html', ['data' => $data, 'kop_img' => $data['kop_img'], 'is_mpdf' => $is_mpdf]);
+        $html = $this->draw('bmi4/cetak.html', [
+            'data' => $data,
+            'kop_img' => $kop_img,
+            'rm_digits' => $rmDigits,
+            'tte_dpjp' => $tteDpjp,
+            'qr_dpjp' => $tteDpjp['qr_data_uri'] ?? '',
+            'pdf_url' => $pdfUrl,
+            'is_mpdf' => $is_mpdf
+        ]);
         if ($is_mpdf) {
-@ini_set('display_errors', '0');
-            $mpdf = new \Mpdf\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'margin_left' => 10, 'margin_right' => 10, 'margin_top' => 10, 'margin_bottom' => 10]);
+            @ini_set('display_errors', '0');
+            $mpdf = new \Mpdf\Mpdf([
+                'mode' => 'utf-8',
+                'format' => 'A4',
+                'orientation' => 'P',
+                'margin_left' => 8,
+                'margin_right' => 8,
+                'margin_top' => 6,
+                'margin_bottom' => 6,
+                'tempDir' => BASE_DIR . '/tmp'
+            ]);
             $mpdf->WriteHTML($html);
-if (ob_get_length()) {
-    ob_clean();
-}
-            if ($this->finishMpdfOutput($mpdf, 'BMI4_' . ($data['no_rkm_medis'] ?? 'dokumen') . '.pdf', 'I')) return;
+            if (ob_get_length()) {
+                ob_clean();
+            }
+            if ($this->finishMpdfOutput($mpdf, 'BMI4_Pra_Anestesi_Lokal_' . str_replace('/', '_', (string)($data['no_rawat'] ?? ($data['no_rkm_medis'] ?? 'dokumen'))) . '.pdf', 'I')) return;
         }
         echo $html;
         exit();
@@ -24500,6 +24638,7 @@ if (ob_get_length()) {
         if (!$id && isset($_SERVER['REQUEST_URI']) && preg_match('/[?&]id=([0-9]+)/', $_SERVER['REQUEST_URI'], $m)) {
             $id = $m[1];
         }
+        $reqNoRawat = trim((string)($_GET['no_rawat'] ?? ''));
 
         $data = [];
         if ($id) {
@@ -24509,10 +24648,45 @@ if (ob_get_length()) {
                 ->where('rm_bmi3_asesmen_bedah_minor.id', $id)
                 ->select('rm_bmi3_asesmen_bedah_minor.*, COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis) as no_rkm_medis, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
                 ->oneArray();
+        } elseif ($reqNoRawat !== '') {
+            $data = $this->db('rm_bmi3_asesmen_bedah_minor')
+                ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi3_asesmen_bedah_minor.no_rawat')
+                ->leftJoin('pasien', 'pasien.no_rkm_medis = COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis)')
+                ->where('rm_bmi3_asesmen_bedah_minor.no_rawat', $reqNoRawat)
+                ->select('rm_bmi3_asesmen_bedah_minor.*, COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis) as no_rkm_medis, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
+                ->desc('rm_bmi3_asesmen_bedah_minor.id')
+                ->oneArray();
+            if (empty($data) || !is_array($data)) {
+                $regInit = $this->db('reg_periksa')
+                    ->join('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->leftJoin('dokter', 'dokter.kd_dokter = reg_periksa.kd_dokter')
+                    ->where('reg_periksa.no_rawat', $reqNoRawat)
+                    ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, reg_periksa.kd_dokter, dokter.nm_dokter, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
+                    ->oneArray();
+                if ($regInit) {
+                    $data = [
+                        'no_rawat' => $regInit['no_rawat'],
+                        'no_rkm_medis' => $regInit['no_rkm_medis'],
+                        'nm_pasien' => $regInit['nm_pasien'],
+                        'jk' => $regInit['jk'],
+                        'umur' => $regInit['umur'],
+                        'tgl_lahir' => $regInit['tgl_lahir'],
+                        'kd_dokter' => $regInit['kd_dokter'] ?? '',
+                        'nm_dokter' => $regInit['nm_dokter'] ?? '',
+                    ];
+                } else {
+                    $data = ['no_rawat' => $reqNoRawat];
+                }
+            }
         }
 
         if (empty($data) || !is_array($data)) {
             $data = [];
+        }
+
+        // Format jam_operasi ke HH:MM agar kompatibel penuh dengan input type="time"
+        if (!empty($data['jam_operasi']) && preg_match('/^(\d{2}:\d{2})/', (string)$data['jam_operasi'], $jmOp)) {
+            $data['jam_operasi'] = $jmOp[1];
         }
 
         $today = date('Y-m-d');
@@ -24658,12 +24832,17 @@ if (ob_get_length()) {
             'updated_at' => $now
         ];
 
+        $saveData = $this->sanitizeTableSaveData('rm_bmi3_asesmen_bedah_minor', $saveData);
+
         if ($id) {
             $this->db('rm_bmi3_asesmen_bedah_minor')->where('id', $id)->save($saveData);
             $savedId = $id;
             $this->notify('success', 'Data BMI3 Asesmen Bedah Minor berhasil diperbarui.');
         } else {
-            $saveData['created_at'] = $now;
+            if (!array_key_exists('created_at', $saveData)) {
+                $saveData['created_at'] = $now;
+                $saveData = $this->sanitizeTableSaveData('rm_bmi3_asesmen_bedah_minor', $saveData);
+            }
             $this->db('rm_bmi3_asesmen_bedah_minor')->save($saveData);
             $last = $this->db('rm_bmi3_asesmen_bedah_minor')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
             $savedId = $last['id'] ?? null;
@@ -24695,7 +24874,7 @@ if (ob_get_length()) {
 
     public function anyBmi3cetak($id = null)
     {
-        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
+        if (!empty($_POST)) {
             return $this->renderLiveCetakPreview('bmi3cetak');
         }
         return $this->getBmi3cetak($id);
@@ -24703,20 +24882,32 @@ if (ob_get_length()) {
 
     public function getBmi3cetak($id = null)
     {
-        $id = $id ?? ($_GET['id'] ?? null);
+        $id = $this->extractCetakPathId($id, 'bmi3cetak');
+        if (!$id) {
+            $id = $_GET['id'] ?? null;
+        }
         if (!$id && isset($_SERVER['REQUEST_URI']) && preg_match('/[?&]id=([0-9]+)/', $_SERVER['REQUEST_URI'], $m)) {
             $id = $m[1];
         }
-        if (!$id) {
-            return $this->renderLiveCetakPreview('bmi3cetak');
-        }
+        $reqNoRawat = trim((string)($_GET['no_rawat'] ?? ''));
 
-        $data = $this->db('rm_bmi3_asesmen_bedah_minor')
-            ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi3_asesmen_bedah_minor.no_rawat')
-            ->leftJoin('pasien', 'pasien.no_rkm_medis = COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis)')
-            ->where('rm_bmi3_asesmen_bedah_minor.id', $id)
-            ->select('rm_bmi3_asesmen_bedah_minor.*, COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis) as no_rkm_medis, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
-            ->oneArray();
+        $data = null;
+        if ($id) {
+            $data = $this->db('rm_bmi3_asesmen_bedah_minor')
+                ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi3_asesmen_bedah_minor.no_rawat')
+                ->leftJoin('pasien', 'pasien.no_rkm_medis = COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis)')
+                ->where('rm_bmi3_asesmen_bedah_minor.id', $id)
+                ->select('rm_bmi3_asesmen_bedah_minor.*, COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis) as no_rkm_medis, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
+                ->oneArray();
+        } elseif ($reqNoRawat !== '') {
+            $data = $this->db('rm_bmi3_asesmen_bedah_minor')
+                ->leftJoin('reg_periksa', 'reg_periksa.no_rawat = rm_bmi3_asesmen_bedah_minor.no_rawat')
+                ->leftJoin('pasien', 'pasien.no_rkm_medis = COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis)')
+                ->where('rm_bmi3_asesmen_bedah_minor.no_rawat', $reqNoRawat)
+                ->select('rm_bmi3_asesmen_bedah_minor.*, COALESCE(rm_bmi3_asesmen_bedah_minor.no_rkm_medis, reg_periksa.no_rkm_medis) as no_rkm_medis, pasien.nm_pasien, pasien.jk, pasien.umur, pasien.tgl_lahir')
+                ->desc('rm_bmi3_asesmen_bedah_minor.id')
+                ->oneArray();
+        }
 
         if (!$data) {
             return $this->renderLiveCetakPreview('bmi3cetak');
@@ -24727,30 +24918,37 @@ if (ob_get_length()) {
             $p = explode('-', $data['tanggal_operasi']);
             $data['tgl_operasi_indo'] = (int)$p[2] . ' ' . ($bulan[(int)$p[1]] ?? '') . ' ' . $p[0];
         } else {
-            $data['tgl_operasi_indo'] = '-';
+            $data['tgl_operasi_indo'] = '';
         }
 
         if (!empty($data['tgl_lahir']) && $data['tgl_lahir'] != '0000-00-00') {
             $tgl = explode('-', $data['tgl_lahir']);
             $data['tgl_lahir_indo'] = (int)$tgl[2] . ' ' . ($bulan[(int)$tgl[1]] ?? '') . ' ' . $tgl[0];
         } else {
-            $data['tgl_lahir_indo'] = '-';
+            $data['tgl_lahir_indo'] = '';
         }
 
+        $jamOpRaw = trim((string)($data['jam_operasi'] ?? ''));
+        $data['jam_operasi_fmt'] = preg_match('/^(\d{2}:\d{2})/', $jamOpRaw, $jmOpC) ? $jmOpC[1] : $jamOpRaw;
+
         // Prepare 6 digits for RM box
-        $clean_rm = preg_replace('/[^0-9]/', '', $data['no_rkm_medis'] ?? '');
-        $padded_rm = str_pad($clean_rm, 6, '0', STR_PAD_LEFT);
-        $rm_digits = str_split($padded_rm);
-        if (count($rm_digits) < 6) {
-            $rm_digits = array_pad($rm_digits, 6, '&nbsp;');
+        $clean_rm = preg_replace('/[^0-9]/', '', (string)($data['no_rkm_medis'] ?? ''));
+        if ($clean_rm !== '') {
+            $padded_rm = str_pad(substr($clean_rm, -6), 6, '0', STR_PAD_LEFT);
+            $rm_digits = str_split($padded_rm);
+        } else {
+            $rm_digits = ['', '', '', '', '', ''];
         }
 
         $is_pdf = isset($_GET['pdf']) && $_GET['pdf'] == 1;
         $kop_file = BASE_DIR . '/assets/img/KOP-SURAT.png';
         $kop_img = is_file($kop_file) ? ($is_pdf ? $kop_file : url('assets/img/KOP-SURAT.png')) : '';
 
-        $refIds = [!empty($data['id']) ? $data['id'] : '', !empty($data['no_rawat']) ? $data['no_rawat'] : ''];
-        $tteDokter = $this->resolveEsignature('bmi3_dokter', $refIds, 'Dokter Gigi Operator', $data['tte_dokter'] ?? '');
+        $refIds = [!empty($data['id']) ? (string)$data['id'] : '', !empty($data['no_rawat']) ? (string)$data['no_rawat'] : ''];
+        $tteDokter = $this->resolveEsignature('bmi3_dokter', $refIds, 'Dokter Gigi', $data['tte_dokter'] ?? '');
+
+        $baseBmi3Url = url([ADMIN, 'form_rme', 'bmi3cetak']);
+        $pdfUrl = $baseBmi3Url . (strpos($baseBmi3Url, '?') !== false ? '&' : '?') . 'id=' . urlencode((string)$data['id']) . '&pdf=1';
 
         $viewParams = [
             'data' => $data,
@@ -24758,6 +24956,7 @@ if (ob_get_length()) {
             'rm_digits' => $rm_digits,
             'qr_dokter' => $tteDokter['qr_data_uri'] ?? '',
             'tte_dokter' => $tteDokter,
+            'pdf_url' => $pdfUrl,
             'is_mpdf' => $is_pdf
         ];
 
@@ -24769,16 +24968,16 @@ if (ob_get_length()) {
                     'mode' => 'utf-8',
                     'format' => 'A4',
                     'orientation' => 'P',
-                    'margin_left' => 6,
-                    'margin_right' => 6,
-                    'margin_top' => 5,
-                    'margin_bottom' => 5,
+                    'margin_left' => 8,
+                    'margin_right' => 8,
+                    'margin_top' => 6,
+                    'margin_bottom' => 6,
                     'tempDir' => BASE_DIR . '/tmp'
                 ]);
 
                 $html = $this->draw('bmi3/cetak.html', $viewParams);
                 $mpdf->WriteHTML($html);
-                $filename = 'BMI3_Asesmen_Bedah_Minor_' . str_replace('/', '_', $data['no_rawat']) . '.pdf';
+                $filename = 'BMI3_Asesmen_Bedah_Minor_' . str_replace('/', '_', (string)$data['no_rawat']) . '.pdf';
 
                 while (ob_get_level()) {
                     ob_end_clean();

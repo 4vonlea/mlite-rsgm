@@ -1,3 +1,24 @@
+<style>
+  #lab_table_toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 12px; padding: 9px 12px; margin-bottom: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+  #lab_table_toolbar .lab-tb-left { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  #lab_table_toolbar .lab-tb-right { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  #lab_table_toolbar .lab-date-box { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; }
+  #lab_table_toolbar .lab-date-box .fa-calendar { color: #0f766e; font-size: 12px; margin-right: 2px; }
+  #lab_table_toolbar .lab-date-box input.periode_rawat_jalan { width: 88px; height: 26px !important; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; color: #0f172a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+  #lab_table_toolbar .lab-date-sep { color: #94a3b8; font-weight: 600; }
+  #lab_table_toolbar .lab-seg-group { display: inline-flex; align-items: center; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px; gap: 2px; }
+  #lab_table_toolbar .lab-seg-btn { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 10px; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: #475569 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+  #lab_table_toolbar .lab-seg-btn:hover { background: #f1f5f9 !important; color: #0f172a !important; }
+  #lab_table_toolbar .lab-seg-btn.is-active { background: #0f766e !important; color: #ffffff !important; }
+  #lab_table_toolbar .lab-audit-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px !important; border: 1px solid #cbd5e1 !important; background: #ffffff !important; color: #334155 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  #lab_table_toolbar .lab-audit-btn .lab-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  #lab_table_toolbar .lab-audit-btn .lab-audit-ico { color: #d97706; }
+  #lab_table_toolbar .lab-audit-btn:hover { background: #fffbeb !important; border-color: #f59e0b !important; color: #92400e !important; }
+  #lab_table_toolbar .lab-audit-btn.is-active { background: #92400e !important; border-color: #92400e !important; color: #ffffff !important; }
+  #lab_table_toolbar .lab-audit-btn.is-active .lab-audit-ico { color: #fde68a; }
+  #lab_table_toolbar .lab-audit-btn.is-active .lab-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+  @media (max-width: 991px) { #lab_table_toolbar .lab-tb-right { margin-left: 0; } }
+</style>
 <div class="row" id="manage" style="margin-bottom:100px;">
   <div class="col-md-12">
     <div class="panel panel-default">
@@ -5,25 +26,6 @@
         <h3 class="panel-title"><i class="fa fa-flask text-primary"></i> Kelola Laboratorium</h3>
         <div class="rsgm-filter-bar">
           <input type="hidden" name="status" value="{?=isset_or($type)?}">
-          <div class="rsgm-date-range">
-            <i class="fa fa-calendar rsgm-date-ico"></i>
-            <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" required>
-            <span class="rsgm-date-sep">&ndash;</span>
-            <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" required>
-          </div>
-          <div class="rsgm-filter-pills">
-            {if: $type == 'ranap'}
-            <button type="button" id="submit_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-all active">Semua</button>
-            <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Dirawat</button>
-            <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Tanggal Masuk</button>
-            <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Tanggal Pulang</button>
-            {else}
-            <button type="button" id="submit_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-all active">Semua</button>
-            <button type="button" id="belum_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-pending">Belum Diperiksa</button>
-            <button type="button" id="selesai_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-done">Selesai Diperiksa</button>
-            <button type="button" id="lunas_periode_rawat_jalan" class="btn btn-sm rsgm-fpill rsgm-fpill-paid">Sudah Bayar</button>
-            {/if}
-          </div>
           <div class="rsgm-mode-switch">
             <a href="{?=url([ADMIN,'laboratorium','manage'])?}" class="{if: $type != 'ranap'}active{/if}"><i class="fa fa-wheelchair"></i> Rawat Jalan</a>
             <a href="{?=url([ADMIN,'laboratorium','manage','ranap'])?}" class="{if: $type == 'ranap'}active{/if}"><i class="fa fa-hotel"></i> Rawat Inap</a>
@@ -45,6 +47,36 @@
         </div>
         {/if}
         {/if}
+        <div id="lab_table_toolbar" role="region" aria-label="Filter Daftar Pasien Laboratorium">
+          <div class="lab-tb-left">
+            <div class="lab-date-box" title="Rentang tanggal kunjungan">
+              <i class="fa fa-calendar" aria-hidden="true"></i>
+              <input type="text" id="periode_rawat_jalan" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan" aria-label="Tanggal Awal" required>
+              <span class="lab-date-sep">&ndash;</span>
+              <input type="text" id="periode_rawat_jalan_akhir" class="form-control periode_rawat_jalan input-sm" name="periode_rawat_jalan_akhir" aria-label="Tanggal Akhir" required>
+            </div>
+            <div class="lab-seg-group" role="group" aria-label="Filter Status Laboratorium">
+              {if: $type == 'ranap'}
+              <button type="button" id="submit_periode_rawat_jalan" class="btn lab-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_jalan" class="btn lab-seg-btn">Dirawat</button>
+              <button type="button" id="selesai_periode_rawat_jalan" class="btn lab-seg-btn">Tgl. Masuk</button>
+              <button type="button" id="lunas_periode_rawat_jalan" class="btn lab-seg-btn">Tgl. Pulang</button>
+              {else}
+              <button type="button" id="submit_periode_rawat_jalan" class="btn lab-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_jalan" class="btn lab-seg-btn">Belum Diperiksa</button>
+              <button type="button" id="selesai_periode_rawat_jalan" class="btn lab-seg-btn">Selesai</button>
+              <button type="button" id="lunas_periode_rawat_jalan" class="btn lab-seg-btn">Sudah Bayar</button>
+              {/if}
+            </div>
+          </div>
+          <div class="lab-tb-right" role="group" aria-label="Filter Kelengkapan Pengisian Laboratorium">
+            <button type="button" id="belum_lengkap_lab_periode_rawat_jalan" class="btn lab-audit-btn" title="Tampilkan hanya pemeriksaan Lab PK yang nilai hasilnya masih kosong atau belum mapping LOINC">
+              <i class="fa fa-exclamation-circle lab-audit-ico" aria-hidden="true"></i>
+              <span>Belum Lengkap Hasil</span>
+              <span class="lab-cnt" id="lab_cnt_belum" style="{if: isset_or($rawat_jalan.ss_lab_belum_lengkap_count, 0) <= 0}display:none;{/if}">{?=isset_or($rawat_jalan.ss_lab_belum_lengkap_count, 0)?}</span>
+            </button>
+          </div>
+        </div>
         <div id="laboratorium" class="display">
           {include: ../plugins/laboratorium/view/admin/display.html}
         </div>
@@ -153,9 +185,18 @@ $('#pdfModal').on('hidden.bs.modal', function () {
            $('#periode_rawat_jalan_akhir').data('DateTimePicker').date(e.date);
        });
 
-       $('#manage').on('click', '.rsgm-filter-pills .rsgm-fpill', function() {
-           $(this).closest('.rsgm-filter-pills').find('.rsgm-fpill').removeClass('active');
-           $(this).addClass('active');
+       $('#lab_table_toolbar').on('click', '.lab-seg-btn, .lab-audit-btn', function() {
+           $('#lab_table_toolbar .lab-seg-btn, #lab_table_toolbar .lab-audit-btn').removeClass('is-active');
+           $(this).addClass('is-active');
        });
+       function syncLabToolbarVisibility() {
+           var $disp = $('#laboratorium #display');
+           if ($disp.length) { $('#lab_table_toolbar').toggle($disp.is(':visible')); }
+       }
+       var labWrap = document.getElementById('laboratorium');
+       if (labWrap && typeof MutationObserver !== 'undefined') {
+           var labObs = new MutationObserver(syncLabToolbarVisibility);
+           labObs.observe(labWrap, { attributes: true, attributeFilter: ['style', 'class'], subtree: true, childList: true });
+       }
    });
 </script>

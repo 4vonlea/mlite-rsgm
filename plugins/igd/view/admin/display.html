@@ -1,4 +1,22 @@
 <div id="display">
+  <script>
+    (function() {
+      var cntRme = {?=intval(isset_or($rawat_jalan.rme_belum_count, 0))?};
+      var act    = '{?=isset_or($rawat_jalan.status_periksa_aktif, '')?}';
+      var $rme = $('#igd_cnt_rme');
+      if ($rme.length) { $rme.text(cntRme).toggle(cntRme > 0); }
+      var mapBtn = {
+        '': '#submit_periode_rawat_jalan',
+        'belum': '#belum_periode_rawat_jalan',
+        'selesai': '#selesai_periode_rawat_jalan',
+        'lunas': '#lunas_periode_rawat_jalan',
+        'belum_rme': '#belum_rme_periode_rawat_jalan'
+      };
+      var targetSel = mapBtn[act] || '#submit_periode_rawat_jalan';
+      $('#igd_table_toolbar .igd-seg-btn, #igd_table_toolbar .igd-audit-btn').removeClass('is-active');
+      $(targetSel).addClass('is-active');
+    })();
+  </script>
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -55,7 +73,15 @@
             </ul>
           </td>
           <td class="rsgm-cell-wrap"><a href="{?=url([ADMIN, 'pasien', 'riwayatperawatan', $value.no_rkm_medis])?}" data-toggle="modal" data-target="#riwayatModal" class="rsgm-patient-link">{$value.nm_pasien}</a></td>
-          <td class="edit rsgm-visit-id" data-no_rawat="{$value.no_rawat}">{$value.no_rawat}</td>
+          <td class="edit rsgm-visit-id" data-no_rawat="{$value.no_rawat}">
+            <div>{$value.no_rawat}</div>
+            {if: $value.stts != 'Batal'}
+            <div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px;">
+              <span class="label {if: isset_or($value.rme_soap) == '1'}label-success{else}label-danger{/if}" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Status pengisian SOAP/TTV IGD">SOAP</span>
+              <span class="label {if: isset_or($value.rme_icd10) == '1'}label-success{else}label-danger{/if}" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Status pengisian Diagnosa ICD-10 IGD">ICD10</span>
+            </div>
+            {/if}
+          </td>
           <td style="white-space: nowrap;">
             <button type="button" name="button" class="btn btn-xs btn-warning antrian"
               data-no_rawat="{$value.no_rawat}"

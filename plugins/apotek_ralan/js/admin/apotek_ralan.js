@@ -135,6 +135,35 @@ $('#manage').on('click', '#lunas_periode_rawat_jalan', function(event){
 
 });
 
+$('#manage').on('click', '#belum_serah_kfa_periode_rawat_jalan', function(event){
+  var baseURL = mlite.url + '/' + mlite.admin;
+  event.preventDefault();
+  var url    = baseURL + '/apotek_ralan/display?t=' + mlite.token;
+  var periode_rawat_jalan  = $('input:text[name=periode_rawat_jalan]').val();
+  var periode_rawat_jalan_akhir  = $('input:text[name=periode_rawat_jalan_akhir]').val();
+  var status_periksa = 'belum_serah_kfa';
+
+  if(periode_rawat_jalan == '') {
+    alert('Tanggal awal masih kosong!')
+  }
+  if(periode_rawat_jalan_akhir == '') {
+    alert('Tanggal akhir masih kosong!')
+  }
+
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa} ,function(data) {
+    $("#form").show();
+    $("#display").html(data).show();
+    $("#form_rincian").hide();
+    $("#form_soap").hide();
+    $("#form_sep").hide();
+    $("#notif").hide();
+    $("#rincian").hide();
+    $("#sep").hide();
+    $("#soap").hide();
+  });
+
+});
+
 $("#display").on("click", ".soap", function(event){
   var baseURL = mlite.url + '/' + mlite.admin;
   event.preventDefault();

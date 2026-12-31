@@ -1,34 +1,30 @@
+<style>
+  #apt_ri_table_toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px 12px; padding: 9px 12px; margin-bottom: 12px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; }
+  #apt_ri_table_toolbar .apt-tb-left { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+  #apt_ri_table_toolbar .apt-tb-right { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-left: auto; }
+  #apt_ri_table_toolbar .apt-date-box { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 8px; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; }
+  #apt_ri_table_toolbar .apt-date-box .fa-calendar { color: #0f766e; font-size: 12px; margin-right: 2px; }
+  #apt_ri_table_toolbar .apt-date-box input.periode_rawat_inap { width: 88px; height: 26px !important; padding: 0 4px !important; border: 0 !important; box-shadow: none !important; background: transparent !important; color: #0f172a; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; }
+  #apt_ri_table_toolbar .apt-date-sep { color: #94a3b8; font-weight: 600; }
+  #apt_ri_table_toolbar .apt-seg-group { display: inline-flex; align-items: center; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 2px; gap: 2px; }
+  #apt_ri_table_toolbar .apt-seg-btn { display: inline-flex; align-items: center; justify-content: center; height: 26px; padding: 0 10px; border: 0 !important; border-radius: 4px !important; background: transparent !important; color: #475569 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, color 150ms ease; }
+  #apt_ri_table_toolbar .apt-seg-btn:hover { background: #f1f5f9 !important; color: #0f172a !important; }
+  #apt_ri_table_toolbar .apt-seg-btn.is-active { background: #0f766e !important; color: #ffffff !important; }
+  #apt_ri_table_toolbar .apt-audit-btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 10px; border-radius: 6px !important; border: 1px solid #cbd5e1 !important; background: #ffffff !important; color: #334155 !important; font-size: 12px !important; font-weight: 600 !important; line-height: 1 !important; text-transform: none !important; box-shadow: none !important; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+  #apt_ri_table_toolbar .apt-audit-btn .apt-cnt { display: inline-flex; align-items: center; justify-content: center; min-width: 20px; height: 18px; padding: 0 5px; border-radius: 4px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+  #apt_ri_table_toolbar .apt-audit-btn .apt-audit-ico { color: #d97706; }
+  #apt_ri_table_toolbar .apt-audit-btn:hover { background: #fffbeb !important; border-color: #f59e0b !important; color: #92400e !important; }
+  #apt_ri_table_toolbar .apt-audit-btn.is-active { background: #92400e !important; border-color: #92400e !important; color: #ffffff !important; }
+  #apt_ri_table_toolbar .apt-audit-btn.is-active .apt-audit-ico { color: #fde68a; }
+  #apt_ri_table_toolbar .apt-audit-btn.is-active .apt-cnt { background: rgba(255,255,255,0.2); color: #ffffff; border-color: transparent; }
+  @media (max-width: 991px) { #apt_ri_table_toolbar .apt-tb-right { margin-left: 0; } }
+</style>
 <div class="row" id="manage" style="margin-bottom:100px;">
   <div class="col-md-12">
     <div class="panel panel-default">
       <div class="panel-heading rsgm-panel-head">
-        <h3 class="panel-title">Kelola Pasien</h3>
+        <h3 class="panel-title">Apotek Rawat Inap</h3>
         <div class="rsgm-filter-bar">
-          <div class="btn-group rsgm-period-group">
-            <span class="btn btn-sm dropdown-toggle rsgm-period-btn" data-toggle="dropdown">
-              <i class="fa fa-calendar"></i><span>Periode Rawat Inap</span> <span class="caret"></span>
-            </span>
-            <ul class="dropdown-menu dropdown-menu-right rsgm-period-menu">
-              <li>
-                <input type="text" id="periode_rawat_inap" class="form-control periode_rawat_inap" name="periode_rawat_inap" required>
-              </li>
-              <li>
-                <input type="text" id="periode_rawat_inap_akhir" class="form-control periode_rawat_inap" name="periode_rawat_inap_akhir" required>
-              </li>
-              <li>
-                <div id="submit_periode_rawat_inap" class="btn btn-default btn-block">Semua</div>
-              </li>
-              <li>
-                <div id="belum_periode_rawat_inap" class="btn btn-default btn-block">Belum Diperiksa</div>
-              </li>
-              <li>
-                <div id="selesai_periode_rawat_inap" class="btn btn-default btn-block">Selesai Diperiksa</div>
-              </li>
-              <li>
-                <div id="lunas_periode_rawat_inap" class="btn btn-default btn-block">Sudah Bayar</div>
-              </li>
-            </ul>
-          </div>
           <div class="rsgm-mode-switch">
             <a href="{?=url([ADMIN,'apotek_ralan','manage'])?}"><i class="fa fa-wheelchair"></i> Apotek Ralan</a>
             <a href="{?=url([ADMIN,'apotek_ranap','manage'])?}" class="active"><i class="fa fa-hotel"></i> Apotek Ranap</a>
@@ -39,6 +35,29 @@
       <div class="panel-body">
         <div class="row">
           <div id="notif"></div>
+        </div>
+        <div id="apt_ri_table_toolbar" role="region" aria-label="Filter Daftar Pasien Apotek Rawat Inap">
+          <div class="apt-tb-left">
+            <div class="apt-date-box" title="Rentang tanggal rawat inap">
+              <i class="fa fa-calendar" aria-hidden="true"></i>
+              <input type="text" id="periode_rawat_inap" class="form-control periode_rawat_inap input-sm" name="periode_rawat_inap" aria-label="Tanggal Awal" required>
+              <span class="apt-date-sep">&ndash;</span>
+              <input type="text" id="periode_rawat_inap_akhir" class="form-control periode_rawat_inap input-sm" name="periode_rawat_inap_akhir" aria-label="Tanggal Akhir" required>
+            </div>
+            <div class="apt-seg-group" role="group" aria-label="Filter Status Rawat Inap">
+              <button type="button" id="submit_periode_rawat_inap" class="btn apt-seg-btn is-active">Semua</button>
+              <button type="button" id="belum_periode_rawat_inap" class="btn apt-seg-btn">Dirawat</button>
+              <button type="button" id="selesai_periode_rawat_inap" class="btn apt-seg-btn">Tgl. Masuk</button>
+              <button type="button" id="lunas_periode_rawat_inap" class="btn apt-seg-btn">Tgl. Pulang</button>
+            </div>
+          </div>
+          <div class="apt-tb-right" role="group" aria-label="Filter Kelengkapan Pengisian Apotek Ranap">
+            <button type="button" id="belum_serah_kfa_periode_rawat_inap" class="btn apt-audit-btn" title="Tampilkan hanya pasien ranap dengan resep belum diserahkan atau obat belum mapping KFA">
+              <i class="fa fa-exclamation-circle apt-audit-ico" aria-hidden="true"></i>
+              <span>Belum Serah / KFA</span>
+              <span class="apt-cnt" id="apt_ri_cnt_belum" style="{if: isset_or($rawat_inap.ss_apt_belum_lengkap_count, 0) <= 0}display:none;{/if}">{?=isset_or($rawat_inap.ss_apt_belum_lengkap_count, 0)?}</span>
+            </button>
+          </div>
         </div>
         <div id="apotek_ranap" class="display">
           {include: ../plugins/apotek_ranap/view/admin/display.html}
@@ -60,5 +79,19 @@
          format: 'YYYY-MM-DD',
          locale: 'id'
        });
+
+       $('#apt_ri_table_toolbar').on('click', '.apt-seg-btn, .apt-audit-btn', function() {
+           $('#apt_ri_table_toolbar .apt-seg-btn, #apt_ri_table_toolbar .apt-audit-btn').removeClass('is-active');
+           $(this).addClass('is-active');
+       });
+       function syncAptRiToolbarVisibility() {
+           var $disp = $('#apotek_ranap #display');
+           if ($disp.length) { $('#apt_ri_table_toolbar').toggle($disp.is(':visible')); }
+       }
+       var aptRiWrap = document.getElementById('apotek_ranap');
+       if (aptRiWrap && typeof MutationObserver !== 'undefined') {
+           var aptRiObs = new MutationObserver(syncAptRiToolbarVisibility);
+           aptRiObs.observe(aptRiWrap, { attributes: true, attributeFilter: ['style', 'class'], subtree: true, childList: true });
+       }
    });
 </script>

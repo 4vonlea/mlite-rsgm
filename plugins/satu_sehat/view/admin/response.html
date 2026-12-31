@@ -300,6 +300,14 @@
             <div class="form-group" style="margin-left:8px; display:inline-block;">
                 <select id="item_filter" class="form-control input-sm" style="width:auto; min-width:210px; display:inline-block;">
                     <option value="">-- Pilih Kategori / Item --</option>
+                    <optgroup label="Modul Wajib SE 8399/2026 (Drill-Down)">
+                        <option value="se_encounter_finished">1b. Status Encounter Selesai (finished)</option>
+                        <option value="se_observation">2. Pemeriksaan / Tanda Vital (Observation)</option>
+                        <option value="se_service_request">7. Permintaan Lab/Rad (ServiceRequest)</option>
+                        <option value="se_diagnostic_report">9. Laporan Hasil Lab/Rad (DiagnosticReport)</option>
+                        <option value="se_imaging">10. Foto Radiologi (ImagingStudy)</option>
+                        <option value="resume_medis">+ Resume Medis (Composition)</option>
+                    </optgroup>
                     <optgroup label="Per Kategori">
                         <option value="cat_encounter">Encounter &amp; Diagnosa</option>
                         <option value="cat_vital">Vital Signs (Observation)</option>
@@ -364,6 +372,7 @@
             <div class="form-group" style="margin-left:8px; display:inline-block;">
                 <select id="item_state" class="form-control input-sm" style="width:auto; display:inline-block;">
                     <option value="">-- Status Item --</option>
+                    <option value="se_missing">Belum Sukses / Kurang (SE 8399)</option>
                     <option value="unsent">Belum Terkirim</option>
                     <option value="ready">Siap Kirim</option>
                     <option value="sent">Sudah Terkirim</option>
@@ -721,6 +730,13 @@
         // Prefill inputs when available
         if (tanggal_awal) $('#tanggal_awal').val(tanggal_awal);
         if (tanggal_akhir) $('#tanggal_akhir').val(tanggal_akhir);
+        var layananInit = urlParams.get('layanan_filter') || '';
+        if (layananInit) $('#layanan_filter').val(layananInit);
+        // Filter tambahan dari drill-down Statistik (poli, dokter, bayar, penjab)
+        var extraFilterPoli = urlParams.get('filter_poli') || '';
+        var extraFilterDokter = urlParams.get('filter_dokter') || '';
+        var extraFilterBayar = urlParams.get('filter_bayar') || '';
+        var extraFilterPenjab = urlParams.get('filter_penjab') || '';
         // Prefill filter item dari URL
         itemFilter = urlParams.get('item_filter') || '';
         itemState = urlParams.get('item_state') || '';
@@ -731,12 +747,20 @@
 
         function updateItemFilterInfo() {
             var tip = $('#item-filter-info');
+            var parts = [];
             if (itemFilter && itemState) {
                 var label = $('#item_filter option:selected').text() || itemFilter;
                 var stLabel = $('#item_state option:selected').text() || itemState;
-                tip.html('Filter aktif: <b>' + label + '</b> = <b>' + stLabel + '</b> <a href="#" id="btn-item-clear" style="margin-left:4px;"><i class="fa fa-times-circle"></i> hapus</a>');
+                parts.push('<b>' + label + '</b> = <b>' + stLabel + '</b>');
             } else if (itemFilter && !itemState) {
-                tip.html('<i class="fa fa-info-circle" style="color:#c05621;"></i> Pilih status item juga.');
+                parts.push('<i class="fa fa-info-circle" style="color:#c05621;"></i> Pilih status item juga.');
+            }
+            if (extraFilterBayar && extraFilterBayar !== 'Semua') parts.push('Bayar: <b>' + extraFilterBayar + '</b>');
+            if (extraFilterPoli) parts.push('Poli: <b>' + extraFilterPoli + '</b>');
+            if (extraFilterDokter) parts.push('Dokter: <b>' + extraFilterDokter + '</b>');
+            if (extraFilterPenjab) parts.push('Penjamin: <b>' + extraFilterPenjab + '</b>');
+            if (parts.length > 0) {
+                tip.html('Filter aktif: ' + parts.join(' &middot; ') + ' <a href="#" id="btn-item-clear" style="margin-left:6px;"><i class="fa fa-times-circle"></i> hapus</a>');
             } else {
                 tip.html('');
             }
@@ -746,11 +770,17 @@
         function syncUrlDates() {
             var tgl_awal = $('#tanggal_awal').val();
             var tgl_akhir = $('#tanggal_akhir').val();
+            var layanan = $('#layanan_filter').val() || '';
             var url = new URL(window.location.href);
             if (tgl_awal) { url.searchParams.set('tanggal_awal', tgl_awal); } else { url.searchParams.delete('tanggal_awal'); }
             if (tgl_akhir) { url.searchParams.set('tanggal_akhir', tgl_akhir); } else { url.searchParams.delete('tanggal_akhir'); }
+            if (layanan) { url.searchParams.set('layanan_filter', layanan); } else { url.searchParams.delete('layanan_filter'); }
             if (itemFilter) { url.searchParams.set('item_filter', itemFilter); } else { url.searchParams.delete('item_filter'); }
             if (itemState) { url.searchParams.set('item_state', itemState); } else { url.searchParams.delete('item_state'); }
+            if (extraFilterPoli) { url.searchParams.set('filter_poli', extraFilterPoli); } else { url.searchParams.delete('filter_poli'); }
+            if (extraFilterDokter) { url.searchParams.set('filter_dokter', extraFilterDokter); } else { url.searchParams.delete('filter_dokter'); }
+            if (extraFilterBayar) { url.searchParams.set('filter_bayar', extraFilterBayar); } else { url.searchParams.delete('filter_bayar'); }
+            if (extraFilterPenjab) { url.searchParams.set('filter_penjab', extraFilterPenjab); } else { url.searchParams.delete('filter_penjab'); }
             history.replaceState(null, '', url.toString());
         }
 
@@ -939,6 +969,10 @@
             if (layanan) url += '&layanan_filter=' + encodeURIComponent(layanan);
             if (statusFilter) url += '&status_filter=' + encodeURIComponent(statusFilter);
             if (itemFilter && itemState) url += '&item_filter=' + encodeURIComponent(itemFilter) + '&item_state=' + encodeURIComponent(itemState);
+            if (extraFilterPoli) url += '&filter_poli=' + encodeURIComponent(extraFilterPoli);
+            if (extraFilterDokter) url += '&filter_dokter=' + encodeURIComponent(extraFilterDokter);
+            if (extraFilterBayar) url += '&filter_bayar=' + encodeURIComponent(extraFilterBayar);
+            if (extraFilterPenjab) url += '&filter_penjab=' + encodeURIComponent(extraFilterPenjab);
             return url;
         }
         function isTtvPresent(val, numericOnly) {
@@ -1463,6 +1497,10 @@
         $('#btn-item-reset').on('click', function () {
             itemFilter = '';
             itemState = '';
+            extraFilterPoli = '';
+            extraFilterDokter = '';
+            extraFilterBayar = '';
+            extraFilterPenjab = '';
             $('#item_filter').val('');
             $('#item_state').val('');
             updateItemFilterInfo();
@@ -1473,6 +1511,10 @@
             e.preventDefault();
             itemFilter = '';
             itemState = '';
+            extraFilterPoli = '';
+            extraFilterDokter = '';
+            extraFilterBayar = '';
+            extraFilterPenjab = '';
             $('#item_filter').val('');
             $('#item_state').val('');
             updateItemFilterInfo();

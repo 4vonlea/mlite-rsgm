@@ -12017,6 +12017,85 @@ class Admin extends AdminModule
     $s['questionnaire'] = $row['id_questionnaire'] != '' ? 'done'
       : (empty($row['questionnaire']) ? 'empty' : 'ready');
 
+    // Modul gabungan SE 8399/2026 (dipakai drill-down dari halaman Statistik)
+    $s['se_encounter_finished'] = !empty($row['encounter_finished']) ? 'done'
+      : ($row['id_encounter'] != '' ? 'ready' : 'blocked');
+
+    $obsKeys = ['obs_tensi', 'obs_nadi', 'obs_rr', 'obs_suhu', 'obs_spo2', 'obs_gcs', 'obs_tinggi', 'obs_berat', 'obs_perut', 'obs_kesadaran'];
+    $obsAnyDone = false;
+    $obsAnyReady = false;
+    foreach ($obsKeys as $ok) {
+      if (isset($s[$ok]) && $s[$ok] === 'done') {
+        $obsAnyDone = true;
+        break;
+      }
+      if (isset($s[$ok]) && $s[$ok] === 'ready') {
+        $obsAnyReady = true;
+      }
+    }
+    $s['se_observation'] = $obsAnyDone ? 'done' : ($obsAnyReady ? 'ready' : 'empty');
+
+    $needLabSe = $labTotal > 0 || !empty($row['permintaan_lab']['noorder'])
+      || $row['id_lab_pk_request'] != '' || $row['id_lab_pk_specimen'] != '' || $row['id_lab_pk_diagnostic'] != '';
+    $needRadSe = $radTotal > 0 || !empty($row['permintaan_radiologi']['noorder'])
+      || $row['id_rad_request'] != '' || $row['id_rad_diagnostic'] != '' || $row['id_imaging_study'] != '';
+
+    $combineSe = function ($needLab, $labState, $labIdFallback, $needRad, $radState, $radIdFallback) {
+      if (!$needLab && !$needRad) {
+        return 'empty';
+      }
+      $parts = [];
+      if ($needLab) {
+        $st = $labIdFallback !== '' ? 'done' : ($labState === 'empty' ? 'ready' : $labState);
+        $parts[] = $st;
+      }
+      if ($needRad) {
+        $st = $radIdFallback !== '' ? 'done' : ($radState === 'empty' ? 'ready' : $radState);
+        $parts[] = $st;
+      }
+      $allDone = true;
+      $anyDone = false;
+      $anyBlocked = false;
+      $anyPartial = false;
+      foreach ($parts as $pt) {
+        if ($pt !== 'done') {
+          $allDone = false;
+        } else {
+          $anyDone = true;
+        }
+        if ($pt === 'blocked') $anyBlocked = true;
+        if ($pt === 'partial') $anyPartial = true;
+      }
+      if ($allDone) return 'done';
+      if ($anyDone || $anyPartial) return 'partial';
+      if ($anyBlocked) return 'blocked';
+      return 'ready';
+    };
+
+    $s['se_service_request'] = $combineSe(
+      $needLabSe,
+      isset_or($s['lab_req'], 'empty'),
+      isset_or($row['id_lab_pk_request'], ''),
+      $needRadSe,
+      isset_or($s['rad_req'], 'empty'),
+      isset_or($row['id_rad_request'], '')
+    );
+
+    $s['se_diagnostic_report'] = $combineSe(
+      $needLabSe,
+      isset_or($s['lab_diag'], 'empty'),
+      isset_or($row['id_lab_pk_diagnostic'], ''),
+      $needRadSe,
+      isset_or($s['rad_diag'], 'empty'),
+      isset_or($row['id_rad_diagnostic'], '')
+    );
+
+    $s['se_imaging'] = $row['id_imaging_study'] != '' ? 'done'
+      : ($needRadSe ? (!empty($row['imaging_study_radiologi']) ? 'ready' : 'blocked') : 'empty');
+
+    $s['resume_medis'] = $row['id_composition'] != '' ? 'done'
+      : ($row['id_encounter'] != '' ? 'ready' : ($encBlocked ? 'blocked' : 'ready'));
+
     return $s;
   }
 
@@ -12100,20 +12179,59 @@ class Admin extends AdminModule
 
     // Filter layanan (all | ralan | igd | ranap)
     $layananFilter = $_GET['layanan_filter'] ?? $_POST['layanan_filter'] ?? '';
+    // Filter tambahan (selaras dengan halaman Statistik untuk drill-down)
+    $filterPoli = $_GET['filter_poli'] ?? $_POST['filter_poli'] ?? '';
+    $filterDokter = $_GET['filter_dokter'] ?? $_POST['filter_dokter'] ?? '';
+    $filterBayar = $_GET['filter_bayar'] ?? $_POST['filter_bayar'] ?? '';
+    $filterPenjab = $_GET['filter_penjab'] ?? $_POST['filter_penjab'] ?? '';
     $igd = $this->settings->get('settings.igd') ?: 'UGD';
+
+    $bpjsCodes = [];
+    if ($filterPenjab === '__bpjs__' || $filterPenjab === '__non_bpjs__') {
+      foreach ($this->db('penjab')->toArray() as $pj) {
+        if (stripos((string) isset_or($pj['png_jawab'], ''), 'bpjs') !== false) {
+          $bpjsCodes[] = $pj['kd_pj'];
+        }
+      }
+    }
+
+    $applyExtraFilters = function ($q) use ($layananFilter, $igd, $filterPoli, $filterDokter, $filterBayar, $filterPenjab, $bpjsCodes) {
+      if ($layananFilter === 'ralan') {
+        $q->where('reg_periksa.status_lanjut', 'Ralan')->where('reg_periksa.kd_poli', '!=', $igd);
+      } elseif ($layananFilter === 'igd') {
+        $q->where('reg_periksa.kd_poli', $igd);
+      } elseif ($layananFilter === 'ranap') {
+        $q->where('reg_periksa.status_lanjut', 'Ranap');
+      }
+      if ($filterPoli !== '') {
+        $q->where('reg_periksa.kd_poli', $filterPoli);
+      }
+      if ($filterDokter !== '') {
+        $q->where('reg_periksa.kd_dokter', $filterDokter);
+      }
+      if ($filterBayar === 'Sudah Bayar' || $filterBayar === 'Belum Bayar') {
+        $q->where('reg_periksa.status_bayar', $filterBayar);
+      }
+      if ($filterPenjab === '__bpjs__') {
+        if (!empty($bpjsCodes)) {
+          $q->in('reg_periksa.kd_pj', $bpjsCodes);
+        } else {
+          $q->where('reg_periksa.kd_pj', '__NONE__');
+        }
+      } elseif ($filterPenjab === '__non_bpjs__') {
+        if (!empty($bpjsCodes)) {
+          $q->notIn('reg_periksa.kd_pj', $bpjsCodes);
+        }
+      } elseif ($filterPenjab !== '') {
+        $q->where('reg_periksa.kd_pj', $filterPenjab);
+      }
+    };
 
     $totalQuery = $this->db('reg_periksa')
       ->where('reg_periksa.tgl_registrasi', '>=', $start_date)
       ->where('reg_periksa.tgl_registrasi', '<=', $end_date)
       ->where('stts', '!=', 'Batal');
-
-    if ($layananFilter === 'ralan') {
-      $totalQuery->where('status_lanjut', 'Ralan')->where('kd_poli', '!=', $igd);
-    } elseif ($layananFilter === 'igd') {
-      $totalQuery->where('kd_poli', $igd);
-    } elseif ($layananFilter === 'ranap') {
-      $totalQuery->where('status_lanjut', 'Ranap');
-    }
+    $applyExtraFilters($totalQuery);
 
     $total = $totalQuery->count();
 
@@ -12124,14 +12242,7 @@ class Admin extends AdminModule
       ->where('reg_periksa.tgl_registrasi', '>=', $start_date)
       ->where('reg_periksa.tgl_registrasi', '<=', $end_date)
       ->where('stts', '!=', 'Batal');
-
-    if ($layananFilter === 'ralan') {
-      $query->where('status_lanjut', 'Ralan')->where('kd_poli', '!=', $igd);
-    } elseif ($layananFilter === 'igd') {
-      $query->where('kd_poli', $igd);
-    } elseif ($layananFilter === 'ranap') {
-      $query->where('status_lanjut', 'Ranap');
-    }
+    $applyExtraFilters($query);
 
     if ($searchTerm) {
       $query->where(function ($q) use ($searchTerm) {
@@ -12185,7 +12296,23 @@ class Admin extends AdminModule
       $gigi_table_ok = false;
     }
 
+    // Preload status Encounter finished (batch agar tidak N+1)
+    $enc_finish_set = [];
+    if (!empty($query_data)) {
+      try {
+        $nrList = array_values(array_unique(array_column($query_data, 'no_rawat')));
+        foreach (array_chunk($nrList, 500) as $ch) {
+          foreach ($this->db('mlite_satu_sehat_encounter_status')->where('no_rawat', 'in', $ch)->where('status', 'finished')->toArray() as $ef) {
+            $enc_finish_set[$ef['no_rawat']] = true;
+          }
+        }
+      } catch (Throwable $e) {
+        $enc_finish_set = [];
+      }
+    }
+
     foreach ($query_data as $row) {
+      $row['encounter_finished'] = isset($enc_finish_set[$row['no_rawat']]) ? 1 : 0;
 
       $mlite_satu_sehat_response = $this->db('mlite_satu_sehat_response')->where('no_rawat', $row['no_rawat'])->oneArray();
       $row['no_rawat_converted'] = convertNoRawat($row['no_rawat']);
@@ -12553,7 +12680,14 @@ class Admin extends AdminModule
       'blocked' => ['blocked'],
     ];
     if ($itemFilter !== '' && $itemState !== '') {
-      $itemAllowed = isset($itemStateMap[$itemState]) ? $itemStateMap[$itemState] : [$itemState];
+      $coreMissingKeys = ['encounter', 'se_encounter_finished', 'se_observation', 'condition', 'procedure', 'resume_medis'];
+      if ($itemState === 'se_missing') {
+        $itemAllowed = in_array($itemFilter, $coreMissingKeys, true)
+          ? ['ready', 'blocked', 'empty', 'partial']
+          : ['ready', 'blocked', 'partial'];
+      } else {
+        $itemAllowed = isset($itemStateMap[$itemState]) ? $itemStateMap[$itemState] : [$itemState];
+      }
       $isCategory = strpos($itemFilter, 'cat_') === 0;
       $data_response = array_values(array_filter($data_response, function ($row) use ($itemFilter, $itemAllowed, $isCategory) {
         $source = $isCategory

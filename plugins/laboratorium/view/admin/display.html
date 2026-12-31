@@ -1,23 +1,22 @@
 <div id="display">
-  {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0 || isset_or($rawat_jalan.ss_lab_unmapped, 0) > 0}
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
-    <span>
-      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
-      <strong>Pengingat SATUSEHAT Laboratorium:</strong>
-      {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0}
-      <b>{$rawat_jalan.ss_lab_belum_nilai}</b> pemeriksaan Lab PK belum diisi nilai hasil (DiagnosticReport)
-      {/if}
-      {if: isset_or($rawat_jalan.ss_lab_unmapped, 0) > 0}
-      {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0} &middot; {/if}<b>{$rawat_jalan.ss_lab_unmapped}</b> pemeriksaan belum mapping LOINC
-      {/if}
-    </span>
-    {if: isset_or($rawat_jalan.ss_lab_belum_nilai, 0) > 0}
-    <button type="button" id="btnFilterLabNilaiKosong" class="btn btn-xs btn-warning" style="font-weight:600;border-radius:4px;">
-      <i class="fa fa-filter"></i> <span>Tampilkan Nilai Kosong</span>
-    </button>
-    {/if}
-  </div>
-  {/if}
+  <script>
+    (function() {
+      var cntLab = {?=intval(isset_or($rawat_jalan.ss_lab_belum_lengkap_count, 0))?};
+      var act    = '{?=isset_or($rawat_jalan.status_periksa_aktif, '')?}';
+      var $cnt = $('#lab_cnt_belum');
+      if ($cnt.length) { $cnt.text(cntLab).toggle(cntLab > 0); }
+      var mapBtn = {
+        '': '#submit_periode_rawat_jalan',
+        'belum': '#belum_periode_rawat_jalan',
+        'selesai': '#selesai_periode_rawat_jalan',
+        'lunas': '#lunas_periode_rawat_jalan',
+        'belum_lengkap_lab': '#belum_lengkap_lab_periode_rawat_jalan'
+      };
+      var targetSel = mapBtn[act] || '#submit_periode_rawat_jalan';
+      $('#lab_table_toolbar .lab-seg-btn, #lab_table_toolbar .lab-audit-btn').removeClass('is-active');
+      $(targetSel).addClass('is-active');
+    })();
+  </script>
   <div class="table-responsive no-margin">
     <table class="table table-striped no-padding dataTables" width="100%">
       <thead>
@@ -82,12 +81,12 @@
             {if: isset_or($value.ss_lab_active) == '1'}
             <div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px;">
               {if: isset_or($value.ss_lab_nilai) == '1'}
-                <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Nilai hasil lab sudah diisi (DiagnosticReport siap)"><i class="fa fa-check"></i> Hasil Terisi</span>
+                <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Nilai hasil lab sudah diisi"><i class="fa fa-check"></i> Hasil Terisi</span>
               {else}
-                <a href="#layanan_obat" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-jk="{?=isset_or($value.jk)?}" data-tgl_lahir="{?=isset_or($value.tgl_lahir)?}" data-umurdaftar="{?=isset_or($value.umurdaftar)?}" data-sttsumur="{?=isset_or($value.sttsumur)?}" data-no_tlp="{?=isset_or($value.no_tlp)?}" data-nm_poli="{?=isset_or($value.nm_poli)?}" data-alamat="{?=isset_or($value.alamat)?}" style="text-decoration:none;"><span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Nilai hasil lab masih kosong - menghambat kirim DiagnosticReport SATUSEHAT">Nilai Kosong</span></a>
+                <a href="#layanan_obat" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-jk="{?=isset_or($value.jk)?}" data-tgl_lahir="{?=isset_or($value.tgl_lahir)?}" data-umurdaftar="{?=isset_or($value.umurdaftar)?}" data-sttsumur="{?=isset_or($value.sttsumur)?}" data-no_tlp="{?=isset_or($value.no_tlp)?}" data-nm_poli="{?=isset_or($value.nm_poli)?}" data-alamat="{?=isset_or($value.alamat)?}" onclick="event.stopPropagation();" style="text-decoration:none;"><span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Nilai hasil lab masih kosong">Nilai Kosong</span></a>
               {/if}
               {if: isset_or($value.ss_lab_unmapped) == '1'}
-                <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada jenis pemeriksaan lab belum di-mapping kode LOINC SATUSEHAT">Belum Mapping LOINC</span>
+                <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada jenis pemeriksaan lab belum di-mapping kode LOINC">Belum Mapping LOINC</span>
               {/if}
             </div>
             {/if}

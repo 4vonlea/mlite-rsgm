@@ -1,18 +1,25 @@
 <div id="display">
-  {if: isset_or($rawat_inap.ss_apt_belum_serah_count, 0) > 0 || isset_or($rawat_inap.ss_apt_unmapped_kfa_count, 0) > 0}
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;padding:8px 12px;margin-bottom:10px;background:#fffbeb;border:1px solid #fde68a;border-left:4px solid #f59e0b;border-radius:6px;font-size:12px;color:#92400e;">
-    <span>
-      <i class="fa fa-exclamation-triangle" aria-hidden="true"></i>
-      <strong>Pengingat SATUSEHAT Apotek Ranap:</strong>
-      {if: isset_or($rawat_inap.ss_apt_belum_serah_count, 0) > 0}
-      <b>{$rawat_inap.ss_apt_belum_serah_count}</b> pasien ada resep belum klik penyerahan obat (MedicationDispense)
-      {/if}
-      {if: isset_or($rawat_inap.ss_apt_unmapped_kfa_count, 0) > 0}
-      {if: isset_or($rawat_inap.ss_apt_belum_serah_count, 0) > 0} &middot; {/if}<b>{$rawat_inap.ss_apt_unmapped_kfa_count}</b> pasien ada obat belum mapping KFA (MedicationRequest)
-      {/if}
-    </span>
-  </div>
-  {/if}
+  <script>
+    (function() {
+      var cntApt = {?=intval(isset_or($rawat_inap.ss_apt_belum_lengkap_count, 0))?};
+      var act    = '{?=isset_or($rawat_inap.status_periksa_aktif, '')?}';
+      var $cnt = $('#apt_ri_cnt_belum');
+      if ($cnt.length) { $cnt.text(cntApt).toggle(cntApt > 0); }
+      var mapBtn = {
+        '': '#submit_periode_rawat_inap',
+        'all': '#submit_periode_rawat_inap',
+        'belum': '#belum_periode_rawat_inap',
+        'masuk': '#selesai_periode_rawat_inap',
+        'selesai': '#selesai_periode_rawat_inap',
+        'pulang': '#lunas_periode_rawat_inap',
+        'lunas': '#lunas_periode_rawat_inap',
+        'belum_serah_kfa': '#belum_serah_kfa_periode_rawat_inap'
+      };
+      var targetSel = mapBtn[act] || '#submit_periode_rawat_inap';
+      $('#apt_ri_table_toolbar .apt-seg-btn, #apt_ri_table_toolbar .apt-audit-btn').removeClass('is-active');
+      $(targetSel).addClass('is-active');
+    })();
+  </script>
   <style>
     .ss-steps-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0 0 10px 0; }
     .ss-field-info { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; padding: 0; margin-left: 4px; border: 0; background: transparent; color: #94a3b8; font-family: inherit; font-size: 13px; font-weight: 400; line-height: 1; vertical-align: middle; cursor: pointer; border-radius: 50%; transition: color .15s ease, background-color .15s ease; }
@@ -65,13 +72,13 @@
             {if: isset_or($value.ss_apt_active) == '1'}
             <div style="margin-top:3px;display:flex;flex-wrap:wrap;gap:3px;">
               {if: isset_or($value.ss_apt_belum_serah) == '1'}
-                <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada resep ranap yang belum diklik penyerahan obat (MedicationDispense)">Belum Diserahkan</span>
+                <span class="label label-warning" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada resep ranap yang belum diklik penyerahan obat">Belum Diserahkan</span>
               {/if}
               {if: isset_or($value.ss_apt_unmapped_kfa) == '1'}
-                <span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada item obat pada resep ranap yang belum di-mapping kode KFA SATUSEHAT">Belum Mapping KFA</span>
+                <span class="label label-danger" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Ada item obat pada resep ranap yang belum di-mapping kode KFA">Belum Mapping KFA</span>
               {/if}
               {if: isset_or($value.ss_apt_belum_serah) != '1' && isset_or($value.ss_apt_unmapped_kfa) != '1'}
-                <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Obat ter-mapping KFA &amp; sudah diserahkan (siap SATUSEHAT)"><i class="fa fa-check"></i> KFA &amp; Serah</span>
+                <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="Obat ter-mapping KFA &amp; sudah diserahkan"><i class="fa fa-check"></i> KFA &amp; Serah</span>
               {/if}
             </div>
             {/if}

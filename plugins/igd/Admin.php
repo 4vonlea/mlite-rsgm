@@ -119,6 +119,35 @@ class Admin extends AdminModule
         $stmt->execute($params);
         $rows = $stmt->fetchAll();
 
+        // Batch lookup kelengkapan pengisian RME lokal IGD (SOAP/TTV & Diagnosa ICD-10)
+        $igdNoRawats = [];
+        foreach ($rows as $r) {
+            if (!empty($r['no_rawat'])) {
+                $igdNoRawats[$r['no_rawat']] = $r['no_rawat'];
+            }
+        }
+        $igdSoapSet = [];
+        $igdIcd10Set = [];
+        if (!empty($igdNoRawats)) {
+            $pdoIgd = $this->db()->pdo();
+            foreach (array_chunk(array_values($igdNoRawats), 500) as $chunk) {
+                $ph = implode(',', array_fill(0, count($chunk), '?'));
+                try {
+                    $stS = $pdoIgd->prepare("SELECT DISTINCT no_rawat FROM pemeriksaan_ralan WHERE no_rawat IN ($ph)");
+                    $stS->execute($chunk);
+                    foreach ($stS->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                        $igdSoapSet[$nr] = true;
+                    }
+                    $stD = $pdoIgd->prepare("SELECT DISTINCT no_rawat FROM diagnosa_pasien WHERE no_rawat IN ($ph)");
+                    $stD->execute($chunk);
+                    foreach ($stD->fetchAll(\PDO::FETCH_COLUMN) as $nr) {
+                        $igdIcd10Set[$nr] = true;
+                    }
+                } catch (\Throwable $e) {
+                }
+            }
+        }
+
         // XSS Prevention: Sanitize output
         foreach ($rows as &$row) {
             foreach ($row as $key => $value) {
@@ -129,12 +158,30 @@ class Admin extends AdminModule
         }
         unset($row);
 
+        $igdBelumRmeCount = 0;
         $this->assign['list'] = [];
         foreach ($rows as $row) {
           $bridging_sep = $this->db('bridging_sep')->where('no_rawat', $row['no_rawat'])->oneArray();
           $row['no_sep'] = isset_or($bridging_sep['no_sep']);
+
+          $nr = $row['no_rawat'];
+          $hasSoap = !empty($igdSoapSet[$nr]);
+          $hasIcd10 = !empty($igdIcd10Set[$nr]);
+          $rmeBelum = (($row['stts'] ?? '') !== 'Batal' && (!$hasSoap || !$hasIcd10));
+          $row['rme_soap'] = $hasSoap ? '1' : '0';
+          $row['rme_icd10'] = $hasIcd10 ? '1' : '0';
+          $row['rme_belum'] = $rmeBelum ? '1' : '0';
+          if ($rmeBelum) {
+            $igdBelumRmeCount++;
+          }
+          if ($status_periksa == 'belum_rme' && !$rmeBelum) {
+            continue;
+          }
+
           $this->assign['list'][] = $row;
         }
+        $this->assign['rme_belum_count'] = $igdBelumRmeCount;
+        $this->assign['status_periksa_aktif'] = $status_periksa;
 
         if (isset($_POST['no_rawat'])){
           $this->assign['reg_periksa'] = $this->db('reg_periksa')

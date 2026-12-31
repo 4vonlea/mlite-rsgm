@@ -139,6 +139,36 @@ $('#manage').on('click', '#lunas_periode_rawat_inap', function(event){
 
 });
 
+$('#manage').on('click', '#belum_serah_kfa_periode_rawat_inap', function(event){
+  var baseURL = mlite.url + '/' + mlite.admin;
+  event.preventDefault();
+  var url    = baseURL + '/apotek_ranap/display?t=' + mlite.token;
+  var periode_rawat_inap  = $('input:text[name=periode_rawat_inap]').val();
+  var periode_rawat_inap_akhir  = $('input:text[name=periode_rawat_inap_akhir]').val();
+  var status_periksa = 'belum_serah_kfa';
+
+  if(periode_rawat_inap == '') {
+    alert('Tanggal awal masih kosong!')
+  }
+  if(periode_rawat_inap_akhir == '') {
+    alert('Tanggal akhir masih kosong!')
+  }
+
+  $.post(url, {periode_rawat_inap: periode_rawat_inap, periode_rawat_inap_akhir: periode_rawat_inap_akhir, status_periksa: status_periksa} ,function(data) {
+    $("#form").show();
+    $("#display").html(data).show();
+    $("#form_rincian").hide();
+    $("#form_soap").hide();
+    $("#form_sep").hide();
+    $("#notif").hide();
+    $("#rincian").hide();
+    $("#sep").hide();
+    $("#soap").hide();
+    $('.periode_rawat_inap').datetimepicker('remove');
+  });
+
+});
+
 $("#display").on("click", ".soap", function(event){
   var baseURL = mlite.url + '/' + mlite.admin;
   event.preventDefault();

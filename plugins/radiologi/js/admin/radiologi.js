@@ -410,6 +410,37 @@ $('#manage').on('click', '#lunas_periode_rawat_jalan', function(event){
 
 });
 
+$('#manage').on('click', '#belum_lengkap_rad_periode_rawat_jalan', function(event){
+  var baseURL = mlite.url + '/' + mlite.admin;
+  event.preventDefault();
+  var url    = baseURL + '/radiologi/display?t=' + mlite.token;
+  var periode_rawat_jalan  = $('input:text[name=periode_rawat_jalan]').val();
+  var periode_rawat_jalan_akhir  = $('input:text[name=periode_rawat_jalan_akhir]').val();
+  var status_periksa = 'belum_lengkap_rad';
+  var status  = $('input:hidden[name=status]').val();
+
+  if(periode_rawat_jalan == '') {
+    alert('Tanggal awal masih kosong!')
+  }
+  if(periode_rawat_jalan_akhir == '') {
+    alert('Tanggal akhir masih kosong!')
+  }
+
+  $.post(url, {periode_rawat_jalan: periode_rawat_jalan, periode_rawat_jalan_akhir: periode_rawat_jalan_akhir, status_periksa: status_periksa, status: status} ,function(data) {
+    $("#form").show();
+    $("#display").html(data).show();
+    $("#form_rincian").hide();
+    $("#form_soap").hide();
+    $("#form_sep").hide();
+    $("#notif").hide();
+    $("#rincian").hide();
+    $("#sep").hide();
+    $("#soap").hide();
+    $('.periode_rawat_jalan').datetimepicker('remove');
+  });
+
+});
+
 // tombol batal diklik
 $("#form_rincian").on("click", "#selesai", function(event){
   var baseURL = mlite.url + '/' + mlite.admin;
