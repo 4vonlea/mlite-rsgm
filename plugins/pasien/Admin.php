@@ -2208,19 +2208,99 @@ class Admin extends AdminModule
     $pasien = [];
     $cek_vclaim = $this->db('mlite_modules')->where('dir', 'vclaim')->oneArray();
     $cek_pcare = $this->db('mlite_modules')->where('dir', 'pcare')->oneArray();
+    $hasFormRmeAccess = false;
+    if (!isset($_SERVER['HTTP_X_API_KEY'])) {
+      $uAccess = array_filter(array_map('trim', explode(',', (string)$this->core->getUserInfo('access'))));
+      $hasFormRmeAccess = in_array('all', $uAccess, true)
+        || in_array('form_rme', $uAccess, true)
+        || in_array('update_bmt', $uAccess, true);
+    }
+
+    // Batch-cek status Persetujuan Umum (RM.RJ 02) & Hak Kewajiban Pasien (RM.RJ 02A) untuk baris pasien di halaman ini
+    $puStatusByRm = [];
+    $hkStatusByRm = [];
+    if ($hasFormRmeAccess && !empty($rows)) {
+      $rmList = array_values(array_unique(array_filter(array_map(function ($r) {
+        return trim((string)($r['no_rkm_medis'] ?? ''));
+      }, $rows))));
+      if (!empty($rmList)) {
+        $rmPlaceholders = implode(',', array_fill(0, count($rmList), '?'));
+        $rmPrefixedList = array_map(function ($rm) { return 'RM-' . $rm; }, $rmList);
+        try {
+          $stPu = $pdo->prepare(
+            "SELECT pu.id, COALESCE(NULLIF(pu.no_rkm_medis, ''), CASE WHEN pu.no_rawat LIKE 'RM-%' THEN SUBSTRING(pu.no_rawat, 4) ELSE rp.no_rkm_medis END) AS resolved_rm,
+                    CASE WHEN pu.ttd_pasien IS NOT NULL AND pu.ttd_pasien != '' THEN 1 ELSE 0 END AS has_ttd
+             FROM rm_persetujuan_umum pu
+             LEFT JOIN reg_periksa rp ON rp.no_rawat = pu.no_rawat
+             WHERE pu.deleted_at IS NULL
+               AND (pu.no_rkm_medis IN ({$rmPlaceholders}) OR pu.no_rawat IN ({$rmPlaceholders}) OR rp.no_rkm_medis IN ({$rmPlaceholders}))
+             ORDER BY pu.id DESC"
+          );
+          $stPu->execute(array_merge($rmList, $rmPrefixedList, $rmList));
+          foreach ($stPu->fetchAll(\PDO::FETCH_ASSOC) as $pr) {
+            $rmKey = trim((string)($pr['resolved_rm'] ?? ''));
+            if ($rmKey !== '' && !isset($puStatusByRm[$rmKey])) {
+              $puStatusByRm[$rmKey] = [
+                'id' => (int)$pr['id'],
+                'status' => !empty($pr['has_ttd']) ? 'signed' : 'draft',
+              ];
+            }
+          }
+        } catch (\Throwable $e) {
+        }
+
+        try {
+          $stHk = $pdo->prepare(
+            "SELECT hk.id, CASE WHEN hk.no_rawat LIKE 'RM-%' THEN SUBSTRING(hk.no_rawat, 4) ELSE rp.no_rkm_medis END AS resolved_rm,
+                    hk.form_data
+             FROM rm_rj02a_hak_kewajiban hk
+             LEFT JOIN reg_periksa rp ON rp.no_rawat = hk.no_rawat
+             WHERE hk.deleted_at IS NULL
+               AND (hk.no_rawat IN ({$rmPlaceholders}) OR rp.no_rkm_medis IN ({$rmPlaceholders}))
+             ORDER BY hk.id DESC"
+          );
+          $stHk->execute(array_merge($rmPrefixedList, $rmList));
+          foreach ($stHk->fetchAll(\PDO::FETCH_ASSOC) as $hr) {
+            $rmKey = trim((string)($hr['resolved_rm'] ?? ''));
+            if ($rmKey !== '' && !isset($hkStatusByRm[$rmKey])) {
+              $fd = !empty($hr['form_data']) && is_string($hr['form_data']) ? json_decode($hr['form_data'], true) : [];
+              $hasTtd = is_array($fd) && !empty($fd['ttd_pasien']) && strpos((string)$fd['ttd_pasien'], 'data:image/') === 0;
+              $hkStatusByRm[$rmKey] = [
+                'id' => (int)$hr['id'],
+                'status' => $hasTtd ? 'signed' : 'draft',
+              ];
+            }
+          }
+        } catch (\Throwable $e) {
+        }
+      }
+    }
 
     foreach ($rows as $row) {
       // Add extra URLs
       if (!isset($_SERVER['HTTP_X_API_KEY'])) {
+        $rmEnc = urlencode((string)$row['no_rkm_medis']);
         $row['cekbynokartu'] = url([ADMIN, 'pasien', 'vclaim_bynokartu', $row['no_peserta'], date('Y-m-d')]);
         $row['cekbynik'] = url([ADMIN, 'pasien', 'vclaim_bynik', $row['no_ktp'], date('Y-m-d')]);
         $row['pcare_bynokartu'] = url([ADMIN, 'pasien', 'pcare_bynokartu', $row['no_peserta']]);
         $row['pcare_bynik'] = url([ADMIN, 'pasien', 'pcare_bynik', $row['no_ktp']]);
-        $row['oral_diagnostic'] = url([ADMIN, 'oral_diagnostic', 'manage']) . '&no_rkm_medis=' . $row['no_rkm_medis'];
-        $row['igd'] = url([ADMIN, 'igd', 'manage']) . '&no_rkm_medis=' . $row['no_rkm_medis'];
-        $row['rawat_jalan'] = url([ADMIN, 'rawat_jalan', 'manage']) . '&no_rkm_medis=' . $row['no_rkm_medis'];
+        $row['oral_diagnostic'] = url([ADMIN, 'oral_diagnostic', 'manage']) . '&no_rkm_medis=' . $rmEnc;
+        $row['igd'] = url([ADMIN, 'igd', 'manage']) . '&no_rkm_medis=' . $rmEnc;
+        $row['rawat_jalan'] = url([ADMIN, 'rawat_jalan', 'manage']) . '&no_rkm_medis=' . $rmEnc;
         $row['riwayatperawatan'] = url([ADMIN, 'pasien', 'riwayatperawatan', $row['no_rkm_medis']]);
         $row['folder'] = url([ADMIN, 'pasien', 'folder', $row['no_rkm_medis']]);
+
+        $rmKey = trim((string)($row['no_rkm_medis'] ?? ''));
+        $puInfo = $puStatusByRm[$rmKey] ?? null;
+        $hkInfo = $hkStatusByRm[$rmKey] ?? null;
+        $row['persetujuan_umum_status'] = $puInfo ? $puInfo['status'] : 'none';
+        $row['persetujuan_umum_url'] = url([ADMIN, 'form_rme', 'persetujuanumumform'])
+          . ($puInfo ? ('&id=' . $puInfo['id']) : '')
+          . '&no_rkm_medis=' . $rmEnc;
+        $row['hak_kewajiban_status'] = $hkInfo ? $hkInfo['status'] : 'none';
+        $row['hak_kewajiban_url'] = url([ADMIN, 'form_rme', 'rj02aform'])
+          . ($hkInfo ? ('&id=' . $hkInfo['id']) : '')
+          . '&no_rkm_medis=' . $rmEnc;
       }
 
       $pasien[] = $row;
@@ -2237,7 +2317,8 @@ class Admin extends AdminModule
       $meta['cek_pcare'] = $cek_pcare ? true : false;
       $meta['active_modules'] = [
         'oral_diagnostic' => $this->core->ActiveModule('oral_diagnostic'),
-        'igd' => $this->core->ActiveModule('igd')
+        'igd' => $this->core->ActiveModule('igd'),
+        'form_rme' => $hasFormRmeAccess,
       ];
     }
 

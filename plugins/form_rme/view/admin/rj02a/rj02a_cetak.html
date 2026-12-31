@@ -49,9 +49,15 @@
 
     {if: empty($is_mpdf)}
     <div class="no-print-toolbar">
-        <button onclick="window.print()" class="btn-toolbar btn-print"><i class="fa fa-print"></i> Cetak Dokumen</button>
+        <button type="button" onclick="window.print()" class="btn-toolbar btn-print"><i class="fa fa-print"></i> Cetak Dokumen</button>
+        {if: !empty($cetak_record_id)}
+        <a href="{?=url([ADMIN, 'form_rme', 'rj02acetak'])?}&id={$cetak_record_id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf"><i class="fa fa-file-pdf-o"></i> Download PDF</a>
+        {elseif: !empty($d.id)}
+        <a href="{?=url([ADMIN, 'form_rme', 'rj02acetak'])?}&id={$d.id}&pdf=1" target="_blank" class="btn-toolbar btn-pdf"><i class="fa fa-file-pdf-o"></i> Download PDF</a>
+        {else}
         <a href="#" onclick="window.open(window.location.href + (window.location.href.indexOf('?') !== -1 ? (window.location.href.indexOf('pdf=1') !== -1 ? '' : '&pdf=1') : '?pdf=1'), '_blank'); return false;" class="btn-toolbar btn-pdf"><i class="fa fa-file-pdf-o"></i> Download PDF</a>
-        <button onclick="window.close()" class="btn-toolbar btn-close"><i class="fa fa-times"></i> Tutup</button>
+        {/if}
+        <button type="button" onclick="window.close()" class="btn-toolbar btn-close"><i class="fa fa-times"></i> Tutup</button>
     </div>
     {/if}
 

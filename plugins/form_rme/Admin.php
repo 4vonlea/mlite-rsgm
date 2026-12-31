@@ -953,7 +953,7 @@ class Admin extends AdminModule
             'ri18' => 'medis,paramedis,apoteker,pasien',
             'ri19' => 'paramedis',
             'ri20' => 'medis',
-            'rj02a' => 'pasien,medis',
+            'rj02a' => 'pasien,medis,paramedis,rekammedis',
             'rj03' => 'paramedis,medis',
             'rj04' => 'medis',
             'rj07' => 'paramedis',
@@ -2809,7 +2809,7 @@ public function getJs()
         var isTriggeringPreview = false;
         var autoSaveTimer = null;
         var hasExplicitPreview = /[?&]preview_mode=1(?:&|#|$)/i.test(window.location.href);
-        var hasUrlNoRawat = /[?&]no_rawat=[^&#]+/i.test(window.location.href);
+        var hasUrlNoRawat = /[?&](?:no_rawat|no_rkm_medis)=[^&#]+/i.test(window.location.href);
         var hasUrlId = /[?&](?:id|id_triase)=[^&#]+/i.test(window.location.href);
         var hasPathParam = /\/form_rme\/[a-z0-9_]*form\/[^\/?#]+/i.test(window.location.pathname || '');
         var isPreviewMode = hasExplicitPreview || (!hasUrlNoRawat && !hasUrlId && !hasPathParam);
@@ -4133,6 +4133,52 @@ public function getPatientContext($no_rawat)
             return [];
         }
 
+        $rawInput = trim((string)$no_rawat);
+        $isRmPrefix = (stripos($rawInput, 'RM-') === 0);
+        if ($isRmPrefix) {
+            $rmDirect = trim(substr($rawInput, 3));
+            if ($rmDirect !== '') {
+                $pas = $this->db('pasien')->where('no_rkm_medis', $rmDirect)->oneArray();
+                if (!$pas && is_numeric($rmDirect) && strlen($rmDirect) < 6) {
+                    $pas = $this->db('pasien')->where('no_rkm_medis', str_pad($rmDirect, 6, '0', STR_PAD_LEFT))->oneArray();
+                }
+                if ($pas) {
+                    $rmClean = (string)$pas['no_rkm_medis'];
+                    return [
+                        'no_rawat' => 'RM-' . $rmClean,
+                        'no_rkm_medis' => $rmClean,
+                        'nm_pasien' => $pas['nm_pasien'] ?? '',
+                        'jk' => $pas['jk'] ?? '',
+                        'jk_text' => (($pas['jk'] ?? '') == 'L' ? 'Laki-Laki' : (($pas['jk'] ?? '') == 'P' ? 'Perempuan' : '')),
+                        'tmp_lahir' => $pas['tmp_lahir'] ?? '',
+                        'tgl_lahir' => $pas['tgl_lahir'] ?? '',
+                        'umur' => $pas['umur'] ?? '',
+                        'alamat' => $pas['alamat'] ?? '',
+                        'no_ktp' => $pas['no_ktp'] ?? '',
+                        'no_tlp' => $pas['no_tlp'] ?? '',
+                        'gol_darah' => $pas['gol_darah'] ?? '',
+                        'agama' => $pas['agama'] ?? '',
+                        'agama_pasien' => $pas['agama'] ?? '',
+                        'pnd' => $pas['pnd'] ?? '',
+                        'pendidikan' => $pas['pnd'] ?? '',
+                        'pendidikan_terakhir' => $pas['pnd'] ?? '',
+                        'pekerjaan' => $pas['pekerjaan'] ?? '',
+                        'pekerjaan_pasien' => $pas['pekerjaan'] ?? '',
+                        'stts_nikah' => $pas['stts_nikah'] ?? '',
+                        'status_perkawinan' => $pas['stts_nikah'] ?? '',
+                        'status_pernikahan' => $pas['stts_nikah'] ?? '',
+                        'ruangan' => 'Pendaftaran Pasien Baru',
+                        'nm_bangsal' => '',
+                        'nm_poli' => 'Pendaftaran',
+                        'dokter' => '',
+                        'kd_dokter' => '',
+                        'diagnosa' => '',
+                    ];
+                }
+            }
+            return [];
+        }
+
         if (is_numeric($no_rawat) && strlen($no_rawat) < 6) {
             $no_rawat = str_pad($no_rawat, 6, '0', STR_PAD_LEFT);
         }
@@ -4150,6 +4196,12 @@ public function getPatientContext($no_rawat)
             ->oneArray();
 
         if (!$reg) {
+            if (strpos((string)$no_rawat, '/') === false) {
+                $pas = $this->db('pasien')->where('no_rkm_medis', $no_rawat)->oneArray();
+                if ($pas) {
+                    return $this->getPatientContext('RM-' . $pas['no_rkm_medis']);
+                }
+            }
             return [];
         }
 
@@ -6708,12 +6760,13 @@ public function getPatientContext($no_rawat)
         return $this->getAmucetak();
     }
 
-    public function anyRj02acetak()
+    public function anyRj02acetak($id = null)
     {
-        if (!empty($_POST) || empty($_GET['id'])) {
+        $id = $this->extractCetakPathId($id);
+        if (!empty($_POST) || (empty($_GET['id']) && empty($id))) {
             return $this->renderLiveCetakPreview('rj02acetak');
         }
-        return $this->getRj02acetak();
+        return $this->getRj02acetak($id);
     }
 
     public function anyRj07cetak()
@@ -16943,6 +16996,20 @@ if (ob_get_length()) {
             ->select('rm_rj02a_hak_kewajiban.*, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien')
             ->desc('rm_rj02a_hak_kewajiban.id')
             ->toArray();
+        foreach ($data as &$row) {
+            if (empty($row['nm_pasien']) && stripos((string)($row['no_rawat'] ?? ''), 'RM-') === 0) {
+                $rmDirect = trim(substr((string)$row['no_rawat'], 3));
+                if ($rmDirect !== '') {
+                    $pas = $this->db('pasien')->where('no_rkm_medis', $rmDirect)->select('no_rkm_medis, nm_pasien')->oneArray();
+                    if ($pas) {
+                        $row['no_rkm_medis'] = $pas['no_rkm_medis'];
+                        $row['nm_pasien'] = $pas['nm_pasien'];
+                        $row['nama_pasien'] = $pas['nm_pasien'];
+                    }
+                }
+            }
+        }
+        unset($row);
         return $this->draw('rj02a/rj02a_manage.html', ['data' => $data]);
     }
 
@@ -16960,43 +17027,101 @@ if (ob_get_length()) {
         }
 
         if (isset($_GET['ajax_patient'])) {
-            $no_rawat = $_GET['no_rawat'] ?? '';
+            $no_rawat = trim((string)($_GET['no_rawat'] ?? ''));
             $result = ['success' => false];
-            $reg = $this->db('reg_periksa')
-                ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
-                ->where('reg_periksa.no_rawat', $no_rawat)
-                ->orWhere('reg_periksa.no_rkm_medis', $no_rawat)
-                ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur, pasien.alamat')
-                ->desc('reg_periksa.tgl_registrasi')->desc('reg_periksa.jam_reg')
-                ->oneArray();
-            if ($reg) { $result = array_merge(['success' => true], $reg); }
+            if (stripos($no_rawat, 'RM-') === 0) {
+                $ctx = $this->getPatientContext($no_rawat);
+                if (!empty($ctx)) {
+                    $result = array_merge(['success' => true], $ctx);
+                }
+            } else {
+                $reg = $this->db('reg_periksa')
+                    ->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
+                    ->where('reg_periksa.no_rawat', $no_rawat)
+                    ->orWhere('reg_periksa.no_rkm_medis', $no_rawat)
+                    ->select('reg_periksa.no_rawat, reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.umur, pasien.alamat')
+                    ->desc('reg_periksa.tgl_registrasi')->desc('reg_periksa.jam_reg')
+                    ->oneArray();
+                if ($reg) {
+                    $result = array_merge(['success' => true], $reg);
+                } else {
+                    $ctx = $this->getPatientContext('RM-' . $no_rawat);
+                    if (!empty($ctx)) {
+                        $result = array_merge(['success' => true], $ctx);
+                    }
+                }
+            }
             ob_clean(); echo json_encode($result); exit();
         }
 
         $data = ['id' => '', 'no_rawat' => '', 'nm_pasien' => '', 'no_rkm_medis' => '', 'form_data' => '{}'];
+        $reqId = trim((string)($_GET['id'] ?? ''));
+        $reqNoRawat = trim((string)($_GET['no_rawat'] ?? ''));
+        $reqNoRm = trim((string)($_GET['no_rkm_medis'] ?? ''));
 
-        if ($id = $_GET['id'] ?? '') {
-            $row = $this->db('rm_rj02a_hak_kewajiban')->where('id', $id)->oneArray();
+        if ($reqId !== '') {
+            $row = $this->db('rm_rj02a_hak_kewajiban')->where('id', $reqId)->oneArray();
             if ($row) {
                 $data = array_merge($data, $row);
-                $reg = $this->db('reg_periksa')->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
-                    ->where('reg_periksa.no_rawat', $data['no_rawat'])->select('reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.alamat')->oneArray();
-                if ($reg) { $data = array_merge($data, $reg); }
+                $ctx = $this->getPatientContext($data['no_rawat']);
+                if (!empty($ctx)) {
+                    $data['no_rkm_medis'] = $ctx['no_rkm_medis'] ?? '';
+                    $data['nm_pasien'] = $ctx['nm_pasien'] ?? '';
+                    $data['nama_pasien'] = $ctx['nm_pasien'] ?? '';
+                    $data['jk'] = $ctx['jk'] ?? '';
+                    $data['tgl_lahir'] = $ctx['tgl_lahir'] ?? '';
+                    $data['alamat'] = $ctx['alamat'] ?? '';
+                }
             }
-        } elseif ($no_rawat = $_GET['no_rawat'] ?? '') {
-            $data['no_rawat'] = $no_rawat;
-            $reg = $this->db('reg_periksa')->leftJoin('pasien', 'pasien.no_rkm_medis = reg_periksa.no_rkm_medis')
-                ->where('reg_periksa.no_rawat', $no_rawat)->select('reg_periksa.no_rkm_medis, pasien.nm_pasien, pasien.nm_pasien as nama_pasien, pasien.jk, pasien.tgl_lahir, pasien.alamat')->oneArray();
-            if ($reg) { $data = array_merge($data, $reg); }
+        } elseif ($reqNoRawat !== '') {
+            $data['no_rawat'] = $reqNoRawat;
+            $ctx = $this->getPatientContext($reqNoRawat);
+            if (!empty($ctx)) {
+                $data = array_merge($data, [
+                    'no_rkm_medis' => $ctx['no_rkm_medis'] ?? '',
+                    'nm_pasien' => $ctx['nm_pasien'] ?? '',
+                    'nama_pasien' => $ctx['nm_pasien'] ?? '',
+                    'jk' => $ctx['jk'] ?? '',
+                    'tgl_lahir' => $ctx['tgl_lahir'] ?? '',
+                    'alamat' => $ctx['alamat'] ?? '',
+                ]);
+            }
+        } elseif ($reqNoRm !== '') {
+            $rmKey = 'RM-' . $reqNoRm;
+            $existing = $this->db('rm_rj02a_hak_kewajiban')
+                ->where('no_rawat', $rmKey)
+                ->where('deleted_at', null)
+                ->desc('id')
+                ->oneArray();
+            if ($existing) {
+                $data = array_merge($data, $existing);
+            } else {
+                $data['no_rawat'] = $rmKey;
+            }
+            $ctx = $this->getPatientContext($rmKey);
+            if (!empty($ctx)) {
+                $data = array_merge($data, [
+                    'no_rawat' => $data['no_rawat'] ?: ($ctx['no_rawat'] ?? $rmKey),
+                    'no_rkm_medis' => $ctx['no_rkm_medis'] ?? $reqNoRm,
+                    'nm_pasien' => $ctx['nm_pasien'] ?? '',
+                    'nama_pasien' => $ctx['nm_pasien'] ?? '',
+                    'jk' => $ctx['jk'] ?? '',
+                    'tgl_lahir' => $ctx['tgl_lahir'] ?? '',
+                    'alamat' => $ctx['alamat'] ?? '',
+                ]);
+            }
         }
         
         $fd = !empty($data['form_data']) && is_string($data['form_data']) ? json_decode($data['form_data'], true) : [];
         if (!is_array($fd)) { $fd = []; }
         $default_fd = [
-            'tgl_ttd' => '', 'nama_pasien_pj' => '', 'hubungan_pj' => 'Diri Sendiri',
+            'tgl_ttd' => date('Y-m-d'), 'nama_pasien_pj' => ($data['nm_pasien'] ?? ''), 'hubungan_pj' => 'Diri Sendiri',
             'pemberi_edukasi' => '', 'catatan' => '', 'ttd_pasien' => '', 'ttd_edukasi' => ''
         ];
         $data['form_data'] = array_merge($default_fd, $fd);
+        if (empty($data['form_data']['nama_pasien_pj']) && !empty($data['nm_pasien'])) {
+            $data['form_data']['nama_pasien_pj'] = $data['nm_pasien'];
+        }
         $data['form_data']['ttd_pasien'] = $this->sanitizeSignatureValue($data['form_data']['ttd_pasien'] ?? '', false);
         $data['form_data']['ttd_edukasi'] = $this->sanitizeSignatureValue($data['form_data']['ttd_edukasi'] ?? '', true);
         $tteEdukasi = $this->resolveEsignature('rj02a_edukasi', [!empty($data['id']) ? $data['id'] : '', $data['no_rawat'] ?? ''], 'Pemberi Edukasi', $data['form_data']['ttd_edukasi']);
@@ -17006,14 +17131,26 @@ if (ob_get_length()) {
 
     public function postRj02asave() {
         $id = $_POST['id'] ?? '';
-        $no_rawat = $_POST['no_rawat'] ?? '';
-        if (!strpos($no_rawat, '/')) {
+        $no_rawat = trim((string)($_POST['no_rawat'] ?? ''));
+        $no_rkm_medis = trim((string)($_POST['no_rkm_medis'] ?? ''));
+        if ($no_rawat === '' && $no_rkm_medis !== '') {
+            $no_rawat = 'RM-' . $no_rkm_medis;
+        } elseif (stripos($no_rawat, 'RM-') !== 0 && strpos($no_rawat, '/') === false) {
             $reg = $this->db('reg_periksa')->where('no_rkm_medis', $no_rawat)->desc('tgl_registrasi')->desc('jam_reg')->oneArray();
-            if ($reg) { $no_rawat = $reg['no_rawat']; }
+            if ($reg && !empty($reg['no_rawat'])) {
+                $no_rawat = $reg['no_rawat'];
+            } else {
+                $no_rawat = 'RM-' . $no_rawat;
+            }
         }
         $fdRaw = $_POST['json_form_data'] ?? '{}';
         $fdArr = json_decode($fdRaw, true);
         if (is_array($fdArr)) {
+            if ($no_rkm_medis !== '') {
+                $fdArr['no_rkm_medis'] = $no_rkm_medis;
+            } elseif (stripos($no_rawat, 'RM-') === 0) {
+                $fdArr['no_rkm_medis'] = trim(substr($no_rawat, 3));
+            }
             if (isset($fdArr['ttd_pasien'])) {
                 $fdArr['ttd_pasien'] = $this->sanitizeSignatureValue($fdArr['ttd_pasien'], false);
             }
@@ -17051,8 +17188,10 @@ if (ob_get_length()) {
         return $this->getRj02ahapus();
     }
 
-    public function getRj02acetak() {
-        if (!$id = $_GET['id'] ?? '') {
+    public function getRj02acetak($id = null) {
+        $id = $this->extractCetakPathId($id);
+        $id = $id ?: ($_GET['id'] ?? '');
+        if (!$id) {
             return $this->renderLiveCetakPreview('rj02acetak');
         }
         $d = $this->db('rm_rj02a_hak_kewajiban')
@@ -17063,6 +17202,16 @@ if (ob_get_length()) {
             ->oneArray();
         if (!$d) {
             return $this->renderLiveCetakPreview('rj02acetak');
+        }
+        if (empty($d['nm_pasien']) && !empty($d['no_rawat'])) {
+            $ctx = $this->getPatientContext($d['no_rawat']);
+            if (!empty($ctx)) {
+                $d['no_rkm_medis'] = $ctx['no_rkm_medis'] ?? ($d['no_rkm_medis'] ?? '');
+                $d['nm_pasien'] = $ctx['nm_pasien'] ?? '';
+                $d['nama_pasien'] = $ctx['nm_pasien'] ?? '';
+                $d['jk'] = $ctx['jk'] ?? '';
+                $d['tgl_lahir'] = $ctx['tgl_lahir'] ?? '';
+            }
         }
 
         $d['form_data'] = !empty($d['form_data']) && is_string($d['form_data']) ? json_decode($d['form_data'], true) : [];
@@ -31023,6 +31172,13 @@ if (ob_get_length()) {
                 if (empty($row['jk']))           { $row['jk']           = $patient['jk'] ?? ''; }
                 if (empty($row['tgl_lahir']))    { $row['tgl_lahir']    = $patient['tgl_lahir'] ?? ''; }
             }
+        } elseif (!empty($row['no_rkm_medis'])) {
+            $patient = $this->getPatientContext('RM-' . $row['no_rkm_medis']);
+            if (!empty($patient)) {
+                if (empty($row['nama_pasien']))  { $row['nama_pasien']  = $patient['nm_pasien'] ?? ''; }
+                if (empty($row['jk']))           { $row['jk']           = $patient['jk'] ?? ''; }
+                if (empty($row['tgl_lahir']))    { $row['tgl_lahir']    = $patient['tgl_lahir'] ?? ''; }
+            }
         }
 
         $row['tgl_lahir_indo'] = $this->formatTanggalIndoPersetujuanUmum($row['tgl_lahir']);
@@ -31106,6 +31262,7 @@ if (ob_get_length()) {
     {
         $id = trim($_GET['id'] ?? '');
         $no_rawat = trim($_GET['no_rawat'] ?? '');
+        $no_rkm_medis = trim($_GET['no_rkm_medis'] ?? '');
 
         $userId = $_SESSION['mlite_user'] ?? null;
         $userInfo = $userId ? $this->db('mlite_users')->where('id', $userId)->oneArray() : null;
@@ -31136,6 +31293,19 @@ if (ob_get_length()) {
             $data = $this->db('rm_persetujuan_umum')->where('id', $id)->oneArray();
         } elseif (!empty($no_rawat)) {
             $data = $this->db('rm_persetujuan_umum')->where('no_rawat', $no_rawat)->desc('id')->oneArray();
+        } elseif (!empty($no_rkm_medis)) {
+            $data = $this->db('rm_persetujuan_umum')
+                ->where('no_rkm_medis', $no_rkm_medis)
+                ->where('deleted_at', null)
+                ->desc('id')
+                ->oneArray();
+            if (!$data) {
+                $data = $this->db('rm_persetujuan_umum')
+                    ->where('no_rawat', 'RM-' . $no_rkm_medis)
+                    ->where('deleted_at', null)
+                    ->desc('id')
+                    ->oneArray();
+            }
         }
 
         if ($data) {
@@ -31147,6 +31317,17 @@ if (ob_get_length()) {
                 $data['no_rawat'] = $no_rawat;
                 if ($patient) {
                     $data['no_rkm_medis'] = $patient['no_rkm_medis'] ?? '';
+                    $data['nama_pasien'] = $patient['nm_pasien'] ?? '';
+                    $data['jk'] = (($patient['jk'] ?? '') === 'L') ? 'L' : ((($patient['jk'] ?? '') === 'P') ? 'P' : '');
+                    $data['tgl_lahir'] = $patient['tgl_lahir'] ?? '';
+                    $data['penandatangan_nama'] = $patient['nm_pasien'] ?? '';
+                }
+            } elseif (!empty($no_rkm_medis)) {
+                $rmKey = 'RM-' . $no_rkm_medis;
+                $patient = $this->getPatientContext($rmKey);
+                $data['no_rawat'] = $patient['no_rawat'] ?? $rmKey;
+                $data['no_rkm_medis'] = $patient['no_rkm_medis'] ?? $no_rkm_medis;
+                if ($patient) {
                     $data['nama_pasien'] = $patient['nm_pasien'] ?? '';
                     $data['jk'] = (($patient['jk'] ?? '') === 'L') ? 'L' : ((($patient['jk'] ?? '') === 'P') ? 'P' : '');
                     $data['tgl_lahir'] = $patient['tgl_lahir'] ?? '';
@@ -31211,7 +31392,19 @@ if (ob_get_length()) {
         if ($pasien) {
             echo json_encode(['status' => 'success', 'data' => $pasien]);
         } else {
-            echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+            $rmDirect = stripos($keyword, 'RM-') === 0 ? trim(substr($keyword, 3)) : $keyword;
+            $ctx = $this->getPatientContext('RM-' . $rmDirect);
+            if (!empty($ctx)) {
+                echo json_encode(['status' => 'success', 'data' => [
+                    'no_rawat' => $ctx['no_rawat'],
+                    'no_rkm_medis' => $ctx['no_rkm_medis'],
+                    'nm_pasien' => $ctx['nm_pasien'],
+                    'jk' => $ctx['jk'],
+                    'tgl_lahir' => $ctx['tgl_lahir'],
+                ]]);
+            } else {
+                echo json_encode(['status' => 'error', 'message' => 'Data pasien tidak ditemukan']);
+            }
         }
         exit();
     }
@@ -31225,7 +31418,10 @@ if (ob_get_length()) {
     {
         $id = trim($_POST['id'] ?? '');
         $noRawatInput = trim($_POST['no_rawat'] ?? '');
-        if ($noRawatInput !== '' && strpos($noRawatInput, '/') === false) {
+        $noRmPost = trim($_POST['no_rkm_medis'] ?? '');
+        if ($noRawatInput === '' && $noRmPost !== '') {
+            $noRawatInput = 'RM-' . $noRmPost;
+        } elseif ($noRawatInput !== '' && stripos($noRawatInput, 'RM-') !== 0 && strpos($noRawatInput, '/') === false) {
             $latestReg = $this->db('reg_periksa')
                 ->where('no_rkm_medis', $noRawatInput)
                 ->desc('tgl_registrasi')
@@ -31233,7 +31429,12 @@ if (ob_get_length()) {
                 ->oneArray();
             if ($latestReg && !empty($latestReg['no_rawat'])) {
                 $noRawatInput = $latestReg['no_rawat'];
+            } else {
+                $noRawatInput = 'RM-' . $noRawatInput;
             }
+        }
+        if ($noRmPost === '' && stripos($noRawatInput, 'RM-') === 0) {
+            $noRmPost = trim(substr($noRawatInput, 3));
         }
 
         $tglInput = trim($_POST['tanggal_persetujuan'] ?? '');
@@ -31252,7 +31453,7 @@ if (ob_get_length()) {
 
         $data = [
             'no_rawat' => $noRawatInput,
-            'no_rkm_medis' => trim($_POST['no_rkm_medis'] ?? ''),
+            'no_rkm_medis' => $noRmPost,
             'nama_pasien' => trim($_POST['nama_pasien'] ?? ''),
             'jk' => $jk,
             'tgl_lahir' => trim($_POST['tgl_lahir'] ?? ''),
@@ -31310,10 +31511,12 @@ if (ob_get_length()) {
         return $this->anyPersetujuanumumhapus();
     }
 
-    public function anyPersetujuanumumcetak()
+    public function anyPersetujuanumumcetak($id = null)
     {
-        $id = trim($_GET['id'] ?? '');
+        $id = $this->extractCetakPathId($id);
+        $id = trim((string)($id ?: ($_GET['id'] ?? '')));
         $no_rawat = trim($_GET['no_rawat'] ?? '');
+        $no_rkm_medis = trim($_GET['no_rkm_medis'] ?? '');
         $isMpdf = !empty($_GET['pdf']) && $_GET['pdf'] == '1';
 
         $raw = [];
@@ -31323,6 +31526,9 @@ if (ob_get_length()) {
             $raw = $this->db('rm_persetujuan_umum')->where('id', $id)->oneArray() ?: [];
         } elseif (!empty($no_rawat)) {
             $raw = $this->db('rm_persetujuan_umum')->where('no_rawat', $no_rawat)->desc('id')->oneArray() ?: ['no_rawat' => $no_rawat];
+        } elseif (!empty($no_rkm_medis)) {
+            $raw = $this->db('rm_persetujuan_umum')->where('no_rkm_medis', $no_rkm_medis)->where('deleted_at', null)->desc('id')->oneArray()
+                ?: ['no_rawat' => 'RM-' . $no_rkm_medis, 'no_rkm_medis' => $no_rkm_medis];
         }
 
         $viewData = $this->buildPersetujuanUmumPrintContext($raw, $isMpdf);
@@ -31360,9 +31566,9 @@ if (ob_get_length()) {
         exit();
     }
 
-    public function getPersetujuanumumcetak()
+    public function getPersetujuanumumcetak($id = null)
     {
-        return $this->anyPersetujuanumumcetak();
+        return $this->anyPersetujuanumumcetak($id);
     }
 
     // =========================================================================

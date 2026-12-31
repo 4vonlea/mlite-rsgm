@@ -134,7 +134,7 @@
       return str;
   }
 
-  function createMenuItem(label, href, modalTarget, iconClass) {
+  function createMenuItem(label, href, modalTarget, iconClass, opts) {
       var li = document.createElement('li');
       var a = document.createElement('a');
       a.setAttribute('href', safeHref(href));
@@ -142,13 +142,36 @@
           a.setAttribute('data-toggle', 'modal');
           a.setAttribute('data-target', modalTarget);
       }
+      if (opts && opts.newTab) {
+          a.setAttribute('target', '_blank');
+          a.setAttribute('rel', 'noopener');
+      }
       if (iconClass) {
           var ico = document.createElement('i');
           ico.className = iconClass;
+          ico.setAttribute('aria-hidden', 'true');
           a.appendChild(ico);
           a.appendChild(document.createTextNode(' '));
       }
       a.appendChild(document.createTextNode(label));
+      if (opts && opts.status) {
+          var badge = document.createElement('span');
+          badge.style.cssText = 'margin-left:6px;padding:1px 6px;border-radius:3px;font-size:10px;font-weight:700;vertical-align:middle;';
+          if (opts.status === 'signed') {
+              badge.style.background = '#dcfce7';
+              badge.style.color = '#166534';
+              badge.textContent = 'Sudah TTD';
+          } else if (opts.status === 'draft') {
+              badge.style.background = '#fef3c7';
+              badge.style.color = '#92400e';
+              badge.textContent = 'Belum TTD';
+          } else {
+              badge.style.background = '#f1f5f9';
+              badge.style.color = '#475569';
+              badge.textContent = 'Belum Diisi';
+          }
+          a.appendChild(badge);
+      }
       li.appendChild(a);
       return li;
   }
@@ -287,6 +310,23 @@
                               subMenu.appendChild(createMenuItem('Poliklinik / Rawat Jalan', item.rawat_jalan, null, 'fa fa-stethoscope rsgm-ico-blue'));
                           }
                       ));
+
+                      if (response.meta && response.meta.active_modules && response.meta.active_modules.form_rme) {
+                          menu.appendChild(createSubmenu(
+                              'Berkas',
+                              'fa fa-files-o rsgm-ico-teal',
+                              function(berkasMenu) {
+                                  berkasMenu.appendChild(createMenuItem('Persetujuan Umum (RM.RJ 02)', item.persetujuan_umum_url, null, 'fa fa-file-text-o rsgm-ico-teal', {
+                                      newTab: true,
+                                      status: item.persetujuan_umum_status || 'none'
+                                  }));
+                                  berkasMenu.appendChild(createMenuItem('Hak & Kewajiban (RM.RJ 02A)', item.hak_kewajiban_url, null, 'fa fa-balance-scale rsgm-ico-indigo', {
+                                      newTab: true,
+                                      status: item.hak_kewajiban_status || 'none'
+                                  }));
+                              }
+                          ));
+                      }
 
                       menu.appendChild(createMenuDivider());
                       menu.appendChild(createMenuItem('Elektronik Rekam Medis', item.riwayatperawatan, '#riwayatModal', 'fa fa-folder-open rsgm-ico-blue'));

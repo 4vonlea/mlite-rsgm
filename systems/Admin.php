@@ -278,7 +278,7 @@ class Admin extends Main
                     $refererIsStandaloneForm = false;
                     if ($refererStr !== '' && preg_match('/\/form_rme\/([a-z0-9_]*form)(?:\/([^\/?#]+))?/i', $refererStr, $refM)) {
                         $refHasPathParam = !empty($refM[2]);
-                        $refHasNoRawat = (bool)preg_match('/[?&]no_rawat=[^&#]+/i', $refererStr);
+                        $refHasNoRawat = (bool)preg_match('/[?&](?:no_rawat|no_rkm_medis)=[^&#]+/i', $refererStr);
                         $refHasId = (bool)preg_match('/[?&](?:id|id_triase)=[^&#]+/i', $refererStr);
                         if (!$refHasPathParam && !$refHasNoRawat && !$refHasId) {
                             $refererIsStandaloneForm = true;
