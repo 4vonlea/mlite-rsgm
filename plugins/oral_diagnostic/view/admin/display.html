@@ -62,7 +62,7 @@
               {/if}
               <li><a href="{?=url([ADMIN, 'pasien', 'riwayatperawatan', $value.no_rkm_medis])?}" data-toggle="modal" data-target="#riwayatModal"><i class="fa fa-folder-open rsgm-ico-blue"></i> Elektronik Rekam Medis</a></li>
               {if: $this->core->getUserInfo('role') == 'admin' || $this->core->getUserInfo('role') == 'medis' || $this->core->getUserInfo('role') == 'paramedis'}
-              <li><a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-umur="{?=isset_or($value.umurdaftar)?} {?=isset_or($value.sttsumur)?}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-stts_daftar="{?=isset_or($value.stts_daftar)?}" data-status_poli="{?=isset_or($value.status_poli)?}"><i class="fa fa-stethoscope rsgm-ico-blue"></i> SOAPIE &amp; Pemeriksaan</a></li>
+              <li><a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-tgl_lahir="{?=isset_or($value.tgl_lahir_pasien)?}" data-jk="{if: isset_or($value.jk_pasien) == 'L'}Laki-Laki{elseif: isset_or($value.jk_pasien) == 'P'}Perempuan{/if}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-stts_daftar="{?=isset_or($value.stts_daftar)?}" data-status_poli="{?=isset_or($value.status_poli)?}"><i class="fa fa-stethoscope rsgm-ico-blue"></i> SOAPIE &amp; Pemeriksaan</a></li>
               <li><a href="#layanan_obat" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-kd_dokter="{?=isset_or($value.kd_dokter)?}" data-nm_dokter="{?=isset_or($value.nm_dokter)?}"><i class="fa fa-medkit rsgm-ico-teal"></i> Layanan &amp; Obat</a></li>
               <li><a href="#set_poli_tujuan" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-od_unit="{?=isset_or($value.kd_poli)?}" data-sep_locked="{?=isset_or($value.sep_locked)?}" data-sep_no="{?=isset_or($value.no_sep)?}" data-sep_kd_poli_rs="{?=isset_or($value.sep_kd_poli_rs)?}" data-sep_kd_poli_list="{?=isset_or($value.sep_kd_poli_rs_list)?}" data-sep_nm_poli="{?=isset_or($value.sep_nm_poli)?}" data-sep_kd_dokter_rs="{?=isset_or($value.sep_kd_dokter_rs)?}" data-kd_poli_rujukan="{?=isset_or($value.kd_poli_rujukan)?}" data-kd_dokter_rujukan="{?=isset_or($value.kd_dokter_rujukan)?}"><i class="fa fa-share-alt rsgm-ico-amber"></i> Poli Tujuan Pelayanan</a></li>
               <li class="dropdown-submenu">
@@ -172,7 +172,7 @@
             <span class="rsgm-cell-sub">{?=isset_or($value.jam_reg)?}</span>
           </td>
           <td style="white-space: nowrap;">
-            <a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-umur="{?=isset_or($value.umurdaftar)?} {?=isset_or($value.sttsumur)?}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-stts_daftar="{?=isset_or($value.stts_daftar)?}" data-status_poli="{?=isset_or($value.status_poli)?}" style="text-decoration:none;display:inline-flex;flex-wrap:wrap;gap:3px;">
+            <a href="#soap" data-no_rawat="{?=isset_or($value.no_rawat)?}" data-no_rkm_medis="{?=isset_or($value.no_rkm_medis)?}" data-nm_pasien="{?=isset_or($value.nm_pasien)?}" data-tgl_lahir="{?=isset_or($value.tgl_lahir_pasien)?}" data-jk="{if: isset_or($value.jk_pasien) == 'L'}Laki-Laki{elseif: isset_or($value.jk_pasien) == 'P'}Perempuan{/if}" data-tgl_registrasi="{?=isset_or($value.tgl_registrasi)?}" data-stts_daftar="{?=isset_or($value.stts_daftar)?}" data-status_poli="{?=isset_or($value.status_poli)?}" style="text-decoration:none;display:inline-flex;flex-wrap:wrap;gap:3px;">
               {if: isset_or($value.rme_ttv) == '1'}
                 <span class="label label-success" style="font-size:9.5px;padding:2px 5px;font-weight:600;" title="SOAP &amp; Tanda Vital sudah diisi"><i class="fa fa-check"></i> TTV</span>
               {elseif: isset_or($value.rme_soap) == '1'}
@@ -325,7 +325,8 @@
     var no_rawat = $(this).attr("data-no_rawat");
     var no_rkm_medis = $(this).attr("data-no_rkm_medis");
     var nm_pasien = $(this).attr("data-nm_pasien");
-    var umur = $(this).attr("data-umur");
+    var tgl_lahir = $(this).attr("data-tgl_lahir") || '';
+    var jk = $(this).attr("data-jk") || '';
     var tgl_registrasi = $(this).attr("data-tgl_registrasi");
     var stts_daftar = $(this).attr("data-stts_daftar") || 'Lama';
     var status_poli = $(this).attr("data-status_poli") || 'Lama';
@@ -333,7 +334,8 @@
     $('input:text[name=no_rawat]').val(no_rawat);
     $('input:text[name=no_rkm_medis]').val(no_rkm_medis);
     $('input:text[name=nm_pasien]').val(nm_pasien);
-    $('input:text[name=umur]').val(umur);
+    $('#form_soap input:text[name=tgl_lahir]').val(tgl_lahir && tgl_lahir !== '0000-00-00' ? tgl_lahir : '');
+    $('#form_soap input:text[name=jk]').val(jk);
     $('input:text[name=tgl_registrasi]').val(tgl_registrasi);
     if (stts_daftar) {
       $('#form_soap input[name=stts_daftar][value="' + stts_daftar + '"]').prop('checked', true).trigger('change');

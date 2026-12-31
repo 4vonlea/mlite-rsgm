@@ -225,6 +225,7 @@ class Admin extends AdminModule
     $sql = "SELECT mlite_pendaftaran_oral_diagnostic.*,
             pasien.*,
             pasien.tgl_lahir AS tgl_lahir_pasien,
+            pasien.jk AS jk_pasien,
             dokter.*,
             poliklinik.*,
             penjab.*
