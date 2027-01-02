@@ -373,12 +373,28 @@ class ClaimReadinessEngine
 
         // 8. BILLING & RINCIAN BIAYA - WAJIB
         $mandatoryCount++;
-        $billStmt = $this->db->pdo()->prepare("SELECT * FROM mlite_billing WHERE no_rawat = ? LIMIT 1");
+        $billStmt = $this->db->pdo()->prepare("SELECT * FROM mlite_billing WHERE no_rawat = ? ORDER BY id_billing DESC LIMIT 1");
         $billStmt->execute([$no_rawat]);
         $billing = $billStmt->fetch(\PDO::FETCH_ASSOC);
 
         $is_billing_valid = !empty($billing['id_billing']);
-        $totalBilling = $is_billing_valid ? $billing['jumlah_total'] : 0;
+        $primaryBillingTotal = $is_billing_valid ? (float)$billing['jumlah_total'] : 0.0;
+        $odBillingTotal = 0.0;
+        if ($is_billing_valid) {
+            foreach ($this->getLinkedOdNoRawats($no_rawat) as $odNr) {
+                $billStmt->execute([$odNr]);
+                $odBill = $billStmt->fetch(\PDO::FETCH_ASSOC);
+                if ($odBill && !empty($odBill['id_billing'])) {
+                    $odBillingTotal += (float)($odBill['jumlah_total'] ?? 0);
+                } else {
+                    $odBillingTotal += $this->getUnclosedRalanChargesTotal($odNr);
+                }
+            }
+        }
+        $totalBilling = $primaryBillingTotal + $odBillingTotal;
+        $billingDetail = $is_billing_valid
+            ? ("Tgl Billing: {$billing['tgl_billing']} {$billing['jam_billing']}" . ($odBillingTotal > 0 ? ' (termasuk tarif OD: Rp ' . number_format($odBillingTotal, 0, ',', '.') . ')' : ''))
+            : 'Kasir belum melakukan closing billing perawatan';
 
         $items['billing'] = [
             'name' => 'Penutupan Billing & Rincian Biaya RS',
@@ -386,7 +402,7 @@ class ClaimReadinessEngine
             'requirement' => 'Wajib',
             'is_ready' => $is_billing_valid,
             'value' => $is_billing_valid ? 'Rp ' . number_format($totalBilling, 0, ',', '.') : 'Billing Belum Ditutup',
-            'detail' => $is_billing_valid ? "Tgl Billing: {$billing['tgl_billing']} {$billing['jam_billing']}" : 'Kasir belum melakukan closing billing perawatan',
+            'detail' => $billingDetail,
             'reason' => 'Perhitungan tarif total rumah sakit sebagai variabel input E-Klaim.',
             'source_module' => 'kasir',
             'pic' => 'Petugas Kasir / Keuangan',
@@ -691,5 +707,64 @@ class ClaimReadinessEngine
         $this->checkPatient($no_rawat);
 
         return true;
+    }
+
+    /**
+     * Ambil daftar no_rawat Oral Diagnostic (OD) yang dirujuk ke no_rawat spesialis ini tanpa SEP OD sendiri.
+     *
+     * @return string[]
+     */
+    protected function getLinkedOdNoRawats(string $no_rawat): array
+    {
+        $no_rawat = trim($no_rawat);
+        if ($no_rawat === '') {
+            return [];
+        }
+        $list = [];
+        try {
+            $st = $this->db->pdo()->prepare(
+                "SELECT r.no_rawat
+                 FROM mlite_rujukan_internal_poli r
+                 INNER JOIN reg_periksa rp_od ON rp_od.no_rawat = r.no_rawat
+                 LEFT JOIN bridging_sep sep_od ON sep_od.no_rawat = r.no_rawat
+                 WHERE r.isi_rujukan LIKE ?
+                   AND rp_od.stts != 'Batal'
+                   AND sep_od.no_sep IS NULL"
+            );
+            $st->execute(['%[NR:' . $no_rawat . ']%']);
+            foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $odNr) {
+                $odNr = trim((string)$odNr);
+                if ($odNr !== '' && $odNr !== $no_rawat && !in_array($odNr, $list, true)) {
+                    $list[] = $odNr;
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+        return $list;
+    }
+
+    protected function getUnclosedRalanChargesTotal(string $no_rawat): float
+    {
+        $pdo = $this->db->pdo();
+        $total = 0.0;
+        $queries = [
+            "SELECT COALESCE(biaya_reg, 0) FROM reg_periksa WHERE no_rawat = ? LIMIT 1",
+            "SELECT COALESCE(SUM(biaya_rawat), 0) FROM rawat_jl_dr WHERE no_rawat = ?",
+            "SELECT COALESCE(SUM(biaya_rawat), 0) FROM rawat_jl_pr WHERE no_rawat = ?",
+            "SELECT COALESCE(SUM(biaya_rawat), 0) FROM rawat_jl_drpr WHERE no_rawat = ?",
+            "SELECT COALESCE(SUM(total), 0) FROM detail_pemberian_obat WHERE no_rawat = ? AND status = 'Ralan'",
+            "SELECT COALESCE(SUM(biaya), 0) FROM periksa_lab WHERE no_rawat = ? AND status = 'Ralan'",
+            "SELECT COALESCE(SUM(biaya), 0) FROM periksa_radiologi WHERE no_rawat = ? AND status = 'Ralan'",
+            "SELECT COALESCE(SUM(besar_biaya), 0) FROM tambahan_biaya WHERE no_rawat = ?",
+        ];
+        foreach ($queries as $sql) {
+            try {
+                $st = $pdo->prepare($sql);
+                $st->execute([$no_rawat]);
+                $total += (float)($st->fetchColumn() ?: 0);
+            } catch (\Throwable $e) {
+            }
+        }
+        return $total;
     }
 }

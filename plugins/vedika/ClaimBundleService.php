@@ -1538,14 +1538,21 @@ class ClaimBundleService
     {
         $pdo = $this->db->pdo();
         $noRawat = $ctx['no_rawat'];
+        $claimNoRawats = $this->getClaimNoRawats($noRawat);
+        $inPh = implode(',', array_fill(0, count($claimNoRawats), '?'));
 
         $sections = [];
         $grandTotal = 0;
 
-        // Registrasi
+        // Registrasi (gabungkan biaya_reg OD + poli tujuan jika satu episode klaim)
         $biayaReg = (float) ($ctx['biaya_reg'] ?? 0);
+        if (count($claimNoRawats) > 1) {
+            $regSumStmt = $pdo->prepare("SELECT COALESCE(SUM(biaya_reg), 0) FROM reg_periksa WHERE no_rawat IN ($inPh)");
+            $regSumStmt->execute($claimNoRawats);
+            $biayaReg = (float) $regSumStmt->fetchColumn();
+        }
         if ($biayaReg > 0) {
-            $sections[] = ['kategori' => 'Administrasi', 'nama' => 'Biaya Registrasi Pelayanan', 'jml' => 1, 'total' => $biayaReg];
+            $sections[] = ['kategori' => 'Administrasi', 'nama' => count($claimNoRawats) > 1 ? 'Biaya Registrasi Pelayanan (OD + Poli)' : 'Biaya Registrasi Pelayanan', 'jml' => 1, 'total' => $biayaReg];
             $grandTotal += $biayaReg;
         }
 
@@ -1558,16 +1565,27 @@ class ClaimBundleService
             $grandTotal += $tot;
         }
 
-        // Tindakan Ralan & Ranap
-        $tindakanQueries = [
-            "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_jl_dr t JOIN jns_perawatan j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat = ? GROUP BY j.nm_perawatan",
-            "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_jl_pr t JOIN jns_perawatan j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat = ? GROUP BY j.nm_perawatan",
-            "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_jl_drpr t JOIN jns_perawatan j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat = ? GROUP BY j.nm_perawatan",
+        // Tindakan Ralan (termasuk OD) & Ranap
+        $tindakanRalanQueries = [
+            "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_jl_dr t JOIN jns_perawatan j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat IN ($inPh) GROUP BY j.nm_perawatan",
+            "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_jl_pr t JOIN jns_perawatan j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat IN ($inPh) GROUP BY j.nm_perawatan",
+            "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_jl_drpr t JOIN jns_perawatan j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat IN ($inPh) GROUP BY j.nm_perawatan",
+        ];
+        foreach ($tindakanRalanQueries as $tq) {
+            $st = $pdo->prepare($tq);
+            $st->execute($claimNoRawats);
+            foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                $tot = (float) $r['total'];
+                $sections[] = ['kategori' => 'Tindakan Medis/Keperawatan', 'nama' => $r['nama'], 'jml' => (int) $r['jml'], 'total' => $tot];
+                $grandTotal += $tot;
+            }
+        }
+        $tindakanRanapQueries = [
             "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_inap_dr t JOIN jns_perawatan_inap j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat = ? GROUP BY j.nm_perawatan",
             "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_inap_pr t JOIN jns_perawatan_inap j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat = ? GROUP BY j.nm_perawatan",
             "SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(t.biaya_rawat) AS total FROM rawat_inap_drpr t JOIN jns_perawatan_inap j ON j.kd_jenis_prw = t.kd_jenis_prw WHERE t.no_rawat = ? GROUP BY j.nm_perawatan",
         ];
-        foreach ($tindakanQueries as $tq) {
+        foreach ($tindakanRanapQueries as $tq) {
             $st = $pdo->prepare($tq);
             $st->execute([$noRawat]);
             foreach ($st->fetchAll(\PDO::FETCH_ASSOC) as $r) {
@@ -1578,8 +1596,8 @@ class ClaimBundleService
         }
 
         // Laboratorium
-        $lbStmt = $pdo->prepare("SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(pl.biaya) AS total FROM periksa_lab pl JOIN jns_perawatan_lab j ON j.kd_jenis_prw = pl.kd_jenis_prw WHERE pl.no_rawat = ? GROUP BY j.nm_perawatan");
-        $lbStmt->execute([$noRawat]);
+        $lbStmt = $pdo->prepare("SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(pl.biaya) AS total FROM periksa_lab pl JOIN jns_perawatan_lab j ON j.kd_jenis_prw = pl.kd_jenis_prw WHERE pl.no_rawat IN ($inPh) GROUP BY j.nm_perawatan");
+        $lbStmt->execute($claimNoRawats);
         foreach ($lbStmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
             $tot = (float) $r['total'];
             $sections[] = ['kategori' => 'Laboratorium', 'nama' => $r['nama'], 'jml' => (int) $r['jml'], 'total' => $tot];
@@ -1587,8 +1605,8 @@ class ClaimBundleService
         }
 
         // Radiologi
-        $rdStmt = $pdo->prepare("SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(pr.biaya) AS total FROM periksa_radiologi pr JOIN jns_perawatan_radiologi j ON j.kd_jenis_prw = pr.kd_jenis_prw WHERE pr.no_rawat = ? GROUP BY j.nm_perawatan");
-        $rdStmt->execute([$noRawat]);
+        $rdStmt = $pdo->prepare("SELECT j.nm_perawatan AS nama, COUNT(*) AS jml, SUM(pr.biaya) AS total FROM periksa_radiologi pr JOIN jns_perawatan_radiologi j ON j.kd_jenis_prw = pr.kd_jenis_prw WHERE pr.no_rawat IN ($inPh) GROUP BY j.nm_perawatan");
+        $rdStmt->execute($claimNoRawats);
         foreach ($rdStmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
             $tot = (float) $r['total'];
             $sections[] = ['kategori' => 'Radiologi', 'nama' => $r['nama'], 'jml' => (int) $r['jml'], 'total' => $tot];
@@ -1596,12 +1614,26 @@ class ClaimBundleService
         }
 
         // Obat & BHP
-        $obStmt = $pdo->prepare("SELECT db.nama_brng AS nama, SUM(dpo.jml) AS jml, SUM(dpo.total) AS total FROM detail_pemberian_obat dpo JOIN databarang db ON db.kode_brng = dpo.kode_brng WHERE dpo.no_rawat = ? GROUP BY db.nama_brng");
-        $obStmt->execute([$noRawat]);
+        $obStmt = $pdo->prepare("SELECT db.nama_brng AS nama, SUM(dpo.jml) AS jml, SUM(dpo.total) AS total FROM detail_pemberian_obat dpo JOIN databarang db ON db.kode_brng = dpo.kode_brng WHERE dpo.no_rawat IN ($inPh) GROUP BY db.nama_brng");
+        $obStmt->execute($claimNoRawats);
         foreach ($obStmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
             $tot = (float) $r['total'];
             $sections[] = ['kategori' => 'Obat & Farmasi', 'nama' => $r['nama'], 'jml' => (float) $r['jml'], 'total' => $tot];
             $grandTotal += $tot;
+        }
+
+        // Tambahan Biaya
+        try {
+            $tbStmt = $pdo->prepare("SELECT nama_biaya AS nama, SUM(besar_biaya) AS total, COUNT(*) AS jml FROM tambahan_biaya WHERE no_rawat IN ($inPh) GROUP BY nama_biaya");
+            $tbStmt->execute($claimNoRawats);
+            foreach ($tbStmt->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                $tot = (float) $r['total'];
+                if ($tot != 0.0) {
+                    $sections[] = ['kategori' => 'Tambahan Biaya', 'nama' => $r['nama'], 'jml' => (int) $r['jml'], 'total' => $tot];
+                    $grandTotal += $tot;
+                }
+            }
+        } catch (\Throwable $e) {
         }
 
         $billStmt = $pdo->prepare("SELECT kd_billing, tgl_billing, jam_billing, jumlah_harus_bayar FROM mlite_billing WHERE no_rawat = ? ORDER BY id_billing DESC LIMIT 1");
@@ -1624,6 +1656,9 @@ class ClaimBundleService
         }
 
         $subInfo = $billRow ? ('No. Billing: ' . $billRow['kd_billing'] . ' | Tgl: ' . $billRow['tgl_billing'] . ' ' . $billRow['jam_billing']) : 'Rekapitulasi Tagihan Perawatan RS';
+        if (count($claimNoRawats) > 1) {
+            $subInfo .= ' | Gabungan Episode OD + Poli';
+        }
 
         $billTte = $this->resolveTteRecord(['billing_klaim'], [$noRawat, str_replace('/', '', $noRawat)]);
         $html = $this->buildBaseStyles()
@@ -1774,5 +1809,39 @@ class ClaimBundleService
             . '<div style="font-size:9.5pt; font-weight:bold; color:#334155; border-bottom:1px solid #cbd5e1; padding-bottom:4px; margin-bottom:8px;">' . $this->e($title) . '</div>'
             . '<div style="text-align:center;"><img src="' . $this->e($safeFilePath) . '" style="max-width:100%; max-height:255mm;"></div>';
         return $this->htmlToPdfBytes($html, 'A4', [10, 10, 10, 10]);
+    }
+
+    /**
+     * Kembalikan daftar no_rawat dalam satu episode klaim BPJS (poli spesialis + OD rujukan internal tanpa SEP OD).
+     *
+     * @return string[]
+     */
+    protected function getClaimNoRawats(string $noRawat): array
+    {
+        $noRawat = trim($noRawat);
+        $list = $noRawat !== '' ? [$noRawat] : [];
+        if ($noRawat === '') {
+            return $list;
+        }
+        try {
+            $st = $this->db->pdo()->prepare(
+                "SELECT r.no_rawat
+                 FROM mlite_rujukan_internal_poli r
+                 INNER JOIN reg_periksa rp_od ON rp_od.no_rawat = r.no_rawat
+                 LEFT JOIN bridging_sep sep_od ON sep_od.no_rawat = r.no_rawat
+                 WHERE r.isi_rujukan LIKE ?
+                   AND rp_od.stts != 'Batal'
+                   AND sep_od.no_sep IS NULL"
+            );
+            $st->execute(['%[NR:' . $noRawat . ']%']);
+            foreach ($st->fetchAll(\PDO::FETCH_COLUMN) as $odNr) {
+                $odNr = trim((string) $odNr);
+                if ($odNr !== '' && !in_array($odNr, $list, true)) {
+                    $list[] = $odNr;
+                }
+            }
+        } catch (\Throwable $e) {
+        }
+        return $list;
     }
 }

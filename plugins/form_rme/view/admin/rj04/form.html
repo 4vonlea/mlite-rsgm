@@ -136,6 +136,48 @@
     border: 2px solid #2563eb !important;
     box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
   }
+  /* Searchable Selectator untuk dropdown Dokter OD & DPJP di RM.RJ 04 */
+  #form_rj04_wrapper .rsgm-patient-side-shell,
+  #form_rj04_wrapper .rsgm-patient-side-shell .rsgm-reg-body {
+    overflow: visible !important;
+  }
+  #form_rj04_wrapper .selectator_element.single.options-visible:not(.disable_search) .selectator_input {
+    display: block !important;
+    opacity: 1 !important;
+    visibility: visible !important;
+    position: absolute !important;
+    top: 100% !important;
+    bottom: auto !important;
+    left: -1px !important;
+    right: -1px !important;
+    width: calc(100% + 2px) !important;
+    height: 36px !important;
+    min-height: 36px !important;
+    box-sizing: border-box !important;
+    padding: 7px 10px 7px 32px !important;
+    background-color: #ffffff !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%231d4ed8' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'%3E%3C/circle%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'%3E%3C/line%3E%3C/svg%3E") !important;
+    background-repeat: no-repeat !important;
+    background-position: 10px center !important;
+    background-size: 14px 14px !important;
+    border: 1px solid #1d4ed8 !important;
+    border-top: 1px solid #e2e8f0 !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    border-radius: 0 !important;
+    color: #0f172a !important;
+    font-size: 12.5px !important;
+    z-index: 1065 !important;
+    cursor: text !important;
+  }
+  #form_rj04_wrapper .selectator_element.single.options-visible:not(.disable_search) .selectator_options {
+    top: calc(100% + 36px) !important;
+    left: -1px !important;
+    right: -1px !important;
+    width: calc(100% + 2px) !important;
+    border-top: 0 !important;
+    border-radius: 0 0 8px 8px !important;
+    z-index: 1060 !important;
+  }
 </style>
 
 <div id="form_rj04_wrapper" class="rsgm-reg-form clearfix" style="margin-bottom: 25px;">
@@ -231,7 +273,7 @@
             <!-- TTE 1: DOKTER POLIKLINIK ORAL DIAGNOSA -->
             <div style="border-top: 1px dashed #cbd5e1; padding-top: 10px; margin-bottom: 10px;">
               <label class="rsgm-compact-label"><i class="fa fa-user-md text-info"></i> Dokter Poliklinik Oral Diagnosa</label>
-              <select name="kd_dokter_od" id="kd_dokter_od" class="form-control input-sm rj04-signer-select" data-name-target="nm_dokter_od" data-btn-target="btn_tte_rj04_dokter_od" style="margin-bottom: 6px; font-weight: 600;">
+              <select name="kd_dokter_od" id="kd_dokter_od" class="form-control input-sm rj04-signer-select" data-use-search="true" data-search-placeholder="Cari nama dokter OD..." data-name-target="nm_dokter_od" data-btn-target="btn_tte_rj04_dokter_od" style="margin-bottom: 6px; font-weight: 600;">
                 <option value="">-- Pilih Dokter OD --</option>
                 {loop: $dokter}
                 <option value="{$value.kd_dokter}" data-nama="{$value.nm_dokter}" {if: $data.kd_dokter_od == $value.kd_dokter}selected{/if}>{$value.nm_dokter}</option>
@@ -265,7 +307,7 @@
             <!-- TTE 2: DPJP -->
             <div style="border-top: 1px dashed #cbd5e1; padding-top: 10px; margin-bottom: 10px;">
               <label class="rsgm-compact-label"><i class="fa fa-user-md text-primary"></i> DPJP &amp; TTE DPJP</label>
-              <select name="kd_dpjp" id="kd_dpjp" class="form-control input-sm rj04-signer-select" data-name-target="nm_dpjp" data-btn-target="btn_tte_rj04_dpjp" style="margin-bottom: 6px; font-weight: 600;">
+              <select name="kd_dpjp" id="kd_dpjp" class="form-control input-sm rj04-signer-select" data-use-search="true" data-search-placeholder="Cari nama DPJP..." data-name-target="nm_dpjp" data-btn-target="btn_tte_rj04_dpjp" style="margin-bottom: 6px; font-weight: 600;">
                 <option value="">-- Pilih DPJP --</option>
                 {loop: $dokter}
                 <option value="{$value.kd_dokter}" data-nama="{$value.nm_dokter}" {if: $data.kd_dpjp == $value.kd_dokter}selected{/if}>{$value.nm_dokter}</option>
@@ -1206,8 +1248,21 @@ $(function() {
         if (d.tgl_registrasi) $('#tanggal_kunjungan').val(d.tgl_registrasi);
         if (d.jam_reg) $('#pukul_kunjungan').val(d.jam_reg.substring(0, 5));
         if (d.nm_poli) $('#unit_awal').val(d.nm_poli);
-        if (d.kategori_pasien) $('#kategori_pasien_rj04').val(d.kategori_pasien).trigger('change');
-        if (d.kd_dokter) $('#kd_dpjp').val(d.kd_dokter).trigger('change');
+        if (d.kategori_pasien) {
+          $('#kategori_pasien_rj04').val(d.kategori_pasien).trigger('change');
+          if ($('#kategori_pasien_rj04').data('selectator')) { $('#kategori_pasien_rj04').selectator('refresh'); }
+        }
+        if (d.kd_dokter_od) {
+          $('#kd_dokter_od').val(d.kd_dokter_od).trigger('change');
+          if ($('#kd_dokter_od').data('selectator')) { $('#kd_dokter_od').selectator('refresh'); }
+        }
+        if (!d.is_od_visit && d.kd_dokter) {
+          $('#kd_dpjp').val(d.kd_dokter).trigger('change');
+          if ($('#kd_dpjp').data('selectator')) { $('#kd_dpjp').selectator('refresh'); }
+        } else if (d.is_od_visit) {
+          $('#kd_dpjp').val('').trigger('change');
+          if ($('#kd_dpjp').data('selectator')) { $('#kd_dpjp').selectator('refresh'); }
+        }
         if (d.keluhan && !$('#keluhan_utama').val()) $('#keluhan_utama').val(d.keluhan);
         updateAllRefIds(d.no_rawat || kw);
         showSearchStatus('Data pasien berhasil dimuat (' + (d.nm_pasien || d.no_rawat) + ').', false);

@@ -1142,6 +1142,14 @@ trait ClaimTrait
             }
         }
 
+        foreach ($rows as &$r) {
+            $combinedBill = $this->_getCombinedClaimBilling($r['no_rawat'], $r['total_billing'] ?? 0);
+            $r['total_billing'] = $combinedBill['total'];
+            $r['has_od_billing'] = $combinedBill['has_od'] && $combinedBill['od_total'] > 0;
+            $r['od_billing_total'] = $combinedBill['od_total'];
+        }
+        unset($r);
+
         $satusehatSummary = $this->attachSatusehatStatus($rows);
 
         // Ambil daftar batch aktif untuk dropdown tambah ke batch
@@ -1500,10 +1508,11 @@ trait ClaimTrait
             $pStmt->execute([$row['no_rawat']]);
             $row['total_prosedur'] = (int)$pStmt->fetchColumn();
 
-            // Cek Tarif Billing RS
-            $bStmt = $this->db()->pdo()->prepare("SELECT jumlah_total FROM mlite_billing WHERE no_rawat = ? LIMIT 1");
-            $bStmt->execute([$row['no_rawat']]);
-            $row['tarif_rs'] = (float)($bStmt->fetchColumn() ?: 0);
+            // Cek Tarif Billing RS (termasuk episode OD jika dirujuk tanpa SEP OD)
+            $combinedBill = $this->_getCombinedClaimBilling($row['no_rawat']);
+            $row['tarif_rs'] = $combinedBill['total'];
+            $row['has_od_billing'] = $combinedBill['has_od'] && $combinedBill['od_total'] > 0;
+            $row['od_billing_total'] = $combinedBill['od_total'];
 
             // Cek Riwayat Grouping di mlite_eklaim_logs
             $logStmt = $this->db()->pdo()->prepare("
@@ -1988,10 +1997,9 @@ trait ClaimTrait
                             continue; // Skip duplikasi!
                         }
 
-                        // Simpan ke batch detail
-                        $billStmt = $this->db()->pdo()->prepare("SELECT jumlah_total FROM mlite_billing WHERE no_rawat = ? LIMIT 1");
-                        $billStmt->execute([$nr]);
-                        $tarifRs = $billStmt->fetchColumn() ?: 0;
+                        // Simpan ke batch detail (total tarif RS termasuk episode OD jika ada)
+                        $combinedBill = $this->_getCombinedClaimBilling($nr);
+                        $tarifRs = $combinedBill['total'];
 
                         $ins = $this->db()->pdo()->prepare("
                             INSERT IGNORE INTO mlite_klaim_batch_detail (
@@ -2321,6 +2329,14 @@ trait ClaimTrait
             $stmt = $this->db()->pdo()->prepare($sql);
             $stmt->execute(["%$q%", "%$q%", "%$q%", "%$q%"]);
             $rows = $stmt->fetchAll(\PDO::FETCH_ASSOC);
+
+            foreach ($rows as &$r) {
+                $combinedBill = $this->_getCombinedClaimBilling($r['no_rawat'], $r['billing_total'] ?? 0);
+                $r['billing_total'] = $combinedBill['total'];
+                $r['has_od_billing'] = $combinedBill['has_od'] && $combinedBill['od_total'] > 0;
+                $r['od_billing_total'] = $combinedBill['od_total'];
+            }
+            unset($r);
         }
 
         return $this->draw('arsip.html', [
@@ -2377,6 +2393,104 @@ trait ClaimTrait
             'rekapPoli' => $rekapPoli,
             'topPenyakit' => $topPenyakit
         ]);
+    }
+
+    /**
+     * Hitung total tarif RS gabungan dalam satu episode klaim BPJS (poli spesialis + OD rujukan internal tanpa SEP OD).
+     * Untuk no_rawat OD yang belum ditutup di mlite_billing, fallback menjumlahkan komponen biaya Ralan OD
+     * agar sinkron dengan total yang dikirim ke E-Klaim dan rincian PDF Billing.
+     */
+    protected function _getCombinedClaimBilling($no_rawat, $existingPrimaryTotal = null): array
+    {
+        $no_rawat = trim((string)$no_rawat);
+        $claimNoRawats = method_exists($this, '_getClaimNoRawats')
+            ? $this->_getClaimNoRawats($no_rawat)
+            : ($no_rawat !== '' ? [$no_rawat] : []);
+
+        $hasOd = count($claimNoRawats) > 1;
+        if (!$hasOd && $existingPrimaryTotal !== null) {
+            $val = (float)$existingPrimaryTotal;
+            return [
+                'total' => $val,
+                'harus_bayar' => $val,
+                'primary_total' => $val,
+                'od_total' => 0.0,
+                'has_od' => false,
+                'claim_no_rawats' => $claimNoRawats,
+            ];
+        }
+
+        $pdo = $this->db()->pdo();
+        $billStmt = $pdo->prepare("SELECT jumlah_total, jumlah_harus_bayar FROM mlite_billing WHERE no_rawat = ? ORDER BY id_billing DESC LIMIT 1");
+
+        $primaryTotal = 0.0;
+        $primaryHarusBayar = 0.0;
+        if ($existingPrimaryTotal !== null) {
+            $primaryTotal = (float)$existingPrimaryTotal;
+            $primaryHarusBayar = (float)$existingPrimaryTotal;
+        } elseif ($no_rawat !== '') {
+            $billStmt->execute([$no_rawat]);
+            $primaryRow = $billStmt->fetch(\PDO::FETCH_ASSOC);
+            if ($primaryRow) {
+                $primaryTotal = (float)($primaryRow['jumlah_total'] ?? 0);
+                $primaryHarusBayar = (float)($primaryRow['jumlah_harus_bayar'] ?? $primaryTotal);
+            }
+        }
+
+        $odTotal = 0.0;
+        $odHarusBayar = 0.0;
+        foreach ($claimNoRawats as $nr) {
+            if ($nr === $no_rawat) {
+                continue;
+            }
+            $billStmt->execute([$nr]);
+            $odRow = $billStmt->fetch(\PDO::FETCH_ASSOC);
+            if ($odRow) {
+                $odTotal += (float)($odRow['jumlah_total'] ?? 0);
+                $odHarusBayar += (float)($odRow['jumlah_harus_bayar'] ?? ($odRow['jumlah_total'] ?? 0));
+            } else {
+                $fallback = $this->_getUnclosedRalanChargesTotal($nr);
+                $odTotal += $fallback;
+                $odHarusBayar += $fallback;
+            }
+        }
+
+        return [
+            'total' => $primaryTotal + $odTotal,
+            'harus_bayar' => $primaryHarusBayar + $odHarusBayar,
+            'primary_total' => $primaryTotal,
+            'od_total' => $odTotal,
+            'has_od' => $hasOd,
+            'claim_no_rawats' => $claimNoRawats,
+        ];
+    }
+
+    /**
+     * Fallback hitung komponen biaya Ralan untuk no_rawat OD yang belum ditutup billing kasirnya.
+     */
+    protected function _getUnclosedRalanChargesTotal(string $no_rawat): float
+    {
+        $pdo = $this->db()->pdo();
+        $total = 0.0;
+        $queries = [
+            "SELECT COALESCE(biaya_reg, 0) FROM reg_periksa WHERE no_rawat = ? LIMIT 1",
+            "SELECT COALESCE(SUM(biaya_rawat), 0) FROM rawat_jl_dr WHERE no_rawat = ?",
+            "SELECT COALESCE(SUM(biaya_rawat), 0) FROM rawat_jl_pr WHERE no_rawat = ?",
+            "SELECT COALESCE(SUM(biaya_rawat), 0) FROM rawat_jl_drpr WHERE no_rawat = ?",
+            "SELECT COALESCE(SUM(total), 0) FROM detail_pemberian_obat WHERE no_rawat = ? AND status = 'Ralan'",
+            "SELECT COALESCE(SUM(biaya), 0) FROM periksa_lab WHERE no_rawat = ? AND status = 'Ralan'",
+            "SELECT COALESCE(SUM(biaya), 0) FROM periksa_radiologi WHERE no_rawat = ? AND status = 'Ralan'",
+            "SELECT COALESCE(SUM(besar_biaya), 0) FROM tambahan_biaya WHERE no_rawat = ?",
+        ];
+        foreach ($queries as $sql) {
+            try {
+                $st = $pdo->prepare($sql);
+                $st->execute([$no_rawat]);
+                $total += (float)($st->fetchColumn() ?: 0);
+            } catch (\Throwable $e) {
+            }
+        }
+        return $total;
     }
 }
 

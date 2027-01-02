@@ -2730,6 +2730,13 @@ class Admin extends AdminModule
        if($reg_periksa['status_lanjut'] == 'Ralan') {
           $claim_no_rawats = $this->_getClaimNoRawats($no_rawat);
           $result_detail['billing'] = $this->db('mlite_billing')->where('no_rawat', $no_rawat)->like('kd_billing', 'RJ%')->desc('id_billing')->oneArray();
+          if (count($claim_no_rawats) > 1 && is_array($result_detail['billing'])) {
+            $combinedBillPdf = $this->_getCombinedClaimBilling($no_rawat, $result_detail['billing']['jumlah_total'] ?? 0);
+            $result_detail['billing']['jumlah_total'] = $combinedBillPdf['total'];
+            if (isset($result_detail['billing']['jumlah_harus_bayar'])) {
+              $result_detail['billing']['jumlah_harus_bayar'] = $combinedBillPdf['harus_bayar'];
+            }
+          }
           $result_detail['fullname'] = isset($result_detail['billing']['id_user']) ? $this->core->getUserInfo('fullname', $result_detail['billing']['id_user'], true) : '';
 
           $result_detail['poliklinik'] = $this->db('poliklinik')
@@ -3960,7 +3967,7 @@ class Admin extends AdminModule
    *
    * @return string[]
    */
-  private function _getClaimNoRawats($no_rawat): array
+  protected function _getClaimNoRawats($no_rawat): array
   {
     $no_rawat = trim((string)$no_rawat);
     $list = $no_rawat !== '' ? [$no_rawat] : [];
